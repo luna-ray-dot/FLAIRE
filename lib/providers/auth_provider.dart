@@ -1,0 +1,425 @@
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/user.dart';
+import '../services/auth_service.dart';
+
+class AuthProvider extends ChangeNotifier {
+  AuthProvider() {
+    _init();
+  }
+  final AuthService _authService = AuthService();
+
+  User? _user;
+  bool _isLoading = true;
+
+  User? get user => _user;
+  bool get isLoading => _isLoading;
+  bool get isAuthenticated => _user != null;
+
+  /// Initialize the auth provider
+  Future<void> initialize() async {
+    await _init();
+  }
+
+  Future<void> _init() async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      // Listen to auth state changes
+      _authService.authStateChanges.listen((firebaseUser) async {
+        if (firebaseUser != null) {
+          final result = await _authService.getUserData(firebaseUser.uid);
+          _user = result.isSuccess ? result.data : null;
+        } else {
+          _user = null;
+        }
+        _isLoading = false;
+        notifyListeners();
+      });
+    } catch (e) {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  Future<String?> signUp({
+    required String email,
+    required String password,
+    required String displayName,
+  }) async {
+    try {
+      final result = await _authService.signUpWithEmailAndPassword(
+        email: email,
+        password: password,
+        displayName: displayName,
+      );
+
+      if (result.isSuccess && result.data != null) {
+        final userDataResult = await _authService.getUserData(result.data!.uid);
+        _user = userDataResult.isSuccess ? userDataResult.data : null;
+        notifyListeners();
+        return null; // Success
+      }
+      return result.errorMessage ?? 'Failed to create account';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  Future<String?> signIn({
+    required String email,
+    required String password,
+  }) async {
+    try {
+      final result = await _authService.signInWithEmailAndPassword(
+        email: email,
+        password: password,
+      );
+
+      if (result.isSuccess && result.data != null) {
+        final userDataResult = await _authService.getUserData(result.data!.uid);
+        _user = userDataResult.isSuccess ? userDataResult.data : null;
+        notifyListeners();
+        return null; // Success
+      }
+      return result.errorMessage ?? 'Failed to sign in';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  Future<void> signOut() async {
+    try {
+      await _authService.signOut();
+      _user = null;
+      notifyListeners();
+    } catch (e) {
+      // Handle error if needed
+    }
+  }
+
+  Future<String?> sendPasswordResetEmail(String email) async {
+    try {
+      await _authService.sendPasswordResetEmail(email);
+      return null; // Success
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  Future<void> updateUserData(Map<String, dynamic> data) async {
+    if (_user == null) return;
+
+    try {
+      await _authService.updateUserData(_user!.id, data);
+      final result = await _authService.getUserData(_user!.id);
+      _user = result.isSuccess ? result.data : _user;
+      notifyListeners();
+    } catch (e) {
+      // Handle error if needed
+    }
+  }
+
+  // Update appearance preferences safely (used by settings screen)
+  Future<void> updateAppearancePreferences({
+    required String theme,
+    required String colorScheme,
+    required String fontSize,
+    required bool enableAnimations,
+    required bool enableHapticFeedback,
+    required bool enableHighContrast,
+    required bool enableReducedMotion,
+    required bool enableBoldText,
+    required double opacity,
+    required String accentColor,
+    required String cardStyle,
+    required String buttonStyle,
+  }) async {
+    if (_user == null) return;
+    try {
+      final updatedPrefs = Map<String, dynamic>.from(_user!.preferences);
+      updatedPrefs.addAll({
+        'theme': theme,
+        'colorScheme': colorScheme,
+        'fontSize': fontSize,
+        'enableAnimations': enableAnimations,
+        'enableHapticFeedback': enableHapticFeedback,
+        'enableHighContrast': enableHighContrast,
+        'enableReducedMotion': enableReducedMotion,
+        'enableBoldText': enableBoldText,
+        'opacity': opacity,
+        'accentColor': accentColor,
+        'cardStyle': cardStyle,
+        'buttonStyle': buttonStyle,
+      });
+      await _authService.updateUserData(_user!.id, {
+        'preferences': updatedPrefs,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      // refresh local copy
+      final result = await _authService.getUserData(_user!.id);
+      _user = result.isSuccess ? result.data : _user;
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  Future<void> refreshUser() async {
+    if (_user == null) return;
+
+    try {
+      final result = await _authService.getUserData(_user!.id);
+      _user = result.isSuccess ? result.data : _user;
+      notifyListeners();
+    } catch (e) {
+      // Handle error if needed
+    }
+  }
+
+  // Google Sign-In
+  Future<String?> signInWithGoogle() async {
+    try {
+      final firebaseUser = await _authService.signInWithGoogle();
+
+      if (firebaseUser != null) {
+        final result = await _authService.getUserData(firebaseUser.uid);
+        _user = result.isSuccess ? result.data : null;
+        notifyListeners();
+        return null; // Success
+      }
+      return 'Google Sign-In cancelled';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  // Sign out from Google
+  Future<void> signOutFromGoogle() async {
+    await _authService.signOutFromGoogle();
+  }
+
+  // Check if signed in with Google
+  Future<bool> isSignedInWithGoogle() async {
+    return await _authService.isSignedInWithGoogle();
+  }
+
+  // Link Google account
+  Future<String?> linkGoogleAccount() async {
+    try {
+      await _authService.linkGoogleAccount();
+      if (_user != null) {
+        final result = await _authService.getUserData(_user!.id);
+        _user = result.isSuccess ? result.data : _user;
+        notifyListeners();
+      }
+      return null; // Success
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  // Unlink Google account
+  Future<String?> unlinkGoogleAccount() async {
+    try {
+      await _authService.unlinkGoogleAccount();
+      if (_user != null) {
+        final result = await _authService.getUserData(_user!.id);
+        _user = result.isSuccess ? result.data : _user;
+        notifyListeners();
+      }
+      return null; // Success
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  // Check if linked to Google
+  bool isLinkedToGoogle() {
+    return _authService.isLinkedToGoogle();
+  }
+
+  // Get linked providers
+  List<String> getLinkedProviders() {
+    return _authService.getLinkedProviders();
+  }
+
+  // ============================================
+  // APPLE SIGN-IN METHODS
+  // ============================================
+
+  /// Sign in with Apple
+  Future<String?> signInWithApple() async {
+    try {
+      final user = await _authService.signInWithApple();
+
+      if (user != null) {
+        final userDataResult = await _authService.getUserData(user.uid);
+        _user = userDataResult.isSuccess ? userDataResult.data : null;
+        notifyListeners();
+        return null; // Success
+      }
+      return 'Failed to sign in with Apple';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Check if Apple Sign-In is available on this platform
+  Future<bool> isAppleSignInAvailable() async {
+    return await _authService.isAppleSignInAvailable();
+  }
+
+  /// Link Apple account to existing account
+  Future<String?> linkAppleAccount() async {
+    try {
+      await _authService.linkAppleAccount();
+      if (_user != null) {
+        final result = await _authService.getUserData(_user!.id);
+        _user = result.isSuccess ? result.data : _user;
+        notifyListeners();
+      }
+      return null; // Success
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Unlink Apple account
+  Future<String?> unlinkAppleAccount() async {
+    try {
+      await _authService.unlinkAppleAccount();
+      if (_user != null) {
+        final result = await _authService.getUserData(_user!.id);
+        _user = result.isSuccess ? result.data : _user;
+        notifyListeners();
+      }
+      return null; // Success
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Check if current user is linked to Apple
+  bool isLinkedToApple() {
+    return _authService.isLinkedToApple();
+  }
+
+  // Check authentication status
+  Future<void> checkAuthStatus() async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final firebaseUser = _authService.currentUser;
+      if (firebaseUser != null) {
+        final result = await _authService.getUserData(firebaseUser.uid);
+        _user = result.isSuccess ? result.data : null;
+      } else {
+        _user = null;
+      }
+    } catch (e) {
+      _user = null;
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Update user profile
+  Future<void> updateProfile({
+    required String displayName,
+    String? profileImageUrl,
+  }) async {
+    if (_user == null) return;
+
+    try {
+      await _authService.updateUserProfile(
+        userId: _user!.id,
+        displayName: displayName,
+        profileImageUrl: profileImageUrl,
+      );
+
+      // Refresh user data
+      final result = await _authService.getUserData(_user!.id);
+      _user = result.isSuccess ? result.data : _user;
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  // Update learning profile
+  Future<void> updateLearningProfile({
+    required String learningStyle,
+    required String difficulty,
+    required List<String> subjects,
+    required List<String> goals,
+  }) async {
+    if (_user == null) return;
+
+    try {
+      await _authService.updateLearningProfile(
+        userId: _user!.id,
+        learningStyle: learningStyle,
+        difficulty: difficulty,
+        subjects: subjects,
+        goals: goals,
+      );
+
+      // Refresh user data
+      final result = await _authService.getUserData(_user!.id);
+      _user = result.isSuccess ? result.data : _user;
+      notifyListeners();
+    } catch (e) {
+      rethrow;
+    }
+  }
+
+  // Note: Public methods removed as they were causing type conflicts
+  // Use signUp() and signIn() methods instead which return String? for error handling
+
+  // Send verification email to current Firebase user
+  Future<void> sendEmailVerification() async {
+    final current = fb_auth.FirebaseAuth.instance.currentUser;
+    if (current == null) return;
+    await current.sendEmailVerification();
+  }
+
+  // Soft-deactivate account by setting isActive=false in Firestore and sign out
+  Future<void> deactivateAccount() async {
+    if (_user == null) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_user!.id)
+          .update(
+              {'isActive': false, 'updatedAt': FieldValue.serverTimestamp()});
+    } catch (_) {
+      // ignore and proceed to sign out
+    }
+    await signOut();
+  }
+
+  // Permanently delete account: delete Firestore doc then Firebase Auth user
+  Future<void> deleteAccount() async {
+    final current = fb_auth.FirebaseAuth.instance.currentUser;
+    if (current == null || _user == null) return;
+    try {
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(_user!.id)
+          .delete();
+    } catch (_) {}
+    try {
+      await current.delete();
+    } catch (_) {
+      // Deletion may require recent login; surface via rethrow in UI if needed
+      rethrow;
+    } finally {
+      await signOut();
+    }
+  }
+}

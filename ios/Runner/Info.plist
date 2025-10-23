@@ -1,0 +1,178 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Basic App Configuration -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>$(DEVELOPMENT_LANGUAGE)</string>
+	<key>CFBundleDisplayName</key>
+	<string>FLAIRE</string>
+	<key>CFBundleExecutable</key>
+	<string>$(EXECUTABLE_NAME)</string>
+	<key>CFBundleIdentifier</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+	<key>CFBundleInfoDictionaryVersion</key>
+	<string>6.0</string>
+	<key>CFBundleName</key>
+	<string>FLAIRE</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>$(FLUTTER_BUILD_NAME)</string>
+	<key>CFBundleSignature</key>
+	<string>????</string>
+	<key>CFBundleVersion</key>
+	<string>$(FLUTTER_BUILD_NUMBER)</string>
+	<key>LSRequiresIPhoneOS</key>
+	<true/>
+	
+	<!-- UI Configuration -->
+	<key>UILaunchStoryboardName</key>
+	<string>LaunchScreen</string>
+	<key>UIMainStoryboardFile</key>
+	<string>Main</string>
+	<key>UISupportedInterfaceOrientations</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UISupportedInterfaceOrientations~ipad</key>
+	<array>
+		<string>UIInterfaceOrientationPortrait</string>
+		<string>UIInterfaceOrientationPortraitUpsideDown</string>
+		<string>UIInterfaceOrientationLandscapeLeft</string>
+		<string>UIInterfaceOrientationLandscapeRight</string>
+	</array>
+	<key>UIViewControllerBasedStatusBarAppearance</key>
+	<false/>
+	<key>CADisableMinimumFrameDurationOnPhone</key>
+	<true/>
+	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	
+	<!-- ========================================== -->
+	<!-- PRIVACY PERMISSIONS (User-Facing Descriptions) -->
+	<!-- ========================================== -->
+	
+	<!-- Camera Permission (Required for exam proctoring & scanning) -->
+	<key>NSCameraUsageDescription</key>
+	<string>FLAIRE uses your camera for exam proctoring and scanning study materials with text recognition.</string>
+	
+	<!-- Microphone Permission (Required for voice features) -->
+	<key>NSMicrophoneUsageDescription</key>
+	<string>FLAIRE needs microphone access for voice commands, speech-to-text, and voice chat with the AI tutor.</string>
+	
+	<!-- Speech Recognition Permission (Required for speech_to_text) -->
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>FLAIRE uses speech recognition to convert your voice into text for notes and AI interactions.</string>
+	
+	<!-- Photo Library Read Permission (Required for uploading materials) -->
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>FLAIRE needs access to your photo library to upload study materials, diagrams, and homework photos.</string>
+	
+	<!-- Photo Library Add Permission (Required for saving generated content) -->
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>FLAIRE can save generated flashcards, study guides, and AI-created images to your photo library.</string>
+	
+	<!-- Calendar Permission (Required for calendar integration) -->
+	<key>NSCalendarsUsageDescription</key>
+	<string>FLAIRE needs calendar access to schedule study sessions, set exam reminders, and sync your timetable.</string>
+	
+	<!-- Location When In Use Permission (Required for Google Maps) -->
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>FLAIRE uses your location to find nearby study groups, tutoring centers, and connect with local students.</string>
+	
+	<!-- Location Always Permission (Optional - only if background location needed) -->
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>FLAIRE uses your location to send reminders when you're near study locations and track study sessions.</string>
+	
+	<!-- Contacts Permission (Optional - if sharing features use contacts) -->
+	<key>NSContactsUsageDescription</key>
+	<string>FLAIRE needs access to contacts to help you share study materials and invite friends to study groups.</string>
+	
+	<!-- Face ID / Touch ID Permission (Optional - for biometric authentication) -->
+	<key>NSFaceIDUsageDescription</key>
+	<string>FLAIRE uses Face ID to securely sign you in and protect your study data.</string>
+	
+	<!-- ========================================== -->
+	<!-- GOOGLE SIGN-IN & OAUTH CONFIGURATION -->
+	<!-- ========================================== -->
+	
+	<!-- Google Sign-In URL Schemes (CRITICAL for Gmail integration) -->
+	<!-- IMPORTANT: Replace YOUR-CLIENT-ID with the actual REVERSED_CLIENT_ID -->
+	<!-- Get this from GoogleService-Info.plist after downloading it -->
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<!-- TODO: Replace with your REVERSED_CLIENT_ID from GoogleService-Info.plist -->
+				<!-- Example: com.googleusercontent.apps.875756370813-XXXXXXXX -->
+				<string>com.googleusercontent.apps.YOUR-CLIENT-ID</string>
+			</array>
+		</dict>
+		<!-- Apple Sign-In URL Scheme -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+			</array>
+		</dict>
+	</array>
+	
+	<!-- ========================================== -->
+	<!-- BACKGROUND MODES CONFIGURATION -->
+	<!-- ========================================== -->
+	
+	<!-- Background Modes (Required for notifications, workmanager, etc.) -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<!-- Background fetch for scheduled tasks -->
+		<string>fetch</string>
+		<!-- Background processing for workmanager -->
+		<string>processing</string>
+		<!-- Remote notifications (push notifications) -->
+		<string>remote-notification</string>
+		<!-- Audio playback (if needed for TTS in background) -->
+		<string>audio</string>
+	</array>
+	
+	<!-- ========================================== -->
+	<!-- SECURITY & TRANSPORT CONFIGURATION -->
+	<!-- ========================================== -->
+	
+	<!-- Production-safe App Transport Security -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<false/>
+	</dict>
+	
+	<!-- ========================================== -->
+	<!-- ADDITIONAL CONFIGURATIONS -->
+	<!-- ========================================== -->
+	
+	<!-- Firebase Configuration -->
+	<key>FirebaseAppDelegateProxyEnabled</key>
+	<true/>
+	
+	<!-- App Store Configuration -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	
+	<!-- Status bar style -->
+	<key>UIStatusBarStyle</key>
+	<string>UIStatusBarStyleLightContent</string>
+	
+	<!-- Allow multitasking -->
+	<key>UIRequiresFullScreen</key>
+	<false/>
+	
+</dict>
+</plist>
+

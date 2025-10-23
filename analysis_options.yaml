@@ -1,0 +1,266 @@
+include: package:flutter_lints/flutter.yaml
+
+analyzer:
+  exclude:
+  #- build/**
+  #- .dart_tool/**
+  #- ios/**
+  #- android/**
+  #- linux/**
+  #- macos/**
+  #- web/**
+  #- windows/**
+  #- lib/navigation/**
+  # Exclude all screens by default, but allow enabling specific files
+  # accessibility screens enabled for analysis
+  # - lib/screens/accessibility/**
+  # achievements screens enabled for analysis
+  # - lib/screens/achievements/**
+  # adaptive_learning screens enabled for analysis
+  # - lib/screens/adaptive_learning/**
+  # advanced_study_tools screens enabled for analysis
+  # - lib/screens/advanced_study_tools/**
+  # ai screens enabled for analysis
+  # - lib/screens/ai/**
+  # ai_tutor screens enabled for analysis
+  # - lib/screens/ai_tutor/**
+  # analytics screens enabled for analysis
+  # - lib/screens/analytics/**
+  # audio screens enabled for analysis
+  # - lib/screens/audio/**
+  # auth screens enabled for analysis
+  # - lib/screens/auth/**
+  # - lib/screens/battle/**
+  # - lib/screens/battles/**
+  # - lib/screens/chat/**
+  # - lib/screens/dashboard/**
+  # - lib/screens/documents/**
+  # - lib/screens/exams/**
+  # - lib/screens/gamification/**
+  # - lib/screens/groups/**
+  # help screens enabled for analysis
+  # - lib/screens/help/**
+  # learning_paths screens enabled for analysis
+  # - lib/screens/learning_paths/**
+  # - lib/screens/legal/**
+  # - lib/screens/memory_techniques/**
+  # mobile screens enabled for analysis
+  # - lib/screens/mobile/**
+  # - lib/screens/multilingual/**
+  # notifications: enable smart and main settings
+  # - lib/screens/notifications/notification_settings_screen.dart
+  # offline screens enabled for analysis
+  # - lib/screens/offline/**
+  #- lib/screens/onboarding/**
+  # practice enabled
+  # - lib/screens/practice/**
+  # enable help_support_screen only; exclude others in profile
+  # re-exclude heavier profile screens; keep study_stats enabled
+    # - lib/screens/profile/achievements_screen.dart
+    # - lib/screens/profile/edit_profile_screen.dart
+  # help_support_screen.dart enabled for analysis
+    # - lib/screens/profile/privacy_settings_screen.dart
+    # - lib/screens/profile/profile_screen.dart
+  # keep study_stats_screen.dart enabled
+  # - lib/screens/review/**
+  # enable review including session screen
+  # - lib/screens/review/**
+  # - lib/screens/review/review_session_screen.dart
+  # - lib/screens/search/**
+  # Keep settings folder enabled but exclude all files except about_screen.dart
+  # account_settings_screen.dart enabled for analysis
+  # - lib/screens/settings/account_settings_screen.dart
+  # app_rating_dialog.dart enabled for analysis
+  # - lib/screens/settings/appearance_settings_screen.dart
+  # appearance_settings_screen.dart enabled for analysis
+  # - lib/screens/settings/appearance_settings_screen.dart
+  # exclude backup configuration for now
+    # - lib/screens/settings/backup_configuration_screen.dart
+  # battle_invites_screen.dart enabled for analysis
+  # - lib/screens/settings/battle_invites_screen.dart
+  # blocked_users_screen.dart enabled for analysis
+  # - lib/screens/settings/blocked_users_screen.dart
+  # cache_management_dialog.dart enabled for analysis
+  # - lib/screens/settings/cache_management_dialog.dart
+  # connected_devices_screen.dart enabled for analysis
+  # - lib/screens/settings/create_goal_dialog.dart
+  # data_export_screen.dart enabled for analysis
+  # - lib/screens/settings/data_export_screen.dart
+  # data_management_screen.dart enabled for analysis
+  # - lib/screens/settings/data_management_screen.dart
+  # font_size_dialog.dart enabled for analysis
+  # language_selection_dialog.dart enabled for analysis
+  # login_activity_screen.dart enabled for analysis
+  # - lib/screens/settings/login_activity_screen.dart
+  # offline_mode_screen.dart enabled for analysis
+  # - lib/screens/settings/offline_mode_screen.dart
+  # privacy_settings_screen.dart enabled for analysis
+  # - lib/screens/settings/privacy_settings_screen.dart
+  # settings_screen.dart enabled for analysis
+  # - lib/screens/settings/settings_screen.dart
+  # sound_settings_screen.dart enabled for analysis
+  # - lib/screens/settings/sound_settings_screen.dart
+  # study_goals_screen.dart enabled for analysis
+  # - lib/screens/settings/study_goals_screen.dart
+  # study_preferences_screen.dart enabled for analysis
+  # - lib/screens/settings/study_preferences_screen.dart
+  # study_reminders_screen.dart enabled for analysis
+  # - lib/screens/settings/study_reminders_screen.dart
+  # - lib/screens/settings/two_factor_auth_dialog.dart
+  # social & spectator enabled for analysis
+  # - lib/screens/social/**
+  # - lib/screens/spectator/**
+  # - lib/screens/splash/**
+  #- lib/screens/study/**
+  # study_rooms screens enabled for analysis
+  #- lib/screens/study_rooms/**
+  #- lib/screens/timetable/**
+  # tournament screens enabled for analysis
+  # - lib/screens/tournament/**
+  # - lib/screens/upload/**
+  # - lib/screens/voice/**
+  # Analyze only analytics provider for now; exclude others explicitly
+  # (enabled) Analyze achievement provider now
+  # - lib/providers/achievement_provider.dart
+  # (enabled) Analyze adaptive learning provider now
+  # - lib/providers/adaptive_learning_provider.dart
+  # - lib/providers/ai_tutor_provider.dart
+  # - lib/providers/analytics_provider.dart
+  # - lib/providers/auth_provider.dart
+  # (enabled) Analyze chat provider now
+  # - lib/providers/chat_provider.dart
+  # (enabled) Analyze document provider now
+  # - lib/providers/document_provider.dart
+  # - lib/providers/enhanced_battle_provider.dart
+  # (enabled) Analyze exam provider now
+  # - lib/providers/exam_provider.dart
+  # (enabled) Analyze gamification provider now
+  # - lib/providers/gamification_provider.dart
+  # (enabled) Analyze global search provider now
+  # - lib/providers/global_search_provider.dart
+  # (enabled) Analyze group chat provider now
+  # - lib/providers/group_chat_provider.dart
+  # (enabled) Analyze leaderboard provider now
+  # - lib/providers/leaderboard_provider.dart
+  # (enabled) Analyze learning paths provider now
+  # - lib/providers/learning_paths_provider.dart
+  # (enabled) Analyze notification provider now
+  # - lib/providers/notification_provider.dart
+  # (enabled) Analyze offline sync provider now
+  # - lib/providers/offline_sync_provider.dart
+  # (enabled) Analyze review provider now
+  # - lib/providers/review_provider.dart
+  # (enabled) Analyze study goals provider now
+  # - lib/providers/study_goals_provider.dart
+  # (enabled) Analyze study provider now
+  # - lib/providers/study_provider.dart
+  # (enabled) Analyze study rooms provider now
+  # - lib/providers/study_rooms_provider.dart
+  # - lib/providers/theme_provider.dart
+  # (enabled) Analyze timetable provider now
+  # - lib/providers/timetable_provider.dart
+  # (enabled) Analyze user provider now
+  # - lib/providers/user_provider.dart
+  # (enabled) Analyze voice notes provider now
+  # - lib/providers/voice_notes_provider.dart
+  # (enabled) Analyze screens now
+  # - lib/screens/settings/about_screen.dart
+  # Exclude all services except selected ones we will fix now
+  # - lib/services/accessibility_service.dart
+  # - lib/services/achievement_service.dart
+  # - lib/services/achievement_system_service.dart
+  # Including adaptive learning service for analysis
+  # - lib/services/adaptive_learning_service.dart
+  # - lib/services/advanced_ai_service.dart
+  # - lib/services/advanced_analytics_service.dart
+  # - lib/services/advanced_auth_service.dart
+  # - lib/services/advanced_file_service.dart
+  # - lib/services/advanced_group_service.dart
+  # - lib/services/advanced_study_tools_service.dart
+  # - lib/services/ai_service.dart
+  # Including analytics service for analysis
+  # - lib/services/analytics_service.dart
+  # - lib/services/api_service.dart
+  # - lib/services/api_service.dart
+  # - lib/services/audio_learning_service.dart
+  # - lib/services/auth_service.dart
+  # - lib/services/backup_service.dart
+  # - lib/services/cache_service.dart
+  # - lib/services/chatgpt_functions.dart
+  # - lib/services/chatgpt_service.dart
+  # - lib/services/chatgpt_service_v2.dart
+  # - lib/services/database_service.dart
+  # - lib/services/database_service.dart
+  # - lib/services/document_processing_service.dart
+  # - lib/services/document_service.dart
+  # - lib/services/document_service.dart
+  # - lib/services/enhanced_battle_service.dart
+  # Including enhanced gamification service for analysis
+  # - lib/services/enhanced_gamification_service.dart
+  # Including enhanced social service for analysis
+  # - lib/services/enhanced_social_service.dart
+  # - lib/services/error_handling_service.dart
+  # - lib/services/error_tracking_service.dart
+  # Including file upload service for analysis
+  # - lib/services/file_upload_service.dart
+  # - lib/services/grading_service.dart
+  # - lib/services/group_chat_service.dart
+  # - lib/services/integration_service.dart
+  # Including memory techniques service
+  # - lib/services/memory_techniques_service.dart
+    # - lib/services/mobile_first_service.dart
+  # Including multilingual service
+  # - lib/services/multilingual_service.dart
+  # - lib/services/performance_optimization_service.dart
+  # Include PDF services
+  # - lib/services/pdf_processing_service.dart
+  # - lib/services/pdf_service.dart
+  # - lib/services/pdf_processing_service.dart
+  # Including notification service for analysis
+  # - lib/services/notification_service.dart
+  # - lib/services/ocr_service.dart
+  # - lib/services/offline_mode_service.dart
+    # - lib/services/offline_service.dart
+  # Include personalized reports service for analysis
+  # - lib/services/personalized_reports_service.dart
+  # (enabled) Analyze practice mode service now
+  # - lib/services/practice_mode_service.dart
+  # - lib/services/proctored_exam_service.dart
+  # - lib/services/realtime_service.dart
+  # - lib/services/security_service.dart
+  # - lib/services/smart_notification_service.dart
+  # Including sound service for analysis
+  # (enabled) Analyze sound service now
+  # - lib/services/sound_service.dart
+  # - lib/services/spectator_service.dart
+  # Including study materials service for analysis (enabled)
+  # - lib/services/study_materials_service.dart
+  # (note) Keep other risky services excluded for now
+  # - lib/services/study_reminders_service.dart
+  # - lib/services/tournament_service.dart
+  # - lib/services/two_factor_auth_service.dart
+  # - lib/services/ui_integration_service.dart
+  # - lib/services/user_blocking_service.dart
+  # - lib/services/websocket_service.dart
+  # (enabled) Analyze websocket service now
+  # - lib/services/websocket_service.dart
+  # - lib/services/xp_service.dart
+  # - lib/services/spectator_service.dart
+  # (enabled) Analyze widgets now
+  # - lib/widgets/**
+  #- test/**
+  errors:
+    deprecated_member_use: ignore
+    avoid_print: ignore
+    prefer_const_declarations: ignore
+    unreachable_switch_case: ignore
+    prefer_const_constructors: ignore
+    use_build_context_synchronously: ignore
+  language:
+    strict-raw-types: false
+    strict-casts: false
+    strict-inference: false
+
+linter:
+  rules:
+    - prefer_single_quotes

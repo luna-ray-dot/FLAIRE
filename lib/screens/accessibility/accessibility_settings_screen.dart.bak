@@ -1,0 +1,816 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../services/accessibility_service.dart';
+import '../../models/accessibility.dart';
+import '../../widgets/animations/animated_card.dart';
+import '../../providers/gradient_theme_provider.dart';
+import '../../widgets/ui/glass_card.dart';
+
+class AccessibilitySettingsScreen extends StatefulWidget {
+  const AccessibilitySettingsScreen({super.key});
+
+  @override
+  State<AccessibilitySettingsScreen> createState() =>
+      _AccessibilitySettingsScreenState();
+}
+
+class _AccessibilitySettingsScreenState
+    extends State<AccessibilitySettingsScreen> {
+  late AccessibilityService _accessibilityService;
+  AccessibilitySettings _settings = AccessibilitySettings.defaultSettings();
+  bool _isLoading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _accessibilityService = context.read<AccessibilityService>();
+    _loadSettings();
+  }
+
+  Future<void> _loadSettings() async {
+    try {
+      final settings = _accessibilityService.settings;
+      setState(() {
+        _settings = settings;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _isLoading = false;
+      });
+      _showErrorSnackBar('Failed to load accessibility settings');
+    }
+  }
+
+  Future<void> _updateSettings() async {
+    try {
+      await _accessibilityService.updateSettings(_settings);
+      _showSuccessSnackBar('Accessibility settings updated');
+    } catch (e) {
+      _showErrorSnackBar('Failed to update settings');
+    }
+  }
+
+  void _showSuccessSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  void _showErrorSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gradientProvider = context.watch<GradientThemeProvider>();
+
+    if (_isLoading) {
+      return Scaffold(
+        body: AnimatedContainer(
+          duration: const Duration(milliseconds: 500),
+          decoration: BoxDecoration(
+            gradient: gradientProvider.currentGradient,
+          ),
+          child: const Center(
+              child: CircularProgressIndicator(color: Colors.white)),
+        ),
+      );
+    }
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          'Accessibility Settings',
+          style: glassTextStyle(
+            Theme.of(context).textTheme.titleLarge,
+            color: Colors.white,
+          ),
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadSettings,
+            tooltip: 'Refresh Settings',
+          ),
+        ],
+      ),
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 500),
+        decoration: BoxDecoration(
+          gradient: gradientProvider.currentGradient,
+        ),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildVisualAccessibilityCard(),
+              const SizedBox(height: 16),
+              _buildMotorAccessibilityCard(),
+              const SizedBox(height: 16),
+              _buildCognitiveAccessibilityCard(),
+              const SizedBox(height: 16),
+              _buildAudioAccessibilityCard(),
+              const SizedBox(height: 16),
+              _buildAdvancedSettingsCard(),
+              const SizedBox(height: 16),
+              _buildTestAccessibilityCard(),
+              const SizedBox(height: 32),
+              _buildSaveButton(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildVisualAccessibilityCard() {
+    return AnimatedCard(
+      child: GlassCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Visual Accessibility',
+              style: glassTextStyle(
+                const TextStyle(fontSize: 18),
+                color: Colors.white,
+              ).copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 16),
+            SwitchListTile(
+              title: const Text('Screen Reader'),
+              subtitle: const Text('Enable screen reader support'),
+              value: _settings.screenReaderEnabled,
+              onChanged: (value) {
+                setState(() {
+                  _settings = AccessibilitySettings(
+                    screenReaderEnabled: value,
+                    highContrastEnabled: _settings.highContrastEnabled,
+                    dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                    motorImpairmentSupport: _settings.motorImpairmentSupport,
+                    voiceControlEnabled: _settings.voiceControlEnabled,
+                    textToSpeechEnabled: _settings.textToSpeechEnabled,
+                    largeTextEnabled: _settings.largeTextEnabled,
+                    textScaleFactor: _settings.textScaleFactor,
+                    colorBlindSupport: _settings.colorBlindSupport,
+                    colorBlindType: _settings.colorBlindType,
+                    reducedMotionEnabled: _settings.reducedMotionEnabled,
+                    keyboardNavigationEnabled:
+                        _settings.keyboardNavigationEnabled,
+                    focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                    soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                    hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                    customColorScheme: _settings.customColorScheme,
+                    fontSize: _settings.fontSize,
+                    lineHeight: _settings.lineHeight,
+                    letterSpacing: _settings.letterSpacing,
+                    wordSpacing: _settings.wordSpacing,
+                    contrastRatio: _settings.contrastRatio,
+                    speechRate: _settings.speechRate,
+                    speechVolume: _settings.speechVolume,
+                    speechPitch: _settings.speechPitch,
+                    voiceCommands: _settings.voiceCommands,
+                    customShortcuts: _settings.customShortcuts,
+                    lastUpdated: DateTime.now(),
+                  );
+                });
+              },
+            ),
+            SwitchListTile(
+              title: const Text('High Contrast'),
+              subtitle: const Text('Increase contrast for better visibility'),
+              value: _settings.highContrastEnabled,
+              onChanged: (value) {
+                setState(() {
+                  _settings = AccessibilitySettings(
+                    screenReaderEnabled: _settings.screenReaderEnabled,
+                    highContrastEnabled: value,
+                    dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                    motorImpairmentSupport: _settings.motorImpairmentSupport,
+                    voiceControlEnabled: _settings.voiceControlEnabled,
+                    textToSpeechEnabled: _settings.textToSpeechEnabled,
+                    largeTextEnabled: _settings.largeTextEnabled,
+                    textScaleFactor: _settings.textScaleFactor,
+                    colorBlindSupport: _settings.colorBlindSupport,
+                    colorBlindType: _settings.colorBlindType,
+                    reducedMotionEnabled: _settings.reducedMotionEnabled,
+                    keyboardNavigationEnabled:
+                        _settings.keyboardNavigationEnabled,
+                    focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                    soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                    hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                    customColorScheme: _settings.customColorScheme,
+                    fontSize: _settings.fontSize,
+                    lineHeight: _settings.lineHeight,
+                    letterSpacing: _settings.letterSpacing,
+                    wordSpacing: _settings.wordSpacing,
+                    contrastRatio: _settings.contrastRatio,
+                    speechRate: _settings.speechRate,
+                    speechVolume: _settings.speechVolume,
+                    speechPitch: _settings.speechPitch,
+                    voiceCommands: _settings.voiceCommands,
+                    customShortcuts: _settings.customShortcuts,
+                    lastUpdated: DateTime.now(),
+                  );
+                });
+              },
+            ),
+            SwitchListTile(
+              title: const Text('Dyslexia Support'),
+              subtitle: const Text('Use dyslexia-friendly fonts and spacing'),
+              value: _settings.dyslexiaSupportEnabled,
+              onChanged: (value) {
+                setState(() {
+                  _settings = AccessibilitySettings(
+                    screenReaderEnabled: _settings.screenReaderEnabled,
+                    highContrastEnabled: _settings.highContrastEnabled,
+                    dyslexiaSupportEnabled: value,
+                    motorImpairmentSupport: _settings.motorImpairmentSupport,
+                    voiceControlEnabled: _settings.voiceControlEnabled,
+                    textToSpeechEnabled: _settings.textToSpeechEnabled,
+                    largeTextEnabled: _settings.largeTextEnabled,
+                    textScaleFactor: _settings.textScaleFactor,
+                    colorBlindSupport: _settings.colorBlindSupport,
+                    colorBlindType: _settings.colorBlindType,
+                    reducedMotionEnabled: _settings.reducedMotionEnabled,
+                    keyboardNavigationEnabled:
+                        _settings.keyboardNavigationEnabled,
+                    focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                    soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                    hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                    customColorScheme: _settings.customColorScheme,
+                    fontSize: _settings.fontSize,
+                    lineHeight: _settings.lineHeight,
+                    letterSpacing: _settings.letterSpacing,
+                    wordSpacing: _settings.wordSpacing,
+                    contrastRatio: _settings.contrastRatio,
+                    speechRate: _settings.speechRate,
+                    speechVolume: _settings.speechVolume,
+                    speechPitch: _settings.speechPitch,
+                    voiceCommands: _settings.voiceCommands,
+                    customShortcuts: _settings.customShortcuts,
+                    lastUpdated: DateTime.now(),
+                  );
+                });
+              },
+            ),
+            SwitchListTile(
+              title: const Text('Large Text'),
+              subtitle: const Text('Increase text size for better readability'),
+              value: _settings.largeTextEnabled,
+              onChanged: (value) {
+                setState(() {
+                  _settings = AccessibilitySettings(
+                    screenReaderEnabled: _settings.screenReaderEnabled,
+                    highContrastEnabled: _settings.highContrastEnabled,
+                    dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                    motorImpairmentSupport: _settings.motorImpairmentSupport,
+                    voiceControlEnabled: _settings.voiceControlEnabled,
+                    textToSpeechEnabled: _settings.textToSpeechEnabled,
+                    largeTextEnabled: value,
+                    textScaleFactor: _settings.textScaleFactor,
+                    colorBlindSupport: _settings.colorBlindSupport,
+                    colorBlindType: _settings.colorBlindType,
+                    reducedMotionEnabled: _settings.reducedMotionEnabled,
+                    keyboardNavigationEnabled:
+                        _settings.keyboardNavigationEnabled,
+                    focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                    soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                    hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                    customColorScheme: _settings.customColorScheme,
+                    fontSize: _settings.fontSize,
+                    lineHeight: _settings.lineHeight,
+                    letterSpacing: _settings.letterSpacing,
+                    wordSpacing: _settings.wordSpacing,
+                    contrastRatio: _settings.contrastRatio,
+                    speechRate: _settings.speechRate,
+                    speechVolume: _settings.speechVolume,
+                    speechPitch: _settings.speechPitch,
+                    voiceCommands: _settings.voiceCommands,
+                    customShortcuts: _settings.customShortcuts,
+                    lastUpdated: DateTime.now(),
+                  );
+                });
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMotorAccessibilityCard() {
+    return AnimatedCard(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Motor Accessibility',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                title: const Text('Motor Impairment Support'),
+                subtitle:
+                    const Text('Larger touch targets and easier navigation'),
+                value: _settings.motorImpairmentSupport,
+                onChanged: (value) {
+                  setState(() {
+                    _settings = AccessibilitySettings(
+                      screenReaderEnabled: _settings.screenReaderEnabled,
+                      highContrastEnabled: _settings.highContrastEnabled,
+                      dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                      motorImpairmentSupport: value,
+                      voiceControlEnabled: _settings.voiceControlEnabled,
+                      textToSpeechEnabled: _settings.textToSpeechEnabled,
+                      largeTextEnabled: _settings.largeTextEnabled,
+                      textScaleFactor: _settings.textScaleFactor,
+                      colorBlindSupport: _settings.colorBlindSupport,
+                      colorBlindType: _settings.colorBlindType,
+                      reducedMotionEnabled: _settings.reducedMotionEnabled,
+                      keyboardNavigationEnabled:
+                          _settings.keyboardNavigationEnabled,
+                      focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                      soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                      hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                      customColorScheme: _settings.customColorScheme,
+                      fontSize: _settings.fontSize,
+                      lineHeight: _settings.lineHeight,
+                      letterSpacing: _settings.letterSpacing,
+                      wordSpacing: _settings.wordSpacing,
+                      contrastRatio: _settings.contrastRatio,
+                      speechRate: _settings.speechRate,
+                      speechVolume: _settings.speechVolume,
+                      speechPitch: _settings.speechPitch,
+                      voiceCommands: _settings.voiceCommands,
+                      customShortcuts: _settings.customShortcuts,
+                      lastUpdated: DateTime.now(),
+                    );
+                  });
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Voice Control'),
+                subtitle: const Text('Control the app using voice commands'),
+                value: _settings.voiceControlEnabled,
+                onChanged: (value) {
+                  setState(() {
+                    _settings = AccessibilitySettings(
+                      screenReaderEnabled: _settings.screenReaderEnabled,
+                      highContrastEnabled: _settings.highContrastEnabled,
+                      dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                      motorImpairmentSupport: _settings.motorImpairmentSupport,
+                      voiceControlEnabled: value,
+                      textToSpeechEnabled: _settings.textToSpeechEnabled,
+                      largeTextEnabled: _settings.largeTextEnabled,
+                      textScaleFactor: _settings.textScaleFactor,
+                      colorBlindSupport: _settings.colorBlindSupport,
+                      colorBlindType: _settings.colorBlindType,
+                      reducedMotionEnabled: _settings.reducedMotionEnabled,
+                      keyboardNavigationEnabled:
+                          _settings.keyboardNavigationEnabled,
+                      focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                      soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                      hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                      customColorScheme: _settings.customColorScheme,
+                      fontSize: _settings.fontSize,
+                      lineHeight: _settings.lineHeight,
+                      letterSpacing: _settings.letterSpacing,
+                      wordSpacing: _settings.wordSpacing,
+                      contrastRatio: _settings.contrastRatio,
+                      speechRate: _settings.speechRate,
+                      speechVolume: _settings.speechVolume,
+                      speechPitch: _settings.speechPitch,
+                      voiceCommands: _settings.voiceCommands,
+                      customShortcuts: _settings.customShortcuts,
+                      lastUpdated: DateTime.now(),
+                    );
+                  });
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCognitiveAccessibilityCard() {
+    return AnimatedCard(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Cognitive Accessibility',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                title: const Text('Reduced Motion'),
+                subtitle: const Text('Minimize animations and transitions'),
+                value: _settings.reducedMotionEnabled,
+                onChanged: (value) {
+                  setState(() {
+                    _settings = AccessibilitySettings(
+                      screenReaderEnabled: _settings.screenReaderEnabled,
+                      highContrastEnabled: _settings.highContrastEnabled,
+                      dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                      motorImpairmentSupport: _settings.motorImpairmentSupport,
+                      voiceControlEnabled: _settings.voiceControlEnabled,
+                      textToSpeechEnabled: _settings.textToSpeechEnabled,
+                      largeTextEnabled: _settings.largeTextEnabled,
+                      textScaleFactor: _settings.textScaleFactor,
+                      colorBlindSupport: _settings.colorBlindSupport,
+                      colorBlindType: _settings.colorBlindType,
+                      reducedMotionEnabled: value,
+                      keyboardNavigationEnabled:
+                          _settings.keyboardNavigationEnabled,
+                      focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                      soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                      hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                      customColorScheme: _settings.customColorScheme,
+                      fontSize: _settings.fontSize,
+                      lineHeight: _settings.lineHeight,
+                      letterSpacing: _settings.letterSpacing,
+                      wordSpacing: _settings.wordSpacing,
+                      contrastRatio: _settings.contrastRatio,
+                      speechRate: _settings.speechRate,
+                      speechVolume: _settings.speechVolume,
+                      speechPitch: _settings.speechPitch,
+                      voiceCommands: _settings.voiceCommands,
+                      customShortcuts: _settings.customShortcuts,
+                      lastUpdated: DateTime.now(),
+                    );
+                  });
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAudioAccessibilityCard() {
+    return AnimatedCard(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Audio Accessibility',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              SwitchListTile(
+                title: const Text('Text-to-Speech'),
+                subtitle: const Text('Read content aloud'),
+                value: _settings.textToSpeechEnabled,
+                onChanged: (value) {
+                  setState(() {
+                    _settings = AccessibilitySettings(
+                      screenReaderEnabled: _settings.screenReaderEnabled,
+                      highContrastEnabled: _settings.highContrastEnabled,
+                      dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                      motorImpairmentSupport: _settings.motorImpairmentSupport,
+                      voiceControlEnabled: _settings.voiceControlEnabled,
+                      textToSpeechEnabled: value,
+                      largeTextEnabled: _settings.largeTextEnabled,
+                      textScaleFactor: _settings.textScaleFactor,
+                      colorBlindSupport: _settings.colorBlindSupport,
+                      colorBlindType: _settings.colorBlindType,
+                      reducedMotionEnabled: _settings.reducedMotionEnabled,
+                      keyboardNavigationEnabled:
+                          _settings.keyboardNavigationEnabled,
+                      focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                      soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                      hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                      customColorScheme: _settings.customColorScheme,
+                      fontSize: _settings.fontSize,
+                      lineHeight: _settings.lineHeight,
+                      letterSpacing: _settings.letterSpacing,
+                      wordSpacing: _settings.wordSpacing,
+                      contrastRatio: _settings.contrastRatio,
+                      speechRate: _settings.speechRate,
+                      speechVolume: _settings.speechVolume,
+                      speechPitch: _settings.speechPitch,
+                      voiceCommands: _settings.voiceCommands,
+                      customShortcuts: _settings.customShortcuts,
+                      lastUpdated: DateTime.now(),
+                    );
+                  });
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Sound Feedback'),
+                subtitle: const Text('Audio feedback for interactions'),
+                value: _settings.soundFeedbackEnabled,
+                onChanged: (value) {
+                  setState(() {
+                    _settings = AccessibilitySettings(
+                      screenReaderEnabled: _settings.screenReaderEnabled,
+                      highContrastEnabled: _settings.highContrastEnabled,
+                      dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                      motorImpairmentSupport: _settings.motorImpairmentSupport,
+                      voiceControlEnabled: _settings.voiceControlEnabled,
+                      textToSpeechEnabled: _settings.textToSpeechEnabled,
+                      largeTextEnabled: _settings.largeTextEnabled,
+                      textScaleFactor: _settings.textScaleFactor,
+                      colorBlindSupport: _settings.colorBlindSupport,
+                      colorBlindType: _settings.colorBlindType,
+                      reducedMotionEnabled: _settings.reducedMotionEnabled,
+                      keyboardNavigationEnabled:
+                          _settings.keyboardNavigationEnabled,
+                      focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                      soundFeedbackEnabled: value,
+                      hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                      customColorScheme: _settings.customColorScheme,
+                      fontSize: _settings.fontSize,
+                      lineHeight: _settings.lineHeight,
+                      letterSpacing: _settings.letterSpacing,
+                      wordSpacing: _settings.wordSpacing,
+                      contrastRatio: _settings.contrastRatio,
+                      speechRate: _settings.speechRate,
+                      speechVolume: _settings.speechVolume,
+                      speechPitch: _settings.speechPitch,
+                      voiceCommands: _settings.voiceCommands,
+                      customShortcuts: _settings.customShortcuts,
+                      lastUpdated: DateTime.now(),
+                    );
+                  });
+                },
+              ),
+              SwitchListTile(
+                title: const Text('Haptic Feedback'),
+                subtitle: const Text('Vibration feedback for interactions'),
+                value: _settings.hapticFeedbackEnabled,
+                onChanged: (value) {
+                  setState(() {
+                    _settings = AccessibilitySettings(
+                      screenReaderEnabled: _settings.screenReaderEnabled,
+                      highContrastEnabled: _settings.highContrastEnabled,
+                      dyslexiaSupportEnabled: _settings.dyslexiaSupportEnabled,
+                      motorImpairmentSupport: _settings.motorImpairmentSupport,
+                      voiceControlEnabled: _settings.voiceControlEnabled,
+                      textToSpeechEnabled: _settings.textToSpeechEnabled,
+                      largeTextEnabled: _settings.largeTextEnabled,
+                      textScaleFactor: _settings.textScaleFactor,
+                      colorBlindSupport: _settings.colorBlindSupport,
+                      colorBlindType: _settings.colorBlindType,
+                      reducedMotionEnabled: _settings.reducedMotionEnabled,
+                      keyboardNavigationEnabled:
+                          _settings.keyboardNavigationEnabled,
+                      focusIndicatorsEnabled: _settings.focusIndicatorsEnabled,
+                      soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                      hapticFeedbackEnabled: value,
+                      customColorScheme: _settings.customColorScheme,
+                      fontSize: _settings.fontSize,
+                      lineHeight: _settings.lineHeight,
+                      letterSpacing: _settings.letterSpacing,
+                      wordSpacing: _settings.wordSpacing,
+                      contrastRatio: _settings.contrastRatio,
+                      speechRate: _settings.speechRate,
+                      speechVolume: _settings.speechVolume,
+                      speechPitch: _settings.speechPitch,
+                      voiceCommands: _settings.voiceCommands,
+                      customShortcuts: _settings.customShortcuts,
+                      lastUpdated: DateTime.now(),
+                    );
+                  });
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAdvancedSettingsCard() {
+    return AnimatedCard(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Advanced Settings',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              ListTile(
+                title: const Text('Font Size'),
+                subtitle: Slider(
+                  value: _settings.fontSize,
+                  min: 12.0,
+                  max: 24.0,
+                  divisions: 12,
+                  label: '${_settings.fontSize.round()}',
+                  onChanged: (value) {
+                    setState(() {
+                      _settings = AccessibilitySettings(
+                        screenReaderEnabled: _settings.screenReaderEnabled,
+                        highContrastEnabled: _settings.highContrastEnabled,
+                        dyslexiaSupportEnabled:
+                            _settings.dyslexiaSupportEnabled,
+                        motorImpairmentSupport:
+                            _settings.motorImpairmentSupport,
+                        voiceControlEnabled: _settings.voiceControlEnabled,
+                        textToSpeechEnabled: _settings.textToSpeechEnabled,
+                        largeTextEnabled: _settings.largeTextEnabled,
+                        textScaleFactor: _settings.textScaleFactor,
+                        colorBlindSupport: _settings.colorBlindSupport,
+                        colorBlindType: _settings.colorBlindType,
+                        reducedMotionEnabled: _settings.reducedMotionEnabled,
+                        keyboardNavigationEnabled:
+                            _settings.keyboardNavigationEnabled,
+                        focusIndicatorsEnabled:
+                            _settings.focusIndicatorsEnabled,
+                        soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                        hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                        customColorScheme: _settings.customColorScheme,
+                        fontSize: value,
+                        lineHeight: _settings.lineHeight,
+                        letterSpacing: _settings.letterSpacing,
+                        wordSpacing: _settings.wordSpacing,
+                        contrastRatio: _settings.contrastRatio,
+                        speechRate: _settings.speechRate,
+                        speechVolume: _settings.speechVolume,
+                        speechPitch: _settings.speechPitch,
+                        voiceCommands: _settings.voiceCommands,
+                        customShortcuts: _settings.customShortcuts,
+                        lastUpdated: DateTime.now(),
+                      );
+                    });
+                  },
+                ),
+              ),
+              ListTile(
+                title: const Text('Speech Rate'),
+                subtitle: Slider(
+                  value: _settings.speechRate,
+                  min: 0.1,
+                  max: 1.0,
+                  divisions: 9,
+                  label: '${(_settings.speechRate * 10).round()}/10',
+                  onChanged: (value) {
+                    setState(() {
+                      _settings = AccessibilitySettings(
+                        screenReaderEnabled: _settings.screenReaderEnabled,
+                        highContrastEnabled: _settings.highContrastEnabled,
+                        dyslexiaSupportEnabled:
+                            _settings.dyslexiaSupportEnabled,
+                        motorImpairmentSupport:
+                            _settings.motorImpairmentSupport,
+                        voiceControlEnabled: _settings.voiceControlEnabled,
+                        textToSpeechEnabled: _settings.textToSpeechEnabled,
+                        largeTextEnabled: _settings.largeTextEnabled,
+                        textScaleFactor: _settings.textScaleFactor,
+                        colorBlindSupport: _settings.colorBlindSupport,
+                        colorBlindType: _settings.colorBlindType,
+                        reducedMotionEnabled: _settings.reducedMotionEnabled,
+                        keyboardNavigationEnabled:
+                            _settings.keyboardNavigationEnabled,
+                        focusIndicatorsEnabled:
+                            _settings.focusIndicatorsEnabled,
+                        soundFeedbackEnabled: _settings.soundFeedbackEnabled,
+                        hapticFeedbackEnabled: _settings.hapticFeedbackEnabled,
+                        customColorScheme: _settings.customColorScheme,
+                        fontSize: _settings.fontSize,
+                        lineHeight: _settings.lineHeight,
+                        letterSpacing: _settings.letterSpacing,
+                        wordSpacing: _settings.wordSpacing,
+                        contrastRatio: _settings.contrastRatio,
+                        speechRate: value,
+                        speechVolume: _settings.speechVolume,
+                        speechPitch: _settings.speechPitch,
+                        voiceCommands: _settings.voiceCommands,
+                        customShortcuts: _settings.customShortcuts,
+                        lastUpdated: DateTime.now(),
+                      );
+                    });
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTestAccessibilityCard() {
+    return AnimatedCard(
+      child: Card(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Test Accessibility',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 16),
+              ElevatedButton.icon(
+                onPressed: () async {
+                  final result =
+                      await _accessibilityService.testAccessibilityFeatures();
+                  _showTestResults(result);
+                },
+                icon: const Icon(Icons.accessibility_new),
+                label: const Text('Test All Features'),
+              ),
+              const SizedBox(height: 8),
+              ElevatedButton.icon(
+                onPressed: () async {
+                  await _accessibilityService.speakText(
+                      'This is a test of the text-to-speech feature.');
+                },
+                icon: const Icon(Icons.volume_up),
+                label: const Text('Test Text-to-Speech'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showTestResults(AccessibilityTestResult result) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Accessibility Test Results'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Overall Score: ${(result.overallScore * 100).round()}%'),
+            const SizedBox(height: 16),
+            const Text('Test Results:',
+                style: TextStyle(fontWeight: FontWeight.bold)),
+            ...result.results.entries.map(
+              (entry) => ListTile(
+                title: Text(entry.key.replaceAll('_', ' ').toUpperCase()),
+                trailing: Icon(
+                  entry.value ? Icons.check_circle : Icons.error,
+                  color: entry.value ? Colors.green : Colors.red,
+                ),
+              ),
+            ),
+            if (result.issues.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              const Text('Issues Found:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              ...result.issues.map((issue) => Text('• $issue')),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSaveButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: _updateSettings,
+        style: ElevatedButton.styleFrom(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+        ),
+        child: const Text('Save Settings'),
+      ),
+    );
+  }
+}

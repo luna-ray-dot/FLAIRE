@@ -1,0 +1,1405 @@
+import 'dart:io';
+import '../core/result/result.dart';
+import '../core/error/error_handler.dart';
+import '../services/chatgpt_service_v2.dart';
+import 'ai/ai_router.dart';
+import '../services/database_service.dart';
+import '../services/pdf_processing_service.dart';
+import '../models/student_profile.dart';
+import '../models/course.dart';
+import '../models/flashcard_session.dart';
+import '../models/exam.dart';
+import '../models/failed_question.dart';
+import '../services/ai_service.dart';
+import '../services/analytics_service.dart';
+import 'analytics_events.dart';
+import '../models/presence.dart';
+import '../services/quest_integration_service.dart';
+import '../services/xp_integration_service.dart';
+
+/// Integration layer bridging ChatGPT v2 and DatabaseService for UI flows
+/// This class intentionally exposes only the methods consumed by UIIntegrationService and providers.
+class IntegrationService {
+  IntegrationService({
+    required ChatGPTServiceV2 chatGPTService,
+    required DatabaseService databaseService,
+    required PDFProcessingService pdfService,
+    AIRouter? aiRouter,
+  })  : _chatGPTService = chatGPTService,
+        _databaseService = databaseService,
+        _pdfService = pdfService,
+        _aiRouter = aiRouter;
+
+  final ChatGPTServiceV2 _chatGPTService;
+  final DatabaseService _databaseService;
+  final PDFProcessingService _pdfService;
+  final AIRouter? _aiRouter;
+  final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
+  final AIService _aiService = AIService();
+  final AnalyticsService _analytics = AnalyticsService();
+  final QuestIntegrationService _questIntegration = QuestIntegrationService();
+  final XPIntegrationService _xpIntegration = XPIntegrationService();
+
+  // Onboarding
+  Future<Result<StudentProfile>> completeOnboarding({
+    required String userId,
+    required Map<String, String> answers,
+  }) async {
+    try {
+      final analysis = await _chatGPTService.analyzeOnboardingAnswers(answers);
+      if (analysis.isError) return Result.error(analysis.errorMessage!);
+      final data = analysis.data!;
+      final profile = StudentProfile(
+        id: _generateId(),
+        userId: userId,
+        learningStyle: data['learningStyle'] ?? 'visual',
+        learningSpeed: data['learningSpeed'] ?? 'medium',
+        studyGoal: data['studyGoal'] ?? 'improve_grades',
+        availableHours: Map<String, int>.from(data['availableHours'] ?? {}),
+        preferredStudyTime: data['preferredStudyTime'] ?? 'evening',
+        sessionDuration: data['sessionDuration'] ?? 25,
+        breakDuration: data['breakDuration'] ?? 5,
+        weakestSubjects: List<String>.from(data['weakestSubjects'] ?? []),
+        strengths: List<String>.from(data['strengths'] ?? []),
+        motivationType: data['motivationType'] ?? 'achievement',
+        difficultyPreference: data['difficultyPreference'] ?? 'moderate',
+        studyHabits: Map<String, bool>.from(data['studyHabits'] ?? {}),
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      final save = await _databaseService.saveStudentProfile(profile);
+      if (save.isError) return Result.error(save.errorMessage!);
+      return Result.success(profile);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'completeOnboarding');
+      return Result.error('Failed to complete onboarding: $e');
+    }
+  }
+
+  /// Save onboarding answers directly without AI analysis
+  /// Used by optimized onboarding screen
+  Future<Result<void>> saveOnboardingAnswers({
+    required String userId,
+    required Map<String, String> answers,
+  }) async {
+    try {
+      // Convert answers to student profile format
+      final profile = StudentProfile(
+        id: _generateId(),
+        userId: userId,
+        learningStyle: answers['learning_style'] ?? 'visual',
+        learningSpeed: 'medium', // Default
+        studyGoal: answers['primary_goal'] ?? 'exams',
+        availableHours:
+            _parseAvailableTime(answers['available_time'] ?? '5-10'),
+        preferredStudyTime: answers['study_time'] ?? 'afternoon',
+        sessionDuration:
+            _parseFocusDuration(answers['focus_duration'] ?? '30-45'),
+        breakDuration: 5, // Default 5 minutes
+        weakestSubjects: [answers['primary_subject'] ?? 'math'],
+        strengths: [], // To be filled later
+        motivationType: answers['motivation_type'] ?? 'understanding',
+        difficultyPreference: answers['difficulty_preference'] ?? 'easy_first',
+        studyHabits: {
+          'preferred_method': answers['study_method'] == 'flashcards',
+          'daily_reminders': answers['reminder_preference'] == 'daily',
+        },
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      final save = await _databaseService.saveStudentProfile(profile);
+      if (save.isError) return Result.error(save.errorMessage!);
+
+      // Log analytics
+      // ignore: unawaited_futures
+      _analytics.logEvent(
+        eventName: AnalyticsEvents.onboardingComplete,
+        parameters: {
+          'user_id': userId,
+          'learning_style': profile.learningStyle,
+          'study_goal': profile.studyGoal,
+        },
+      );
+
+      return Result.success(null);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'saveOnboardingAnswers');
+      return Result.error('Failed to save onboarding answers: $e');
+    }
+  }
+
+  Map<String, int> _parseAvailableTime(String timeRange) {
+    // Convert "5-10" to available hours per week
+    final hours = int.tryParse(timeRange.split('-').first) ?? 5;
+    return {
+      'monday': hours ~/ 7,
+      'tuesday': hours ~/ 7,
+      'wednesday': hours ~/ 7,
+      'thursday': hours ~/ 7,
+      'friday': hours ~/ 7,
+      'saturday': hours ~/ 7,
+      'sunday': hours ~/ 7,
+    };
+  }
+
+  int _parseFocusDuration(String duration) {
+    // Convert "30-45" to session duration in minutes
+    final minutes = int.tryParse(duration.split('-').first) ?? 30;
+    return minutes;
+  }
+
+  // Presence wrappers for exam editor
+  Stream<List<PresenceParticipant>> streamExamPresence(String examId) {
+    return _databaseService.streamExamPresence(examId);
+  }
+
+  Future<Result<void>> joinExamPresence({
+    required String examId,
+    required PresenceParticipant participant,
+  }) async {
+    final res = await _databaseService.setExamPresence(
+      examId: examId,
+      participant: participant,
+    );
+    // ignore: unawaited_futures
+    _analytics.logEvent(eventName: AnalyticsEvents.presenceJoin, parameters: {
+      'exam_id': examId,
+      'user_id': participant.userId,
+    });
+    return res;
+  }
+
+  Future<Result<void>> heartbeatExamPresence({
+    required String examId,
+    required String userId,
+  }) async {
+    return _databaseService.updateExamPresenceHeartbeat(
+        examId: examId, userId: userId);
+  }
+
+  Future<Result<void>> leaveExamPresence({
+    required String examId,
+    required String userId,
+  }) async {
+    final res = await _databaseService.removeExamPresence(
+        examId: examId, userId: userId);
+    // ignore: unawaited_futures
+    _analytics.logEvent(eventName: AnalyticsEvents.presenceLeave, parameters: {
+      'exam_id': examId,
+      'user_id': userId,
+    });
+    return res;
+  }
+
+  // Exams: Generate questions with AI and append to exam
+  Future<Result<int>> generateExamQuestions({
+    required String examId,
+    required String sourceText,
+    required int count,
+    required String difficulty,
+    required String subject,
+  }) async {
+    try {
+      if (sourceText.trim().isEmpty) {
+        return Result.error('Source text cannot be empty');
+      }
+      if (count <= 0 || count > 50) {
+        return Result.error('Count must be between 1 and 50');
+      }
+
+      final aiQuestions = await _aiService.generateQuestions(
+        text: sourceText,
+        count: count,
+        difficulty: difficulty,
+        subject: subject,
+      );
+
+      if (aiQuestions.isEmpty) {
+        return Result.error('AI did not return any questions');
+      }
+
+      final mapped = aiQuestions
+          .map((q) => ExamQuestion(
+                id: (q['id'] as String?) ?? '',
+                type: 'multiple_choice',
+                question: (q['question'] as String?) ?? '',
+                options: List<String>.from(q['options'] ?? const <String>[]),
+                correctAnswer: (q['correctAnswer'] as String?) ?? '',
+                points: 1,
+                difficulty: (q['difficulty'] as String?) ?? difficulty,
+                topic: subject,
+                explanation: (q['explanation'] as String?) ?? '',
+                hints: q['hint'] != null
+                    ? <String>[q['hint'] as String]
+                    : const <String>[],
+              ))
+          .toList();
+
+      final save = await _databaseService.addQuestionsToExam(examId, mapped);
+      if (save.isError) return Result.error(save.errorMessage!);
+
+      // Fire analytics (best-effort)
+      // ignore: unawaited_futures
+      _analytics.logEvent(
+        eventName: AnalyticsEvents.examQuestionGenerated,
+        parameters: {
+          'exam_id': examId,
+          'count': mapped.length,
+          'difficulty': difficulty,
+          'subject': subject,
+        },
+      );
+
+      return Result.success(mapped.length);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'generateExamQuestions');
+      return Result.error('Failed to generate questions: $e');
+    }
+  }
+
+  // Document processing
+  Future<Result<Course>> processDocument({
+    required String userId,
+    required String filePath,
+    required String fileName,
+  }) async {
+    try {
+      final text = await _pdfService.extractTextFromPDF(File(filePath));
+      if (text.isError) return Result.error(text.errorMessage!);
+      final analysis = await _chatGPTService.analyzeDocument(
+        extractedText: text.data!,
+        fileName: fileName,
+      );
+      if (analysis.isError) return Result.error(analysis.errorMessage!);
+      final data = analysis.data!;
+      final course = Course(
+        id: _generateId(),
+        userId: userId,
+        title: data['title'] ?? 'Untitled Course',
+        description: data['description'] ?? '',
+        estimatedHours: data['estimatedHours'] ?? 0,
+        difficulty: data['difficulty'] ?? 'beginner',
+        chapters: (data['chapters'] as List<dynamic>?)
+                ?.map((c) => Chapter.fromMap(c as Map<String, dynamic>))
+                .toList() ??
+            [],
+        learningObjectives: List<String>.from(data['learningObjectives'] ?? []),
+        prerequisites: List<String>.from(data['prerequisites'] ?? []),
+        sourceFile: fileName,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      final save = await _databaseService.saveCourse(course);
+      if (save.isError) return Result.error(save.errorMessage!);
+      return Result.success(course);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'processDocument');
+      return Result.error('Failed to process document: $e');
+    }
+  }
+
+  // Flashcards
+  Future<Result<FlashcardSession>> startFlashcardSession({
+    required String userId,
+    required String subject,
+    required String topic,
+    required String sourceMaterial,
+  }) async {
+    try {
+      final profileRes = await _databaseService.getStudentProfile(userId);
+      if (profileRes.isError) return Result.error(profileRes.errorMessage!);
+      final profile = profileRes.data;
+      if (profile == null) return Result.error('Student profile not found');
+
+      final sessionsRes =
+          await _databaseService.getFlashcardSessionsByUser(userId);
+      if (sessionsRes.isError) return Result.error(sessionsRes.errorMessage!);
+      final sessions = sessionsRes.data!;
+      final performanceHistory = _buildPerformanceHistory(sessions);
+
+      final failedRes = await _databaseService.getFailedQuestionsByUser(userId);
+      if (failedRes.isError) return Result.error(failedRes.errorMessage!);
+      final pendingReviews = _buildPendingReviews(failedRes.data!);
+
+      final aiRes = await _chatGPTService.generateDailyFlashcards(
+        subject: subject,
+        topic: topic,
+        sourceMaterial: sourceMaterial,
+        studentProfile: profile.toFirestore(),
+        performanceHistory: performanceHistory,
+        pendingReviews: pendingReviews,
+      );
+      if (aiRes.isError) return Result.error(aiRes.errorMessage!);
+      final data = aiRes.data!;
+      final session = FlashcardSession(
+        id: data['sessionId'] ?? _generateId(),
+        userId: userId,
+        subject: subject,
+        topic: topic,
+        flashcards: (data['flashcards'] as List<dynamic>?)
+                ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
+                .toList() ??
+            [],
+        reviewCards: (data['reviewCards'] as List<dynamic>?)
+                ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
+                .toList() ??
+            [],
+        startTime: DateTime.now(),
+        totalCards: (data['flashcards'] as List<dynamic>?)?.length ?? 0,
+        correctAnswers: 0,
+        incorrectAnswers: 0,
+        accuracy: 0.0,
+        timeSpent: 0,
+        performanceData: {},
+        sessionGoals: List<String>.from(data['sessionGoals'] ?? []),
+        successCriteria:
+            Map<String, dynamic>.from(data['successCriteria'] ?? {}),
+        status: 'active',
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      final save = await _databaseService.saveFlashcardSession(session);
+      if (save.isError) return Result.error(save.errorMessage!);
+      return Result.success(session);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'startFlashcardSession');
+      return Result.error('Failed to start flashcard session: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> completeFlashcardSession({
+    required String sessionId,
+    required List<Map<String, dynamic>> answers,
+  }) async {
+    try {
+      final sessionRes =
+          await _databaseService.getFlashcardSessionById(sessionId);
+      if (sessionRes.isError) return Result.error(sessionRes.errorMessage!);
+      final session = sessionRes.data;
+      if (session == null) return Result.error('Flashcard session not found');
+
+      final perf = _calculateSessionPerformance(session, answers);
+      final updated = session.copyWith(
+        endTime: DateTime.now(),
+        correctAnswers: perf['correctAnswers'],
+        incorrectAnswers: perf['incorrectAnswers'],
+        accuracy: perf['accuracy'],
+        timeSpent: perf['timeSpent'],
+        performanceData: perf['performanceData'],
+        status: 'completed',
+        updatedAt: DateTime.now(),
+      );
+      final save = await _databaseService.saveFlashcardSession(updated);
+      if (save.isError) return Result.error(save.errorMessage!);
+
+      final analysis = await _chatGPTService.analyzePerformanceAndRecommend(
+        sessionData: updated.toFirestore(),
+        studentProfile: await _getStudentProfileMap(updated.userId),
+      );
+      if (analysis.isError) return Result.error(analysis.errorMessage!);
+
+      await _saveFailedQuestions(updated, answers, analysis.data!);
+      return Result.success({
+        'session': updated,
+        'analysis': analysis.data!,
+        'performance': perf
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'completeFlashcardSession');
+      return Result.error('Failed to complete flashcard session: $e');
+    }
+  }
+
+  // Exams
+  Future<Result<Exam>> startExam({
+    required String userId,
+    required String subject,
+    required List<Map<String, dynamic>> topicsCovered,
+  }) async {
+    try {
+      final sessionsRes =
+          await _databaseService.getFlashcardSessionsByUser(userId);
+      if (sessionsRes.isError) return Result.error(sessionsRes.errorMessage!);
+      final performance = _buildPerformanceHistory(sessionsRes.data!);
+      final failedRes = await _databaseService.getFailedQuestionsByUser(userId);
+      if (failedRes.isError) return Result.error(failedRes.errorMessage!);
+
+      final ai = await _chatGPTService.generateWeeklyExam(
+        topicsCovered: topicsCovered,
+        performanceData: performance,
+        failedQuestions: failedRes.data!.map((f) => f.toFirestore()).toList(),
+        subject: subject,
+      );
+      if (ai.isError) return Result.error(ai.errorMessage!);
+      final data = ai.data!;
+      final exam = Exam(
+        id: data['examId'] ?? _generateId(),
+        userId: userId,
+        title: data['title'] ?? 'Weekly Exam',
+        subject: subject,
+        totalPoints: data['totalPoints'] ?? 100,
+        timeLimit: data['timeLimit'] ?? 60,
+        questions: (data['questions'] as List<dynamic>?)
+                ?.map((q) => ExamQuestion.fromMap(q as Map<String, dynamic>))
+                .toList() ??
+            [],
+        topics: List<String>.from(data['topics'] ?? []),
+        difficultyDistribution:
+            Map<String, int>.from(data['difficultyDistribution'] ?? {}),
+        instructions: data['instructions'] ?? '',
+        passingScore: data['passingScore'] ?? 70,
+        status: 'active',
+        startTime: DateTime.now(),
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      final save = await _databaseService.saveExam(exam);
+      if (save.isError) return Result.error(save.errorMessage!);
+      return Result.success(exam);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'startExam');
+      return Result.error('Failed to start exam: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> completeExam({
+    required String examId,
+    required List<Map<String, dynamic>> studentAnswers,
+  }) async {
+    try {
+      final examRes = await _databaseService.getExamById(examId);
+      if (examRes.isError) return Result.error(examRes.errorMessage!);
+      final exam = examRes.data;
+      if (exam == null) return Result.error('Exam not found');
+
+      final ai = await _chatGPTService.analyzeExamResults(
+        examData: exam.toFirestore(),
+        studentAnswers: studentAnswers,
+        studentId: exam.userId,
+      );
+      if (ai.isError) return Result.error(ai.errorMessage!);
+      final analysis = ai.data!;
+      final updated = exam.copyWith(
+        endTime: DateTime.now(),
+        timeSpent: analysis['timeSpent'],
+        score: analysis['score'],
+        percentage: analysis['percentage'],
+        passed: analysis['passed'],
+        analysis: analysis,
+        status: 'completed',
+        updatedAt: DateTime.now(),
+      );
+      final save = await _databaseService.saveExam(updated);
+      if (save.isError) return Result.error(save.errorMessage!);
+      await _saveFailedQuestionsFromExam(updated, analysis);
+      return Result.success({'exam': updated, 'analysis': analysis});
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'completeExam');
+      return Result.error('Failed to complete exam: $e');
+    }
+  }
+
+  // Exams - provider support
+  Future<Result<List<Map<String, dynamic>>>> getUpcomingExams() async {
+    try {
+      // For now, return empty list; can be wired to DB query (status active)
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getUpcomingExams');
+      return Result.error('Failed to get upcoming exams: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getExamHistory() async {
+    try {
+      // For now, return empty list; can be wired to DB query (status completed)
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getExamHistory');
+      return Result.error('Failed to get exam history: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> getExamById(String examId) async {
+    try {
+      final res = await _databaseService.getExamById(examId);
+      if (res.isError) return Result.error(res.errorMessage!);
+      final exam = res.data;
+      if (exam == null) return Result.error('Exam not found');
+      return Result.success(exam.toMap());
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getExamById');
+      return Result.error('Failed to get exam: $e');
+    }
+  }
+
+  /// Stream a single exam for real-time editing
+  Stream<Exam?> streamExamById(String examId) {
+    return _databaseService.streamExamById(examId);
+  }
+
+  /// Update exam fields (partial)
+  Future<Result<void>> updateExamFields(
+      String examId, Map<String, dynamic> updates) async {
+    try {
+      return await _databaseService.updateExamFields(examId, updates);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'updateExamFields');
+      return Result.error('Failed to update exam: $e');
+    }
+  }
+
+  /// Add question to exam
+  Future<Result<void>> addQuestionToExam(
+      String examId, ExamQuestion question) async {
+    try {
+      return await _databaseService.addQuestionToExam(examId, question);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'addQuestionToExam');
+      return Result.error('Failed to add question: $e');
+    }
+  }
+
+  /// Update a question in an exam
+  Future<Result<void>> updateQuestionInExam(
+      String examId, ExamQuestion question) async {
+    try {
+      return await _databaseService.updateQuestionInExam(examId, question);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'updateQuestionInExam');
+      return Result.error('Failed to update question: $e');
+    }
+  }
+
+  /// Delete a question from an exam
+  Future<Result<void>> deleteQuestionFromExam(
+      String examId, String questionId) async {
+    try {
+      return await _databaseService.deleteQuestionFromExam(examId, questionId);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'deleteQuestionFromExam');
+      return Result.error('Failed to delete question: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> submitExamAnswers({
+    required String examId,
+    required Map<String, dynamic> answers,
+  }) async {
+    try {
+      // Analyze and complete the exam using existing completeExam API
+      final studentAnswers = List<Map<String, dynamic>>.from(
+          answers['answers'] as List<dynamic>? ?? <dynamic>[]);
+      final result = await completeExam(
+        examId: examId,
+        studentAnswers: studentAnswers,
+      );
+      if (result.isError) return Result.error(result.errorMessage!);
+      return Result.success(result.data ?? <String, dynamic>{});
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'submitExamAnswers');
+      return Result.error('Failed to submit exam answers: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> generateWeeklyExam() async {
+    try {
+      // Minimal stub; real flow should use startExam with parameters
+      return Result.success(<String, dynamic>{
+        'message': 'Exam generation requires subject and topics.',
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'generateWeeklyExam');
+      return Result.error('Failed to generate weekly exam: $e');
+    }
+  }
+
+  // Documents and Courses - provider support
+  Future<Result<List<Map<String, dynamic>>>> getCourses() async {
+    try {
+      // Fetch courses for current user context is unknown here; return empty for now
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getCourses');
+      return Result.error('Failed to get courses: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getDocuments() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getDocuments');
+      return Result.error('Failed to get documents: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> uploadDocument({
+    required String filePath,
+    required String fileName,
+    required String fileType,
+  }) async {
+    try {
+      // Reuse processDocument to create a course from uploaded document
+      // Caller likely provides user context elsewhere; use a placeholder
+      final res = await processDocument(
+        userId: 'unknown_user',
+        filePath: filePath,
+        fileName: fileName,
+      );
+      if (res.isError) return Result.error(res.errorMessage!);
+      final course = res.data!;
+      // Return a map compatible with Course.fromMap consumers
+      return Result.success({
+        ...course.toFirestore(),
+        'id': course.id,
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'uploadDocument');
+      return Result.error('Failed to upload document: $e');
+    }
+  }
+
+  Future<Result<bool>> deleteDocument(String documentId) async {
+    try {
+      // Deletion not implemented in DatabaseService; return success stub
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'deleteDocument');
+      return Result.error('Failed to delete document: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> getCourseDetails(String courseId) async {
+    try {
+      final res = await _databaseService.getCourseById(courseId);
+      if (res.isError) return Result.error(res.errorMessage!);
+      final course = res.data;
+      if (course == null) return Result.error('Course not found');
+      // Return a map compatible with Course.fromMap consumers
+      return Result.success({
+        ...course.toFirestore(),
+        'id': course.id,
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getCourseDetails');
+      return Result.error('Failed to get course details: $e');
+    }
+  }
+
+  // Timetable - provider support
+  Future<Result<List<Map<String, dynamic>>>> getTimetable() async {
+    try {
+      // Return a single default timetable entry as list for provider compatibility
+      return Result.success(<Map<String, dynamic>>[
+        {
+          'id': 'timetable_default',
+          'weeklySchedule': const <String, dynamic>{},
+        }
+      ]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getTimetable');
+      return Result.error('Failed to get timetable: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getUpcomingSessions() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getUpcomingSessions');
+      return Result.error('Failed to get upcoming sessions: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> generateTimetable({
+    required Map<String, dynamic> preferences,
+  }) async {
+    try {
+      // Minimal timetable using AI service if possible; needs profile and subjects
+      final timetable = <String, dynamic>{
+        'id': 'timetable_generated',
+        'weeklySchedule': const <String, dynamic>{},
+        'preferences': preferences,
+      };
+      return Result.success(timetable);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'generateTimetable');
+      return Result.error('Failed to generate timetable: $e');
+    }
+  }
+
+  Future<Result<bool>> updateSession({
+    required String sessionId,
+    required Map<String, dynamic> updates,
+  }) async {
+    try {
+      // Stub success; can be wired to a timetable collection
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'updateSession');
+      return Result.error('Failed to update session: $e');
+    }
+  }
+
+  // Analytics (minimal implementations to support AnalyticsProvider)
+  Future<Result<Map<String, dynamic>>> getPerformanceData() async {
+    try {
+      // Return a structured default dataset; can be enriched later
+      final data = <String, dynamic>{
+        'selectedTimeRange': '7d',
+        'goalsProgress': <String, dynamic>{},
+        'charts': <String, dynamic>{},
+        'learningPatterns': <String, dynamic>{},
+        'subjects': <String, dynamic>{},
+        'distribution': <String, dynamic>{},
+        'streaks': <String, dynamic>{},
+        'performance': <String, dynamic>{},
+        'comparative': <String, dynamic>{},
+        'performanceInsights': <String, dynamic>{},
+        'goalProgress': <String, dynamic>{},
+        'studyHabits': <String, dynamic>{},
+        'achievements': <String, dynamic>{},
+        'studyTimeData': <dynamic>[],
+        'weakAreas': <dynamic>[],
+        'improvementTrends': <dynamic>[],
+      };
+      return Result.success(data);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getPerformanceData');
+      return Result.error('Failed to get performance data: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getAIRecommendations() async {
+    try {
+      // Provide empty recommendations by default
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getAIRecommendations');
+      return Result.error('Failed to get AI recommendations: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> getPerformanceInsights() async {
+    try {
+      // Provide minimal insights structure
+      final insights = <String, dynamic>{
+        'highlights': <dynamic>[],
+        'risks': <dynamic>[],
+        'suggestions': <dynamic>[],
+      };
+      return Result.success(insights);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getPerformanceInsights');
+      return Result.error('Failed to get performance insights: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> exportPerformanceData() async {
+    try {
+      // Reuse performance data as export payload
+      final perf = await getPerformanceData();
+      if (perf.isError) return Result.error(perf.errorMessage!);
+      return Result.success(perf.data!);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'exportPerformanceData');
+      return Result.error('Failed to export performance data: $e');
+    }
+  }
+
+  // Review - provider support
+  Future<Result<List<Map<String, dynamic>>>> getFailedQuestions() async {
+    try {
+      // Return empty list for now; can be wired to DatabaseService with user context
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getFailedQuestions');
+      return Result.error('Failed to get failed questions: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getExamResults({
+    required String userId,
+  }) async {
+    try {
+      // Minimal stub: return empty list; can query completed exams for the user
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getExamResults');
+      return Result.error('Failed to get exam results: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getReviewSessions() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getReviewSessions');
+      return Result.error('Failed to get review sessions: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> startReviewSession({
+    required String sessionId,
+    required List<String> questionIds,
+  }) async {
+    try {
+      // Return a minimal session payload
+      return Result.success(<String, dynamic>{
+        'sessionId': sessionId,
+        'questionIds': questionIds,
+        'status': 'active',
+        'startedAt': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'startReviewSession');
+      return Result.error('Failed to start review session: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> submitReviewAnswers({
+    required String sessionId,
+    required Map<String, dynamic> answers,
+  }) async {
+    try {
+      // Return analysis stub
+      return Result.success(<String, dynamic>{
+        'sessionId': sessionId,
+        'answers': answers['answers'] ?? <dynamic>[],
+        'status': 'completed',
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'submitReviewAnswers');
+      return Result.error('Failed to submit review answers: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> generateRemediationPlan({
+    required List<String> weakAreas,
+  }) async {
+    try {
+      return Result.success(<String, dynamic>{
+        'weakAreas': weakAreas,
+        'plan': <dynamic>[],
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'generateRemediationPlan');
+      return Result.error('Failed to generate remediation plan: $e');
+    }
+  }
+
+  Future<Result<bool>> updateQuestionStatus({
+    required String questionId,
+    required String status,
+  }) async {
+    try {
+      // Stub success
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'updateQuestionStatus');
+      return Result.error('Failed to update question status: $e');
+    }
+  }
+
+  // Study - provider support
+  Future<Result<List<Map<String, dynamic>>>> getRecentStudySessions() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getRecentStudySessions');
+      return Result.error('Failed to get recent study sessions: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> startStudySession({
+    required String userId,
+    required String subjectId,
+    required String type,
+  }) async {
+    try {
+      return Result.success(<String, dynamic>{
+        'id': _generateId(),
+        'userId': userId,
+        'subjectId': subjectId,
+        'type': type,
+        'status': 'active',
+        'startedAt': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'startStudySession');
+      return Result.error('Failed to start study session: $e');
+    }
+  }
+
+  Future<Result<bool>> submitFlashcardRating({
+    required String flashcardId,
+    required String rating,
+  }) async {
+    try {
+      // Determine if answer was perfect
+      final isPerfect = rating == 'easy' || rating == '5';
+      final difficulty = rating == 'hard' ? 1 : (rating == 'medium' ? 2 : 3);
+
+      // Update quest progress for card studied
+      await _questIntegration.onCardStudied(
+        cardId: flashcardId,
+        deckId: 'default',
+        difficulty: difficulty,
+        perfect: isPerfect,
+      );
+
+      // Award XP for studying card
+      await _xpIntegration.awardXP(
+        isPerfect ? XPEventType.perfectCard : XPEventType.cardStudied,
+        context: {
+          'flashcardId': flashcardId,
+          'rating': rating,
+        },
+      );
+
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'submitFlashcardRating');
+      return Result.error('Failed to submit flashcard rating: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> completeStudySession({
+    required String sessionId,
+    required Map<String, dynamic> sessionData,
+  }) async {
+    try {
+      // Extract session metrics
+      final cardsStudied = sessionData['cardsStudied'] as int? ?? 0;
+      final duration = sessionData['duration'] as int? ?? 0;
+      final correctAnswers = sessionData['correctAnswers'] as int? ?? 0;
+      final accuracy =
+          cardsStudied > 0 ? (correctAnswers / cardsStudied) * 100 : 0.0;
+
+      // Update quest progress
+      await _questIntegration.onStudySessionCompleted(
+        sessionId: sessionId,
+        cardsStudied: cardsStudied,
+        duration: duration,
+        accuracy: accuracy,
+      );
+
+      // Award XP for study session
+      await _xpIntegration.awardXP(
+        XPEventType.studySessionCompleted,
+        context: {
+          'sessionId': sessionId,
+          'cardsStudied': cardsStudied,
+          'accuracy': accuracy,
+        },
+      );
+
+      // Award bonus XP for perfect sessions
+      if (accuracy >= 100.0) {
+        await _xpIntegration.awardXP(XPEventType.perfectScore);
+      }
+
+      return Result.success(<String, dynamic>{
+        'id': sessionId,
+        'status': 'completed',
+        'completedAt': DateTime.now().toIso8601String(),
+        ...sessionData,
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'completeStudySession');
+      return Result.error('Failed to complete study session: $e');
+    }
+  }
+
+  Future<Result<String>> createFlashcard({
+    required String front,
+    required String back,
+    required String topic,
+    required String subject,
+    required List<String> tags,
+  }) async {
+    try {
+      // Return generated ID for created flashcard
+      return Result.success(_generateId());
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'createFlashcard');
+      return Result.error('Failed to create flashcard: $e');
+    }
+  }
+
+  // ============================================================================
+  // FLASHCARD BOOKMARKS
+  // ============================================================================
+
+  Future<Result<void>> bookmarkFlashcard({
+    required String userId,
+    required String sessionId,
+    required String flashcardId,
+    required String subject,
+    required String topic,
+  }) async {
+    try {
+      return await _databaseService.setFlashcardBookmark(
+        userId: userId,
+        sessionId: sessionId,
+        flashcardId: flashcardId,
+        subject: subject,
+        topic: topic,
+      );
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'bookmarkFlashcard');
+      return Result.error('Failed to bookmark flashcard: $e');
+    }
+  }
+
+  Future<Result<void>> unbookmarkFlashcard({
+    required String userId,
+    required String sessionId,
+    required String flashcardId,
+  }) async {
+    try {
+      return await _databaseService.removeFlashcardBookmark(
+        userId: userId,
+        sessionId: sessionId,
+        flashcardId: flashcardId,
+      );
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'unbookmarkFlashcard');
+      return Result.error('Failed to remove flashcard bookmark: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> listFlashcardBookmarks({
+    required String userId,
+    String? sessionId,
+  }) async {
+    try {
+      return await _databaseService.listFlashcardBookmarks(
+        userId: userId,
+        sessionId: sessionId,
+      );
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'listFlashcardBookmarks');
+      return Result.error('Failed to list flashcard bookmarks: $e');
+    }
+  }
+
+  // Notifications - provider support
+  Future<void> initializeNotifications() async {
+    // No-op stub for now
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getNotifications() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getNotifications');
+      return Result.error('Failed to get notifications: $e');
+    }
+  }
+
+  Future<Result<bool>> markNotificationAsRead(String notificationId) async {
+    try {
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'markNotificationAsRead');
+      return Result.error('Failed to mark notification as read: $e');
+    }
+  }
+
+  Future<Result<bool>> clearAllNotifications() async {
+    try {
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'clearAllNotifications');
+      return Result.error('Failed to clear notifications: $e');
+    }
+  }
+
+  void setNotificationSettings({required bool enabled}) {
+    // Store settings as needed later; stub now
+  }
+
+  // Achievements - provider support
+  Future<Result<List<Map<String, dynamic>>>> getAchievements() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getAchievements');
+      return Result.error('Failed to get achievements: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getRecentAchievements() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getRecentAchievements');
+      return Result.error('Failed to get recent achievements: $e');
+    }
+  }
+
+  Future<Result<bool>> unlockAchievement({
+    required String achievementId,
+    required String userId,
+  }) async {
+    try {
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'unlockAchievement');
+      return Result.error('Failed to unlock achievement: $e');
+    }
+  }
+
+  // Chat - provider support
+  Future<Result<Map<String, dynamic>>> chatWithTutor({
+    required String message,
+    required String context,
+  }) async {
+    try {
+      // Prefer router if available
+      if (_aiRouter != null) {
+        final req = {
+          'model': 'gpt-4-turbo',
+          'messages': [
+            {
+              'role': 'system',
+              'content':
+                  'You are a helpful, encouraging AI tutor. Keep answers concise, step-by-step, and tailored to students.'
+            },
+            {'role': 'user', 'content': 'Context: $context\nQuestion: $message'}
+          ],
+          'temperature': 0.7,
+          'max_tokens': 800,
+        };
+        final routed = await _aiRouter!.chat(req);
+        if (routed.isSuccess) {
+          final data = routed.data ?? <String, dynamic>{};
+          final content = (data['choices'] is List &&
+                  data['choices'].isNotEmpty &&
+                  data['choices'][0]['message'] != null)
+              ? (data['choices'][0]['message']['content']?.toString() ?? '')
+              : '';
+          return Result.success(<String, dynamic>{
+            'response': content,
+            'context': context,
+            'backend': 'router',
+          });
+        }
+        // fallthrough to fallback
+      }
+
+      // Fallback to dedicated ChatGPT function
+      final legacy = await _chatGPTService.chatWithTutor(
+        question: message,
+        context: context,
+        recentMistakes: const [],
+        notes: null,
+      );
+      if (legacy.isSuccess) {
+        return Result.success(<String, dynamic>{
+          'response': legacy.data ?? '',
+          'context': context,
+          'backend': 'chatgpt_v2',
+        });
+      }
+      return Result.error(legacy.errorMessage ?? 'Failed to get tutor reply');
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'chatWithTutor');
+      return Result.error('Failed to chat with tutor: $e');
+    }
+  }
+
+  Future<Result<List<Map<String, dynamic>>>> getChatHistory() async {
+    try {
+      return Result.success(<Map<String, dynamic>>[]);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getChatHistory');
+      return Result.error('Failed to get chat history: $e');
+    }
+  }
+
+  Future<Result<Map<String, dynamic>>> exportChatHistory() async {
+    try {
+      return Result.success(<String, dynamic>{
+        'messages': <dynamic>[],
+        'exportedAt': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'exportChatHistory');
+      return Result.error('Failed to export chat history: $e');
+    }
+  }
+
+  // Review sessions
+  Future<Result<Map<String, dynamic>>> generateReviewSession({
+    required String userId,
+  }) async {
+    try {
+      final failedRes = await _databaseService.getFailedQuestionsByUser(userId);
+      if (failedRes.isError) return Result.error(failedRes.errorMessage!);
+      final failed = failedRes.data!;
+      if (failed.isEmpty) return Result.error('No failed questions to review');
+      final profileRes = await _databaseService.getStudentProfile(userId);
+      if (profileRes.isError) return Result.error(profileRes.errorMessage!);
+      final profile = profileRes.data;
+      if (profile == null) return Result.error('Student profile not found');
+
+      final ai = await _chatGPTService.generateFailedQuestionsReview(
+        failedQuestions: failed.map((f) => f.toFirestore()).toList(),
+        studentProfile: profile.toFirestore(),
+      );
+      if (ai.isError) return Result.error(ai.errorMessage!);
+      final data = ai.data!;
+      final save = await _databaseService.saveReviewSession(data);
+      if (save.isError) return Result.error(save.errorMessage!);
+      return Result.success(data);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'generateReviewSession');
+      return Result.error('Failed to generate review session: $e');
+    }
+  }
+
+  // Helpers
+  String _generateId() => DateTime.now().millisecondsSinceEpoch.toString();
+
+  Map<String, dynamic> _buildPerformanceHistory(
+      List<FlashcardSession> sessions) {
+    final completed = sessions.where((s) => s.status == 'completed').toList();
+    return {
+      'totalSessions': completed.length,
+      'averageAccuracy': completed.isEmpty
+          ? 0.0
+          : completed.fold<double>(0, (sum, s) => sum + s.accuracy) /
+              completed.length,
+      'totalStudyTime': completed.fold<int>(0, (sum, s) => sum + s.timeSpent),
+      'totalCards': completed.fold<int>(0, (sum, s) => sum + s.totalCards),
+      'totalCorrect':
+          completed.fold<int>(0, (sum, s) => sum + s.correctAnswers),
+      'totalIncorrect':
+          completed.fold<int>(0, (sum, s) => sum + s.incorrectAnswers),
+    };
+  }
+
+  List<Map<String, dynamic>> _buildPendingReviews(List<FailedQuestion> failed) {
+    return failed
+        .where((f) => f.status == 'pending' || f.status == 'reviewing')
+        .map((f) => f.toFirestore())
+        .toList();
+  }
+
+  Map<String, dynamic> _calculateSessionPerformance(
+    FlashcardSession session,
+    List<Map<String, dynamic>> answers,
+  ) {
+    int correct = 0;
+    int incorrect = 0;
+    int totalTime = 0;
+    for (final a in answers) {
+      final ok = a['isCorrect'] == true;
+      if (ok) {
+        correct++;
+      } else {
+        incorrect++;
+      }
+      totalTime += (a['timeSpent'] ?? 0) is int
+          ? (a['timeSpent'] as int? ?? 0)
+          : ((a['timeSpent'] ?? 0) as num).toInt();
+    }
+    final accuracy =
+        (correct + incorrect) > 0 ? correct / (correct + incorrect) : 0.0;
+    return {
+      'correctAnswers': correct,
+      'incorrectAnswers': incorrect,
+      'accuracy': accuracy,
+      'timeSpent': totalTime,
+      'performanceData': {
+        'averageTimePerCard':
+            (correct + incorrect) > 0 ? totalTime / (correct + incorrect) : 0,
+      },
+    };
+  }
+
+  Future<Map<String, dynamic>> _getStudentProfileMap(String userId) async {
+    final res = await _databaseService.getStudentProfile(userId);
+    if (res.isError || res.data == null) return {};
+    return res.data!.toFirestore();
+  }
+
+  Future<void> _saveFailedQuestions(
+    FlashcardSession session,
+    List<Map<String, dynamic>> answers,
+    Map<String, dynamic> analysis,
+  ) async {
+    final failed = analysis['failedQuestions'] as List<dynamic>? ?? [];
+    for (final f in failed) {
+      final q = FailedQuestion(
+        id: _generateId(),
+        userId: session.userId,
+        questionId: f['questionId'] ?? '',
+        question: f['question'] ?? '',
+        correctAnswer: f['correctAnswer'] ?? '',
+        userAnswer: f['studentAnswer'] ?? '',
+        topic: session.topic,
+        difficulty: f['difficulty'] ?? 'medium',
+        points: f['points'] ?? 0,
+        explanation: f['explanation'] ?? '',
+        examId: '',
+        subject: session.subject,
+        attemptCount: 1,
+        firstFailedAt: DateTime.now(),
+        lastAttemptedAt: DateTime.now(),
+        status: 'pending',
+        priority: 5,
+        urgency: 'medium',
+        importance: 'moderate',
+        reason: 'Failed in flashcard session',
+        estimatedTimeToMaster: 15,
+        relatedConcepts: [],
+        performanceHistory: {},
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      await _databaseService.saveFailedQuestion(q);
+    }
+  }
+
+  Future<void> _saveFailedQuestionsFromExam(
+    Exam exam,
+    Map<String, dynamic> analysis,
+  ) async {
+    final failed = analysis['failedQuestions'] as List<dynamic>? ?? [];
+    for (final f in failed) {
+      final q = FailedQuestion(
+        id: _generateId(),
+        userId: exam.userId,
+        questionId: f['questionId'] ?? '',
+        question: f['question'] ?? '',
+        correctAnswer: f['correctAnswer'] ?? '',
+        userAnswer: f['studentAnswer'] ?? '',
+        topic: f['topic'] ?? '',
+        difficulty: f['difficulty'] ?? 'medium',
+        points: f['points'] ?? 0,
+        explanation: f['explanation'] ?? '',
+        examId: exam.id,
+        subject: exam.subject,
+        attemptCount: 1,
+        firstFailedAt: DateTime.now(),
+        lastAttemptedAt: DateTime.now(),
+        status: 'pending',
+        priority: 5,
+        urgency: 'medium',
+        importance: 'moderate',
+        reason: 'Failed in exam',
+        estimatedTimeToMaster: 15,
+        relatedConcepts: [],
+        performanceHistory: {},
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+      await _databaseService.saveFailedQuestion(q);
+    }
+  }
+}

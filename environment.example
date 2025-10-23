@@ -1,0 +1,36 @@
+# Flaire App Environment Configuration
+# Copy this file to .env and fill in your actual values
+
+# Firebase Configuration
+FIREBASE_PROJECT_ID=maxx-a1e63
+FIREBASE_API_KEY=your-AIzaSyAzsoxknpYyz2ay-WCxyIl_simdNuGnPR4
+FIREBASE_AUTH_DOMAIN=your-maxx-a1e63.firebaseapp.com
+FIREBASE_STORAGE_BUCKET=maxx-a1e63.firebasestorage.com
+
+# OpenAI Configuration
+OPENAI_API_KEY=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
+
+# Security Configuration
+ENCRYPTION_KEY=0fMTnwhyV+pD78anBKo4nP8bVZ11s2+agKFjYUqPQg8=
+JWT_SECRET=8q86quOQsOu1NCTqumR851XA5qVpvDPMo7wLiiUJ2VQ=
+
+
+# Feature Flags
+ANALYTICS_ENABLED=true
+CRASHLYTICS_ENABLED=true
+ENABLE_LOGGING=true
+ENABLE_DEBUG_LOGGING=true
+
+# Rate Limiting
+API_RATE_LIMIT=100
+AI_RATE_LIMIT=20
+
+# Timeouts (in seconds)
+API_TIMEOUT_SECONDS=30
+AI_TIMEOUT_SECONDS=60
+
+# File Upload Limits
+MAX_FILE_SIZE_MB=10
+
+# Development/Testing
+TESTING=false

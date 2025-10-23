@@ -1,0 +1,295 @@
+# 🔄 SUBSCRIPTION FLOW - VISUAL DIAGRAM
+
+```
+┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓
+┃              CURRENT STATUS: SYSTEM BUILT BUT NOT CONNECTED         ┃
+┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
+
+                        ┌─────────────────────┐
+                        │   USER DOWNLOADS    │
+                        │   FLAIRE APP        │
+                        └──────────┬──────────┘
+                                   │
+                                   ▼
+                        ┌─────────────────────┐
+                        │  Creates Account    │
+                        │  (Firebase Auth)    │
+                        └──────────┬──────────┘
+                                   │
+                                   ▼
+         ╔════════════════════════════════════════════════════════╗
+         ║           🔍 SUBSCRIPTION CHECK NEEDED HERE            ║
+         ║              (Currently Missing!)                      ║
+         ╚════════════════════════════════════════════════════════╝
+                                   │
+                    ┌──────────────┴──────────────┐
+                    │                             │
+                    ▼                             ▼
+         ┌──────────────────┐          ┌──────────────────┐
+         │  NEW USER        │          │  EXISTING USER   │
+         │  (No sub record) │          │  (Has sub record)│
+         └────────┬─────────┘          └────────┬─────────┘
+                  │                              │
+                  ▼                              ▼
+         ┌──────────────────┐          ┌──────────────────┐
+         │ isEligibleFor    │          │ Check subscription│
+         │ Trial()?         │          │ .isActive?       │
+         │                  │          │                  │
+         │ ✅ YES           │          │ IF YES:          │
+         │ → Start trial    │          │   → Continue     │
+         │                  │          │                  │
+         │ ❌ NO            │          │ IF NO:           │
+         │ → Show paywall   │          │   → Show paywall │
+         └────────┬─────────┘          └────────┬─────────┘
+                  │                              │
+                  └──────────────┬───────────────┘
+                                 │
+                                 ▼
+                      ┌──────────────────┐
+                      │  TRIAL ACTIVE    │
+                      │  (7 days)        │
+                      └────────┬─────────┘
+                               │
+           ┌───────────────────┼───────────────────┐
+           │                   │                   │
+           ▼                   ▼                   ▼
+    ┌────────────┐      ┌────────────┐      ┌────────────┐
+    │  DAY 1-4   │      │  DAY 5-6   │      │   DAY 7    │
+    │            │      │            │      │            │
+    │ Full Access│      │ Show Banner│      │ Show Urgent│
+    │ No warnings│      │ "2 days    │      │ Banner     │
+    │            │      │  left"     │      │ "Last day!"│
+    └────────────┘      └────────────┘      └─────┬──────┘
+                                                   │
+                                                   ▼
+                                            ┌─────────────┐
+                                            │   DAY 8     │
+                                            │   (Expired) │
+                                            └──────┬──────┘
+                                                   │
+                                                   ▼
+                            ╔═══════════════════════════════════╗
+                            ║     🔒 FULL-SCREEN PAYWALL        ║
+                            ║                                   ║
+                            ║  "Your trial has ended"           ║
+                            ║  "Subscribe to continue"          ║
+                            ║                                   ║
+                            ║  [View Plans] → PricingPage       ║
+                            ║                                   ║
+                            ║  ❌ Can't dismiss                 ║
+                            ║  ❌ Can't use app                 ║
+                            ║  ❌ Must subscribe                ║
+                            ╚═══════════════════════════════════╝
+                                                   │
+                                                   ▼
+                                        ┌──────────────────┐
+                                        │  User Subscribes │
+                                        │  via Pricing     │
+                                        │  Page            │
+                                        └────────┬─────────┘
+                                                 │
+                                                 ▼
+                                        ┌──────────────────┐
+                                        │ ✅ Full Access   │
+                                        │ (Paid)           │
+                                        └──────────────────┘
+
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                        📋 WHAT YOU HAVE NOW
+
+✅ Backend Services (100% Complete):
+   ├─ SubscriptionManagementService
+   ├─ StripePaymentService  
+   ├─ FlutterwavePaymentService
+   ├─ Trial creation: startFreeTrial()
+   ├─ Trial check: isEligibleForTrial()
+   ├─ Subscription check: hasActiveSubscription()
+   └─ Expiry check: checkExpiredSubscriptions()
+
+✅ UI Components (100% Complete):
+   ├─ PricingPage (4 plans, beautiful UI)
+   ├─ Payment provider selection
+   ├─ Success/error dialogs
+   └─ Loading states
+
+✅ Payment Processing (100% Complete):
+   ├─ Stripe integration
+   ├─ Flutterwave integration
+   ├─ Transaction tracking
+   └─ Webhook support
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                      ❌ WHAT'S MISSING
+
+❌ Integration with App Flow:
+   ├─ No subscription check in DashboardScreen
+   ├─ No auto-trial activation for new users
+   ├─ No paywall when trial expires
+   ├─ No feature gating for premium features
+   └─ No trial ending warnings
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                    🔧 HOW TO FIX (3 Steps)
+
+┌────────────────────────────────────────────────────────────────┐
+│ STEP 1: Add Subscription Check to Dashboard                    │
+├────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  File: lib/screens/dashboard/dashboard_screen.dart            │
+│                                                                 │
+│  Add to initState():                                           │
+│  ┌──────────────────────────────────────────────┐             │
+│  │ @override                                     │             │
+│  │ void initState() {                            │             │
+│  │   super.initState();                          │             │
+│  │   _checkAndInitializeSubscription(); // NEW!  │             │
+│  │ }                                              │             │
+│  └──────────────────────────────────────────────┘             │
+│                                                                 │
+│  This will:                                                     │
+│  • Auto-start trial for new users                              │
+│  • Check trial status                                          │
+│  • Show paywall if expired                                     │
+│  • Show warnings when trial ending                             │
+│                                                                 │
+│  ⏱️  Time: 30 minutes                                          │
+│  📄 Lines of code: ~80                                         │
+└────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────┐
+│ STEP 2: Add Feature Gating (Lock Premium Features)             │
+├────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  Wrap premium features:                                         │
+│  ┌──────────────────────────────────────────────┐             │
+│  │ if (!hasActiveSubscription) {                 │             │
+│  │   return PremiumLockedWidget();               │             │
+│  │ }                                              │             │
+│  │ return YourPremiumFeature();                  │             │
+│  └──────────────────────────────────────────────┘             │
+│                                                                 │
+│  Features to gate:                                              │
+│  • AI Tutor (unlimited)                                        │
+│  • Advanced analytics                                          │
+│  • Battle mode                                                 │
+│  • Group study                                                 │
+│  • Offline mode                                                │
+│                                                                 │
+│  ⏱️  Time: 1 hour                                              │
+│  📄 Lines of code: ~20 per feature                             │
+└────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────┐
+│ STEP 3: Add Pricing Route                                      │
+├────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  File: lib/navigation/app_router.dart                         │
+│                                                                 │
+│  Add:                                                           │
+│  ┌──────────────────────────────────────────────┐             │
+│  │ static const String pricingRoute = '/pricing';│             │
+│  │                                                │             │
+│  │ case pricingRoute:                             │             │
+│  │   return MaterialPageRoute(                    │             │
+│  │     builder: (_) => PricingPage(...),          │             │
+│  │   );                                            │             │
+│  └──────────────────────────────────────────────┘             │
+│                                                                 │
+│  ⏱️  Time: 10 minutes                                          │
+│  📄 Lines of code: ~15                                         │
+└────────────────────────────────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                    ⏱️  TOTAL TIME ESTIMATE
+
+┌─────────────────────────────────────────┐
+│  Minimum (Functional):   1-2 hours      │
+│  Recommended (Polished): 3-4 hours      │
+│  Advanced (Complete):    1 day          │
+└─────────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                    🎯 TESTING CHECKLIST
+
+Day 1: New User Flow
+┌──────────────────────────────────────────┐
+│ □ Create new account                     │
+│ □ Trial auto-starts (check Firebase)    │
+│ □ Welcome dialog shows                   │
+│ □ All features accessible               │
+└──────────────────────────────────────────┘
+
+Day 5: Warning Flow
+┌──────────────────────────────────────────┐
+│ □ Banner shows "2 days left"            │
+│ □ "View Plans" button works             │
+│ □ Can still use app                     │
+└──────────────────────────────────────────┘
+
+Day 7: Urgent Warning
+┌──────────────────────────────────────────┐
+│ □ Urgent banner shows                    │
+│ □ "Subscribe Now" button works          │
+│ □ Can still use app                     │
+└──────────────────────────────────────────┘
+
+Day 8: Paywall
+┌──────────────────────────────────────────┐
+│ □ Full-screen paywall appears           │
+│ □ Can't dismiss                          │
+│ □ Can't access app features             │
+│ □ "View Plans" shows pricing page       │
+└──────────────────────────────────────────┘
+
+After Subscribe:
+┌──────────────────────────────────────────┐
+│ □ Payment processes                      │
+│ □ Subscription activates                 │
+│ □ Paywall disappears                     │
+│ □ Full access restored                   │
+└──────────────────────────────────────────┘
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                    📝 CODE REFERENCE FILES
+
+Main Integration Guide:
+├─ SUBSCRIPTION_TRIAL_FLOW_GUIDE.md (This file)
+├─ SUBSCRIPTION_SYSTEM_COMPLETE.md
+├─ SUBSCRIPTION_INTEGRATION_GUIDE.md
+└─ SUBSCRIPTION_QUICK_REFERENCE.md
+
+Service Files (Already Complete):
+├─ lib/services/subscription_management_service.dart
+├─ lib/services/stripe_payment_service.dart
+├─ lib/services/flutterwave_payment_service.dart
+├─ lib/models/subscription_models.dart
+└─ lib/models/subscription_enums.dart
+
+UI Files (Already Complete):
+└─ lib/screens/pricing_page.dart
+
+Files You Need to Edit:
+├─ lib/screens/dashboard/dashboard_screen.dart (Main integration)
+├─ lib/navigation/app_router.dart (Add pricing route)
+└─ Any premium feature screens (Add gating)
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+                    🚀 QUICK START
+
+Want me to implement this for you right now?
+
+Just say: "Yes, add subscription check to dashboard"
+
+I'll add the code to your DashboardScreen and get you up and
+running with automatic trial activation and paywall in 5 minutes!
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+```

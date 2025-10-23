@@ -1,0 +1,649 @@
+import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter_tts/flutter_tts.dart';
+import 'package:audioplayers/audioplayers.dart';
+import 'package:flutter/foundation.dart' show VoidCallback;
+import '../models/audio_learning.dart';
+import '../utils/logger.dart';
+
+/// Audio learning service for podcast integration, audio flashcards, and text-to-speech
+class AudioLearningService {
+  factory AudioLearningService() => _instance;
+  AudioLearningService._internal();
+  static final AudioLearningService _instance =
+      AudioLearningService._internal();
+
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FlutterTts _flutterTts = FlutterTts();
+  final AudioPlayer _audioPlayer = AudioPlayer();
+
+  bool _isInitialized = false;
+  bool _isPlaying = false;
+  String? _currentAudioUrl;
+  StreamSubscription<Duration>? _positionSubscription;
+  StreamSubscription<Duration>? _durationSubscription;
+
+  /// Initialize audio learning service
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    try {
+      // Initialize text-to-speech
+      await _flutterTts.setLanguage('en-US');
+      await _flutterTts.setSpeechRate(0.5);
+      await _flutterTts.setVolume(1.0);
+      await _flutterTts.setPitch(1.0);
+
+      // Set up TTS completion handler
+      _flutterTts.setCompletionHandler(() {
+        _isPlaying = false;
+      });
+
+      // Initialize audio player
+      await _audioPlayer.setReleaseMode(ReleaseMode.stop);
+
+      _isInitialized = true;
+      Logger.info('Audio learning service initialized successfully');
+    } catch (e) {
+      Logger.error('Error initializing audio learning service: $e');
+      rethrow;
+    }
+  }
+
+  /// Convert text to speech
+  Future<void> speakText({
+    required String text,
+    String language = 'en-US',
+    double rate = 0.5,
+    double volume = 1.0,
+    double pitch = 1.0,
+  }) async {
+    try {
+      if (!_isInitialized) {
+        await initialize();
+      }
+
+      await _flutterTts.setLanguage(language);
+      await _flutterTts.setSpeechRate(rate);
+      await _flutterTts.setVolume(volume);
+      await _flutterTts.setPitch(pitch);
+
+      _isPlaying = true;
+      await _flutterTts.speak(text);
+    } catch (e) {
+      Logger.error('Error speaking text: $e');
+      _isPlaying = false;
+    }
+  }
+
+  /// Stop speech
+  Future<void> stopSpeech() async {
+    try {
+      await _flutterTts.stop();
+      _isPlaying = false;
+    } catch (e) {
+      Logger.error('Error stopping speech: $e');
+    }
+  }
+
+  /// Pause speech
+  Future<void> pauseSpeech() async {
+    try {
+      await _flutterTts.pause();
+    } catch (e) {
+      Logger.error('Error pausing speech: $e');
+    }
+  }
+
+  /// Resume speech
+  Future<void> resumeSpeech() async {
+    try {
+      await _flutterTts.speak('');
+    } catch (e) {
+      Logger.error('Error resuming speech: $e');
+    }
+  }
+
+  /// Create audio flashcard
+  Future<AudioFlashcard> createAudioFlashcard({
+    required String question,
+    required String answer,
+    required String subject,
+    String? questionAudioUrl,
+    String? answerAudioUrl,
+  }) async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        throw Exception('User not authenticated');
+      }
+
+      // Generate audio if URLs not provided
+      questionAudioUrl ??= await _generateAudioFromText(question);
+      answerAudioUrl ??= await _generateAudioFromText(answer);
+
+      final audioFlashcard = AudioFlashcard(
+        id: 'audio_flashcard_${DateTime.now().millisecondsSinceEpoch}',
+        userId: userId,
+        question: question,
+        answer: answer,
+        subject: subject,
+        questionAudioUrl: questionAudioUrl,
+        answerAudioUrl: answerAudioUrl,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      // Save to Firestore
+      await _firestore
+          .collection('audio_flashcards')
+          .doc(audioFlashcard.id)
+          .set(audioFlashcard.toMap());
+
+      return audioFlashcard;
+    } catch (e) {
+      Logger.error('Error creating audio flashcard: $e');
+      rethrow;
+    }
+  }
+
+  /// Play audio flashcard
+  Future<void> playAudioFlashcard({
+    required AudioFlashcard flashcard,
+    required bool playQuestion,
+    VoidCallback? onComplete,
+  }) async {
+    try {
+      final audioUrl =
+          playQuestion ? flashcard.questionAudioUrl : flashcard.answerAudioUrl;
+      if (audioUrl == null) {
+        // Fallback to TTS
+        final text = playQuestion ? flashcard.question : flashcard.answer;
+        await speakText(text: text);
+        onComplete?.call();
+        return;
+      }
+
+      await _playAudioFromUrl(audioUrl, onComplete: onComplete);
+    } catch (e) {
+      Logger.error('Error playing audio flashcard: $e');
+      // Fallback to TTS
+      final text = playQuestion ? flashcard.question : flashcard.answer;
+      await speakText(text: text);
+      onComplete?.call();
+    }
+  }
+
+  /// Create audio note
+  Future<AudioNote> createAudioNote({
+    required String title,
+    required String content,
+    required String subject,
+    String? audioUrl,
+  }) async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        throw Exception('User not authenticated');
+      }
+
+      // Generate audio if URL not provided
+      audioUrl ??= await _generateAudioFromText(content);
+
+      final audioNote = AudioNote(
+        id: 'audio_note_${DateTime.now().millisecondsSinceEpoch}',
+        userId: userId,
+        title: title,
+        content: content,
+        subject: subject,
+        audioUrl: audioUrl,
+        duration: 0, // Will be calculated when audio is generated
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      );
+
+      // Save to Firestore
+      await _firestore
+          .collection('audio_notes')
+          .doc(audioNote.id)
+          .set(audioNote.toMap());
+
+      return audioNote;
+    } catch (e) {
+      Logger.error('Error creating audio note: $e');
+      rethrow;
+    }
+  }
+
+  /// Play audio note
+  Future<void> playAudioNote({
+    required AudioNote note,
+    VoidCallback? onComplete,
+  }) async {
+    try {
+      if (note.audioUrl != null) {
+        await _playAudioFromUrl(note.audioUrl!, onComplete: onComplete);
+      } else {
+        // Fallback to TTS
+        await speakText(text: note.content);
+        onComplete?.call();
+      }
+    } catch (e) {
+      Logger.error('Error playing audio note: $e');
+      // Fallback to TTS
+      await speakText(text: note.content);
+      onComplete?.call();
+    }
+  }
+
+  /// Get podcast recommendations
+  Future<List<PodcastRecommendation>> getPodcastRecommendations({
+    required String subject,
+    int limit = 10,
+  }) async {
+    try {
+      // Get recommendations from Firestore
+      final snapshot = await _firestore
+          .collection('podcast_recommendations')
+          .where('subjects', arrayContains: subject)
+          .limit(limit)
+          .get();
+
+      final recommendations = snapshot.docs
+          .map((doc) => PodcastRecommendation.fromFirestore(doc))
+          .toList();
+
+      // If no recommendations found, generate some default ones
+      if (recommendations.isEmpty) {
+        return _getDefaultPodcastRecommendations(subject);
+      }
+
+      return recommendations;
+    } catch (e) {
+      Logger.error('Error getting podcast recommendations: $e');
+      return _getDefaultPodcastRecommendations(subject);
+    }
+  }
+
+  /// Add podcast to favorites
+  Future<void> addPodcastToFavorites({
+    required String podcastId,
+    required String title,
+    required String url,
+    required String subject,
+  }) async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        throw Exception('User not authenticated');
+      }
+
+      final favorite = PodcastFavorite(
+        id: 'favorite_${DateTime.now().millisecondsSinceEpoch}',
+        userId: userId,
+        podcastId: podcastId,
+        title: title,
+        url: url,
+        subject: subject,
+        addedAt: DateTime.now(),
+      );
+
+      await _firestore
+          .collection('podcast_favorites')
+          .doc(favorite.id)
+          .set(favorite.toMap());
+    } catch (e) {
+      Logger.error('Error adding podcast to favorites: $e');
+      rethrow;
+    }
+  }
+
+  /// Get user's podcast favorites
+  Future<List<PodcastFavorite>> getPodcastFavorites() async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        return [];
+      }
+
+      final snapshot = await _firestore
+          .collection('podcast_favorites')
+          .where('userId', isEqualTo: userId)
+          .orderBy('addedAt', descending: true)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => PodcastFavorite.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error getting podcast favorites: $e');
+      return [];
+    }
+  }
+
+  /// Create audio study session
+  Future<AudioStudySession> createAudioStudySession({
+    required String subject,
+    required List<String> contentIds,
+    required String sessionType, // 'flashcards', 'notes', 'podcast'
+  }) async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        throw Exception('User not authenticated');
+      }
+
+      final session = AudioStudySession(
+        id: 'audio_session_${DateTime.now().millisecondsSinceEpoch}',
+        userId: userId,
+        subject: subject,
+        contentIds: contentIds,
+        sessionType: sessionType,
+        currentIndex: 0,
+        isActive: true,
+        startTime: DateTime.now(),
+        endTime: null,
+        totalDuration: 0,
+        completedItems: 0,
+      );
+
+      await _firestore
+          .collection('audio_study_sessions')
+          .doc(session.id)
+          .set(session.toMap());
+
+      return session;
+    } catch (e) {
+      Logger.error('Error creating audio study session: $e');
+      rethrow;
+    }
+  }
+
+  /// Play audio study session
+  Future<void> playAudioStudySession({
+    required AudioStudySession session,
+    required Function(int) onProgress,
+    required VoidCallback onComplete,
+  }) async {
+    try {
+      for (int i = session.currentIndex; i < session.contentIds.length; i++) {
+        final contentId = session.contentIds[i];
+
+        // Update session progress
+        await _updateSessionProgress(session.id, i);
+        onProgress(i);
+
+        // Play content based on session type
+        switch (session.sessionType) {
+          case 'flashcards':
+            await _playAudioFlashcardById(contentId);
+            break;
+          case 'notes':
+            await _playAudioNoteById(contentId);
+            break;
+          case 'podcast':
+            await _playPodcastById(contentId);
+            break;
+        }
+
+        // Wait for content to finish playing
+        await Future.delayed(const Duration(seconds: 2));
+      }
+
+      // Complete session
+      await _completeAudioStudySession(session.id);
+      onComplete();
+    } catch (e) {
+      Logger.error('Error playing audio study session: $e');
+      rethrow;
+    }
+  }
+
+  /// Get audio learning analytics
+  Future<AudioLearningAnalytics> getAudioLearningAnalytics() async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        return AudioLearningAnalytics.empty();
+      }
+
+      // Get audio flashcards count
+      final flashcardsSnapshot = await _firestore
+          .collection('audio_flashcards')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      // Get audio notes count
+      final notesSnapshot = await _firestore
+          .collection('audio_notes')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      // Get audio study sessions
+      final sessionsSnapshot = await _firestore
+          .collection('audio_study_sessions')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      // Get podcast favorites count
+      final favoritesSnapshot = await _firestore
+          .collection('podcast_favorites')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      return AudioLearningAnalytics(
+        totalAudioFlashcards: flashcardsSnapshot.docs.length,
+        totalAudioNotes: notesSnapshot.docs.length,
+        totalAudioSessions: sessionsSnapshot.docs.length,
+        totalPodcastFavorites: favoritesSnapshot.docs.length,
+        totalListeningTime: _calculateTotalListeningTime(sessionsSnapshot.docs),
+        averageSessionDuration:
+            _calculateAverageSessionDuration(sessionsSnapshot.docs),
+        mostListenedSubject: _getMostListenedSubject(sessionsSnapshot.docs),
+        lastActivity: _getLastActivity(sessionsSnapshot.docs),
+      );
+    } catch (e) {
+      Logger.error('Error getting audio learning analytics: $e');
+      return AudioLearningAnalytics.empty();
+    }
+  }
+
+  // Private helper methods
+  Future<String> _generateAudioFromText(String text) async {
+    try {
+      // Use the built-in TTS to generate audio
+      // Return a special marker URL that indicates TTS should be used
+      // The actual TTS will be handled by the speakText method
+      return 'tts://internal/${Uri.encodeComponent(text)}';
+    } catch (e) {
+      Logger.error('Error generating audio from text: $e');
+      return '';
+    }
+  }
+
+  Future<void> _playAudioFromUrl(String url, {VoidCallback? onComplete}) async {
+    try {
+      _isPlaying = true;
+      _currentAudioUrl = url;
+
+      // Check if this is a TTS URL
+      if (url.startsWith('tts://internal/')) {
+        // Extract text from URL
+        final encodedText = url.substring('tts://internal/'.length);
+        final text = Uri.decodeComponent(encodedText);
+
+        // Use TTS to speak the text
+        await speakText(text: text);
+
+        // Call completion callback when done
+        _flutterTts.setCompletionHandler(() {
+          _isPlaying = false;
+          _currentAudioUrl = null;
+          onComplete?.call();
+        });
+      } else {
+        // Play from regular URL
+        await _audioPlayer.play(UrlSource(url));
+
+        // Listen for completion
+        _audioPlayer.onPlayerComplete.listen((event) {
+          _isPlaying = false;
+          _currentAudioUrl = null;
+          onComplete?.call();
+        });
+      }
+    } catch (e) {
+      Logger.error('Error playing audio from URL: $e');
+      _isPlaying = false;
+      _currentAudioUrl = null;
+      onComplete?.call();
+    }
+  }
+
+  Future<void> _playAudioFlashcardById(String id) async {
+    try {
+      final doc = await _firestore.collection('audio_flashcards').doc(id).get();
+      if (doc.exists) {
+        final flashcard = AudioFlashcard.fromFirestore(doc);
+        await playAudioFlashcard(flashcard: flashcard, playQuestion: true);
+      }
+    } catch (e) {
+      Logger.error('Error playing audio flashcard by ID: $e');
+    }
+  }
+
+  Future<void> _playAudioNoteById(String id) async {
+    try {
+      final doc = await _firestore.collection('audio_notes').doc(id).get();
+      if (doc.exists) {
+        final note = AudioNote.fromFirestore(doc);
+        await playAudioNote(note: note);
+      }
+    } catch (e) {
+      Logger.error('Error playing audio note by ID: $e');
+    }
+  }
+
+  Future<void> _playPodcastById(String id) async {
+    try {
+      final doc =
+          await _firestore.collection('podcast_favorites').doc(id).get();
+      if (doc.exists) {
+        final favorite = PodcastFavorite.fromFirestore(doc);
+        await _playAudioFromUrl(favorite.url);
+      }
+    } catch (e) {
+      Logger.error('Error playing podcast by ID: $e');
+    }
+  }
+
+  Future<void> _updateSessionProgress(
+      String sessionId, int currentIndex) async {
+    try {
+      await _firestore
+          .collection('audio_study_sessions')
+          .doc(sessionId)
+          .update({
+        'currentIndex': currentIndex,
+        'completedItems': currentIndex,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      Logger.error('Error updating session progress: $e');
+    }
+  }
+
+  Future<void> _completeAudioStudySession(String sessionId) async {
+    try {
+      await _firestore
+          .collection('audio_study_sessions')
+          .doc(sessionId)
+          .update({
+        'isActive': false,
+        'endTime': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      Logger.error('Error completing audio study session: $e');
+    }
+  }
+
+  List<PodcastRecommendation> _getDefaultPodcastRecommendations(
+      String subject) {
+    // Return empty list - podcasts should come from Firestore only
+    // UI should handle empty state appropriately
+    return [];
+  }
+
+  int _calculateTotalListeningTime(List<QueryDocumentSnapshot> sessions) {
+    int totalTime = 0;
+    for (final doc in sessions) {
+      final data = doc.data() as Map<String, dynamic>;
+      final int duration = (data['totalDuration'] as num?)?.toInt() ?? 0;
+      totalTime += duration;
+    }
+    return totalTime;
+  }
+
+  double _calculateAverageSessionDuration(
+      List<QueryDocumentSnapshot> sessions) {
+    if (sessions.isEmpty) return 0.0;
+
+    int totalTime = 0;
+    for (final doc in sessions) {
+      final data = doc.data() as Map<String, dynamic>;
+      final int duration = (data['totalDuration'] as num?)?.toInt() ?? 0;
+      totalTime += duration;
+    }
+
+    return totalTime / sessions.length;
+  }
+
+  String _getMostListenedSubject(List<QueryDocumentSnapshot> sessions) {
+    final subjectCounts = <String, int>{};
+
+    for (final doc in sessions) {
+      final data = doc.data() as Map<String, dynamic>;
+      final subject = data['subject'] ?? 'Unknown';
+      subjectCounts[subject] = (subjectCounts[subject] ?? 0) + 1;
+    }
+
+    if (subjectCounts.isEmpty) return 'None';
+
+    return subjectCounts.entries
+        .reduce((a, b) => a.value > b.value ? a : b)
+        .key;
+  }
+
+  DateTime _getLastActivity(List<QueryDocumentSnapshot> sessions) {
+    if (sessions.isEmpty) return DateTime.now();
+
+    DateTime lastActivity = DateTime.fromMillisecondsSinceEpoch(0);
+
+    for (final doc in sessions) {
+      final data = doc.data() as Map<String, dynamic>;
+      final updatedAt = (data['updatedAt'] as Timestamp).toDate();
+      if (updatedAt.isAfter(lastActivity)) {
+        lastActivity = updatedAt;
+      }
+    }
+
+    return lastActivity;
+  }
+
+  /// Check if audio is currently playing
+  bool get isPlaying => _isPlaying;
+
+  /// Get current audio URL
+  String? get currentAudioUrl => _currentAudioUrl;
+
+  /// Dispose resources
+  void dispose() {
+    _positionSubscription?.cancel();
+    _durationSubscription?.cancel();
+    _audioPlayer.dispose();
+    _flutterTts.stop();
+  }
+}

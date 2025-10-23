@@ -1,0 +1,1 @@
+This package/location is deprecated. MainActivity was moved to com.example.axiora to match applicationId/namespace in Gradle and google-services.json. The old class was removed to avoid duplicate Activity issues.

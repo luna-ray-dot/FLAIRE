@@ -1,0 +1,109 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:hive_flutter/hive_flutter.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+
+import 'app.dart';
+import 'config/environment_config.dart';
+import 'config/firebase_config.dart';
+import 'core/error/error_handler.dart';
+import 'core/cache/enhanced_cache_service.dart';
+import 'services/notification_service.dart';
+import 'services/offline_service.dart';
+import 'services/analytics_service.dart';
+import 'services/error_tracking_service.dart';
+import 'services/sound_service.dart';
+import 'services/notifications/notification_service.dart'
+    as advanced_notifications;
+import 'services/background_notification_scheduler.dart';
+
+Future<void> main() async {
+  runZonedGuarded<Future<void>>(() async {
+    WidgetsFlutterBinding.ensureInitialized();
+
+    // ✅ Load .env.development before anything else
+    await dotenv.load(fileName: '.env.development');
+    print('Loaded ENV: ${dotenv.env['FIREBASE_PROJECT_ID']}'); // quick check
+
+    try {
+      // Initialize global error handler
+      GlobalErrorHandler().initialize();
+
+      // Set up Crashlytics
+      await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
+
+      // Pass all uncaught "fatal" errors from the framework to Crashlytics
+      FlutterError.onError = (errorDetails) {
+        FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
+      };
+
+      // Pass all uncaught asynchronous errors that aren't handled by the Flutter framework to Crashlytics
+      PlatformDispatcher.instance.onError = (error, stack) {
+        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+        return true;
+      };
+
+      // Validate environment configuration
+      EnvironmentConfig.validate(); // can read from dotenv inside
+
+      // Initialize Firebase using your config
+      await FirebaseConfig.initialize();
+
+      // Initialize Hive for local storage
+      await Hive.initFlutter();
+
+      // Initialize enhanced cache service
+      EnhancedCacheService.instance.initialize();
+
+      // Initialize core services
+      final notificationService = NotificationService();
+      final offlineService = OfflineService();
+      final analyticsService = AnalyticsService();
+      final errorTrackingService = ErrorTrackingService();
+      final soundService = SoundService();
+
+      // Initialize services
+      await notificationService.initialize();
+      await offlineService.initialize();
+      await analyticsService.initialize();
+      await errorTrackingService.initialize();
+      await soundService.initialize();
+
+      // Initialize advanced notification service
+      await advanced_notifications.NotificationService.initialize();
+
+      // Initialize background notification scheduler
+      await BackgroundNotificationScheduler.initialize();
+      await BackgroundNotificationScheduler.registerPeriodicTasks();
+
+      runApp(const FlaireApp());
+    } catch (e, stack) {
+      // Handle initialization errors with proper error reporting
+      GlobalErrorHandler().handleError(
+        e,
+        context: 'App initialization',
+        fatal: true,
+      );
+
+      // Record in Crashlytics
+      FirebaseCrashlytics.instance.recordError(e, stack, fatal: true);
+
+      // Show error screen
+      runApp(
+        MaterialApp(
+          theme: ThemeData.light(),
+          home: const Scaffold(
+            body: Center(
+              child: Text('Failed to initialize app. Please try again.'),
+            ),
+          ),
+        ),
+      );
+    }
+  }, (error, stack) {
+    // Catch errors that occur outside of the Flutter framework
+    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+  });
+}

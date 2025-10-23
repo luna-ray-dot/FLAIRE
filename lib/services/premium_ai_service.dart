@@ -1,0 +1,618 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+import 'package:dio/dio.dart';
+import 'package:path_provider/path_provider.dart';
+import '../config/ai_config.dart';
+import '../utils/logger.dart';
+import 'ceat/ceat_engine_service.dart';
+import '../models/ceat/emotional_state.dart';
+import '../models/ceat/pedagogy_style.dart';
+
+class PremiumAIService {
+  late final Dio _dio;
+  late final Dio _huggingFaceDio;
+  late final Dio _youtubeDio;
+  late final Dio _geminiDio;
+  final CEATEngineService _ceatEngine = CEATEngineService();
+
+  PremiumAIService() {
+    _dio = Dio(BaseOptions(
+      baseUrl: AIConfig.openAIBaseUrl,
+      headers: {
+        'Authorization': 'Bearer ${AIConfig.openAIKey}',
+        'Content-Type': 'application/json',
+      },
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(minutes: 5),
+    ));
+
+    _huggingFaceDio = Dio(BaseOptions(
+      baseUrl: AIConfig.huggingFaceBaseUrl,
+      headers: {
+        'Authorization': 'Bearer ${AIConfig.huggingFaceKey}',
+      },
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(minutes: 10),
+    ));
+
+    _youtubeDio = Dio(BaseOptions(
+      baseUrl: AIConfig.youtubeBaseUrl,
+      connectTimeout: const Duration(seconds: 30),
+    ));
+
+    _geminiDio = Dio(BaseOptions(
+      baseUrl: AIConfig.geminiBaseUrl,
+      connectTimeout: const Duration(seconds: 30),
+      receiveTimeout: const Duration(minutes: 3),
+    ));
+  }
+
+  // ==================== ChatGPT ====================
+  Future<String> chatWithGPT(String message,
+      {List<Map<String, String>>? history}) async {
+    try {
+      Logger.info('Sending message to ChatGPT: $message');
+
+      final messages = [
+        {
+          'role': 'system',
+          'content':
+              'You are FLAIRE AI, an advanced educational assistant. Provide clear, concise, and helpful responses. Use emojis where appropriate to make learning fun.',
+        },
+        if (history != null) ...history,
+        {
+          'role': 'user',
+          'content': message,
+        },
+      ];
+
+      final response = await _dio.post(
+        '/chat/completions',
+        data: {
+          'model': 'gpt-4-turbo-preview',
+          'messages': messages,
+          'temperature': 0.7,
+          'max_tokens': 1000,
+        },
+      );
+
+      final reply = response.data['choices'][0]['message']['content'] as String;
+      Logger.info('ChatGPT response received');
+      return reply;
+    } catch (e) {
+      Logger.error('Error chatting with GPT: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== ChatGPT with CEAT Adaptation ====================
+  /// Enhanced ChatGPT with Cognitive-Emotional Adaptive Tutor (CEAT)
+  ///
+  /// This method automatically:
+  /// - Detects learner's emotional state (frustrated, confused, engaged, etc.)
+  /// - Monitors cognitive load and fatigue
+  /// - Adapts teaching style (complexity, tone, approach)
+  /// - Provides personalized encouragement
+  /// - Schedules concepts for spaced repetition
+  /// - Generates actionable recommendations
+  Future<AdaptiveResponse> chatWithGPTAdaptive({
+    required String message,
+    required String userId,
+    required String sessionId,
+    String? audioPath,
+    List<String>? concepts,
+    List<Map<String, String>>? history,
+    double performance = 0.5,
+  }) async {
+    try {
+      Logger.info('Starting adaptive ChatGPT conversation for user: $userId');
+
+      // Step 1: Run CEAT adaptation pipeline
+      final adaptiveResponse = await _ceatEngine.adapt(
+        userId: userId,
+        sessionId: sessionId,
+        userMessage: message,
+        audioPath: audioPath,
+        concepts: concepts,
+        performance: performance,
+      );
+
+      // Step 2: Build adaptive system prompt based on pedagogy style
+      final systemPrompt = _buildAdaptiveSystemPrompt(adaptiveResponse);
+
+      // Step 3: Build message history with CEAT context
+      final messages = [
+        {'role': 'system', 'content': systemPrompt},
+        if (history != null) ...history,
+        {'role': 'user', 'content': message},
+      ];
+
+      // Step 4: Call GPT-4 with adaptive context
+      final gptResponse = await _dio.post(
+        '/chat/completions',
+        data: {
+          'model': 'gpt-4-turbo-preview',
+          'messages': messages,
+          'temperature': _getAdaptiveTemperature(adaptiveResponse),
+          'max_tokens': _getAdaptiveMaxTokens(adaptiveResponse),
+        },
+      );
+
+      final gptReply =
+          gptResponse.data['choices'][0]['message']['content'] as String;
+
+      // Step 5: Combine GPT response with CEAT encouragement
+      final combinedContent = adaptiveResponse.content.isEmpty
+          ? gptReply
+          : '${adaptiveResponse.content}\n\n$gptReply';
+
+      Logger.info('Adaptive ChatGPT response complete');
+
+      // Return enhanced response with all adaptive elements
+      return AdaptiveResponse(
+        content: combinedContent,
+        encouragement: adaptiveResponse.encouragement,
+        recommendations: adaptiveResponse.recommendations,
+        emotionalState: adaptiveResponse.emotionalState,
+        cognitiveMetrics: adaptiveResponse.cognitiveMetrics,
+        pedagogyStyle: adaptiveResponse.pedagogyStyle,
+        motivationProfile: adaptiveResponse.motivationProfile,
+        conceptsDueForReview: adaptiveResponse.conceptsDueForReview,
+        metadata: {
+          ...adaptiveResponse.metadata,
+          'gpt_model': 'gpt-4-turbo-preview',
+          'adaptive': true,
+        },
+      );
+    } catch (e) {
+      Logger.error('Error in adaptive ChatGPT: $e');
+      rethrow;
+    }
+  }
+
+  /// Build adaptive system prompt based on pedagogy style and emotional state
+  String _buildAdaptiveSystemPrompt(AdaptiveResponse response) {
+    final style = response.pedagogyStyle;
+
+    final basePrompt = 'You are FLAIRE AI, an advanced educational assistant.';
+
+    // Adapt tone based on emotion
+    String toneGuidance = '';
+    switch (style.tone) {
+      case Tone.encouraging:
+        toneGuidance =
+            'Be warm, supportive, and encouraging. The learner needs positive reinforcement.';
+        break;
+      case Tone.patient:
+        toneGuidance =
+            'Be calm, patient, and understanding. Take time to explain thoroughly.';
+        break;
+      case Tone.challenging:
+        toneGuidance =
+            'Be intellectually challenging. Push the learner to think deeper.';
+        break;
+      case Tone.friendly:
+        toneGuidance =
+            'Be conversational and friendly. Make learning feel like a chat with a helpful friend.';
+        break;
+      case Tone.collaborative:
+        toneGuidance =
+            'Be collaborative, like a peer. Engage in discussion rather than lecture.';
+        break;
+      case Tone.gentle:
+        toneGuidance =
+            'Be gentle and caring. The learner may be tired or overwhelmed.';
+        break;
+      case Tone.enthusiastic:
+        toneGuidance =
+            'Be energetic and enthusiastic! Match the learner\'s excitement.';
+        break;
+    }
+
+    // Adapt complexity
+    String complexityGuidance = '';
+    switch (style.complexity) {
+      case ComplexityLevel.fundamental:
+        complexityGuidance =
+            'Use the simplest possible explanations. Assume no prior knowledge. Define all terms.';
+        break;
+      case ComplexityLevel.simple:
+        complexityGuidance =
+            'Keep explanations simple and straightforward. Avoid jargon.';
+        break;
+      case ComplexityLevel.intermediate:
+        complexityGuidance = 'Provide balanced explanations with some depth.';
+        break;
+      case ComplexityLevel.advanced:
+        complexityGuidance =
+            'Provide deep, nuanced explanations. The learner can handle complexity.';
+        break;
+    }
+
+    // Adapt approach
+    String approachGuidance = '';
+    switch (style.approach) {
+      case Approach.analogyBased:
+        approachGuidance = 'Use analogies and metaphors to explain concepts.';
+        break;
+      case Approach.storyBased:
+        approachGuidance =
+            'Tell stories and use narratives to illustrate points.';
+        break;
+      case Approach.stepByStep:
+        approachGuidance = 'Break everything down into clear, numbered steps.';
+        break;
+      case Approach.problemBased:
+        approachGuidance =
+            'Present problems for the learner to solve. Guide discovery.';
+        break;
+      case Approach.socratic:
+        approachGuidance =
+            'Ask guiding questions to help the learner discover answers.';
+        break;
+      case Approach.balanced:
+        approachGuidance = 'Mix different teaching approaches as appropriate.';
+        break;
+      case Approach.visualBased:
+        approachGuidance =
+            'Describe visual concepts. Suggest diagrams when helpful.';
+        break;
+      case Approach.exampleHeavy:
+        approachGuidance =
+            'Provide multiple concrete examples to illustrate each concept.';
+        break;
+    }
+
+    // Add example count guidance
+    final exampleGuidance = style.exampleCount > 0
+        ? 'Provide ${style.exampleCount} concrete example${style.exampleCount > 1 ? 's' : ''}.'
+        : '';
+
+    // Add visual aids guidance
+    final visualGuidance = style.visualAids
+        ? 'Suggest visual aids or diagrams when appropriate.'
+        : '';
+
+    // Add break guidance if needed
+    final breakGuidance = style.suggestBreak
+        ? 'The learner may be tired - suggest a short break if appropriate.'
+        : '';
+
+    // Add challenge guidance
+    final challengeGuidance = style.provideChallenge
+        ? 'The learner is ready for challenges - include thought-provoking questions.'
+        : '';
+
+    // Add understanding check guidance
+    final checkGuidance = style.checkUnderstanding
+        ? 'Check for understanding by asking if the explanation makes sense.'
+        : '';
+
+    // Combine all guidance
+    return '$basePrompt $toneGuidance $complexityGuidance $approachGuidance '
+            '$exampleGuidance $visualGuidance $breakGuidance $challengeGuidance $checkGuidance '
+            'Use emojis where appropriate to make learning engaging.'
+        .trim();
+  }
+
+  /// Adjust temperature based on emotional state
+  double _getAdaptiveTemperature(AdaptiveResponse response) {
+    final emotion = response.emotionalState.emotion;
+
+    // Lower temperature (more focused) for confused/frustrated learners
+    if (emotion == EmotionType.confused || emotion == EmotionType.frustrated) {
+      return 0.5; // More deterministic, clearer answers
+    }
+
+    // Higher temperature (more creative) for bored/confident learners
+    if (emotion == EmotionType.bored || emotion == EmotionType.confident) {
+      return 0.9; // More creative, varied responses
+    }
+
+    // Default balanced temperature
+    return 0.7;
+  }
+
+  /// Adjust max tokens based on cognitive load
+  int _getAdaptiveMaxTokens(AdaptiveResponse response) {
+    final load = response.cognitiveMetrics.load;
+
+    // Shorter responses for high cognitive load
+    if (load == CognitiveLoad.high) {
+      return 500; // Concise explanations
+    }
+
+    // Longer responses for low cognitive load
+    if (load == CognitiveLoad.low) {
+      return 1500; // Detailed explanations
+    }
+
+    // Default medium length
+    return 1000;
+  }
+
+  // ==================== Zeroscope Video Generation ====================
+  Future<String> generateVideo(String prompt) async {
+    try {
+      Logger.info('Generating video with Zeroscope: $prompt');
+
+      final response = await _huggingFaceDio.post(
+        '/models/${AIConfig.videoModel}',
+        data: {'inputs': prompt},
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(minutes: 10),
+        ),
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to generate video: ${response.statusCode}');
+      }
+
+      final videoBytes = response.data as Uint8List;
+      final filePath = await _saveVideo(
+          videoBytes, 'zeroscope_${DateTime.now().millisecondsSinceEpoch}');
+
+      Logger.info('Video generated successfully: $filePath');
+      return filePath;
+    } catch (e) {
+      Logger.error('Error generating video: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== Imagen 2 (Google DeepMind) Image Generation ====================
+  Future<String> generateImage(String prompt) async {
+    try {
+      Logger.info('Generating image with Imagen 2 (Google DeepMind): $prompt');
+
+      final response = await _geminiDio.post(
+        '/v1beta/models/imagen-3.0-generate-001:predict',
+        queryParameters: {
+          'key': AIConfig.geminiAPIKey,
+        },
+        data: {
+          'instances': [
+            {
+              'prompt': prompt,
+            }
+          ],
+          'parameters': {
+            'sampleCount': 1,
+            'aspectRatio': '1:1', // Square images (1024x1024)
+            'safetyFilterLevel': 'block_some',
+            'personGeneration': 'allow_adult',
+          },
+        },
+        options: Options(
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          receiveTimeout: const Duration(minutes: 3),
+        ),
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to generate image: ${response.statusCode}');
+      }
+
+      // Extract base64 image from response
+      final predictions = response.data['predictions'] as List;
+      if (predictions.isEmpty) {
+        throw Exception('No image generated');
+      }
+
+      final imageData = predictions[0]['bytesBase64Encoded'] as String;
+      final imageBytes = base64Decode(imageData);
+
+      final filePath = await _saveImage(
+          imageBytes, 'imagen2_${DateTime.now().millisecondsSinceEpoch}');
+
+      Logger.info('Image generated successfully with Imagen 2: $filePath');
+      return filePath;
+    } catch (e) {
+      Logger.error('Error generating image with Imagen 2: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== YouTube Search ====================
+  Future<List<YouTubeVideo>> searchYouTube(String query,
+      {int maxResults = 5}) async {
+    try {
+      Logger.info('Searching YouTube: $query');
+
+      final response = await _youtubeDio.get(
+        '/search',
+        queryParameters: {
+          'part': 'snippet',
+          'q': query,
+          'type': 'video',
+          'maxResults': maxResults,
+          'key': AIConfig.youtubeAPIKey,
+          'relevanceLanguage': 'en',
+          'videoEmbeddable': 'true',
+        },
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to search YouTube: ${response.statusCode}');
+      }
+
+      final items = response.data['items'] as List;
+      final videos = items.map((item) => YouTubeVideo.fromJson(item)).toList();
+
+      Logger.info('Found ${videos.length} YouTube videos');
+      return videos;
+    } catch (e) {
+      Logger.error('Error searching YouTube: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== ChatGPT Voice Chat (Speech-to-Text + Text-to-Speech) ====================
+
+  /// Converts audio to text using OpenAI Whisper API
+  Future<String> speechToText(String audioFilePath) async {
+    try {
+      Logger.info('Converting speech to text with Whisper: $audioFilePath');
+
+      final file = File(audioFilePath);
+      if (!await file.exists()) {
+        throw Exception('Audio file not found: $audioFilePath');
+      }
+
+      final formData = FormData.fromMap({
+        'file': await MultipartFile.fromFile(
+          audioFilePath,
+          filename: 'audio.m4a',
+        ),
+        'model': 'whisper-1',
+        'language': 'en',
+      });
+
+      final response = await _dio.post(
+        '/audio/transcriptions',
+        data: formData,
+      );
+
+      final transcription = response.data['text'] as String;
+      Logger.info('Speech to text successful: $transcription');
+      return transcription;
+    } catch (e) {
+      Logger.error('Error converting speech to text: $e');
+      rethrow;
+    }
+  }
+
+  /// Converts text to speech using OpenAI TTS API
+  Future<String> textToSpeech(String text, {String voice = 'nova'}) async {
+    try {
+      Logger.info('Converting text to speech with OpenAI TTS: $text');
+
+      final response = await _dio.post(
+        '/audio/speech',
+        data: {
+          'model': 'tts-1',
+          'input': text,
+          'voice': voice, // alloy, echo, fable, onyx, nova, shimmer
+          'speed': 1.0,
+        },
+        options: Options(
+          responseType: ResponseType.bytes,
+          receiveTimeout: const Duration(minutes: 2),
+        ),
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to generate speech: ${response.statusCode}');
+      }
+
+      final audioBytes = response.data as Uint8List;
+      final filePath = await _saveAudio(
+          audioBytes, 'tts_${DateTime.now().millisecondsSinceEpoch}');
+
+      Logger.info('Text to speech successful: $filePath');
+      return filePath;
+    } catch (e) {
+      Logger.error('Error converting text to speech: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== Helper Methods ====================
+  Future<String> _saveAudio(Uint8List bytes, String filename) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final audioDir = Directory('${directory.path}/ai_generated/audio');
+
+    if (!await audioDir.exists()) {
+      await audioDir.create(recursive: true);
+    }
+
+    final file = File('${audioDir.path}/$filename.mp3');
+    await file.writeAsBytes(bytes);
+    return file.path;
+  }
+
+  Future<String> _saveVideo(Uint8List bytes, String filename) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final videosDir = Directory('${directory.path}/ai_generated/videos');
+
+    if (!await videosDir.exists()) {
+      await videosDir.create(recursive: true);
+    }
+
+    final file = File('${videosDir.path}/$filename.mp4');
+    await file.writeAsBytes(bytes);
+    return file.path;
+  }
+
+  Future<String> _saveImage(Uint8List bytes, String filename) async {
+    final directory = await getApplicationDocumentsDirectory();
+    final imagesDir = Directory('${directory.path}/ai_generated/images');
+
+    if (!await imagesDir.exists()) {
+      await imagesDir.create(recursive: true);
+    }
+
+    final file = File('${imagesDir.path}/$filename.png');
+    await file.writeAsBytes(bytes);
+    return file.path;
+  }
+}
+
+// YouTube Video Model
+class YouTubeVideo {
+  final String id;
+  final String title;
+  final String description;
+  final String thumbnailUrl;
+  final String channelTitle;
+  final DateTime publishedAt;
+
+  YouTubeVideo({
+    required this.id,
+    required this.title,
+    required this.description,
+    required this.thumbnailUrl,
+    required this.channelTitle,
+    required this.publishedAt,
+  });
+
+  factory YouTubeVideo.fromJson(Map<String, dynamic> json) {
+    return YouTubeVideo(
+      id: json['id']['videoId'] ?? '',
+      title: json['snippet']['title'] ?? '',
+      description: json['snippet']['description'] ?? '',
+      thumbnailUrl: json['snippet']['thumbnails']['high']['url'] ?? '',
+      channelTitle: json['snippet']['channelTitle'] ?? '',
+      publishedAt: DateTime.parse(json['snippet']['publishedAt']),
+    );
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'title': title,
+      'description': description,
+      'thumbnailUrl': thumbnailUrl,
+      'channelTitle': channelTitle,
+      'publishedAt': publishedAt.toIso8601String(),
+      'youtubeUrl': youtubeUrl,
+    };
+  }
+
+  factory YouTubeVideo.fromMap(Map<String, dynamic> map) {
+    return YouTubeVideo(
+      id: map['id'] as String,
+      title: map['title'] as String,
+      description: map['description'] as String,
+      thumbnailUrl: map['thumbnailUrl'] as String,
+      channelTitle: map['channelTitle'] as String,
+      publishedAt: DateTime.parse(map['publishedAt'] as String),
+    );
+  }
+
+  String get youtubeUrl => 'https://www.youtube.com/watch?v=$id';
+}

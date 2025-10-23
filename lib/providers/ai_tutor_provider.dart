@@ -1,0 +1,524 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../models/chat_message.dart';
+import '../models/chat_conversation.dart';
+import '../models/group_message.dart';
+import '../services/chatgpt_service.dart';
+import '../utils/logger.dart';
+
+class AITutorProvider extends ChangeNotifier {
+  AITutorProvider({required ChatGPTService chatGPTService})
+      : _chatGPTService = chatGPTService {
+    _loadSettings();
+  }
+  final ChatGPTService _chatGPTService;
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  List<ChatMessage> _messages = [];
+  final List<ChatConversation> _conversations = [];
+  bool _isLoading = false;
+  String? _currentUserId;
+  String _currentConversationId = '';
+
+  // Settings
+  bool _isDarkMode = false;
+  ThemeMode _themeMode = ThemeMode.system;
+  bool _saveChatHistory = true;
+  bool _crossDeviceSync = true;
+  int _autoDeleteDays = 30;
+  bool _voiceInputEnabled = true;
+  bool _ttsEnabled = true;
+  String _voiceLanguage = 'English';
+  double _speechRate = 0.5;
+  String _aiModel = 'GPT-4';
+  double _responseLength = 0.7;
+  bool _imageAnalysisEnabled = true;
+  bool _dataCollectionEnabled = false;
+
+  List<ChatMessage> get messages => _messages;
+  List<ChatConversation> get conversations => _conversations;
+  bool get isLoading => _isLoading;
+  String get currentConversationId => _currentConversationId;
+
+  // Settings getters
+  bool get isDarkMode => _isDarkMode;
+  ThemeMode get themeMode => _themeMode;
+  bool get saveChatHistory => _saveChatHistory;
+  bool get crossDeviceSync => _crossDeviceSync;
+  int get autoDeleteDays => _autoDeleteDays;
+  bool get voiceInputEnabled => _voiceInputEnabled;
+  bool get ttsEnabled => _ttsEnabled;
+  String get voiceLanguage => _voiceLanguage;
+  double get speechRate => _speechRate;
+  String get aiModel => _aiModel;
+  double get responseLength => _responseLength;
+  bool get imageAnalysisEnabled => _imageAnalysisEnabled;
+  bool get dataCollectionEnabled => _dataCollectionEnabled;
+
+  set userId(String userId) {
+    _currentUserId = userId;
+  }
+
+  Future<void> _loadSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    _isDarkMode = prefs.getBool('isDarkMode') ?? false;
+    _themeMode = ThemeMode.values[prefs.getInt('themeMode') ?? 0];
+    _saveChatHistory = prefs.getBool('saveChatHistory') ?? true;
+    _crossDeviceSync = prefs.getBool('crossDeviceSync') ?? true;
+    _autoDeleteDays = prefs.getInt('autoDeleteDays') ?? 30;
+    _voiceInputEnabled = prefs.getBool('voiceInputEnabled') ?? true;
+    _ttsEnabled = prefs.getBool('ttsEnabled') ?? true;
+    _voiceLanguage = prefs.getString('voiceLanguage') ?? 'English';
+    _speechRate = prefs.getDouble('speechRate') ?? 0.5;
+    _aiModel = prefs.getString('aiModel') ?? 'GPT-4';
+    _responseLength = prefs.getDouble('responseLength') ?? 0.7;
+    _imageAnalysisEnabled = prefs.getBool('imageAnalysisEnabled') ?? true;
+    _dataCollectionEnabled = prefs.getBool('dataCollectionEnabled') ?? false;
+    notifyListeners();
+  }
+
+  Future<void> _saveSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('isDarkMode', _isDarkMode);
+    await prefs.setInt('themeMode', _themeMode.index);
+    await prefs.setBool('saveChatHistory', _saveChatHistory);
+    await prefs.setBool('crossDeviceSync', _crossDeviceSync);
+    await prefs.setInt('autoDeleteDays', _autoDeleteDays);
+    await prefs.setBool('voiceInputEnabled', _voiceInputEnabled);
+    await prefs.setBool('ttsEnabled', _ttsEnabled);
+    await prefs.setString('voiceLanguage', _voiceLanguage);
+    await prefs.setDouble('speechRate', _speechRate);
+    await prefs.setString('aiModel', _aiModel);
+    await prefs.setDouble('responseLength', _responseLength);
+    await prefs.setBool('imageAnalysisEnabled', _imageAnalysisEnabled);
+    await prefs.setBool('dataCollectionEnabled', _dataCollectionEnabled);
+  }
+
+  // Start new conversation
+  void startNewConversation(String conversationId) {
+    _currentConversationId = conversationId;
+    _messages = [];
+    notifyListeners();
+  }
+
+  // Send message
+  Future<void> sendMessage(
+    String conversationId,
+    String content,
+    MessageType type, {
+    String? imagePath,
+  }) async {
+    if (_currentUserId == null) return;
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      // Add user message
+      final userMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.user,
+        content: content,
+        type: type,
+        timestamp: DateTime.now(),
+        imagePath: imagePath,
+      );
+
+      _messages.add(userMessage);
+      notifyListeners();
+
+      // Generate AI response
+      final aiResponse = await _chatGPTService.chatWithTutor(
+        question: content,
+        subjectContext: 'General',
+        relevantNotes: [],
+        studentProfile: {},
+      );
+
+      // Add AI message
+      final aiMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: aiResponse,
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+
+      _messages.add(aiMessage);
+
+      // Save to Firestore if enabled
+      if (_saveChatHistory) {
+        await _saveMessage(userMessage);
+        await _saveMessage(aiMessage);
+      }
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error sending message: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Get conversation messages
+  List<ChatMessage> getConversationMessages(String conversationId) {
+    return _messages
+        .where((msg) => msg.conversationId == conversationId)
+        .toList();
+  }
+
+  // Regenerate response
+  Future<void> regenerateResponse(
+      String conversationId, String messageId) async {
+    try {
+      // Find the message to regenerate
+      final messageIndex = _messages.indexWhere((msg) => msg.id == messageId);
+      if (messageIndex == -1) return;
+
+      final message = _messages[messageIndex];
+      if (message.sender != MessageSender.ai) return;
+
+      _isLoading = true;
+      notifyListeners();
+
+      // Generate new response
+      final newResponse = await _chatGPTService.chatWithTutor(
+        question: message.content,
+        subjectContext: 'General',
+        relevantNotes: [],
+        studentProfile: {},
+      );
+
+      // Update message
+      _messages[messageIndex] = message.copyWith(
+        content: newResponse,
+        timestamp: DateTime.now(),
+      );
+
+      // Save to Firestore if enabled
+      if (_saveChatHistory) {
+        await _saveMessage(_messages[messageIndex]);
+      }
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error regenerating response: $e');
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // Send feedback
+  Future<void> sendFeedback(
+      String conversationId, String messageId, bool isPositive) async {
+    try {
+      // Save feedback to Firestore
+      await _firestore.collection('feedback').add({
+        'conversationId': conversationId,
+        'messageId': messageId,
+        'isPositive': isPositive,
+        'timestamp': DateTime.now(),
+        'userId': _currentUserId,
+      });
+
+      Logger.info('Feedback sent: ${isPositive ? 'positive' : 'negative'}');
+    } catch (e) {
+      Logger.error('Error sending feedback: $e');
+    }
+  }
+
+  // Rename conversation
+  Future<void> renameConversation(
+      String conversationId, String newTitle) async {
+    try {
+      // Update in Firestore
+      await _firestore.collection('conversations').doc(conversationId).update({
+        'title': newTitle,
+        'updatedAt': DateTime.now(),
+      });
+
+      // Update local conversations
+      final conversationIndex =
+          _conversations.indexWhere((conv) => conv.id == conversationId);
+      if (conversationIndex != -1) {
+        _conversations[conversationIndex] =
+            _conversations[conversationIndex].copyWith(
+          title: newTitle,
+        );
+        notifyListeners();
+      }
+    } catch (e) {
+      Logger.error('Error renaming conversation: $e');
+    }
+  }
+
+  // Delete conversation
+  Future<void> deleteConversation(String conversationId) async {
+    try {
+      // Delete from Firestore
+      await _firestore.collection('conversations').doc(conversationId).delete();
+
+      // Delete messages
+      final messagesSnapshot = await _firestore
+          .collection('messages')
+          .where('conversationId', isEqualTo: conversationId)
+          .get();
+
+      for (final doc in messagesSnapshot.docs) {
+        await doc.reference.delete();
+      }
+
+      // Remove from local list
+      _conversations.removeWhere((conv) => conv.id == conversationId);
+      _messages.removeWhere((msg) => msg.conversationId == conversationId);
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error deleting conversation: $e');
+    }
+  }
+
+  // Get filtered conversations
+  List<ChatConversation> getFilteredConversations(String query) {
+    if (query.isEmpty) return _conversations;
+
+    return _conversations
+        .where((conv) =>
+            conv.title.toLowerCase().contains(query.toLowerCase()) ||
+            conv.lastMessage.toLowerCase().contains(query.toLowerCase()))
+        .toList();
+  }
+
+  // Load chat history
+  Future<void> loadChatHistory() async {
+    if (_currentUserId == null) return;
+
+    try {
+      _isLoading = true;
+      notifyListeners();
+
+      final QuerySnapshot snapshot = await _firestore
+          .collection('users')
+          .doc(_currentUserId!)
+          .collection('chat_history')
+          .orderBy('timestamp', descending: true)
+          .limit(50)
+          .get();
+
+      _messages = snapshot.docs
+          .map((doc) => ChatMessage.fromMap(doc.data() as Map<String, dynamic>))
+          .toList();
+
+      _messages.sort((a, b) => a.timestamp.compareTo(b.timestamp));
+
+      _isLoading = false;
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error loading chat history: $e');
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  // ...existing code...
+
+  // Save message to Firestore
+  Future<void> _saveMessage(ChatMessage message) async {
+    if (_currentUserId == null) return;
+
+    try {
+      await _firestore
+          .collection('users')
+          .doc(_currentUserId!)
+          .collection('chat_history')
+          .doc(message.id)
+          .set(message.toMap());
+    } catch (e) {
+      Logger.error('Error saving message: $e');
+    }
+  }
+
+  // Clear chat history
+  Future<void> clearChat() async {
+    if (_currentUserId == null) return;
+
+    try {
+      // Clear local messages
+      _messages.clear();
+      notifyListeners();
+
+      // Clear Firestore messages
+      final QuerySnapshot snapshot = await _firestore
+          .collection('users')
+          .doc(_currentUserId!)
+          .collection('chat_history')
+          .get();
+
+      for (final doc in snapshot.docs) {
+        await doc.reference.delete();
+      }
+
+      Logger.info('Chat history cleared');
+    } catch (e) {
+      Logger.error('Error clearing chat: $e');
+    }
+  }
+
+  // Get suggested questions
+  List<String> getSuggestedQuestions() {
+    return [
+      'Explain this concept to me',
+      'Give me practice problems',
+      'What should I focus on?',
+      'Help me understand this topic',
+      'Create flashcards for this',
+      'What are the key points?',
+    ];
+  }
+
+  // Get quick actions
+  List<Map<String, dynamic>> getQuickActions() {
+    return [
+      {
+        'title': 'Create Flashcards',
+        'icon': Icons.quiz,
+        'action': 'create_flashcards',
+      },
+      {
+        'title': 'Practice Problems',
+        'icon': Icons.assignment,
+        'action': 'practice_problems',
+      },
+      {
+        'title': 'Study Plan',
+        'icon': Icons.schedule,
+        'action': 'study_plan',
+      },
+      {
+        'title': 'Topic Summary',
+        'icon': Icons.summarize,
+        'action': 'topic_summary',
+      },
+    ];
+  }
+
+  // Settings methods
+  void setDarkMode(bool value) {
+    _isDarkMode = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setThemeMode(ThemeMode value) {
+    _themeMode = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setSaveChatHistory(bool value) {
+    _saveChatHistory = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setCrossDeviceSync(bool value) {
+    _crossDeviceSync = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setAutoDeleteDays(int value) {
+    _autoDeleteDays = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setVoiceInputEnabled(bool value) {
+    _voiceInputEnabled = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setTtsEnabled(bool value) {
+    _ttsEnabled = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setVoiceLanguage(String value) {
+    _voiceLanguage = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setSpeechRate(double value) {
+    _speechRate = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setAiModel(String value) {
+    _aiModel = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setResponseLength(double value) {
+    _responseLength = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setImageAnalysisEnabled(bool value) {
+    _imageAnalysisEnabled = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  void setDataCollectionEnabled(bool value) {
+    _dataCollectionEnabled = value;
+    _saveSettings();
+    notifyListeners();
+  }
+
+  // Clear all data
+  Future<void> clearAllData() async {
+    try {
+      // Clear local data
+      _messages.clear();
+      _conversations.clear();
+
+      // Clear Firestore data
+      if (_currentUserId != null) {
+        // Delete all conversations
+        final conversationsSnapshot = await _firestore
+            .collection('conversations')
+            .where('userId', isEqualTo: _currentUserId)
+            .get();
+
+        for (final doc in conversationsSnapshot.docs) {
+          await doc.reference.delete();
+        }
+
+        // Delete all messages
+        final messagesSnapshot = await _firestore
+            .collection('messages')
+            .where('userId', isEqualTo: _currentUserId)
+            .get();
+
+        for (final doc in messagesSnapshot.docs) {
+          await doc.reference.delete();
+        }
+      }
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error clearing all data: $e');
+    }
+  }
+}

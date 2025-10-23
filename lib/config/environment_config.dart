@@ -1,0 +1,219 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
+/// Environment configuration for the Flaire app
+/// This class handles environment-specific settings and secure configuration
+class EnvironmentConfig {
+  static const String _defaultApiBaseUrl = 'https://api.flaire.com/v1';
+  static const String _defaultWebsocketUrl = 'wss://api.flaire.com/v1/ws';
+
+  // Environment detection
+  static bool get isDevelopment => kDebugMode;
+  static bool get isProduction => kReleaseMode;
+  static bool get isTesting =>
+      kDebugMode && const bool.fromEnvironment('TESTING');
+
+  // API Configuration
+  static String get apiBaseUrl {
+    if (isTesting) {
+      return const String.fromEnvironment('API_BASE_URL',
+          defaultValue: 'http://localhost:3000');
+    }
+    return const String.fromEnvironment('API_BASE_URL',
+        defaultValue: _defaultApiBaseUrl);
+  }
+
+  static String get websocketUrl {
+    if (isTesting) {
+      return const String.fromEnvironment('WEBSOCKET_URL',
+          defaultValue: 'ws://localhost:3000');
+    }
+    return const String.fromEnvironment('WEBSOCKET_URL',
+        defaultValue: _defaultWebsocketUrl);
+  }
+
+  // Firebase Configuration - These should be set via environment variables
+  static String get firebaseProjectId {
+    final projectId = const String.fromEnvironment('FIREBASE_PROJECT_ID');
+    if (projectId.isNotEmpty) return projectId;
+    final de = dotenv.env['FIREBASE_PROJECT_ID'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('FIREBASE_PROJECT_ID environment variable is required');
+  }
+
+  static String get firebaseApiKey {
+    final apiKey = const String.fromEnvironment('FIREBASE_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['FIREBASE_API_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('FIREBASE_API_KEY environment variable is required');
+  }
+
+  static String get firebaseAuthDomain {
+    final authDomain = const String.fromEnvironment('FIREBASE_AUTH_DOMAIN');
+    if (authDomain.isNotEmpty) return authDomain;
+    final de = dotenv.env['FIREBASE_AUTH_DOMAIN'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('FIREBASE_AUTH_DOMAIN environment variable is required');
+  }
+
+  static String get firebaseStorageBucket {
+    final storageBucket =
+        const String.fromEnvironment('FIREBASE_STORAGE_BUCKET');
+    if (storageBucket.isNotEmpty) return storageBucket;
+    final de = dotenv.env['FIREBASE_STORAGE_BUCKET'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('FIREBASE_STORAGE_BUCKET environment variable is required');
+  }
+
+  // OpenAI Configuration
+  static String get openAIApiKey {
+    final apiKey = const String.fromEnvironment('OPENAI_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['OPENAI_API_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    if (isDevelopment) {
+      debugPrint(
+          '⚠️ Warning: OPENAI_API_KEY not set. AI features will be limited.');
+      return '';
+    }
+    throw Exception('OPENAI_API_KEY environment variable is required');
+  }
+
+  /// Gemini API Key (optional - multimodal AI capabilities)
+  static String get geminiApiKey {
+    final apiKey = const String.fromEnvironment('GEMINI_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['GEMINI_API_KEY'] ?? '';
+    return de;
+  }
+
+  /// Claude API Key (optional - creative/empathetic AI)
+  static String get claudeApiKey {
+    final apiKey = const String.fromEnvironment('CLAUDE_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['CLAUDE_API_KEY'] ?? '';
+    return de;
+  }
+
+  // Security Configuration
+  static String get encryptionKey {
+    final key = const String.fromEnvironment('ENCRYPTION_KEY');
+    if (key.isNotEmpty && key.length == 32) return key;
+    final de = dotenv.env['ENCRYPTION_KEY'] ?? '';
+    if (de.isNotEmpty && de.length == 32) return de;
+    throw Exception(
+        'ENCRYPTION_KEY environment variable must be exactly 32 characters');
+  }
+
+  static String get jwtSecret {
+    final secret = const String.fromEnvironment('JWT_SECRET');
+    if (secret.isNotEmpty) return secret;
+    final de = dotenv.env['JWT_SECRET'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('JWT_SECRET environment variable is required');
+  }
+
+  // Feature Flags
+  static bool get analyticsEnabled =>
+      const bool.fromEnvironment('ANALYTICS_ENABLED', defaultValue: true);
+  static bool get crashlyticsEnabled =>
+      const bool.fromEnvironment('CRASHLYTICS_ENABLED', defaultValue: true);
+  static bool get enableLogging =>
+      const bool.fromEnvironment('ENABLE_LOGGING', defaultValue: true);
+  static bool get enableDebugLogging =>
+      const bool.fromEnvironment('ENABLE_DEBUG_LOGGING', defaultValue: true);
+
+  // Google Maps API Key
+  static String get googleMapsApiKey {
+    final apiKey = const String.fromEnvironment('GOOGLE_MAPS_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    // Return empty string if not set (optional service)
+    return '';
+  }
+
+  // Payment Configuration - Stripe
+  static String get stripePublishableKey {
+    final key = const String.fromEnvironment('STRIPE_PUBLISHABLE_KEY');
+    if (key.isNotEmpty) return key;
+    final de = dotenv.env['STRIPE_PUBLISHABLE_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('STRIPE_PUBLISHABLE_KEY environment variable is required');
+  }
+
+  static String get stripeSecretKey {
+    final key = const String.fromEnvironment('STRIPE_SECRET_KEY');
+    if (key.isNotEmpty) return key;
+    final de = dotenv.env['STRIPE_SECRET_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('STRIPE_SECRET_KEY environment variable is required');
+  }
+
+  static String get stripeWebhookSecret {
+    final secret = const String.fromEnvironment('STRIPE_WEBHOOK_SECRET');
+    if (secret.isNotEmpty) return secret;
+    final de = dotenv.env['STRIPE_WEBHOOK_SECRET'] ?? '';
+    return de; // Optional for client-side
+  }
+
+  // Payment Configuration - Flutterwave
+  static String get flutterwavePublicKey {
+    final key = const String.fromEnvironment('FLUTTERWAVE_PUBLIC_KEY');
+    if (key.isNotEmpty) return key;
+    final de = dotenv.env['FLUTTERWAVE_PUBLIC_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('FLUTTERWAVE_PUBLIC_KEY environment variable is required');
+  }
+
+  static String get flutterwaveSecretKey {
+    final key = const String.fromEnvironment('FLUTTERWAVE_SECRET_KEY');
+    if (key.isNotEmpty) return key;
+    final de = dotenv.env['FLUTTERWAVE_SECRET_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception('FLUTTERWAVE_SECRET_KEY environment variable is required');
+  }
+
+  static String get flutterwaveEncryptionKey {
+    final key = const String.fromEnvironment('FLUTTERWAVE_ENCRYPTION_KEY');
+    if (key.isNotEmpty) return key;
+    final de = dotenv.env['FLUTTERWAVE_ENCRYPTION_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    throw Exception(
+        'FLUTTERWAVE_ENCRYPTION_KEY environment variable is required');
+  }
+
+  // Rate Limiting
+  static int get apiRateLimit =>
+      const int.fromEnvironment('API_RATE_LIMIT', defaultValue: 100);
+  static int get aiRateLimit =>
+      const int.fromEnvironment('AI_RATE_LIMIT', defaultValue: 20);
+
+  // Timeouts
+  static Duration get apiTimeout => const Duration(seconds: 30);
+
+  static Duration get aiTimeout => const Duration(seconds: 60);
+
+  // File Upload Limits
+  static int get maxFileSizeMB =>
+      const int.fromEnvironment('MAX_FILE_SIZE_MB', defaultValue: 10);
+  static List<String> get allowedFileTypes =>
+      const ['pdf', 'docx', 'txt', 'png', 'jpg', 'jpeg'];
+
+  // Validation
+  static void validate() {
+    try {
+      // Validate required environment variables
+      firebaseProjectId;
+      firebaseApiKey;
+      firebaseAuthDomain;
+      firebaseStorageBucket;
+      openAIApiKey;
+      encryptionKey;
+      jwtSecret;
+    } catch (e) {
+      throw Exception('Environment configuration validation failed: $e');
+    }
+  }
+}

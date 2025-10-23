@@ -1,0 +1,349 @@
+// ignore_for_file: duplicate_import
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/study_provider.dart';
+import '../../providers/document_provider.dart';
+import '../../config/responsive_typography.dart';
+import '../../navigation/app_router.dart';
+import '../../theme/app_theme.dart';
+import '../../models/study_session.dart';
+import '../../widgets/ui/glass_card.dart';
+import '../../widgets/study/subject_selection_card.dart';
+import '../../widgets/study/study_session_card.dart';
+import '../../widgets/study/recent_sessions_list.dart';
+import '../../widgets/common/loading_button.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
+
+/// Study Screen for flashcard sessions
+class StudyScreen extends StatefulWidget {
+  const StudyScreen({super.key});
+
+  @override
+  State<StudyScreen> createState() => _StudyScreenState();
+}
+
+class _StudyScreenState extends State<StudyScreen> {
+  @override
+  void initState() {
+    super.initState();
+    _loadData();
+  }
+
+  Future<void> _loadData() async {
+    await Future.wait([
+      context.read<StudyProvider>().loadRecentSessions(),
+      context.read<DocumentProvider>().loadCourses(),
+    ]);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GradientScaffold(
+      body: CustomScrollView(
+        slivers: [
+          // App Bar
+          SliverAppBar(
+            expandedHeight: 120,
+            floating: false,
+            pinned: true,
+            backgroundColor: Colors.transparent,
+            flexibleSpace: FlexibleSpaceBar(
+              title: Text(
+                'Study',
+                style: glassTextStyle(
+                  ResponsiveTypography.headline2(context),
+                  color: Colors.white,
+                ),
+              ),
+              background: const SizedBox.shrink(),
+            ),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.refresh, color: Colors.white),
+                onPressed: _loadData,
+              ),
+            ],
+          ),
+
+          // Content
+          SliverPadding(
+            padding: const EdgeInsets.all(AppTheme.spacingM),
+            sliver: SliverList(
+              delegate: SliverChildListDelegate([
+                // Quick Start Section
+                _buildQuickStartSection(),
+
+                const SizedBox(height: AppTheme.spacingL),
+
+                // Subject Selection
+                _buildSubjectSelection(),
+
+                const SizedBox(height: AppTheme.spacingL),
+
+                // Recent Sessions
+                _buildRecentSessions(),
+
+                const SizedBox(height: AppTheme.spacingXL),
+              ]),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickStartSection() {
+    return GlassCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Quick Start',
+              style: ResponsiveTypography.headline2(context).copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            Text(
+              'Start a study session with AI-generated flashcards tailored to your learning style.',
+              style: ResponsiveTypography.body1(context).copyWith(
+                color: AppTheme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spacingL),
+            Consumer<StudyProvider>(
+              builder: (context, studyProvider, child) {
+                return LoadingButton(
+                  onPressed: studyProvider.isLoading
+                      ? null
+                      : () {
+                          _showSubjectSelectionDialog();
+                        },
+                  isLoading: studyProvider.isLoading,
+                  text: 'Start Study Session',
+                  backgroundColor: AppTheme.primaryColor,
+                  icon: Icons.school,
+                );
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSubjectSelection() {
+    return Consumer<DocumentProvider>(
+      builder: (context, documentProvider, child) {
+        if (documentProvider.courses.isEmpty) {
+          return _buildNoCoursesCard();
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Study Subjects',
+              style: ResponsiveTypography.headline2(context).copyWith(
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            GridView.builder(
+              shrinkWrap: true,
+              physics: const NeverScrollableScrollPhysics(),
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                crossAxisSpacing: AppTheme.spacingM,
+                mainAxisSpacing: AppTheme.spacingM,
+                childAspectRatio: 1.2,
+              ),
+              itemCount: documentProvider.courses.length,
+              itemBuilder: (context, index) {
+                final course = documentProvider.courses[index];
+                return SubjectSelectionCard(
+                  course: course,
+                  onTap: () {
+                    _startStudySession(course.id, course.title);
+                  },
+                );
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildNoCoursesCard() {
+    return GlassCard(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          children: [
+            const Icon(
+              Icons.upload_file,
+              size: 64,
+              color: AppTheme.textTertiary,
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            Text(
+              'No Study Materials',
+              style: ResponsiveTypography.headline3(context).copyWith(
+                color: AppTheme.textSecondary,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spacingS),
+            Text(
+              'Upload documents to create personalized study sessions',
+              style: ResponsiveTypography.body1(context).copyWith(
+                color: AppTheme.textTertiary,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppTheme.spacingL),
+            ElevatedButton(
+              onPressed: () {
+                AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
+              },
+              child: const Text('Upload Document'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRecentSessions() {
+    return Consumer<StudyProvider>(
+      builder: (context, studyProvider, child) {
+        if (studyProvider.recentSessions.isEmpty) {
+          return const SizedBox.shrink();
+        }
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  'Recent Sessions',
+                  style: ResponsiveTypography.headline2(context).copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () {
+                    AppRouter.pushNamed(context, AppRouter.analyticsRoute);
+                  },
+                  child: const Text('View All'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            // Show as cards if there are few sessions, otherwise use list
+            studyProvider.recentSessions.length <= 2
+                ? Column(
+                    children:
+                        studyProvider.recentSessions.take(3).map((sessionData) {
+                      try {
+                        final session = StudySession.fromMap(sessionData);
+                        return Padding(
+                          padding:
+                              const EdgeInsets.only(bottom: AppTheme.spacingM),
+                          child: StudySessionCard(
+                            session: session,
+                            onTap: () {
+                              AppRouter.pushNamed(
+                                context,
+                                AppRouter.analyticsRoute,
+                              );
+                            },
+                          ),
+                        );
+                      } catch (e) {
+                        return const SizedBox.shrink();
+                      }
+                    }).toList(),
+                  )
+                : RecentSessionsList(
+                    sessions: studyProvider.recentSessions.take(3).toList(),
+                  ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _showSubjectSelectionDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text('Select Study Subject',
+            style: ResponsiveTypography.headline2(context)),
+        content: Consumer<DocumentProvider>(
+          builder: (context, documentProvider, child) {
+            if (documentProvider.courses.isEmpty) {
+              return Text(
+                'No courses available. Please upload a document first.',
+                style: ResponsiveTypography.body1(context),
+              );
+            }
+
+            return Column(
+              mainAxisSize: MainAxisSize.min,
+              children: documentProvider.courses.map((course) {
+                return ListTile(
+                  title: Text(course.title),
+                  subtitle: Text('${course.chapters.length} chapters'),
+                  onTap: () {
+                    Navigator.of(context).pop();
+                    _startStudySession(course.id, course.title);
+                  },
+                );
+              }).toList(),
+            );
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _startStudySession(String courseId, String courseTitle) async {
+    final studyProvider = context.read<StudyProvider>();
+
+    final result = await studyProvider.startStudySession(
+      userId: '',
+      subjectId: courseId,
+      type: 'flashcards',
+    );
+
+    if (result.isSuccess && mounted) {
+      AppRouter.pushNamed(
+        context,
+        AppRouter.flashcardSessionRoute,
+        arguments: {
+          'sessionId': result.data!,
+          'subject': courseTitle,
+          'topic': 'General Review',
+        },
+      );
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.errorMessage ?? 'Failed to start study session'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
+  }
+}

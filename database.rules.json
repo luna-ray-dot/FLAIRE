@@ -1,0 +1,124 @@
+{
+  "rules": {
+    "presence": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $uid",
+        ".validate": "newData.hasChildren(['status', 'lastSeen'])"
+      }
+    },
+    "battles": {
+      "$battleId": {
+        ".read": "auth != null && (data.isPublic == true || auth.uid in data.participants)",
+        ".write": "auth != null && (auth.uid == data.creatorId || auth.uid in data.participants)",
+        "participants": {
+          "$participantId": {
+            ".read": "auth != null && (auth.uid == $participantId || auth.uid in data.participants)",
+            ".write": "auth != null && auth.uid == $participantId"
+          }
+        },
+        "messages": {
+          "$messageId": {
+            ".read": "auth != null && (data.isPublic == true || auth.uid in data.participants)",
+            ".write": "auth != null && auth.uid == data.senderId"
+          }
+        },
+        "scores": {
+          "$userId": {
+            ".read": "auth != null && (auth.uid == $userId || auth.uid in data.participants)",
+            ".write": "auth != null && auth.uid == $userId"
+          }
+        }
+      }
+    },
+    "notifications": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+    "typing": {
+      "$groupId": {
+        "$userId": {
+          ".read": "auth != null && auth.uid in data.members",
+          ".write": "auth != null && auth.uid == $userId"
+        }
+      }
+    },
+    "online_users": {
+      "$userId": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+    "system": {
+      "maintenance": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+      },
+      "announcements": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+      }
+    },
+    "analytics": {
+      "$eventId": {
+        ".read": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'",
+        ".write": "auth != null"
+      }
+    },
+    "leaderboards": {
+      "$leaderboardId": {
+        ".read": "auth != null",
+        ".write": "auth != null && root.child('users').child(auth.uid).child('role').val() == 'admin'"
+      }
+    },
+    "user_stats": {
+      "$userId": {
+        ".read": "auth != null && (auth.uid == $userId || root.child('users').child(auth.uid).child('role').val() == 'admin')",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+    "study_sessions": {
+      "$userId": {
+        "$sessionId": {
+          ".read": "auth != null && auth.uid == $userId",
+          ".write": "auth != null && auth.uid == $userId"
+        }
+      }
+    },
+    "ai_tutor_sessions": {
+      "$userId": {
+        "$sessionId": {
+          ".read": "auth != null && auth.uid == $userId",
+          ".write": "auth != null && auth.uid == $userId"
+        }
+      }
+    },
+    "adaptive_learning": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+    "cache": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+    "offline_queue": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    },
+    "user_2fa": {
+      "$userId": {
+        ".read": "auth != null && auth.uid == $userId",
+        ".write": "auth != null && auth.uid == $userId"
+      }
+    }
+  }
+}
+

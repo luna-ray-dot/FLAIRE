@@ -1,0 +1,343 @@
+import 'package:flutter/foundation.dart';
+import 'package:workmanager/workmanager.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/notification_integration.dart';
+
+/// Background Notification Scheduler
+///
+/// Handles scheduling and execution of background tasks for notifications:
+/// - Daily flashcard due reminders
+/// - Study streak reminders
+/// - Event reminders (24h and 1h before)
+/// - Leaderboard position updates
+///
+/// Uses Workmanager plugin for reliable background execution
+class BackgroundNotificationScheduler {
+  static const String _dailyFlashcardCheck = 'dailyFlashcardCheck';
+  static const String _studyStreakReminder = 'studyStreakReminder';
+  static const String _eventReminders = 'eventReminders';
+  static const String _leaderboardUpdate = 'leaderboardUpdate';
+
+  /// Initialize background tasks
+  static Future<void> initialize() async {
+    await Workmanager().initialize(
+      callbackDispatcher,
+      isInDebugMode: kDebugMode,
+    );
+
+    debugPrint('BackgroundNotificationScheduler: Initialized');
+  }
+
+  /// Register all periodic tasks
+  static Future<void> registerPeriodicTasks() async {
+    // Daily flashcard check at 9:00 AM
+    await Workmanager().registerPeriodicTask(
+      _dailyFlashcardCheck,
+      _dailyFlashcardCheck,
+      frequency: const Duration(hours: 24),
+      initialDelay: _calculateInitialDelay(9, 0), // 9:00 AM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // Study streak reminder at 8:00 PM
+    await Workmanager().registerPeriodicTask(
+      _studyStreakReminder,
+      _studyStreakReminder,
+      frequency: const Duration(hours: 24),
+      initialDelay: _calculateInitialDelay(20, 0), // 8:00 PM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // Event reminders check every hour
+    await Workmanager().registerPeriodicTask(
+      _eventReminders,
+      _eventReminders,
+      frequency: const Duration(hours: 1),
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // Leaderboard update once per day at 10:00 PM
+    await Workmanager().registerPeriodicTask(
+      _leaderboardUpdate,
+      _leaderboardUpdate,
+      frequency: const Duration(hours: 24),
+      initialDelay: _calculateInitialDelay(22, 0), // 10:00 PM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    debugPrint(
+        'BackgroundNotificationScheduler: All periodic tasks registered');
+  }
+
+  /// Cancel all periodic tasks
+  static Future<void> cancelAllTasks() async {
+    await Workmanager().cancelAll();
+    debugPrint('BackgroundNotificationScheduler: All tasks cancelled');
+  }
+
+  /// Calculate initial delay to specific time
+  static Duration _calculateInitialDelay(int targetHour, int targetMinute) {
+    final now = DateTime.now();
+    var scheduledTime = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      targetHour,
+      targetMinute,
+    );
+
+    // If time has passed today, schedule for tomorrow
+    if (scheduledTime.isBefore(now)) {
+      scheduledTime = scheduledTime.add(const Duration(days: 1));
+    }
+
+    return scheduledTime.difference(now);
+  }
+}
+
+/// Background task callback dispatcher
+/// This function is called by Workmanager when background tasks execute
+@pragma('vm:entry-point')
+void callbackDispatcher() {
+  Workmanager().executeTask((task, inputData) async {
+    debugPrint('BackgroundTask: Executing $task');
+
+    try {
+      switch (task) {
+        case 'dailyFlashcardCheck':
+          await _checkDueFlashcards();
+          break;
+        case 'studyStreakReminder':
+          await _sendStudyStreakReminders();
+          break;
+        case 'eventReminders':
+          await _sendEventReminders();
+          break;
+        case 'leaderboardUpdate':
+          await _updateLeaderboardNotifications();
+          break;
+        default:
+          debugPrint('BackgroundTask: Unknown task $task');
+      }
+
+      return Future.value(true);
+    } catch (e) {
+      debugPrint('BackgroundTask: Error executing $task: $e');
+      return Future.value(false);
+    }
+  });
+}
+
+/// Check for due flashcards and notify users
+Future<void> _checkDueFlashcards() async {
+  try {
+    final firestore = FirebaseFirestore.instance;
+    final now = DateTime.now();
+
+    // Get all users with flashcards due today
+    final usersSnapshot = await firestore.collection('users').get();
+
+    for (final userDoc in usersSnapshot.docs) {
+      final userId = userDoc.id;
+
+      // Get due flashcards for this user
+      final flashcardsSnapshot = await firestore
+          .collection('users')
+          .doc(userId)
+          .collection('flashcards')
+          .where('nextReviewDate', isLessThanOrEqualTo: now)
+          .where('isArchived', isEqualTo: false)
+          .get();
+
+      if (flashcardsSnapshot.docs.isNotEmpty) {
+        final count = flashcardsSnapshot.docs.length;
+
+        // Get first flashcard's subject for context
+        final firstCard = flashcardsSnapshot.docs.first.data();
+        final subjectId = firstCard['subjectId'] as String? ?? 'general';
+
+        // Send notification
+        await NotificationIntegration.flashcardsDue(
+          userId: userId,
+          count: count,
+          subjectId: subjectId,
+        );
+
+        debugPrint(
+            'BackgroundTask: Notified user $userId of $count due flashcards');
+      }
+    }
+  } catch (e) {
+    debugPrint('BackgroundTask: Error checking flashcards: $e');
+  }
+}
+
+/// Send study streak reminders to users who haven't studied today
+Future<void> _sendStudyStreakReminders() async {
+  try {
+    final firestore = FirebaseFirestore.instance;
+    final today = DateTime.now();
+    final startOfDay = DateTime(today.year, today.month, today.day);
+
+    // Get all users
+    final usersSnapshot = await firestore.collection('users').get();
+
+    for (final userDoc in usersSnapshot.docs) {
+      final userId = userDoc.id;
+      final userData = userDoc.data();
+
+      // Check if user has a current streak
+      final currentStreak = userData['currentStreak'] as int? ?? 0;
+      if (currentStreak == 0) continue;
+
+      // Check if user studied today
+      final sessionsSnapshot = await firestore
+          .collection('study_sessions')
+          .where('userId', isEqualTo: userId)
+          .where('startTime', isGreaterThanOrEqualTo: startOfDay)
+          .limit(1)
+          .get();
+
+      // If no sessions today, send reminder
+      if (sessionsSnapshot.docs.isEmpty) {
+        await NotificationIntegration.studyStreakReminder(
+          userId: userId,
+          currentStreak: currentStreak,
+        );
+
+        debugPrint(
+            'BackgroundTask: Sent streak reminder to user $userId (streak: $currentStreak)');
+      }
+    }
+  } catch (e) {
+    debugPrint('BackgroundTask: Error sending streak reminders: $e');
+  }
+}
+
+/// Send event reminders (24h and 1h before)
+Future<void> _sendEventReminders() async {
+  try {
+    final firestore = FirebaseFirestore.instance;
+    final now = DateTime.now();
+    final in24Hours = now.add(const Duration(hours: 24));
+
+    // Get events in the next 24 hours
+    final eventsSnapshot = await firestore
+        .collection('events')
+        .where('startTime', isGreaterThan: now)
+        .where('startTime', isLessThan: in24Hours)
+        .get();
+
+    for (final eventDoc in eventsSnapshot.docs) {
+      final eventData = eventDoc.data();
+      final eventId = eventDoc.id;
+      final eventTitle = eventData['title'] as String;
+      final startTime = (eventData['startTime'] as Timestamp).toDate();
+      final participants = eventData['participants'] as List<dynamic>? ?? [];
+
+      final timeUntilEvent = startTime.difference(now);
+
+      // Send 24-hour reminder
+      if (timeUntilEvent.inHours >= 23 && timeUntilEvent.inHours <= 25) {
+        for (final userId in participants) {
+          await NotificationIntegration.eventReminder(
+            userId: userId,
+            eventTitle: eventTitle,
+            eventId: eventId,
+            eventDate: startTime,
+            timeUntil: const Duration(hours: 24),
+          );
+        }
+        debugPrint('BackgroundTask: Sent 24h reminder for event: $eventTitle');
+      }
+
+      // Send 1-hour reminder
+      if (timeUntilEvent.inMinutes >= 50 && timeUntilEvent.inMinutes <= 70) {
+        for (final userId in participants) {
+          await NotificationIntegration.eventReminder(
+            userId: userId,
+            eventTitle: eventTitle,
+            eventId: eventId,
+            eventDate: startTime,
+            timeUntil: const Duration(hours: 1),
+          );
+        }
+        debugPrint('BackgroundTask: Sent 1h reminder for event: $eventTitle');
+      }
+    }
+  } catch (e) {
+    debugPrint('BackgroundTask: Error sending event reminders: $e');
+  }
+}
+
+/// Update leaderboard position notifications
+Future<void> _updateLeaderboardNotifications() async {
+  try {
+    final firestore = FirebaseFirestore.instance;
+
+    // Get yesterday's leaderboard snapshot
+    final yesterday = DateTime.now().subtract(const Duration(days: 1));
+    final yesterdaySnapshot = await firestore
+        .collection('leaderboard_snapshots')
+        .where('date', isEqualTo: yesterday.toIso8601String().split('T')[0])
+        .limit(1)
+        .get();
+
+    if (yesterdaySnapshot.docs.isEmpty) {
+      debugPrint('BackgroundTask: No yesterday leaderboard snapshot found');
+      return;
+    }
+
+    final yesterdayData = yesterdaySnapshot.docs.first.data();
+    final yesterdayPositions =
+        yesterdayData['positions'] as Map<String, dynamic>;
+
+    // Get today's leaderboard
+    final todaySnapshot = await firestore
+        .collection('users')
+        .orderBy('totalXP', descending: true)
+        .limit(100)
+        .get();
+
+    // Check for position changes
+    for (var i = 0; i < todaySnapshot.docs.length; i++) {
+      final userDoc = todaySnapshot.docs[i];
+      final userId = userDoc.id;
+      final newPosition = i + 1;
+      final oldPosition = yesterdayPositions[userId] as int? ?? 999;
+
+      // If moved up significantly (5+ positions), notify
+      final positionChange = oldPosition - newPosition;
+      if (positionChange >= 5) {
+        await NotificationIntegration.leaderboardUpdate(
+          userId: userId,
+          newPosition: newPosition,
+          oldPosition: oldPosition,
+        );
+
+        debugPrint(
+            'BackgroundTask: Notified user $userId of leaderboard change: $oldPosition → $newPosition');
+      }
+    }
+
+    // Save today's snapshot for tomorrow's comparison
+    await firestore.collection('leaderboard_snapshots').add({
+      'date': DateTime.now().toIso8601String().split('T')[0],
+      'positions': {
+        for (var i = 0; i < todaySnapshot.docs.length; i++)
+          todaySnapshot.docs[i].id: i + 1,
+      },
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  } catch (e) {
+    debugPrint('BackgroundTask: Error updating leaderboard: $e');
+  }
+}

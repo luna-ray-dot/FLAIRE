@@ -1,0 +1,805 @@
+// ignore_for_file: duplicate_import
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../providers/study_provider.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/universal/universal_flashcard_deck.dart';
+import '../../widgets/ui/glass_card.dart';
+import '../../config/responsive_typography.dart';
+import '../../widgets/ui/loading_widget.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
+import '../../services/analytics_service.dart';
+import '../../services/audio_learning_service.dart';
+import '../../services/ai/ai_router.dart';
+import '../../services/ai/ai_backend.dart';
+import '../../services/ai/openai_backend.dart';
+import '../../services/ai/gemini_backend.dart';
+import '../../services/ai/claude_backend.dart';
+import '../../config/environment_config.dart';
+import '../../services/chatgpt_service_v2.dart';
+import '../../providers/auth_provider.dart';
+import '../../services/analytics_events.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Flashcard Session Screen for studying with flashcards
+class FlashcardSessionScreen extends StatefulWidget {
+  const FlashcardSessionScreen({
+    super.key,
+    required this.sessionId,
+    required this.subject,
+    required this.topic,
+  });
+  final String sessionId;
+  final String subject;
+  final String topic;
+
+  @override
+  State<FlashcardSessionScreen> createState() => _FlashcardSessionScreenState();
+}
+
+class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
+  final Map<String, String> _ratings = {};
+  int _currentIndex = 1; // 1-based index for display
+  final AnalyticsService _analytics = AnalyticsService();
+  final AudioLearningService _audio = AudioLearningService();
+  final UniversalFlashcardDeckController _deckController =
+      UniversalFlashcardDeckController();
+  late final AIRouter _aiRouter;
+  late final bool _aiEnabled;
+
+  @override
+  void initState() {
+    super.initState();
+    // No animations required for UniversalFlashcardDeck usage here
+    // Initialize AI router with configured backends
+    final backends = <AIBackend>[];
+
+    final openaiKey = EnvironmentConfig.openAIApiKey; // '' in dev if missing
+    backends.add(
+      OpenAIBackend(
+        ChatGPTServiceV2(apiKey: openaiKey),
+      ),
+    );
+
+    final geminiKey = EnvironmentConfig.geminiApiKey;
+    if (geminiKey.isNotEmpty) {
+      backends.add(GeminiBackend(apiKey: geminiKey));
+    }
+
+    final claudeKey = EnvironmentConfig.claudeApiKey;
+    if (claudeKey.isNotEmpty) {
+      backends.add(ClaudeBackend(apiKey: claudeKey));
+    }
+
+    _aiRouter = AIRouter(backends: backends);
+    _aiEnabled =
+        openaiKey.isNotEmpty || geminiKey.isNotEmpty || claudeKey.isNotEmpty;
+    // ignore: unawaited_futures
+    _analytics.logEvent(
+        eventName: AnalyticsEvents.studySessionViewOpened,
+        parameters: {
+          'session_id': widget.sessionId,
+          'subject': widget.subject,
+          'topic': widget.topic,
+        });
+    // Initialize audio service lazily
+    // ignore: unawaited_futures
+    _audio.initialize();
+  }
+
+  @override
+  void dispose() {
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // GradientScaffold handles gradient via provider internally
+
+    return GradientScaffold(
+      appBar: AppBar(
+        title: AppTheme.gradientText(
+          '${widget.subject} - ${widget.topic}',
+          style: ResponsiveTypography.headline1(context),
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        leading: IconButton(
+          icon: const Icon(Icons.close, color: Colors.white),
+          onPressed: _showExitDialog,
+        ),
+        actions: [
+          IconButton(
+            tooltip: 'Bookmarks',
+            icon: const Icon(Icons.bookmarks_outlined, color: Colors.white),
+            onPressed: _showBookmarksDrawer,
+          ),
+          IconButton(
+            icon: const Icon(Icons.help_outline, color: Colors.white),
+            onPressed: _showHelpDialog,
+          ),
+          const SizedBox(width: 4),
+          // Quick TTS controls
+          IconButton(
+            tooltip: 'Read Question',
+            icon: const Icon(Icons.volume_up, color: Colors.white),
+            onPressed: () async {
+              final provider = context.read<StudyProvider>();
+              if (provider.currentFlashcards.isEmpty) return;
+              final idx = (_currentIndex - 1)
+                  .clamp(0, provider.currentFlashcards.length - 1);
+              final card = provider.currentFlashcards[idx];
+              await _audio.speakText(text: card.question);
+              // ignore: unawaited_futures
+              _analytics.logEvent(
+                  eventName: AnalyticsEvents.ttsQuestionSpoken,
+                  parameters: {
+                    'session_id': widget.sessionId,
+                    'index': _currentIndex,
+                  });
+            },
+          ),
+          IconButton(
+            tooltip: 'Read Answer',
+            icon: const Icon(Icons.record_voice_over, color: Colors.white),
+            onPressed: () async {
+              final provider = context.read<StudyProvider>();
+              if (provider.currentFlashcards.isEmpty) return;
+              final idx = (_currentIndex - 1)
+                  .clamp(0, provider.currentFlashcards.length - 1);
+              final card = provider.currentFlashcards[idx];
+              await _audio.speakText(text: card.answer);
+              // ignore: unawaited_futures
+              _analytics.logEvent(
+                  eventName: AnalyticsEvents.ttsAnswerSpoken,
+                  parameters: {
+                    'session_id': widget.sessionId,
+                    'index': _currentIndex,
+                  });
+            },
+          ),
+        ],
+      ),
+      body: Consumer<StudyProvider>(
+        builder: (context, studyProvider, child) {
+          if (studyProvider.isLoading) {
+            return _buildResponsiveContainer(
+              const GlassCard(
+                child: SizedBox(
+                  height: 200,
+                  child: Center(child: LoadingWidget()),
+                ),
+              ),
+            );
+          }
+
+          if (studyProvider.currentFlashcards.isEmpty) {
+            return _buildNoCardsState();
+          }
+
+          return _buildResponsiveContainer(
+            GlassCard(
+              child: Padding(
+                padding: const EdgeInsets.all(AppTheme.spacingM),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _buildSessionHeader(
+                      total: studyProvider.currentFlashcards.length,
+                    ),
+                    const SizedBox(height: AppTheme.spacingM),
+                    Expanded(
+                      child: UniversalFlashcardDeck(
+                        controller: _deckController,
+                        questions: studyProvider.currentFlashcards
+                            .map((flashcard) => {
+                                  'id': flashcard.id,
+                                  'question': flashcard.question,
+                                  'options': [
+                                    flashcard.answer,
+                                    'Show Answer',
+                                    'Skip',
+                                    'Mark as Known'
+                                  ],
+                                  'correctAnswer': flashcard.answer,
+                                  'explanation': flashcard.explanation,
+                                  'hint': (flashcard.hints.isNotEmpty
+                                      ? flashcard.hints.first
+                                      : null),
+                                  'difficulty': flashcard.difficulty,
+                                })
+                            .toList(),
+                        sessionId: widget.sessionId,
+                        subject: widget.subject,
+                        topic: widget.topic,
+                        timePerQuestion:
+                            null, // No time limit for study sessions
+                        onAnswerSubmitted: (answer, questionIndex) {
+                          final flashcard =
+                              studyProvider.currentFlashcards[questionIndex];
+                          _submitRating(_mapRatingAnswer(answer),
+                              flashcardId: flashcard.id);
+                          // ignore: unawaited_futures
+                          _analytics.logEvent(
+                              eventName: AnalyticsEvents.studyAnswerSubmitted,
+                              parameters: {
+                                'session_id': widget.sessionId,
+                                'question_index': questionIndex + 1,
+                              });
+                        },
+                        onDeckCompleted: () async {
+                          // ignore: unawaited_futures
+                          _analytics.logEvent(
+                              eventName: AnalyticsEvents.studyDeckCompleted,
+                              parameters: {
+                                'session_id': widget.sessionId,
+                                'total_cards':
+                                    studyProvider.currentFlashcards.length,
+                              });
+                          await _completeSession();
+                        },
+                        showExplanations:
+                            true, // Show explanations in study mode
+                        allowFlip: true, // Allow flipping in study mode
+                        mode: 'study',
+                        autoAdvance: true, // Auto-advance in study mode
+                        onQuestionChanged: (i) {
+                          if (mounted) setState(() => _currentIndex = i);
+                          // ignore: unawaited_futures
+                          _analytics.logEvent(
+                              eventName:
+                                  AnalyticsEvents.flashcardQuestionChanged,
+                              parameters: {
+                                'context': 'study',
+                                'session_id': widget.sessionId,
+                                'question_index': i,
+                              });
+                        },
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.spacingM),
+                    _buildSmartToolbar(),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildSmartToolbar() {
+    return Align(
+      alignment: Alignment.centerRight,
+      child: Wrap(
+        spacing: AppTheme.spacingS,
+        children: [
+          ElevatedButton.icon(
+            icon: const Icon(Icons.tips_and_updates),
+            label: const Text('AI Explain'),
+            onPressed: _aiEnabled ? _showAIExplain : null,
+          ),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.psychology_alt),
+            label: const Text('AI Mnemonic'),
+            onPressed: _aiEnabled ? _showAIMnemonic : null,
+          ),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.bookmark_add_outlined),
+            label: const Text('Bookmark'),
+            onPressed: _bookmarkCurrent,
+          ),
+          OutlinedButton.icon(
+            icon: const Icon(Icons.bookmark_remove_outlined),
+            label: const Text('Unbookmark'),
+            onPressed: _unbookmarkCurrent,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _showAIExplain() async {
+    if (!_aiEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('AI is not configured for this build')),
+      );
+      return;
+    }
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+    final idx =
+        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final card = provider.currentFlashcards[idx];
+    final result = await _aiRouter.chat({
+      'task': 'tutoring',
+      'messages': [
+        {
+          'role': 'system',
+          'content': 'You are a patient tutor. Explain concisely and clearly.'
+        },
+        {
+          'role': 'user',
+          'content': 'Explain: ${card.question}. Answer: ${card.answer}'
+        }
+      ]
+    });
+    final content = result.isSuccess
+        ? (result.data!['choices']?[0]?['message']?['content'] ?? 'No response')
+        : (result.errorMessage ?? 'AI error');
+    _showGlassBottomSheet('AI Explanation', content.toString());
+    // ignore: unawaited_futures
+    _analytics
+        .logEvent(eventName: AnalyticsEvents.aiExplainRequested, parameters: {
+      'session_id': widget.sessionId,
+      'index': _currentIndex,
+    });
+  }
+
+  Future<void> _showAIMnemonic() async {
+    if (!_aiEnabled) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('AI is not configured for this build')),
+      );
+      return;
+    }
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+    final idx =
+        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final card = provider.currentFlashcards[idx];
+    final result = await _aiRouter.chat({
+      'task': 'creative',
+      'messages': [
+        {
+          'role': 'system',
+          'content': 'Create a short, memorable mnemonic for the concept.'
+        },
+        {
+          'role': 'user',
+          'content':
+              'Make a mnemonic for: ${card.question}. Correct answer: ${card.answer}'
+        }
+      ]
+    });
+    final content = result.isSuccess
+        ? (result.data!['choices']?[0]?['message']?['content'] ?? 'No response')
+        : (result.errorMessage ?? 'AI error');
+    _showGlassBottomSheet('AI Mnemonic', content.toString());
+    // ignore: unawaited_futures
+    _analytics
+        .logEvent(eventName: AnalyticsEvents.aiMnemonicRequested, parameters: {
+      'session_id': widget.sessionId,
+      'index': _currentIndex,
+    });
+  }
+
+  Future<void> _bookmarkCurrent() async {
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+    final idx =
+        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final card = provider.currentFlashcards[idx];
+
+    // optimistic UI
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Bookmarking card...')),
+    );
+
+    // Resolve current user
+    final auth = context.read<AuthProvider>();
+    final userId = auth.user?.id;
+    if (userId == null || userId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You must be signed in to bookmark')),
+      );
+      return;
+    }
+
+    final res = await provider.bookmarkFlashcard(
+      userId: userId,
+      sessionId: widget.sessionId,
+      flashcardId: card.id,
+      subject: widget.subject,
+      topic: widget.topic,
+    );
+
+    if (res.isSuccess) {
+      // ignore: unawaited_futures
+      _analytics.logEvent(
+          eventName: AnalyticsEvents.flashcardBookmarked,
+          parameters: {
+            'session_id': widget.sessionId,
+            'flashcard_id': card.id,
+            'subject': widget.subject,
+            'topic': widget.topic,
+          });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Bookmarked current card')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.errorMessage ?? 'Bookmark failed')),
+      );
+    }
+  }
+
+  Future<void> _unbookmarkCurrent() async {
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+    final idx =
+        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final card = provider.currentFlashcards[idx];
+
+    final auth = context.read<AuthProvider>();
+    final userId = auth.user?.id;
+    if (userId == null || userId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You must be signed in')),
+      );
+      return;
+    }
+
+    final res = await provider.unbookmarkFlashcard(
+      userId: userId,
+      sessionId: widget.sessionId,
+      flashcardId: card.id,
+    );
+
+    if (res.isSuccess) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Removed bookmark')),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.errorMessage ?? 'Unbookmark failed')),
+      );
+    }
+  }
+
+  void _showGlassBottomSheet(String title, String content) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return GlassCard(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTheme.spacingL),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: ResponsiveTypography.headline2(context)),
+                const SizedBox(height: AppTheme.spacingM),
+                Text(content, style: ResponsiveTypography.body1(context)),
+                const SizedBox(height: AppTheme.spacingM),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => Navigator.pop(context),
+                    child: const Text('Close'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Future<void> _showBookmarksDrawer() async {
+    final provider = context.read<StudyProvider>();
+    final auth = context.read<AuthProvider>();
+    final userId = auth.user?.id;
+    if (userId == null || userId.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sign in to view bookmarks')),
+      );
+      return;
+    }
+
+    final res = await provider.listBookmarks(
+        userId: userId, sessionId: widget.sessionId);
+    if (!mounted) return;
+    if (res.isError) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(res.errorMessage ?? 'Failed to load bookmarks')),
+      );
+      return;
+    }
+
+    final items = res.data ?? const <Map<String, dynamic>>[];
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) {
+        return GlassCard(
+          child: Padding(
+            padding: const EdgeInsets.all(AppTheme.spacingL),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 500),
+              child: items.isEmpty
+                  ? Text('No bookmarks for this session',
+                      style: ResponsiveTypography.body1(context))
+                  : ListView.separated(
+                      itemCount: items.length,
+                      separatorBuilder: (_, __) => const Divider(height: 1),
+                      itemBuilder: (context, index) {
+                        final b = items[index];
+                        return ListTile(
+                          leading: const Icon(Icons.bookmark,
+                              color: AppTheme.primaryColor),
+                          title: Text(b['flashcardId'] ?? 'Unknown card'),
+                          subtitle: Text(
+                              '${b['subject'] ?? ''} • ${b['topic'] ?? ''}'),
+                          trailing: Text(
+                            (b['updatedAt'] is Timestamp)
+                                ? (b['updatedAt'] as Timestamp)
+                                    .toDate()
+                                    .toLocal()
+                                    .toString()
+                                : '',
+                            style: ResponsiveTypography.label2(context),
+                          ),
+                          onTap: () {
+                            Navigator.of(context).pop();
+                            final fid = (b['flashcardId'] ?? '').toString();
+                            if (fid.isNotEmpty) {
+                              final jumped = _deckController.jumpToId(fid);
+                              if (!jumped) {
+                                // Fallback: try mapping by index if stored
+                                final idxRaw = b['index'];
+                                if (idxRaw != null) {
+                                  final idx = int.tryParse(idxRaw.toString());
+                                  if (idx != null) {
+                                    _deckController.jumpToIndex(idx);
+                                  }
+                                }
+                              }
+                            }
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSessionHeader({required int total}) {
+    return Wrap(
+      spacing: AppTheme.spacingS,
+      runSpacing: AppTheme.spacingS,
+      children: [
+        Chip(
+          avatar: const Icon(Icons.book, size: 18),
+          label: Text(
+            widget.subject,
+            style: ResponsiveTypography.label1(context),
+          ),
+        ),
+        Chip(
+          avatar: const Icon(Icons.topic, size: 18),
+          label: Text(
+            widget.topic,
+            style: ResponsiveTypography.label1(context),
+          ),
+        ),
+        Chip(
+          avatar: const Icon(Icons.layers, size: 18),
+          label: Text(
+            '$total cards',
+            style: ResponsiveTypography.label1(context),
+          ),
+        ),
+        Chip(
+          avatar: const Icon(Icons.timeline, size: 18),
+          label: Text(
+            '$_currentIndex / $total',
+            style: ResponsiveTypography.label1(context),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResponsiveContainer(Widget child) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 1000),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoCardsState() {
+    return _buildResponsiveContainer(
+      GlassCard(
+        child: Padding(
+          padding: const EdgeInsets.all(AppTheme.spacingL),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              const Icon(
+                Icons.school_outlined,
+                size: 64,
+                color: AppTheme.textTertiary,
+              ),
+              const SizedBox(height: AppTheme.spacingL),
+              Text(
+                'No Flashcards Available',
+                style: ResponsiveTypography.headline2(context).copyWith(
+                  color: AppTheme.textSecondary,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppTheme.spacingM),
+              Text(
+                'There are no flashcards available for this session. Please try again later.',
+                style: ResponsiveTypography.body1(context).copyWith(
+                  color: AppTheme.textTertiary,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: AppTheme.spacingXL),
+              ElevatedButton(
+                onPressed: () => Navigator.of(context).pop(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                  foregroundColor: Colors.white,
+                ),
+                child: const Text('Go Back'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _submitRating(String rating, {required String flashcardId}) {
+    setState(() {
+      _ratings[flashcardId] = rating;
+    });
+  }
+
+  Future<void> _completeSession() async {
+    if (_ratings.length <
+        context.read<StudyProvider>().currentFlashcards.length) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content:
+              Text('Please rate all flashcards before completing the session'),
+          backgroundColor: AppTheme.warningColor,
+        ),
+      );
+      return;
+    }
+
+    // submitting state not tracked in this simplified flow
+
+    final studyProvider = context.read<StudyProvider>();
+    final result = await studyProvider.completeStudySession(
+      sessionId: widget.sessionId,
+      ratings: _ratings,
+    );
+
+    if (result.isSuccess && mounted) {
+      Navigator.of(context).pop();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'Session completed! Score: ${(result.data!['masteryScore'] * 100).toStringAsFixed(0)}%'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    } else if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(result.errorMessage ?? 'Failed to complete session'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
+
+    // submitting state not tracked in this simplified flow
+  }
+
+  String _mapRatingAnswer(String answer) {
+    switch (answer) {
+      case 'Again':
+        return 'again';
+      case 'Hard':
+        return 'hard';
+      case 'Good':
+        return 'good';
+      case 'Easy':
+        return 'easy';
+      default:
+        return 'good';
+    }
+  }
+
+  void _showExitDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          'Exit Study Session',
+          style: ResponsiveTypography.headline2(context),
+        ),
+        content: Text(
+          'Are you sure you want to exit? Your progress will be saved.',
+          style: ResponsiveTypography.body1(context),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(
+              'Continue Studying',
+              style: ResponsiveTypography.label1(context),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(context).pop();
+              Navigator.of(context).pop();
+            },
+            child: Text(
+              'Exit',
+              style: ResponsiveTypography.label1(context)
+                  .copyWith(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showHelpDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(
+          'Study Session Help',
+          style: ResponsiveTypography.headline2(context),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('• Tap "Show Answer" to reveal the answer',
+                style: ResponsiveTypography.body1(context)),
+            const SizedBox(height: 8),
+            Text('• Rate your confidence after seeing the answer',
+                style: ResponsiveTypography.body1(context)),
+            const SizedBox(height: 8),
+            Text('• Use Previous/Next to navigate between cards',
+                style: ResponsiveTypography.body1(context)),
+            const SizedBox(height: 8),
+            Text('• Complete the session when you\'re done',
+                style: ResponsiveTypography.body1(context)),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text('Got it', style: ResponsiveTypography.label1(context)),
+          ),
+        ],
+      ),
+    );
+  }
+}

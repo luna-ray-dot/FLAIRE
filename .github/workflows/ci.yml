@@ -1,0 +1,121 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Setup Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: '3.16.0'
+        channel: 'stable'
+    
+    - name: Install dependencies
+      run: flutter pub get
+    
+    - name: Run tests
+      run: flutter test --coverage
+    
+    - name: Upload coverage to Codecov
+      uses: codecov/codecov-action@v3
+      with:
+        file: coverage/lcov.info
+    
+    - name: Run integration tests
+      run: flutter test integration_test/
+    
+    - name: Build APK
+      run: flutter build apk --release
+    
+    - name: Build iOS
+      run: flutter build ios --release --no-codesign
+
+  security:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Run security scan
+      uses: securecodewarrior/github-action-add-sarif@v1
+      with:
+        sarif-file: security-scan-results.sarif
+    
+    - name: Run dependency check
+      run: flutter pub deps --json | jq '.packages[] | select(.kind == "direct") | .name' | xargs -I {} sh -c 'echo "Checking {}" && flutter pub deps --json | jq ".packages[] | select(.name == \"{}\") | .version"'
+
+  performance:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Setup Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: '3.16.0'
+        channel: 'stable'
+    
+    - name: Install dependencies
+      run: flutter pub get
+    
+    - name: Run performance tests
+      run: flutter test test/performance/
+    
+    - name: Generate performance report
+      run: flutter test --coverage test/performance/ && genhtml coverage/lcov.info -o coverage/html
+
+  deploy:
+    needs: [test, security, performance]
+    runs-on: ubuntu-latest
+    if: github.ref == 'refs/heads/main'
+    
+    steps:
+    - uses: actions/checkout@v3
+    
+    - name: Setup Flutter
+      uses: subosito/flutter-action@v2
+      with:
+        flutter-version: '3.16.0'
+        channel: 'stable'
+    
+    - name: Install dependencies
+      run: flutter pub get
+    
+    - name: Build for production
+      run: |
+        flutter build apk --release --target-platform android-arm64
+        flutter build ios --release --no-codesign
+    
+    - name: Deploy to Firebase
+      uses: FirebaseExtended/action-hosting-deploy@v0
+      with:
+        repoToken: '${{ secrets.GITHUB_TOKEN }}'
+        firebaseServiceAccount: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}'
+        channelId: live
+        projectId: flaire-app
+    
+    - name: Deploy to Google Play
+      uses: r0adkll/upload-google-play@v1
+      with:
+        serviceAccountJsonPlainText: '${{ secrets.GOOGLE_PLAY_SERVICE_ACCOUNT }}'
+        packageName: com.flaire.app
+        releaseFiles: build/app/outputs/flutter-apk/app-release.apk
+        track: production
+    
+    - name: Deploy to App Store
+      uses: apple-actions/upload-app-store@v1
+      with:
+        app-path: build/ios/Release-iphoneos/Runner.app
+        api-key: ${{ secrets.APP_STORE_API_KEY }}
+        issuer-id: ${{ secrets.APP_STORE_ISSUER_ID }}
+

@@ -1,0 +1,264 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+// Firebase and Hive are initialized in main.dart
+
+import 'config/theme.dart';
+import 'navigation/app_router.dart';
+import 'core/services/service_registry.dart';
+import 'core/providers/optimized_providers.dart';
+import 'providers/auth_provider.dart';
+import 'providers/theme_provider.dart';
+import 'providers/language_provider.dart';
+import 'l10n/app_localizations.dart';
+import 'services/performance_service.dart';
+import 'services/sound_service.dart';
+import 'services/accessibility_service.dart';
+import 'services/multilingual_service.dart';
+import 'services/offline_mode_service.dart';
+import 'services/mobile_first_service.dart';
+
+// Commented out unused imports - uncomment as needed
+// import 'providers/gradient_theme_provider.dart';
+// import 'providers/user_provider.dart';
+// import 'providers/study_provider.dart';
+// import 'providers/flashcards_provider.dart';
+// import 'providers/exam_provider.dart';
+// import 'providers/review_provider.dart';
+// import 'providers/analytics_provider.dart';
+// import 'providers/chat_provider.dart';
+// import 'providers/document_provider.dart';
+// import 'providers/timetable_provider.dart';
+// import 'providers/achievement_provider.dart';
+// import 'providers/notification_provider.dart';
+// import 'providers/enhanced_battle_provider.dart';
+// import 'providers/battle_provider.dart';
+// import 'providers/groups/advanced_group_provider.dart';
+// import 'services/integration_service.dart';
+// import 'services/sounds/sound_manager.dart';
+// import 'services/ui_integration_service.dart';
+// import 'services/performance_service.dart';
+// import 'services/chatgpt_service_v2.dart';
+// import 'services/database_service.dart';
+// import 'services/pdf_processing_service.dart';
+// import 'services/sound_service.dart';
+// import 'services/advanced_ai_service.dart';
+// import 'services/enhanced_gamification_service.dart';
+// import 'services/mobile_first_service.dart';
+// import 'services/audio_learning_service.dart';
+// import 'services/enhanced_social_service.dart';
+// import 'services/accessibility_service.dart';
+// import 'services/multilingual_service.dart';
+// import 'services/offline_mode_service.dart';
+// import 'services/advanced_study_tools_service.dart';
+// import 'services/memory_techniques_service.dart';
+// import 'services/ai_service.dart';
+// import 'services/enhanced_battle_service.dart';
+// import 'services/study_materials_service.dart';
+// import 'services/grading_service.dart';
+// import 'services/xp_service.dart';
+// import 'services/practice_mode_service.dart';
+// import 'services/tournament_service.dart';
+// import 'services/spectator_service.dart';
+// import 'services/ai/ai_router.dart';
+// import 'services/ai/openai_backend.dart';
+// import 'services/ai/gemini_backend.dart';
+// import 'services/ai/claude_backend.dart';
+// import 'config/environment_config.dart';
+import 'core/error/error_handler.dart';
+import 'widgets/loading/app_loading_screen.dart';
+import 'widgets/error/error_boundary.dart';
+import 'widgets/navigation/main_navigation_wrapper.dart';
+import 'screens/onboarding/optimized_onboarding_screen.dart';
+import 'screens/auth/login_screen.dart';
+
+/// Main Flaire AI Study Platform App
+class FlaireApp extends StatelessWidget {
+  const FlaireApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiProvider(
+      providers: OptimizedProviders.createProviders(),
+      child: Consumer2<ThemeProvider, LanguageProvider>(
+        builder: (context, themeProvider, languageProvider, child) {
+          return MaterialApp(
+            title: 'Flaire - AI Study Platform',
+            debugShowCheckedModeBanner: false,
+            theme: AppTheme.lightTheme,
+            darkTheme: AppTheme.darkTheme,
+            themeMode: themeProvider.themeMode,
+
+            // Localization support
+            locale: languageProvider.currentLocale,
+            supportedLocales: AppLocalizations.supportedLocales,
+            localizationsDelegates: const [
+              AppLocalizations.delegate,
+            ],
+
+            onGenerateRoute: AppRouter.generateRoute,
+            builder: (context, child) {
+              return ErrorBoundary(
+                child: child ?? const SizedBox.shrink(),
+              );
+            },
+            home: const AppInitializer(),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// App Initializer - Handles app startup and routing
+class AppInitializer extends StatefulWidget {
+  const AppInitializer({super.key});
+
+  @override
+  State<AppInitializer> createState() => _AppInitializerState();
+}
+
+class _AppInitializerState extends State<AppInitializer> {
+  bool _isInitialized = false;
+  bool _hasError = false;
+  String? _errorMessage;
+
+  @override
+  void initState() {
+    super.initState();
+    _initializeApp();
+  }
+
+  Future<void> _initializeApp() async {
+    try {
+      // Initialize services
+      await _initializeServices();
+
+      // Initialize providers
+      await _initializeProviders();
+
+      setState(() {
+        _isInitialized = true;
+      });
+    } catch (e) {
+      GlobalErrorHandler().handleError(
+        e,
+        context: 'App initialization',
+        fatal: true,
+      );
+
+      setState(() {
+        _hasError = true;
+        _errorMessage = e.toString();
+      });
+    }
+  }
+
+  Future<void> _initializeServices() async {
+    // Initialize Service Registry
+    await ServiceRegistry().initialize();
+
+    // Preload critical services
+    await ServiceRegistry().preloadCriticalServices();
+
+    // Initialize performance service
+    final performanceService = ServiceRegistry().get<PerformanceService>();
+    await performanceService.initialize();
+
+    // Initialize other services lazily as needed
+    if (!mounted) return;
+    final soundService = ServiceRegistry().get<SoundService>();
+    await soundService.initialize();
+
+    if (!mounted) return;
+    final accessibilityService = ServiceRegistry().get<AccessibilityService>();
+    await accessibilityService.initialize();
+
+    if (!mounted) return;
+    final multilingualService = ServiceRegistry().get<MultilingualService>();
+    await multilingualService.initialize();
+
+    if (!mounted) return;
+    final offlineModeService = ServiceRegistry().get<OfflineModeService>();
+    await offlineModeService.initialize();
+
+    if (!mounted) return;
+    final mobileFirstService = ServiceRegistry().get<MobileFirstService>();
+    await mobileFirstService.initialize();
+  }
+
+  Future<void> _initializeProviders() async {
+    // Initialize theme provider first
+    final themeProvider = context.read<ThemeProvider>();
+    await themeProvider.initialize();
+
+    // Initialize language provider
+    final languageProvider = context.read<LanguageProvider>();
+    await languageProvider.initialize();
+
+    final authProvider = context.read<AuthProvider>();
+    await authProvider.initialize();
+
+    // NotificationProvider will be initialized when notification system is added
+    // Current focus is on core learning features (study, flashcards, battles, social)
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasError) {
+      return AppLoadingScreen(
+        message: 'Failed to initialize app: $_errorMessage',
+        backgroundColor: Colors.red,
+        onRetry: () {
+          setState(() {
+            _hasError = false;
+            _errorMessage = null;
+            _isInitialized = false;
+          });
+          _initializeApp();
+        },
+      );
+    }
+
+    if (!_isInitialized) {
+      return const AppLoadingScreen(
+        message: 'Initializing Flaire...',
+        backgroundColor: Colors.blue,
+      );
+    }
+
+    return const AppNavigator();
+  }
+}
+
+/// App Navigator - Handles navigation based on auth state
+class AppNavigator extends StatelessWidget {
+  const AppNavigator({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return Consumer<AuthProvider>(
+      builder: (context, authProvider, child) {
+        // Show loading while checking auth state
+        if (authProvider.isLoading) {
+          return const AppLoadingScreen(
+            message: 'Checking authentication...',
+            backgroundColor: Colors.blue,
+          );
+        }
+
+        // Show login screen if not authenticated
+        if (!authProvider.isAuthenticated) {
+          return const LoginScreen();
+        }
+
+        // Show onboarding if user hasn't completed it
+        if (!(authProvider.user?.onboardingCompleted ?? false)) {
+          return const OptimizedOnboardingScreen();
+        }
+
+        // Show main app
+        return const MainNavigationWrapper();
+      },
+    );
+  }
+}

@@ -1,0 +1,297 @@
+import 'package:flutter/foundation.dart';
+import '../core/services/service_registry.dart';
+
+/// Flashcard data model
+class Flashcard {
+  final String id;
+  final String deckId;
+  final String front;
+  final String back;
+  final Map<String, dynamic>? metadata;
+
+  // SM-2 Algorithm properties
+  double easeFactor;
+  int repetitions;
+  int interval;
+  DateTime? nextReview;
+  DateTime? lastReviewed;
+
+  Flashcard({
+    required this.id,
+    required this.deckId,
+    required this.front,
+    required this.back,
+    this.metadata,
+    this.easeFactor = 2.5,
+    this.repetitions = 0,
+    this.interval = 0,
+    this.nextReview,
+    this.lastReviewed,
+  });
+}
+
+/// Flashcard deck data model
+class FlashcardDeck {
+  final String id;
+  final String title;
+  final String? description;
+  final List<String>? tags;
+  final DateTime created;
+  DateTime? lastStudied;
+
+  FlashcardDeck({
+    required this.id,
+    required this.title,
+    this.description,
+    this.tags,
+    required this.created,
+    this.lastStudied,
+  });
+}
+
+/// Flashcards Service - Manages flashcard decks and spaced repetition
+class FlashcardsService implements Disposable {
+  // In-memory storage
+  final Map<String, FlashcardDeck> _decks = {};
+  final Map<String, List<Flashcard>> _deckCards = {};
+
+  FlashcardsService();
+
+  /// Create a new flashcard deck
+  Future<String> createDeck({
+    required String title,
+    String? description,
+    List<String>? tags,
+  }) async {
+    debugPrint('FlashcardsService: Creating deck: $title');
+
+    final deckId = 'deck_${DateTime.now().millisecondsSinceEpoch}';
+    final deck = FlashcardDeck(
+      id: deckId,
+      title: title,
+      description: description,
+      tags: tags,
+      created: DateTime.now(),
+    );
+
+    _decks[deckId] = deck;
+    _deckCards[deckId] = [];
+
+    return deckId;
+  }
+
+  /// Add a flashcard to a deck
+  Future<String> addCard({
+    required String deckId,
+    required String front,
+    required String back,
+    Map<String, dynamic>? metadata,
+  }) async {
+    debugPrint('FlashcardsService: Adding card to deck: $deckId');
+
+    if (!_decks.containsKey(deckId)) {
+      throw Exception('Deck not found: $deckId');
+    }
+
+    final cardId = 'card_${DateTime.now().millisecondsSinceEpoch}';
+    final card = Flashcard(
+      id: cardId,
+      deckId: deckId,
+      front: front,
+      back: back,
+      metadata: metadata,
+      nextReview: DateTime.now(), // Available for immediate review
+    );
+
+    _deckCards[deckId]!.add(card);
+
+    return cardId;
+  }
+
+  /// Get next card for review using SM-2 spaced repetition algorithm
+  Future<Map<String, dynamic>?> getNextCard(String deckId) async {
+    debugPrint('FlashcardsService: Getting next card from deck: $deckId');
+
+    final cards = _deckCards[deckId];
+    if (cards == null || cards.isEmpty) {
+      return null;
+    }
+
+    final now = DateTime.now();
+
+    // Find cards due for review
+    final dueCards = cards.where((card) {
+      if (card.nextReview == null) return true;
+      return card.nextReview!.isBefore(now) ||
+          card.nextReview!.isAtSameMomentAs(now);
+    }).toList();
+
+    if (dueCards.isEmpty) {
+      // Find next card to be reviewed
+      final sortedCards = cards.where((c) => c.nextReview != null).toList()
+        ..sort((a, b) => a.nextReview!.compareTo(b.nextReview!));
+
+      if (sortedCards.isEmpty) return null;
+
+      final nextCard = sortedCards.first;
+      return {
+        'id': nextCard.id,
+        'front': nextCard.front,
+        'back': nextCard.back,
+        'metadata': nextCard.metadata,
+        'nextReviewIn': nextCard.nextReview!.difference(now).inMinutes,
+      };
+    }
+
+    // Return the first due card
+    final card = dueCards.first;
+    return {
+      'id': card.id,
+      'front': card.front,
+      'back': card.back,
+      'metadata': card.metadata,
+      'repetitions': card.repetitions,
+      'easeFactor': card.easeFactor,
+    };
+  }
+
+  /// Record card review result using SM-2 algorithm
+  Future<void> recordReview({
+    required String cardId,
+    required int difficulty, // 1-5 scale (1=hard, 5=easy)
+    required int timeSpent,
+  }) async {
+    debugPrint('FlashcardsService: Recording review for card: $cardId');
+
+    // Find the card
+    Flashcard? targetCard;
+    for (final cards in _deckCards.values) {
+      targetCard = cards.cast<Flashcard?>().firstWhere(
+            (c) => c?.id == cardId,
+            orElse: () => null,
+          );
+      if (targetCard != null) break;
+    }
+
+    if (targetCard == null) {
+      throw Exception('Card not found: $cardId');
+    }
+
+    // Apply SM-2 algorithm
+    _applySM2Algorithm(targetCard, difficulty);
+
+    // Update last reviewed time
+    targetCard.lastReviewed = DateTime.now();
+
+    // Update deck's last studied time
+    final deck = _decks[targetCard.deckId];
+    if (deck != null) {
+      deck.lastStudied = DateTime.now();
+    }
+  }
+
+  /// Apply SM-2 spaced repetition algorithm
+  void _applySM2Algorithm(Flashcard card, int quality) {
+    // quality: 1-5 scale
+    // 1-2: Incorrect, 3: Difficult, 4: Good, 5: Easy
+
+    if (quality < 3) {
+      // Reset card if quality is too low
+      card.repetitions = 0;
+      card.interval = 0;
+      card.nextReview = DateTime.now().add(const Duration(minutes: 10));
+    } else {
+      if (card.repetitions == 0) {
+        card.interval = 1;
+      } else if (card.repetitions == 1) {
+        card.interval = 6;
+      } else {
+        card.interval = (card.interval * card.easeFactor).round();
+      }
+
+      card.repetitions++;
+      card.nextReview = DateTime.now().add(Duration(days: card.interval));
+    }
+
+    // Update ease factor
+    card.easeFactor += (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+
+    // Ensure ease factor doesn't go below 1.3
+    if (card.easeFactor < 1.3) {
+      card.easeFactor = 1.3;
+    }
+  }
+
+  /// Get deck statistics
+  Future<Map<String, dynamic>> getDeckStats(String deckId) async {
+    debugPrint('FlashcardsService: Fetching stats for deck: $deckId');
+
+    final cards = _deckCards[deckId];
+    if (cards == null) {
+      return {
+        'deckId': deckId,
+        'totalCards': 0,
+        'cardsToReview': 0,
+        'masteredCards': 0,
+        'averageRetention': 0.0,
+      };
+    }
+
+    final now = DateTime.now();
+    final cardsToReview = cards.where((card) {
+      if (card.nextReview == null) return true;
+      return card.nextReview!.isBefore(now);
+    }).length;
+
+    // Consider mastered if repetitions >= 5 and ease factor >= 2.5
+    final masteredCards = cards
+        .where((card) => card.repetitions >= 5 && card.easeFactor >= 2.5)
+        .length;
+
+    // Calculate average retention (based on ease factors)
+    final totalEase =
+        cards.fold<double>(0, (sum, card) => sum + card.easeFactor);
+    final averageRetention =
+        cards.isEmpty ? 0.0 : (totalEase / cards.length) / 2.5 * 100;
+
+    return {
+      'deckId': deckId,
+      'totalCards': cards.length,
+      'cardsToReview': cardsToReview,
+      'masteredCards': masteredCards,
+      'averageRetention': averageRetention.clamp(0.0, 100.0),
+      'newCards': cards.where((c) => c.repetitions == 0).length,
+      'learningCards':
+          cards.where((c) => c.repetitions > 0 && c.repetitions < 5).length,
+    };
+  }
+
+  /// Get all decks
+  Future<List<Map<String, dynamic>>> getAllDecks() async {
+    return _decks.values
+        .map((deck) => {
+              'id': deck.id,
+              'title': deck.title,
+              'description': deck.description,
+              'tags': deck.tags,
+              'created': deck.created.toIso8601String(),
+              'lastStudied': deck.lastStudied?.toIso8601String(),
+              'cardCount': _deckCards[deck.id]?.length ?? 0,
+            })
+        .toList();
+  }
+
+  /// Delete a deck
+  Future<void> deleteDeck(String deckId) async {
+    _decks.remove(deckId);
+    _deckCards.remove(deckId);
+    debugPrint('FlashcardsService: Deleted deck: $deckId');
+  }
+
+  @override
+  void dispose() {
+    _decks.clear();
+    _deckCards.clear();
+    debugPrint('FlashcardsService: Disposed');
+  }
+}

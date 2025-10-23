@@ -1,0 +1,316 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Flashcard session model for tracking study sessions
+class FlashcardSession {
+
+  FlashcardSession({
+    required this.id,
+    required this.userId,
+    required this.subject,
+    required this.topic,
+    required this.flashcards,
+    required this.reviewCards,
+    required this.startTime,
+    this.endTime,
+    required this.totalCards,
+    required this.correctAnswers,
+    required this.incorrectAnswers,
+    required this.accuracy,
+    required this.timeSpent,
+    required this.performanceData,
+    required this.sessionGoals,
+    required this.successCriteria,
+    required this.status,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+
+  /// Create from Firestore document
+  factory FlashcardSession.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return FlashcardSession(
+      id: doc.id,
+      userId: data['userId'] ?? '',
+      subject: data['subject'] ?? '',
+      topic: data['topic'] ?? '',
+      flashcards: (data['flashcards'] as List<dynamic>?)
+          ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
+          .toList() ?? [],
+      reviewCards: (data['reviewCards'] as List<dynamic>?)
+          ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
+          .toList() ?? [],
+      startTime: (data['startTime'] as Timestamp).toDate(),
+      endTime: data['endTime'] != null ? (data['endTime'] as Timestamp).toDate() : null,
+      totalCards: data['totalCards'] ?? 0,
+      correctAnswers: data['correctAnswers'] ?? 0,
+      incorrectAnswers: data['incorrectAnswers'] ?? 0,
+      accuracy: (data['accuracy'] ?? 0.0).toDouble(),
+      timeSpent: data['timeSpent'] ?? 0,
+      performanceData: Map<String, dynamic>.from(data['performanceData'] ?? {}),
+      sessionGoals: List<String>.from(data['sessionGoals'] ?? []),
+      successCriteria: Map<String, dynamic>.from(data['successCriteria'] ?? {}),
+      status: data['status'] ?? 'active',
+      createdAt: (data['createdAt'] as Timestamp).toDate(),
+      updatedAt: (data['updatedAt'] as Timestamp).toDate(),
+    );
+  }
+  final String id;
+  final String userId;
+  final String subject;
+  final String topic;
+  final List<Flashcard> flashcards;
+  final List<Flashcard> reviewCards;
+  final DateTime startTime;
+  final DateTime? endTime;
+  final int totalCards;
+  final int correctAnswers;
+  final int incorrectAnswers;
+  final double accuracy;
+  final int timeSpent; // in seconds
+  final Map<String, dynamic> performanceData;
+  final List<String> sessionGoals;
+  final Map<String, dynamic> successCriteria;
+  final String status; // 'active', 'completed', 'abandoned'
+  final DateTime createdAt;
+  final DateTime updatedAt;
+
+  /// Convert to Firestore document
+  Map<String, dynamic> toFirestore() {
+    return {
+      'userId': userId,
+      'subject': subject,
+      'topic': topic,
+      'flashcards': flashcards.map((f) => f.toMap()).toList(),
+      'reviewCards': reviewCards.map((f) => f.toMap()).toList(),
+      'startTime': Timestamp.fromDate(startTime),
+      'endTime': endTime != null ? Timestamp.fromDate(endTime!) : null,
+      'totalCards': totalCards,
+      'correctAnswers': correctAnswers,
+      'incorrectAnswers': incorrectAnswers,
+      'accuracy': accuracy,
+      'timeSpent': timeSpent,
+      'performanceData': performanceData,
+      'sessionGoals': sessionGoals,
+      'successCriteria': successCriteria,
+      'status': status,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'updatedAt': Timestamp.fromDate(updatedAt),
+    };
+  }
+
+  /// Create a copy with updated fields
+  FlashcardSession copyWith({
+    String? id,
+    String? userId,
+    String? subject,
+    String? topic,
+    List<Flashcard>? flashcards,
+    List<Flashcard>? reviewCards,
+    DateTime? startTime,
+    DateTime? endTime,
+    int? totalCards,
+    int? correctAnswers,
+    int? incorrectAnswers,
+    double? accuracy,
+    int? timeSpent,
+    Map<String, dynamic>? performanceData,
+    List<String>? sessionGoals,
+    Map<String, dynamic>? successCriteria,
+    String? status,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) {
+    return FlashcardSession(
+      id: id ?? this.id,
+      userId: userId ?? this.userId,
+      subject: subject ?? this.subject,
+      topic: topic ?? this.topic,
+      flashcards: flashcards ?? this.flashcards,
+      reviewCards: reviewCards ?? this.reviewCards,
+      startTime: startTime ?? this.startTime,
+      endTime: endTime ?? this.endTime,
+      totalCards: totalCards ?? this.totalCards,
+      correctAnswers: correctAnswers ?? this.correctAnswers,
+      incorrectAnswers: incorrectAnswers ?? this.incorrectAnswers,
+      accuracy: accuracy ?? this.accuracy,
+      timeSpent: timeSpent ?? this.timeSpent,
+      performanceData: performanceData ?? this.performanceData,
+      sessionGoals: sessionGoals ?? this.sessionGoals,
+      successCriteria: successCriteria ?? this.successCriteria,
+      status: status ?? this.status,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+    );
+  }
+
+  /// Check if session meets success criteria
+  bool meetsSuccessCriteria() {
+    final minCorrect = successCriteria['minCorrectAnswers'] ?? 0;
+    final targetAccuracy = successCriteria['targetAccuracy'] ?? 0.0;
+    
+    return correctAnswers >= minCorrect && accuracy >= targetAccuracy;
+  }
+
+  /// Get session duration in minutes
+  double get durationInMinutes => timeSpent / 60.0;
+
+  /// Get completion percentage
+  double get completionPercentage {
+    if (totalCards == 0) return 0.0;
+    return (correctAnswers + incorrectAnswers) / totalCards;
+  }
+
+  @override
+  String toString() {
+    return 'FlashcardSession(id: $id, subject: $subject, topic: $topic, accuracy: $accuracy, status: $status)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is FlashcardSession &&
+        other.id == id &&
+        other.userId == userId &&
+        other.subject == subject &&
+        other.topic == topic;
+  }
+
+  @override
+  int get hashCode {
+    return id.hashCode ^
+        userId.hashCode ^
+        subject.hashCode ^
+        topic.hashCode;
+  }
+}
+
+/// Individual flashcard model
+class Flashcard {
+
+  Flashcard({
+    required this.id,
+    required this.question,
+    required this.answer,
+    required this.type,
+    required this.difficulty,
+    required this.isReview,
+    this.originalCardId,
+    required this.hints,
+    required this.explanation,
+    required this.tags,
+    this.userAnswer,
+    this.isCorrect,
+    this.timeSpent,
+    this.answeredAt,
+  });
+
+  /// Create from map
+  factory Flashcard.fromMap(Map<String, dynamic> map) {
+    return Flashcard(
+      id: map['id'] ?? '',
+      question: map['question'] ?? '',
+      answer: map['answer'] ?? '',
+      type: map['type'] ?? 'definition',
+      difficulty: map['difficulty'] ?? 'medium',
+      isReview: map['isReview'] ?? false,
+      originalCardId: map['originalCardId'],
+      hints: List<String>.from(map['hints'] ?? []),
+      explanation: map['explanation'] ?? '',
+      tags: List<String>.from(map['tags'] ?? []),
+      userAnswer: map['userAnswer'],
+      isCorrect: map['isCorrect'],
+      timeSpent: map['timeSpent'],
+      answeredAt: map['answeredAt'] != null ? DateTime.parse(map['answeredAt']) : null,
+    );
+  }
+  final String id;
+  final String question;
+  final String answer;
+  final String type; // 'definition', 'concept', 'example', 'problem', 'review'
+  final String difficulty; // 'easy', 'medium', 'hard'
+  final bool isReview;
+  final String? originalCardId;
+  final List<String> hints;
+  final String explanation;
+  final List<String> tags;
+  final String? userAnswer;
+  final bool? isCorrect;
+  final int? timeSpent; // in seconds
+  final DateTime? answeredAt;
+
+  /// Convert to map
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'question': question,
+      'answer': answer,
+      'type': type,
+      'difficulty': difficulty,
+      'isReview': isReview,
+      'originalCardId': originalCardId,
+      'hints': hints,
+      'explanation': explanation,
+      'tags': tags,
+      'userAnswer': userAnswer,
+      'isCorrect': isCorrect,
+      'timeSpent': timeSpent,
+      'answeredAt': answeredAt?.toIso8601String(),
+    };
+  }
+
+  /// Create a copy with updated fields
+  Flashcard copyWith({
+    String? id,
+    String? question,
+    String? answer,
+    String? type,
+    String? difficulty,
+    bool? isReview,
+    String? originalCardId,
+    List<String>? hints,
+    String? explanation,
+    List<String>? tags,
+    String? userAnswer,
+    bool? isCorrect,
+    int? timeSpent,
+    DateTime? answeredAt,
+  }) {
+    return Flashcard(
+      id: id ?? this.id,
+      question: question ?? this.question,
+      answer: answer ?? this.answer,
+      type: type ?? this.type,
+      difficulty: difficulty ?? this.difficulty,
+      isReview: isReview ?? this.isReview,
+      originalCardId: originalCardId ?? this.originalCardId,
+      hints: hints ?? this.hints,
+      explanation: explanation ?? this.explanation,
+      tags: tags ?? this.tags,
+      userAnswer: userAnswer ?? this.userAnswer,
+      isCorrect: isCorrect ?? this.isCorrect,
+      timeSpent: timeSpent ?? this.timeSpent,
+      answeredAt: answeredAt ?? this.answeredAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return 'Flashcard(id: $id, question: $question, type: $type, difficulty: $difficulty)';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is Flashcard &&
+        other.id == id &&
+        other.question == question &&
+        other.answer == answer;
+  }
+
+  @override
+  int get hashCode {
+    return id.hashCode ^
+        question.hashCode ^
+        answer.hashCode;
+  }
+}

@@ -1,0 +1,997 @@
+// Removed unnecessary dart:ui import
+import 'package:flutter/material.dart';
+import '../../providers/gradient_theme_provider.dart';
+// duplicate import removed
+import '../../config/responsive_typography.dart';
+import 'package:provider/provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/social_provider.dart';
+import '../../models/friend.dart';
+import '../../widgets/animations/animated_card.dart';
+import '../../widgets/ui/glass_card.dart';
+
+class FriendsScreen extends StatefulWidget {
+  const FriendsScreen({super.key});
+
+  @override
+  State<FriendsScreen> createState() => _FriendsScreenState();
+}
+
+class _FriendsScreenState extends State<FriendsScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final SocialProvider _socialProvider = SocialProvider();
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+    _loadFriends();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadFriends() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.user != null) {
+      await _socialProvider.loadFriends(authProvider.user!.id);
+      if (!mounted) return;
+      setState(() {});
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final gradientProvider = context.watch<GradientThemeProvider>();
+
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(
+          'Friends',
+          style: glassTextStyle(
+            ResponsiveTypography.headline1(context),
+            color: Colors.white,
+          ),
+        ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.person_add, color: Colors.white),
+            onPressed: _addFriend,
+            tooltip: 'Add Friend',
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          tabs: const [
+            Tab(icon: Icon(Icons.people), text: 'All Friends'),
+            Tab(icon: Icon(Icons.pending), text: 'Pending'),
+            Tab(icon: Icon(Icons.search), text: 'Find Friends'),
+          ],
+        ),
+      ),
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 500),
+        decoration: BoxDecoration(
+          gradient: gradientProvider.currentGradient,
+        ),
+        child: TabBarView(
+          controller: _tabController,
+          children: [
+            _buildAllFriendsTab(),
+            _buildPendingTab(),
+            _buildFindFriendsTab(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAllFriendsTab() {
+    return Consumer<SocialProvider>(
+      builder: (context, socialProvider, child) {
+        if (socialProvider.isLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final friends = socialProvider.friends
+            .where((friend) => friend.status == FriendStatus.accepted)
+            .toList();
+
+        if (friends.isEmpty) {
+          return _buildEmptyState(
+            'No Friends Yet',
+            'Add friends to start studying together and competing in battles',
+            Icons.people_outline,
+            () => _addFriend(),
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: _loadFriends,
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: friends.length,
+            itemBuilder: (context, index) {
+              final friend = friends[index];
+              return AnimatedListCard(
+                index: index,
+                child: _buildFriendCard(friend),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildPendingTab() {
+    return Consumer<SocialProvider>(
+      builder: (context, socialProvider, child) {
+        if (socialProvider.isLoading) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final pendingFriends = socialProvider.friends
+            .where((friend) => friend.status == FriendStatus.pending)
+            .toList();
+
+        if (pendingFriends.isEmpty) {
+          return _buildEmptyState(
+            'No Pending Requests',
+            'Friend requests will appear here',
+            Icons.pending_outlined,
+            null,
+          );
+        }
+
+        return RefreshIndicator(
+          onRefresh: _loadFriends,
+          child: ListView.builder(
+            padding: const EdgeInsets.all(16),
+            itemCount: pendingFriends.length,
+            itemBuilder: (context, index) {
+              final friend = pendingFriends[index];
+              return AnimatedListCard(
+                index: index,
+                child: _buildPendingFriendCard(friend),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFindFriendsTab() {
+    return Consumer<SocialProvider>(
+      builder: (context, socialProvider, child) {
+        return SingleChildScrollView(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            children: [
+              // Search Bar
+              AnimatedListCard(
+                index: 0,
+                child: _buildSearchBar(),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Suggested Friends
+              AnimatedListCard(
+                index: 1,
+                child: _buildSuggestedFriends(),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Study Buddies
+              AnimatedListCard(
+                index: 2,
+                child: _buildStudyBuddies(),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFriendCard(Friend friend) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            // Profile Photo
+            CircleAvatar(
+              radius: 30,
+              backgroundImage: friend.friendProfilePhotoUrl != null
+                  ? NetworkImage(friend.friendProfilePhotoUrl!)
+                  : null,
+              child: friend.friendProfilePhotoUrl == null
+                  ? Text(
+                      friend.friendDisplayName.isNotEmpty
+                          ? friend.friendDisplayName[0].toUpperCase()
+                          : '?',
+                      style: const TextStyle(fontSize: 20),
+                    )
+                  : null,
+            ),
+
+            const SizedBox(width: 16),
+
+            // Friend Info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    friend.friendDisplayName,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${friend.studySessionsTogether} study sessions • ${friend.battlesTogether} battles',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.7),
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.star,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${(friend.compatibilityScore * 100).round()}% compatible',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Colors.grey.shade700,
+                              fontWeight: FontWeight.w500,
+                            ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+
+            // Action Buttons
+            Column(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.message),
+                  onPressed: () => _startChat(friend),
+                  tooltip: 'Start Chat',
+                ),
+                IconButton(
+                  icon: const Icon(Icons.sports_esports),
+                  onPressed: () => _challengeToBattle(friend),
+                  tooltip: 'Challenge to Battle',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPendingFriendCard(Friend friend) {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            // Profile Photo
+            CircleAvatar(
+              radius: 30,
+              backgroundImage: friend.friendProfilePhotoUrl != null
+                  ? NetworkImage(friend.friendProfilePhotoUrl!)
+                  : null,
+              child: friend.friendProfilePhotoUrl == null
+                  ? Text(
+                      friend.friendDisplayName.isNotEmpty
+                          ? friend.friendDisplayName[0].toUpperCase()
+                          : '?',
+                      style: const TextStyle(fontSize: 20),
+                    )
+                  : null,
+            ),
+
+            const SizedBox(width: 16),
+
+            // Friend Info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    friend.friendDisplayName,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Wants to be friends',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.7),
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    _formatTimeAgo(friend.createdAt),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.5),
+                        ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Action Buttons
+            Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.check, color: Colors.green),
+                  onPressed: () => _acceptFriendRequest(friend),
+                  tooltip: 'Accept',
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.red),
+                  onPressed: () => _declineFriendRequest(friend),
+                  tooltip: 'Decline',
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Find Friends',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              decoration: InputDecoration(
+                hintText: 'Search by name or email',
+                prefixIcon: const Icon(Icons.search),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                suffixIcon: IconButton(
+                  icon: const Icon(Icons.qr_code_scanner),
+                  onPressed: _scanQRCode,
+                  tooltip: 'Scan QR Code',
+                ),
+              ),
+              onSubmitted: _searchFriends,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSuggestedFriends() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Suggested Friends',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'People you might know based on your study patterns',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.7),
+                  ),
+            ),
+            const SizedBox(height: 16),
+            _buildSuggestedFriendItem('John Doe', 'john@example.com', 85),
+            _buildSuggestedFriendItem('Jane Smith', 'jane@example.com', 92),
+            _buildSuggestedFriendItem('Mike Johnson', 'mike@example.com', 78),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStudyBuddies() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Study Buddies',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Find study partners with similar goals and schedules',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.7),
+                  ),
+            ),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: _findStudyBuddies,
+              icon: const Icon(Icons.people),
+              label: const Text('Find Study Buddies'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSuggestedFriendItem(
+      String name, String email, int compatibility) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.blue.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          CircleAvatar(
+            radius: 20,
+            child: Text(name[0].toUpperCase()),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                Text(
+                  email,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                ),
+              ],
+            ),
+          ),
+          Column(
+            children: [
+              Text(
+                '$compatibility%',
+                style: const TextStyle(
+                  color: Colors.blue,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                'match',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Colors.blue,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            icon: const Icon(Icons.person_add, color: Colors.blue),
+            onPressed: () => _sendFriendRequest(email),
+            tooltip: 'Send Friend Request',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(
+      String title, String subtitle, IconData icon, VoidCallback? onAction) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(icon, size: 64, color: Colors.grey),
+          const SizedBox(height: 16),
+          Text(
+            title,
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  color: Colors.grey,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            subtitle,
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Colors.grey,
+                ),
+            textAlign: TextAlign.center,
+          ),
+          if (onAction != null) ...[
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: onAction,
+              icon: const Icon(Icons.person_add),
+              label: const Text('Add Friends'),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  String _formatTimeAgo(DateTime date) {
+    final now = DateTime.now();
+    final difference = now.difference(date);
+
+    if (difference.inDays > 0) {
+      return '${difference.inDays} day${difference.inDays == 1 ? '' : 's'} ago';
+    } else if (difference.inHours > 0) {
+      return '${difference.inHours} hour${difference.inHours == 1 ? '' : 's'} ago';
+    } else if (difference.inMinutes > 0) {
+      return '${difference.inMinutes} minute${difference.inMinutes == 1 ? '' : 's'} ago';
+    } else {
+      return 'Just now';
+    }
+  }
+
+  void _addFriend() {
+    final authProvider = context.read<AuthProvider>();
+
+    if (authProvider.user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to add friends'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => _AddFriendDialog(
+        onAddFriend: (email) async {
+          try {
+            await _socialProvider.sendFriendRequest(
+              userId: authProvider.user!.id,
+              friendEmail: email,
+              userDisplayName: authProvider.user!.displayName,
+              userProfilePhotoUrl:
+                  authProvider.user!.additionalData['photoURL'] as String?,
+            );
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Friend request sent to $email'),
+                backgroundColor: Colors.green,
+              ),
+            );
+          } catch (e) {
+            if (!mounted) return;
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Error sending friend request: $e'),
+                backgroundColor: Colors.red,
+              ),
+            );
+          }
+        },
+      ),
+    );
+  }
+
+  void _startChat(Friend friend) {
+    // Show friend profile first
+    showDialog(
+      context: context,
+      builder: (context) => _FriendProfileDialog(friend: friend),
+    );
+  }
+
+  void _challengeToBattle(Friend friend) {
+    // Show friend profile first
+    showDialog(
+      context: context,
+      builder: (context) => _FriendProfileDialog(friend: friend),
+    );
+  }
+
+  void _acceptFriendRequest(Friend friend) async {
+    try {
+      await _socialProvider.acceptFriendRequest(friend.id);
+      await _loadFriends();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content:
+              Text('Accepted friend request from ${friend.friendDisplayName}'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error accepting friend request: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _declineFriendRequest(Friend friend) async {
+    try {
+      await _socialProvider.declineFriendRequest(friend.id);
+      await _loadFriends();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content:
+              Text('Declined friend request from ${friend.friendDisplayName}'),
+        ),
+      );
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error declining friend request: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    }
+  }
+
+  void _searchFriends(String query) {
+    // Implement friend search
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Searching for friends: $query'),
+      ),
+    );
+  }
+
+  void _scanQRCode() {
+    // Show instruction dialog for QR sharing feature
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('QR Code Sharing'),
+        content: const Text(
+            'QR code scanning will be available in a future update.\n\nFor now, add friends by email using the search bar above.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _sendFriendRequest(String email) {
+    // Implement sending friend request
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Sending friend request to $email'),
+      ),
+    );
+  }
+
+  void _findStudyBuddies() {
+    // Navigate to study buddies screen
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Finding study buddies...'),
+      ),
+    );
+  }
+}
+
+// Add Friend Dialog Widget
+class _AddFriendDialog extends StatefulWidget {
+  const _AddFriendDialog({required this.onAddFriend});
+
+  final Future<void> Function(String email) onAddFriend;
+
+  @override
+  State<_AddFriendDialog> createState() => _AddFriendDialogState();
+}
+
+class _AddFriendDialogState extends State<_AddFriendDialog> {
+  final TextEditingController _emailController = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+  bool _isLoading = false;
+
+  @override
+  void dispose() {
+    _emailController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add Friend'),
+      content: Form(
+        key: _formKey,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Enter your friend\'s email address to send them a friend request',
+              style: TextStyle(fontSize: 14),
+            ),
+            const SizedBox(height: 16),
+            TextFormField(
+              controller: _emailController,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(
+                labelText: 'Email Address',
+                hintText: 'friend@example.com',
+                prefixIcon: Icon(Icons.email),
+                border: OutlineInputBorder(),
+              ),
+              validator: (value) {
+                if (value == null || value.isEmpty) {
+                  return 'Please enter an email address';
+                }
+                // Basic email validation
+                final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+                if (!emailRegex.hasMatch(value)) {
+                  return 'Please enter a valid email address';
+                }
+                return null;
+              },
+              enabled: !_isLoading,
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _isLoading ? null : () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _isLoading ? null : _sendRequest,
+          child: _isLoading
+              ? const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('Send Request'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _sendRequest() async {
+    if (_formKey.currentState!.validate()) {
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        await widget.onAddFriend(_emailController.text.trim());
+        if (mounted) {
+          Navigator.pop(context);
+        }
+      } catch (e) {
+        setState(() {
+          _isLoading = false;
+        });
+      }
+    }
+  }
+}
+
+// Friend Profile Dialog Widget
+class _FriendProfileDialog extends StatelessWidget {
+  const _FriendProfileDialog({required this.friend});
+
+  final Friend friend;
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      contentPadding: EdgeInsets.zero,
+      content: SizedBox(
+        width: 300,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header with background
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Theme.of(context).primaryColor,
+                    Theme.of(context).primaryColor.withValues(alpha: 0.7),
+                  ],
+                ),
+              ),
+              child: Column(
+                children: [
+                  CircleAvatar(
+                    radius: 40,
+                    backgroundImage: friend.friendProfilePhotoUrl != null
+                        ? NetworkImage(friend.friendProfilePhotoUrl!)
+                        : null,
+                    child: friend.friendProfilePhotoUrl == null
+                        ? Text(
+                            friend.friendDisplayName.isNotEmpty
+                                ? friend.friendDisplayName[0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(fontSize: 32),
+                          )
+                        : null,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    friend.friendDisplayName,
+                    style: const TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      const Icon(
+                        Icons.star,
+                        size: 16,
+                        color: Colors.amber,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${(friend.compatibilityScore * 100).round()}% compatible',
+                        style: const TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            // Stats
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildStatItem(
+                        context,
+                        Icons.school,
+                        '${friend.studySessionsTogether}',
+                        'Study Sessions',
+                      ),
+                      _buildStatItem(
+                        context,
+                        Icons.sports_esports,
+                        '${friend.battlesTogether}',
+                        'Battles',
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            // Start chat functionality would go here
+                          },
+                          icon: const Icon(Icons.message),
+                          label: const Text('Message'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: ElevatedButton.icon(
+                          onPressed: () {
+                            Navigator.pop(context);
+                            // Challenge to battle functionality would go here
+                          },
+                          icon: const Icon(Icons.sports_esports),
+                          label: const Text('Battle'),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatItem(
+      BuildContext context, IconData icon, String value, String label) {
+    return Column(
+      children: [
+        Icon(icon, size: 32, color: Theme.of(context).primaryColor),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            color: Colors.grey.shade600,
+          ),
+        ),
+      ],
+    );
+  }
+}

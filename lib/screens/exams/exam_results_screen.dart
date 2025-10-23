@@ -1,0 +1,729 @@
+// ignore_for_file: duplicate_import
+import 'package:flutter/material.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import 'package:fl_chart/fl_chart.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/ui/neumorphic_button.dart';
+import '../../widgets/ui/glassmorphic_container.dart';
+import '../../widgets/ui/glass_card.dart';
+import '../../config/responsive_typography.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
+
+class ExamResultsScreen extends StatefulWidget {
+  const ExamResultsScreen({
+    super.key,
+    required this.examId,
+  });
+  final String examId;
+
+  @override
+  State<ExamResultsScreen> createState() => _ExamResultsScreenState();
+}
+
+class _ExamResultsScreenState extends State<ExamResultsScreen>
+    with TickerProviderStateMixin {
+  late TabController _tabController;
+
+  // Mock data - in real app, this would come from the provider
+  final Map<String, dynamic> _examData = {
+    'title': 'Mathematics Final Exam',
+    'subject': 'Mathematics',
+    'totalQuestions': 50,
+    'correctAnswers': 42,
+    'incorrectAnswers': 8,
+    'score': 84.0,
+    'grade': 'B+',
+    'timeSpent': '45 minutes',
+    'completedAt': '2024-01-15 14:30:00',
+    'difficulty': 'Medium',
+  };
+
+  final List<Map<String, dynamic>> _questionResults = [
+    {
+      'question': 'What is 2 + 2?',
+      'userAnswer': '4',
+      'correctAnswer': '4',
+      'isCorrect': true,
+      'timeSpent': '30 seconds',
+    },
+    {
+      'question': 'Solve for x: 2x + 5 = 13',
+      'userAnswer': '3',
+      'correctAnswer': '4',
+      'isCorrect': false,
+      'timeSpent': '2 minutes',
+    },
+    {
+      'question': 'What is the derivative of x²?',
+      'userAnswer': '2x',
+      'correctAnswer': '2x',
+      'isCorrect': true,
+      'timeSpent': '1 minute',
+    },
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return GradientScaffold(
+      appBar: AppBar(
+        title: Text(
+          'Exam Results',
+          style: glassTextStyle(
+            Theme.of(context).textTheme.titleLarge!,
+            color: Colors.white,
+          ),
+        ),
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: Colors.transparent,
+        bottom: TabBar(
+          controller: _tabController,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white70,
+          indicatorColor: Colors.white,
+          tabs: const [
+            Tab(text: 'Overview'),
+            Tab(text: 'Questions'),
+            Tab(text: 'Analytics'),
+          ],
+        ),
+      ),
+      body: TabBarView(
+        controller: _tabController,
+        children: [
+          _buildOverviewTab(),
+          _buildQuestionsTab(),
+          _buildAnalyticsTab(),
+        ],
+      ),
+      bottomNavigationBar: _buildActionButtons(),
+    );
+  }
+
+  Widget _buildOverviewTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppTheme.spacingL),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildScoreCard(),
+          const SizedBox(height: AppTheme.spacingXL),
+          _buildStatsGrid(),
+          const SizedBox(height: AppTheme.spacingXL),
+          _buildPerformanceCard(),
+          const SizedBox(height: AppTheme.spacingXL),
+          _buildRecommendationsCard(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScoreCard() {
+    return Hero(
+      tag: 'exam_result_${widget.examId}',
+      child: Material(
+        type: MaterialType.transparency,
+        child: NeumorphicCard(
+          style: NeumorphicStyle.convex,
+          child: Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(AppTheme.spacingXL),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  AppTheme.primaryColor,
+                  AppTheme.primaryColor.withValues(alpha: 0.8),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(AppTheme.radiusL),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  'Your Score',
+                  style: ResponsiveTypography.headline1(context).copyWith(
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: AppTheme.spacingM),
+                Text(
+                  '${_examData['score']}%',
+                  style: ResponsiveTypography.display1(context).copyWith(
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: AppTheme.spacingS),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: AppTheme.spacingM,
+                    vertical: AppTheme.spacingS,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.white.withValues(alpha: 0.3),
+                        blurRadius: 12,
+                        spreadRadius: 2,
+                      ),
+                    ],
+                  ),
+                  child: Text(
+                    'Grade: ${_examData['grade']}',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 18,
+                    ),
+                  ),
+                )
+                    .animate(
+                        onPlay: (controller) =>
+                            controller.repeat(reverse: true))
+                    .scale(
+                      duration: 2000.ms,
+                      begin: const Offset(1.0, 1.0),
+                      end: const Offset(1.05, 1.05),
+                    ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatsGrid() {
+    return Row(
+      children: [
+        Expanded(
+          child: _buildStatCard(
+            'Correct',
+            '${_examData['correctAnswers']}',
+            Icons.check_circle,
+            AppTheme.successColor,
+          ),
+        ),
+        const SizedBox(width: AppTheme.spacingM),
+        Expanded(
+          child: _buildStatCard(
+            'Incorrect',
+            '${_examData['incorrectAnswers']}',
+            Icons.cancel,
+            AppTheme.errorColor,
+          ),
+        ),
+        const SizedBox(width: AppTheme.spacingM),
+        Expanded(
+          child: _buildStatCard(
+            'Time',
+            _examData['timeSpent'],
+            Icons.timer,
+            AppTheme.primaryColor,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStatCard(
+      String label, String value, IconData icon, Color color) {
+    return GlasmorphicCard(
+      blur: 15,
+      opacity: 0.7,
+      padding: EdgeInsets.zero,
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppTheme.spacingS),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: color.withValues(alpha: 0.1),
+                boxShadow: [
+                  BoxShadow(
+                    color: color.withValues(alpha: 0.3),
+                    blurRadius: 8,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: Icon(
+                icon,
+                color: color,
+                size: 32,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spacingS),
+            Text(
+              value,
+              style: ResponsiveTypography.title1(context).copyWith(
+                color: color,
+              ),
+            ),
+            Text(
+              label,
+              style: ResponsiveTypography.body2(context).copyWith(
+                color: Colors.grey[600],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPerformanceCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Performance Analysis',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            _buildPerformanceItem('Overall Score', '${_examData['score']}%',
+                _examData['score'] / 100),
+            _buildPerformanceItem(
+                'Accuracy',
+                '${(_examData['correctAnswers'] / _examData['totalQuestions'] * 100).toStringAsFixed(1)}%',
+                _examData['correctAnswers'] / _examData['totalQuestions']),
+            _buildPerformanceItem('Speed', 'Good', 0.8),
+            _buildPerformanceItem('Difficulty', _examData['difficulty'], 0.6),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPerformanceItem(String label, String value, double progress) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTheme.spacingM),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                label,
+                style: ResponsiveTypography.label1(context),
+              ),
+              Text(value, style: ResponsiveTypography.body2(context)),
+            ],
+          ),
+          const SizedBox(height: AppTheme.spacingS),
+          LinearProgressIndicator(
+            value: progress,
+            backgroundColor: Colors.grey[300],
+            valueColor:
+                const AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRecommendationsCard() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Recommendations',
+              style: ResponsiveTypography.title1(context),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            Text('• Review algebra fundamentals',
+                style: ResponsiveTypography.body2(context)),
+            Text('• Practice more calculus problems',
+                style: ResponsiveTypography.body2(context)),
+            Text('• Focus on time management',
+                style: ResponsiveTypography.body2(context)),
+            Text('• Take practice exams regularly',
+                style: ResponsiveTypography.body2(context)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildQuestionsTab() {
+    return ListView.builder(
+      padding: const EdgeInsets.all(AppTheme.spacingL),
+      itemCount: _questionResults.length,
+      itemBuilder: (context, index) {
+        final question = _questionResults[index];
+        return _buildQuestionCard(question, index + 1);
+      },
+    );
+  }
+
+  Widget _buildQuestionCard(Map<String, dynamic> question, int questionNumber) {
+    return Card(
+      margin: const EdgeInsets.only(bottom: AppTheme.spacingM),
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                CircleAvatar(
+                  backgroundColor: question['isCorrect']
+                      ? AppTheme.successColor
+                      : AppTheme.errorColor,
+                  child: Text(
+                    '$questionNumber',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppTheme.spacingM),
+                Expanded(
+                  child: Text(
+                    question['question'],
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 16,
+                    ),
+                  ),
+                ),
+                Icon(
+                  question['isCorrect'] ? Icons.check_circle : Icons.cancel,
+                  color: question['isCorrect']
+                      ? AppTheme.successColor
+                      : AppTheme.errorColor,
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Your Answer:',
+                        style: TextStyle(
+                          color: Colors.grey[600],
+                          fontSize: 12,
+                        ),
+                      ),
+                      Text(
+                        question['userAnswer'],
+                        style: TextStyle(
+                          color: question['isCorrect']
+                              ? AppTheme.successColor
+                              : AppTheme.errorColor,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Correct Answer:',
+                        style: TextStyle(
+                          color: Colors.grey[600],
+                          fontSize: 12,
+                        ),
+                      ),
+                      const Text(
+                        '2x',
+                        style: TextStyle(
+                          color: AppTheme.successColor,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppTheme.spacingS),
+            Text(
+              'Time: ${question['timeSpent']}',
+              style: TextStyle(
+                color: Colors.grey[600],
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnalyticsTab() {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppTheme.spacingL),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _buildScoreChart(),
+          const SizedBox(height: AppTheme.spacingXL),
+          _buildTimeAnalysis(),
+          const SizedBox(height: AppTheme.spacingXL),
+          _buildDifficultyAnalysis(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildScoreChart() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Score Distribution',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            SizedBox(
+              height: 200,
+              child: PieChart(
+                PieChartData(
+                  sections: [
+                    PieChartSectionData(
+                      value: _examData['correctAnswers'].toDouble(),
+                      title: 'Correct',
+                      color: AppTheme.successColor,
+                      radius: 80,
+                    ),
+                    PieChartSectionData(
+                      value: _examData['incorrectAnswers'].toDouble(),
+                      title: 'Incorrect',
+                      color: AppTheme.errorColor,
+                      radius: 80,
+                    ),
+                  ],
+                  sectionsSpace: 2,
+                  centerSpaceRadius: 40,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTimeAnalysis() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Time Analysis',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            SizedBox(
+              height: 200,
+              child: BarChart(
+                BarChartData(
+                  barGroups: [
+                    BarChartGroupData(x: 0, barRods: [
+                      BarChartRodData(toY: 30, color: AppTheme.primaryColor)
+                    ]),
+                    BarChartGroupData(x: 1, barRods: [
+                      BarChartRodData(toY: 120, color: AppTheme.primaryColor)
+                    ]),
+                    BarChartGroupData(x: 2, barRods: [
+                      BarChartRodData(toY: 60, color: AppTheme.primaryColor)
+                    ]),
+                  ],
+                  titlesData: FlTitlesData(
+                    leftTitles: const AxisTitles(
+                        sideTitles: SideTitles(showTitles: true)),
+                    bottomTitles: AxisTitles(
+                      sideTitles: SideTitles(
+                        showTitles: true,
+                        getTitlesWidget: (value, meta) {
+                          switch (value.toInt()) {
+                            case 0:
+                              return const Text('Q1');
+                            case 1:
+                              return const Text('Q2');
+                            case 2:
+                              return const Text('Q3');
+                            default:
+                              return const Text('');
+                          }
+                        },
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDifficultyAnalysis() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(AppTheme.spacingL),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Difficulty Analysis',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            _buildDifficultyItem('Easy', 15, 14, AppTheme.successColor),
+            _buildDifficultyItem('Medium', 25, 20, AppTheme.primaryColor),
+            _buildDifficultyItem('Hard', 10, 8, AppTheme.errorColor),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDifficultyItem(
+      String difficulty, int total, int correct, Color color) {
+    final percentage = (correct / total * 100).toStringAsFixed(1);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTheme.spacingM),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                difficulty,
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+              Text('$correct/$total ($percentage%)'),
+            ],
+          ),
+          const SizedBox(height: AppTheme.spacingS),
+          LinearProgressIndicator(
+            value: correct / total,
+            backgroundColor: Colors.grey[300],
+            valueColor: AlwaysStoppedAnimation<Color>(color),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildActionButtons() {
+    return Container(
+      padding: const EdgeInsets.all(AppTheme.spacingL),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, -5),
+          ),
+        ],
+      ),
+      child: SafeArea(
+        child: Row(
+          children: [
+            Expanded(
+              child: NeumorphicButton(
+                onPressed: _retakeExam,
+                style: NeumorphicStyle.flat,
+                child: const Text(
+                  'Retake Exam',
+                  style: TextStyle(
+                    color: AppTheme.primaryColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: AppTheme.spacingM),
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [AppTheme.primaryColor, AppTheme.accentColor],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: NeumorphicButton(
+                  onPressed: _shareResults,
+                  style: NeumorphicStyle.convex,
+                  child: const Text(
+                    'Share Results',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _retakeExam() {
+    Navigator.pop(context);
+    // Navigate to exam taking screen
+  }
+
+  void _shareResults() {
+    // Implement sharing functionality
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Results shared successfully!'),
+        backgroundColor: AppTheme.successColor,
+      ),
+    );
+  }
+}

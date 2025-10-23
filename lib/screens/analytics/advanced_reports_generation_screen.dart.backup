@@ -1,0 +1,64 @@
+import 'package:flutter/material.dart';
+import '../../services/advanced_reports_generation_service.dart';
+
+class AdvancedReportsGenerationScreen extends StatefulWidget {
+  const AdvancedReportsGenerationScreen({Key? key}) : super(key: key);
+
+  @override
+  State<AdvancedReportsGenerationScreen> createState() =>
+      _AdvancedReportsGenerationScreenState();
+}
+
+class _AdvancedReportsGenerationScreenState
+    extends State<AdvancedReportsGenerationScreen> {
+  late final AdvancedReportsGenerationService _reportsService;
+  
+  String selectedReportType = 'weekly_summary';
+  DateTimeRange? dateRange;
+  bool isGenerating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _reportsService = AdvancedReportsGenerationService();
+    _reportsService.initialize();
+    dateRange = DateTimeRange(
+      start: DateTime.now().subtract(const Duration(days: 30)),
+      end: DateTime.now(),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Advanced Reports'),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.help_outline),
+            onPressed: () => _showHelp(context),
+          ),
+        ],
+      ),
+      body: const Center(
+        child: Text('Advanced Reports Generation Screen - Under Construction'),
+      ),
+    );
+  }
+
+  void _showHelp(BuildContext context) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Advanced Reports Help'),
+        content: const Text('Generate comprehensive reports about your study activities.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it'),
+          ),
+        ],
+      ),
+    );
+  }
+}

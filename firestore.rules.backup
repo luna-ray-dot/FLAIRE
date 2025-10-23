@@ -1,0 +1,159 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Users can read and write their own user document
+    match /users/{userId} {
+      allow read, write: if request.auth != null && request.auth.uid == userId;
+    }
+    
+    // Student profiles - users can read and write their own profile
+    match /student_profiles/{profileId} {
+      allow read, write: if request.auth != null && 
+        (resource.data.userId == request.auth.uid || 
+         request.auth.uid == profileId);
+    }
+    
+    // Study sessions - users can read and write their own sessions
+    match /study_sessions/{sessionId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Flashcards - users can read and write their own flashcards
+    match /flashcards/{flashcardId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Flashcard reviews - users can read and write their own reviews
+    match /flashcard_reviews/{reviewId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Courses - users can read and write their own courses
+    match /courses/{courseId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Documents - users can read and write their own documents
+    match /documents/{documentId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Exams - users can read and write their own exams
+    match /exams/{examId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Exam results - users can read and write their own results
+    match /exam_results/{resultId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Failed questions - users can read and write their own failed questions
+    match /failed_questions/{questionId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Notifications - users can read and write their own notifications
+    match /notifications/{notificationId} {
+      allow read, write: if request.auth != null && 
+        resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.userId == request.auth.uid;
+    }
+    
+    // Battles - users can read and write battles they're part of
+    match /battles/{battleId} {
+      allow read, write: if request.auth != null && 
+        (resource.data.hostId == request.auth.uid || 
+         resource.data.participantId == request.auth.uid);
+      allow create: if request.auth != null && 
+        request.resource.data.hostId == request.auth.uid;
+    }
+    
+    // Study rooms - users can read and write rooms they're part of
+    match /study_rooms/{roomId} {
+      allow read, write: if request.auth != null && 
+        resource.data.participants[request.auth.uid] != null;
+      allow create: if request.auth != null && 
+        request.resource.data.creatorId == request.auth.uid;
+    }
+    
+    // Study room messages - users can read and write messages in rooms they're part of
+    match /study_rooms/{roomId}/messages/{messageId} {
+      allow read, write: if request.auth != null && 
+        get(/databases/$(database)/documents/study_rooms/$(roomId)).data.participants[request.auth.uid] != null;
+      allow create: if request.auth != null && 
+        get(/databases/$(database)/documents/study_rooms/$(roomId)).data.participants[request.auth.uid] != null;
+    }
+    
+    // Analytics events - users can read and write their own analytics
+    match /analytics_events/{eventId} {
+      allow read, write: if request.auth != null && 
+        resource.data.user_id == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.user_id == request.auth.uid;
+    }
+    
+    // User analytics - users can read and write their own analytics
+    match /user_analytics/{userId} {
+      allow read, write: if request.auth != null && 
+        request.auth.uid == userId;
+    }
+    
+    // Error logs - users can read and write their own error logs
+    match /error_logs/{logId} {
+      allow read, write: if request.auth != null && 
+        resource.data.error_data.user_id == request.auth.uid;
+      allow create: if request.auth != null && 
+        request.resource.data.error_data.user_id == request.auth.uid;
+    }
+    
+    // User contexts - users can read and write their own contexts
+    match /user_contexts/{userId} {
+      allow read, write: if request.auth != null && 
+        request.auth.uid == userId;
+    }
+    
+    // Subjects - public read, authenticated write
+    match /subjects/{subjectId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+    
+    // Rewards - public read, authenticated write
+    match /rewards/{rewardId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+    
+    // Achievements - public read, authenticated write
+    match /achievements/{achievementId} {
+      allow read: if true;
+      allow write: if request.auth != null;
+    }
+  }
+}

@@ -1,0 +1,960 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:timezone/timezone.dart' as tz;
+import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
+
+enum NotificationType {
+  // Messages
+  groupMessage,
+  directMessage,
+  groupMention,
+  directMention,
+
+  // Groups
+  groupInvite,
+  groupJoined,
+  groupMemberJoined,
+  groupMemberLeft,
+  groupRoleChanged,
+
+  // Study
+  studySessionStarting,
+  studySessionReminder,
+  flashcardDue,
+  quizAvailable,
+
+  // Social
+  friendRequest,
+  achievementUnlocked,
+  levelUp,
+  leaderboardUpdate,
+
+  // Content
+  documentShared,
+  pollCreated,
+  eventCreated,
+  eventReminder,
+
+  // AI
+  aiTutorReady,
+  aiInsightAvailable,
+  aiSuggestion,
+  aiImageGenerated,
+  aiVideoGenerated,
+  aiGenerationStarted,
+  aiGenerationError,
+
+  // System
+  systemUpdate,
+  maintenanceScheduled,
+  securityAlert,
+}
+
+enum NotificationPriority {
+  critical,
+  high,
+  normal,
+  low,
+  silent,
+}
+
+class NotificationService {
+  static final FlutterLocalNotificationsPlugin _localNotifications =
+      FlutterLocalNotificationsPlugin();
+  static final FirebaseMessaging _fcm = FirebaseMessaging.instance;
+
+  static NotificationPreferences? _preferences;
+
+  // Initialize notification service
+  static Future<void> initialize() async {
+    // Request permissions
+    await _fcm.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+      announcement: true,
+      criticalAlert: true,
+    );
+
+    // Android notification channels
+    const androidChannels = [
+      AndroidNotificationChannel(
+        'messages',
+        'Messages',
+        description: 'Group and direct messages',
+        importance: Importance.high,
+        enableVibration: true,
+        playSound: true,
+      ),
+      AndroidNotificationChannel(
+        'study',
+        'Study Reminders',
+        description: 'Study sessions and flashcard reminders',
+        importance: Importance.high,
+      ),
+      AndroidNotificationChannel(
+        'social',
+        'Social',
+        description: 'Friend requests, achievements, leaderboard',
+        importance: Importance.defaultImportance,
+      ),
+      AndroidNotificationChannel(
+        'system',
+        'System',
+        description: 'System updates and alerts',
+        importance: Importance.max,
+        enableVibration: true,
+        playSound: true,
+      ),
+    ];
+
+    // Create channels
+    for (var channel in androidChannels) {
+      await _localNotifications
+          .resolvePlatformSpecificImplementation<
+              AndroidFlutterLocalNotificationsPlugin>()
+          ?.createNotificationChannel(channel);
+    }
+
+    // Initialize local notifications
+    const androidSettings =
+        AndroidInitializationSettings('@mipmap/ic_launcher');
+    const iosSettings = DarwinInitializationSettings(
+      requestAlertPermission: true,
+      requestBadgePermission: true,
+      requestSoundPermission: true,
+    );
+
+    await _localNotifications.initialize(
+      const InitializationSettings(
+        android: androidSettings,
+        iOS: iosSettings,
+      ),
+      onDidReceiveNotificationResponse: _onNotificationTap,
+    );
+
+    // Load preferences
+    _preferences = await NotificationPreferences.load();
+
+    // Listen to FCM messages
+    FirebaseMessaging.onMessage.listen(_handleForegroundMessage);
+    FirebaseMessaging.onMessageOpenedApp.listen(_handleBackgroundMessage);
+    FirebaseMessaging.onBackgroundMessage(_firebaseMessagingBackgroundHandler);
+  }
+
+  // Send notification
+  static Future<void> sendNotification({
+    required String userId,
+    required String title,
+    required String body,
+    required NotificationType type,
+    Map<String, dynamic>? data,
+    NotificationPriority priority = NotificationPriority.normal,
+  }) async {
+    // Check if user has notifications enabled for this type
+    if (_preferences != null && !_preferences!.isEnabled(type)) {
+      return;
+    }
+
+    // Check quiet hours
+    if (_preferences != null &&
+        _preferences!.isQuietHours() &&
+        priority != NotificationPriority.critical) {
+      await _scheduleForLater(title, body, type, data, priority);
+      return;
+    }
+
+    // Check context (don't notify if user is already looking at it)
+    if (await _isUserInRelatedScreen(type, data)) {
+      return;
+    }
+
+    // Send notification
+    final notificationId = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+
+    await _localNotifications.show(
+      notificationId,
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _getChannelId(type),
+          _getChannelName(type),
+          channelDescription: _getChannelDescription(type),
+          importance: _getImportance(priority),
+          priority: _getPriority(priority),
+          sound: RawResourceAndroidNotificationSound(_getSound(type)),
+          enableVibration: _preferences?.vibrationEnabled ?? true,
+          playSound: _preferences?.soundEnabled ?? true,
+          styleInformation: _getStyleInformation(title, body, type),
+          color: _getColor(type),
+          largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+        ),
+        iOS: DarwinNotificationDetails(
+          sound: '${_getSound(type)}.aiff',
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: _preferences?.soundEnabled ?? true,
+          categoryIdentifier: type.name,
+        ),
+      ),
+      payload: jsonEncode(data ?? {}),
+    );
+
+    // Update badge count
+    await _updateBadgeCount();
+  }
+
+  // Batch similar notifications
+  static Future<void> batchNotifications(
+    List<PendingNotification> notifications,
+  ) async {
+    if (notifications.length == 1) {
+      await sendNotification(
+        userId: notifications.first.userId,
+        title: notifications.first.title,
+        body: notifications.first.body,
+        type: notifications.first.type,
+        data: notifications.first.data,
+        priority: notifications.first.priority,
+      );
+      return;
+    }
+
+    // Group by type
+    final grouped = <NotificationType, List<PendingNotification>>{};
+    for (var notif in notifications) {
+      grouped.putIfAbsent(notif.type, () => []).add(notif);
+    }
+
+    // Send batched notifications
+    for (var entry in grouped.entries) {
+      final type = entry.key;
+      final items = entry.value;
+
+      await sendNotification(
+        userId: items.first.userId,
+        title: _getBatchTitle(type, items.length),
+        body: _getBatchBody(type, items),
+        type: type,
+        data: {'batch': true, 'count': items.length},
+        priority: _getHighestPriority(items),
+      );
+    }
+  }
+
+  // Cancel notification
+  static Future<void> cancelNotification(int id) async {
+    await _localNotifications.cancel(id);
+  }
+
+  // Cancel all notifications
+  static Future<void> cancelAllNotifications() async {
+    await _localNotifications.cancelAll();
+  }
+
+  // Update notification preferences
+  static Future<void> updatePreferences(NotificationPreferences prefs) async {
+    _preferences = prefs;
+    await prefs.save();
+  }
+
+  // Helper methods
+  static String _getChannelId(NotificationType type) {
+    switch (type) {
+      case NotificationType.groupMessage:
+      case NotificationType.directMessage:
+      case NotificationType.groupMention:
+      case NotificationType.directMention:
+        return 'messages';
+
+      case NotificationType.studySessionStarting:
+      case NotificationType.studySessionReminder:
+      case NotificationType.flashcardDue:
+      case NotificationType.quizAvailable:
+        return 'study';
+
+      case NotificationType.friendRequest:
+      case NotificationType.achievementUnlocked:
+      case NotificationType.levelUp:
+      case NotificationType.leaderboardUpdate:
+        return 'social';
+
+      case NotificationType.systemUpdate:
+      case NotificationType.maintenanceScheduled:
+      case NotificationType.securityAlert:
+        return 'system';
+
+      default:
+        return 'default';
+    }
+  }
+
+  static String _getChannelName(NotificationType type) {
+    return _getChannelId(type).capitalize();
+  }
+
+  static String _getChannelDescription(NotificationType type) {
+    switch (_getChannelId(type)) {
+      case 'messages':
+        return 'Messages and mentions';
+      case 'study':
+        return 'Study reminders and flashcards';
+      case 'social':
+        return 'Social interactions and achievements';
+      case 'system':
+        return 'System notifications';
+      default:
+        return 'General notifications';
+    }
+  }
+
+  static Importance _getImportance(NotificationPriority priority) {
+    switch (priority) {
+      case NotificationPriority.critical:
+        return Importance.max;
+      case NotificationPriority.high:
+        return Importance.high;
+      case NotificationPriority.normal:
+        return Importance.defaultImportance;
+      case NotificationPriority.low:
+        return Importance.low;
+      case NotificationPriority.silent:
+        return Importance.min;
+    }
+  }
+
+  static Priority _getPriority(NotificationPriority priority) {
+    switch (priority) {
+      case NotificationPriority.critical:
+        return Priority.max;
+      case NotificationPriority.high:
+        return Priority.high;
+      case NotificationPriority.normal:
+        return Priority.defaultPriority;
+      case NotificationPriority.low:
+        return Priority.low;
+      case NotificationPriority.silent:
+        return Priority.min;
+    }
+  }
+
+  static String _getSound(NotificationType type) {
+    switch (type) {
+      case NotificationType.groupMessage:
+      case NotificationType.directMessage:
+        return 'message_received';
+      case NotificationType.groupMention:
+      case NotificationType.directMention:
+        return 'mention';
+      case NotificationType.achievementUnlocked:
+        return 'achievement';
+      case NotificationType.levelUp:
+        return 'levelup';
+      case NotificationType.securityAlert:
+        return 'alert';
+      default:
+        return 'notification';
+    }
+  }
+
+  static Color _getColor(NotificationType type) {
+    switch (type) {
+      case NotificationType.groupMessage:
+      case NotificationType.directMessage:
+        return const Color(0xFF6366F1); // Primary gradient color
+      case NotificationType.achievementUnlocked:
+        return const Color(0xFFFBBF24); // Gold
+      case NotificationType.securityAlert:
+        return const Color(0xFFEF4444); // Red
+      default:
+        return const Color(0xFF6366F1);
+    }
+  }
+
+  static StyleInformation _getStyleInformation(
+    String title,
+    String body,
+    NotificationType type,
+  ) {
+    return BigTextStyleInformation(
+      body,
+      htmlFormatBigText: true,
+      contentTitle: title,
+      htmlFormatContentTitle: true,
+      summaryText: _getSummaryText(type),
+      htmlFormatSummaryText: false,
+    );
+  }
+
+  static String _getSummaryText(NotificationType type) {
+    switch (type) {
+      case NotificationType.groupMessage:
+        return 'Group Message';
+      case NotificationType.directMessage:
+        return 'Direct Message';
+      case NotificationType.achievementUnlocked:
+        return 'Achievement';
+      default:
+        return 'FLAIRE';
+    }
+  }
+
+  static String _getBatchTitle(NotificationType type, int count) {
+    switch (type) {
+      case NotificationType.groupMessage:
+        return '$count new group messages';
+      case NotificationType.directMessage:
+        return '$count new messages';
+      case NotificationType.achievementUnlocked:
+        return '$count achievements unlocked';
+      default:
+        return '$count new notifications';
+    }
+  }
+
+  static String _getBatchBody(
+    NotificationType type,
+    List<PendingNotification> items,
+  ) {
+    return items.take(3).map((n) => n.body).join('\n');
+  }
+
+  static NotificationPriority _getHighestPriority(
+    List<PendingNotification> items,
+  ) {
+    var highest = NotificationPriority.silent;
+    for (var item in items) {
+      if (item.priority.index > highest.index) {
+        highest = item.priority;
+      }
+    }
+    return highest;
+  }
+
+  static Future<bool> _isUserInRelatedScreen(
+    NotificationType type,
+    Map<String, dynamic>? data,
+  ) async {
+    // Check if user is currently viewing the content this notification is about
+    if (data == null) return false;
+
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final currentScreen = prefs.getString('current_screen');
+
+      if (currentScreen == null) return false;
+
+      // Check if notification is about current screen
+      switch (type) {
+        case NotificationType.groupMessage:
+        case NotificationType.groupMention:
+          final groupId = data['groupId'] as String?;
+          return currentScreen == 'group_chat' &&
+              prefs.getString('current_group_id') == groupId;
+
+        case NotificationType.directMessage:
+        case NotificationType.directMention:
+          final chatId = data['chatId'] as String?;
+          return currentScreen == 'chat' &&
+              prefs.getString('current_chat_id') == chatId;
+
+        case NotificationType.flashcardDue:
+          return currentScreen == 'flashcard_session';
+
+        case NotificationType.studySessionStarting:
+        case NotificationType.studySessionReminder:
+          final sessionId = data['sessionId'] as String?;
+          return currentScreen == 'study_session' &&
+              prefs.getString('current_session_id') == sessionId;
+
+        default:
+          return false;
+      }
+    } catch (e) {
+      return false;
+    }
+  }
+
+  static Future<void> _scheduleForLater(
+    String title,
+    String body,
+    NotificationType type,
+    Map<String, dynamic>? data,
+    NotificationPriority priority,
+  ) async {
+    if (_preferences == null) return;
+
+    // Calculate when to show notification (after quiet hours end)
+    final now = DateTime.now();
+    final quietEnd = _preferences!.quietHoursEnd;
+
+    if (quietEnd == null) return;
+
+    // Calculate scheduled time
+    DateTime scheduledTime = DateTime(
+      now.year,
+      now.month,
+      now.day,
+      quietEnd.hour,
+      quietEnd.minute,
+    );
+
+    // If quiet hours end is before current time, schedule for tomorrow
+    if (scheduledTime.isBefore(now)) {
+      scheduledTime = scheduledTime.add(const Duration(days: 1));
+    }
+
+    // Schedule the notification
+    await _localNotifications.zonedSchedule(
+      DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      title,
+      body,
+      _convertToTZDateTime(scheduledTime),
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _getChannelId(type),
+          _getChannelName(type),
+          channelDescription: _getChannelDescription(type),
+          importance: _getImportance(priority),
+          priority: _getPriority(priority),
+        ),
+        iOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+          presentSound: true,
+        ),
+      ),
+      androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+      payload: jsonEncode(data ?? {}),
+    );
+  }
+
+  static Future<void> _updateBadgeCount() async {
+    try {
+      // Get current badge count from SharedPreferences
+      final prefs = await SharedPreferences.getInstance();
+      int currentBadgeCount = prefs.getInt('notification_badge_count') ?? 0;
+
+      // Increment badge count
+      currentBadgeCount++;
+      await prefs.setInt('notification_badge_count', currentBadgeCount);
+
+      // Update badge on iOS using flutter_app_badger or similar
+      // For now, just store the count - actual badge update would need platform-specific plugin
+    } catch (e) {
+      // Silently fail badge update
+    }
+  }
+
+  static void _onNotificationTap(NotificationResponse response) {
+    if (response.payload == null) return;
+
+    try {
+      final data = jsonDecode(response.payload!);
+      final type = data['type'] as String?;
+
+      if (type == null) return;
+
+      // Navigate based on notification type
+      final notificationType = NotificationType.values.firstWhere(
+        (e) => e.name == type,
+        orElse: () => NotificationType.systemUpdate,
+      );
+
+      _navigateToScreen(notificationType, data);
+    } catch (e) {
+      // Failed to parse or navigate
+    }
+  }
+
+  static void _navigateToScreen(
+    NotificationType type,
+    Map<String, dynamic> data,
+  ) {
+    // Store navigation intent for the app to handle
+    SharedPreferences.getInstance().then((prefs) {
+      switch (type) {
+        case NotificationType.groupMessage:
+        case NotificationType.groupMention:
+          final groupId = data['groupId'] as String?;
+          if (groupId != null) {
+            prefs.setString('pending_navigation', 'group_chat');
+            prefs.setString('pending_group_id', groupId);
+          }
+          break;
+
+        case NotificationType.directMessage:
+        case NotificationType.directMention:
+          final chatId = data['chatId'] as String?;
+          if (chatId != null) {
+            prefs.setString('pending_navigation', 'chat');
+            prefs.setString('pending_chat_id', chatId);
+          }
+          break;
+
+        case NotificationType.flashcardDue:
+          final subjectId = data['subjectId'] as String?;
+          prefs.setString('pending_navigation', 'flashcard_session');
+          if (subjectId != null) {
+            prefs.setString('pending_subject_id', subjectId);
+          }
+          break;
+
+        case NotificationType.studySessionStarting:
+        case NotificationType.studySessionReminder:
+          final sessionId = data['sessionId'] as String?;
+          prefs.setString('pending_navigation', 'study_session');
+          if (sessionId != null) {
+            prefs.setString('pending_session_id', sessionId);
+          }
+          break;
+
+        case NotificationType.friendRequest:
+          final userId = data['userId'] as String?;
+          prefs.setString('pending_navigation', 'friends');
+          if (userId != null) {
+            prefs.setString('pending_user_id', userId);
+          }
+          break;
+
+        case NotificationType.achievementUnlocked:
+          final achievementId = data['achievementId'] as String?;
+          prefs.setString('pending_navigation', 'achievements');
+          if (achievementId != null) {
+            prefs.setString('pending_achievement_id', achievementId);
+          }
+          break;
+
+        case NotificationType.levelUp:
+          prefs.setString('pending_navigation', 'profile');
+          prefs.setString('pending_show_level_up', 'true');
+          break;
+
+        case NotificationType.leaderboardUpdate:
+          prefs.setString('pending_navigation', 'leaderboard');
+          break;
+
+        case NotificationType.documentShared:
+          final documentId = data['documentId'] as String?;
+          prefs.setString('pending_navigation', 'documents');
+          if (documentId != null) {
+            prefs.setString('pending_document_id', documentId);
+          }
+          break;
+
+        case NotificationType.pollCreated:
+          final pollId = data['pollId'] as String?;
+          final groupId = data['groupId'] as String?;
+          prefs.setString('pending_navigation', 'poll');
+          if (pollId != null) prefs.setString('pending_poll_id', pollId);
+          if (groupId != null) prefs.setString('pending_group_id', groupId);
+          break;
+
+        case NotificationType.eventCreated:
+        case NotificationType.eventReminder:
+          final eventId = data['eventId'] as String?;
+          prefs.setString('pending_navigation', 'events');
+          if (eventId != null) {
+            prefs.setString('pending_event_id', eventId);
+          }
+          break;
+
+        case NotificationType.aiTutorReady:
+        case NotificationType.aiInsightAvailable:
+        case NotificationType.aiSuggestion:
+          prefs.setString('pending_navigation', 'ai_tutor');
+          final insightId = data['insightId'] as String?;
+          if (insightId != null) {
+            prefs.setString('pending_insight_id', insightId);
+          }
+          break;
+
+        case NotificationType.groupInvite:
+          final groupId = data['groupId'] as String?;
+          prefs.setString('pending_navigation', 'group_invite');
+          if (groupId != null) {
+            prefs.setString('pending_group_id', groupId);
+          }
+          break;
+
+        case NotificationType.groupJoined:
+        case NotificationType.groupMemberJoined:
+        case NotificationType.groupMemberLeft:
+        case NotificationType.groupRoleChanged:
+          final groupId = data['groupId'] as String?;
+          prefs.setString('pending_navigation', 'groups');
+          if (groupId != null) {
+            prefs.setString('pending_group_id', groupId);
+          }
+          break;
+
+        case NotificationType.quizAvailable:
+          final quizId = data['quizId'] as String?;
+          prefs.setString('pending_navigation', 'quiz');
+          if (quizId != null) {
+            prefs.setString('pending_quiz_id', quizId);
+          }
+          break;
+
+        case NotificationType.systemUpdate:
+        case NotificationType.maintenanceScheduled:
+        case NotificationType.securityAlert:
+          prefs.setString('pending_navigation', 'settings');
+          prefs.setString('pending_show_system_info', 'true');
+          break;
+
+        case NotificationType.aiImageGenerated:
+        case NotificationType.aiVideoGenerated:
+        case NotificationType.aiGenerationStarted:
+        case NotificationType.aiGenerationError:
+          final mediaPath = data['imagePath'] ?? data['videoPath'];
+          prefs.setString('pending_navigation', 'ai_chat');
+          if (mediaPath != null) {
+            prefs.setString('pending_media_path', mediaPath);
+          }
+          break;
+      }
+    });
+  }
+
+  // Helper to convert DateTime to TZDateTime for scheduling
+  static tz.TZDateTime _convertToTZDateTime(DateTime dateTime) {
+    // Using local timezone
+    final location = tz.local;
+    return tz.TZDateTime.from(dateTime, location);
+  }
+
+  // Clear badge count (call this when user opens notifications)
+  static Future<void> clearBadgeCount() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt('notification_badge_count', 0);
+
+    // Badge clearing would be handled by platform-specific plugin if available
+  }
+
+  // Get current badge count
+  static Future<int> getBadgeCount() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getInt('notification_badge_count') ?? 0;
+  }
+
+  // Handle pending navigation (call this in main app initialization)
+  static Future<Map<String, String>?> getPendingNavigation() async {
+    final prefs = await SharedPreferences.getInstance();
+    final navigationType = prefs.getString('pending_navigation');
+
+    if (navigationType == null) return null;
+
+    final pendingData = <String, String>{
+      'type': navigationType,
+    };
+
+    // Get all pending keys
+    final keys = prefs.getKeys().where((k) => k.startsWith('pending_'));
+    for (var key in keys) {
+      final value = prefs.getString(key);
+      if (value != null) {
+        pendingData[key.replaceFirst('pending_', '')] = value;
+      }
+    }
+
+    // Clear pending navigation
+    for (var key in keys) {
+      await prefs.remove(key);
+    }
+
+    return pendingData;
+  }
+
+  static Future<void> _handleForegroundMessage(RemoteMessage message) async {
+    // Handle FCM message when app is in foreground
+    await sendNotification(
+      userId: 'current_user',
+      title: message.notification?.title ?? '',
+      body: message.notification?.body ?? '',
+      type: NotificationType.values.byName(
+        message.data['type'] ?? 'systemUpdate',
+      ),
+      data: message.data,
+    );
+  }
+
+  static Future<void> _handleBackgroundMessage(RemoteMessage message) async {
+    // Handle when user taps notification while app in background
+    _onNotificationTap(NotificationResponse(
+      notificationResponseType: NotificationResponseType.selectedNotification,
+      payload: jsonEncode(message.data),
+    ));
+  }
+
+  // AI Generation Notifications
+  static Future<void> notifyImageGenerated(String imagePath) async {
+    await sendNotification(
+      userId: 'system',
+      title: '🎨 Image Generated!',
+      body: 'Your AI-generated image is ready to view',
+      type: NotificationType.aiImageGenerated,
+      data: {'imagePath': imagePath},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  static Future<void> notifyVideoGenerated(String videoPath) async {
+    await sendNotification(
+      userId: 'system',
+      title: '🎥 Video Generated!',
+      body: 'Your AI-generated video is ready to watch',
+      type: NotificationType.aiVideoGenerated,
+      data: {'videoPath': videoPath},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  static Future<void> notifyGenerationStarted(String type) async {
+    await sendNotification(
+      userId: 'system',
+      title: '⏳ Generating $type...',
+      body: 'This may take a few minutes. We\'ll notify you when done.',
+      type: NotificationType.aiGenerationStarted,
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  static Future<void> notifyGenerationError(String error) async {
+    await sendNotification(
+      userId: 'system',
+      title: '❌ Generation Failed',
+      body: 'Unable to generate content: $error',
+      type: NotificationType.aiGenerationError,
+      priority: NotificationPriority.high,
+    );
+  }
+}
+
+@pragma('vm:entry-point')
+Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
+  // Handle FCM message when app is terminated
+  // This must be a top-level function
+}
+
+class NotificationPreferences {
+  final Map<NotificationType, bool> enabledTypes;
+  final bool soundEnabled;
+  final bool vibrationEnabled;
+  final bool badgeEnabled;
+  final TimeOfDay? quietHoursStart;
+  final TimeOfDay? quietHoursEnd;
+  final bool batchSimilarNotifications;
+  final Duration batchWindow;
+
+  NotificationPreferences({
+    Map<NotificationType, bool>? enabledTypes,
+    this.soundEnabled = true,
+    this.vibrationEnabled = true,
+    this.badgeEnabled = true,
+    this.quietHoursStart,
+    this.quietHoursEnd,
+    this.batchSimilarNotifications = true,
+    this.batchWindow = const Duration(minutes: 5),
+  }) : enabledTypes = enabledTypes ??
+            {for (var type in NotificationType.values) type: true};
+
+  bool isEnabled(NotificationType type) => enabledTypes[type] ?? true;
+
+  bool isQuietHours() {
+    if (quietHoursStart == null || quietHoursEnd == null) return false;
+
+    final now = TimeOfDay.now();
+    final start = quietHoursStart!;
+    final end = quietHoursEnd!;
+
+    if (start.hour < end.hour) {
+      return now.hour >= start.hour && now.hour < end.hour;
+    } else {
+      return now.hour >= start.hour || now.hour < end.hour;
+    }
+  }
+
+  Future<void> save() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('notification_prefs', jsonEncode(toJson()));
+  }
+
+  static Future<NotificationPreferences> load() async {
+    final prefs = await SharedPreferences.getInstance();
+    final json = prefs.getString('notification_prefs');
+    if (json == null) return NotificationPreferences();
+    return NotificationPreferences.fromJson(jsonDecode(json));
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'enabledTypes': enabledTypes.map((k, v) => MapEntry(k.name, v)),
+      'soundEnabled': soundEnabled,
+      'vibrationEnabled': vibrationEnabled,
+      'badgeEnabled': badgeEnabled,
+      'quietHoursStart': quietHoursStart != null
+          ? '${quietHoursStart!.hour}:${quietHoursStart!.minute}'
+          : null,
+      'quietHoursEnd': quietHoursEnd != null
+          ? '${quietHoursEnd!.hour}:${quietHoursEnd!.minute}'
+          : null,
+      'batchSimilarNotifications': batchSimilarNotifications,
+      'batchWindowMinutes': batchWindow.inMinutes,
+    };
+  }
+
+  factory NotificationPreferences.fromJson(Map<String, dynamic> json) {
+    return NotificationPreferences(
+      enabledTypes: (json['enabledTypes'] as Map<String, dynamic>).map(
+        (k, v) => MapEntry(NotificationType.values.byName(k), v as bool),
+      ),
+      soundEnabled: json['soundEnabled'] as bool,
+      vibrationEnabled: json['vibrationEnabled'] as bool,
+      badgeEnabled: json['badgeEnabled'] as bool,
+      quietHoursStart: json['quietHoursStart'] != null
+          ? _parseTimeOfDay(json['quietHoursStart'] as String)
+          : null,
+      quietHoursEnd: json['quietHoursEnd'] != null
+          ? _parseTimeOfDay(json['quietHoursEnd'] as String)
+          : null,
+      batchSimilarNotifications: json['batchSimilarNotifications'] as bool,
+      batchWindow: Duration(minutes: json['batchWindowMinutes'] as int),
+    );
+  }
+
+  static TimeOfDay _parseTimeOfDay(String time) {
+    final parts = time.split(':');
+    return TimeOfDay(hour: int.parse(parts[0]), minute: int.parse(parts[1]));
+  }
+}
+
+class PendingNotification {
+  final String userId;
+  final String title;
+  final String body;
+  final NotificationType type;
+  final Map<String, dynamic>? data;
+  final NotificationPriority priority;
+  final DateTime timestamp;
+
+  PendingNotification({
+    required this.userId,
+    required this.title,
+    required this.body,
+    required this.type,
+    this.data,
+    this.priority = NotificationPriority.normal,
+    required this.timestamp,
+  });
+}
+
+extension StringExtension on String {
+  String capitalize() {
+    if (isEmpty) return this;
+    return '${this[0].toUpperCase()}${substring(1)}';
+  }
+}

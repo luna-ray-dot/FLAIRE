@@ -1,0 +1,503 @@
+import 'package:flutter/material.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/integration_service.dart';
+import '../core/result/result.dart';
+import '../utils/logger.dart';
+
+/// Timetable provider for managing study schedules with adaptive learning
+class TimetableProvider extends ChangeNotifier {
+  TimetableProvider({required IntegrationService integrationService})
+      : _integrationService = integrationService,
+        _firestore = FirebaseFirestore.instance;
+  final IntegrationService _integrationService;
+  final FirebaseFirestore _firestore;
+
+  Map<String, dynamic>? _timetable;
+  List<Map<String, dynamic>> _upcomingSessions = [];
+  bool _isLoading = false;
+  String? _error;
+
+  // Adaptive scheduling state
+  final List<Map<String, dynamic>> _completionHistory = [];
+  final int _adaptationThreshold = 10; // Adapt after 10 completions
+
+  // Getters
+  Map<String, dynamic>? get timetable => _timetable;
+  List<Map<String, dynamic>> get upcomingSessions => _upcomingSessions;
+  bool get isLoading => _isLoading;
+  String? get error => _error;
+  List<Map<String, dynamic>> get completionHistory => _completionHistory;
+
+  /// Load timetable
+  Future<void> loadTimetable() async {
+    _setLoading(true);
+    try {
+      final result = await _integrationService.getTimetable();
+      if (result.isSuccess) {
+        _timetable = result.data?.isNotEmpty ?? false ? result.data![0] : null;
+        _error = null;
+      } else {
+        _error = result.errorMessage;
+      }
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Load upcoming sessions
+  Future<void> loadUpcomingSessions() async {
+    _setLoading(true);
+    try {
+      final result = await _integrationService.getUpcomingSessions();
+      if (result.isSuccess) {
+        _upcomingSessions = result.data ?? [];
+        _error = null;
+      } else {
+        _error = result.errorMessage;
+      }
+    } catch (e) {
+      _error = e.toString();
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Generate timetable
+  Future<Result<Map<String, dynamic>>> generateTimetable({
+    required Map<String, dynamic> preferences,
+  }) async {
+    _setLoading(true);
+    try {
+      final result = await _integrationService.generateTimetable(
+        preferences: preferences,
+      );
+
+      if (result.isSuccess) {
+        _timetable = result.data;
+      }
+
+      return result;
+    } catch (e) {
+      return Result.error(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Update session
+  Future<Result<bool>> updateSession({
+    required String sessionId,
+    required Map<String, dynamic> updates,
+  }) async {
+    _setLoading(true);
+    try {
+      final result = await _integrationService.updateSession(
+        sessionId: sessionId,
+        updates: updates,
+      );
+
+      if (result.isSuccess) {
+        // Refresh timetable
+        await loadTimetable();
+      }
+
+      return result;
+    } catch (e) {
+      return Result.error(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  // Additional getters for UI
+  List<Map<String, dynamic>> get upcomingEvents => _upcomingSessions;
+
+  /// Add a new event
+  void addEvent(Map<String, dynamic> event) {
+    _upcomingSessions.add(event);
+    notifyListeners();
+  }
+
+  /// Get events for a specific day and hour (for week view)
+  List<Map<String, dynamic>> getEventsForDayAndHour(String day, int hour) {
+    // This is a simplified implementation
+    // In a real app, you'd filter the events based on day and hour
+    return _upcomingSessions.where((event) {
+      final eventDay = event['day'] ?? '';
+      final eventHour = event['hour'] ?? 0;
+      return eventDay.toLowerCase() == day.toLowerCase() && eventHour == hour;
+    }).toList();
+  }
+
+  void _setLoading(bool loading) {
+    _isLoading = loading;
+    notifyListeners();
+  }
+
+  /// Track event completion for adaptive scheduling
+  Future<void> trackEventCompletion({
+    required String userId,
+    required String eventId,
+    required String eventTitle,
+    required DateTime scheduledTime,
+    required DateTime completedAt,
+    required Duration actualDuration,
+    required String subject,
+    double? performanceScore,
+  }) async {
+    try {
+      final completionData = {
+        'userId': userId,
+        'eventId': eventId,
+        'eventTitle': eventTitle,
+        'scheduledTime': scheduledTime.toIso8601String(),
+        'completedAt': completedAt.toIso8601String(),
+        'wasOnTime':
+            completedAt.difference(scheduledTime).inMinutes.abs() <= 15,
+        'actualDuration': actualDuration.inMinutes,
+        'subject': subject,
+        'performanceScore': performanceScore,
+        'dayOfWeek': scheduledTime.weekday,
+        'hourOfDay': scheduledTime.hour,
+        'timestamp': FieldValue.serverTimestamp(),
+      };
+
+      // Save to Firestore
+      await _firestore
+          .collection('timetable_completions')
+          .doc(userId)
+          .collection('completions')
+          .add(completionData);
+
+      // Add to local history
+      _completionHistory.add(completionData);
+
+      Logger.info('Event completion tracked: $eventTitle');
+
+      // Check if we should trigger adaptation
+      if (_completionHistory.length >= _adaptationThreshold) {
+        await _adaptSchedule(userId);
+      }
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error tracking event completion: $e');
+    }
+  }
+
+  /// Adaptive scheduling: Learn from completion patterns
+  Future<void> _adaptSchedule(String userId) async {
+    try {
+      Logger.info('Starting adaptive scheduling analysis...');
+
+      // Fetch recent completion history
+      final snapshot = await _firestore
+          .collection('timetable_completions')
+          .doc(userId)
+          .collection('completions')
+          .orderBy('timestamp', descending: true)
+          .limit(50)
+          .get();
+
+      final completions = snapshot.docs.map((doc) => doc.data()).toList();
+
+      if (completions.isEmpty) {
+        Logger.warning('No completion history for adaptation');
+        return;
+      }
+
+      // Analyze patterns
+      final patterns = _analyzeCompletionPatterns(completions);
+
+      // Store adaptation insights
+      await _firestore.collection('timetable_adaptations').doc(userId).set({
+        'lastAdaptation': FieldValue.serverTimestamp(),
+        'patterns': patterns,
+        'totalCompletions': completions.length,
+      }, SetOptions(merge: true));
+
+      Logger.info(
+          'Adaptive scheduling complete: ${patterns.length} patterns identified');
+
+      // Reset counter
+      _completionHistory.clear();
+    } catch (e) {
+      Logger.error('Error during adaptive scheduling: $e');
+    }
+  }
+
+  /// Analyze completion patterns to identify optimization opportunities
+  Map<String, dynamic> _analyzeCompletionPatterns(
+    List<Map<String, dynamic>> completions,
+  ) {
+    final patterns = <String, dynamic>{};
+
+    // 1. Time slot success rates
+    final timeSlotSuccess = <int, List<bool>>{};
+    for (final completion in completions) {
+      final hour = completion['hourOfDay'] as int?;
+      final wasOnTime = completion['wasOnTime'] as bool? ?? false;
+      if (hour != null) {
+        timeSlotSuccess.putIfAbsent(hour, () => []).add(wasOnTime);
+      }
+    }
+
+    // Calculate success rate per hour
+    final hourlySuccessRate = <int, double>{};
+    timeSlotSuccess.forEach((hour, successes) {
+      final rate = successes.where((s) => s).length / successes.length;
+      hourlySuccessRate[hour] = rate;
+    });
+    patterns['hourlySuccessRate'] = hourlySuccessRate;
+
+    // 2. Day of week patterns
+    final dayOfWeekSuccess = <int, List<bool>>{};
+    for (final completion in completions) {
+      final day = completion['dayOfWeek'] as int?;
+      final wasOnTime = completion['wasOnTime'] as bool? ?? false;
+      if (day != null) {
+        dayOfWeekSuccess.putIfAbsent(day, () => []).add(wasOnTime);
+      }
+    }
+
+    final dailySuccessRate = <int, double>{};
+    dayOfWeekSuccess.forEach((day, successes) {
+      final rate = successes.where((s) => s).length / successes.length;
+      dailySuccessRate[day] = rate;
+    });
+    patterns['dailySuccessRate'] = dailySuccessRate;
+
+    // 3. Subject-specific patterns
+    final subjectPerformance = <String, List<double>>{};
+    for (final completion in completions) {
+      final subject = completion['subject'] as String?;
+      final score = completion['performanceScore'] as double?;
+      if (subject != null && score != null) {
+        subjectPerformance.putIfAbsent(subject, () => []).add(score);
+      }
+    }
+
+    final subjectAvgPerformance = <String, double>{};
+    subjectPerformance.forEach((subject, scores) {
+      final avg = scores.reduce((a, b) => a + b) / scores.length;
+      subjectAvgPerformance[subject] = avg;
+    });
+    patterns['subjectPerformance'] = subjectAvgPerformance;
+
+    // 4. Problematic time slots (low success rate)
+    final problematicSlots = hourlySuccessRate.entries
+        .where((entry) => entry.value < 0.6) // Less than 60% success
+        .map((entry) => entry.key)
+        .toList();
+    patterns['problematicTimeSlots'] = problematicSlots;
+
+    // 5. Optimal time slots (high success rate)
+    final optimalSlots = hourlySuccessRate.entries
+        .where((entry) => entry.value >= 0.8) // 80% or higher success
+        .map((entry) => entry.key)
+        .toList();
+    patterns['optimalTimeSlots'] = optimalSlots;
+
+    return patterns;
+  }
+
+  /// Get adaptation recommendations
+  Future<Map<String, dynamic>?> getAdaptationRecommendations(
+    String userId,
+  ) async {
+    try {
+      final doc = await _firestore
+          .collection('timetable_adaptations')
+          .doc(userId)
+          .get();
+
+      if (!doc.exists) return null;
+
+      return doc.data();
+    } catch (e) {
+      Logger.error('Error fetching adaptation recommendations: $e');
+      return null;
+    }
+  }
+
+  /// Apply adaptive recommendations to update timetable
+  Future<void> applyAdaptiveRecommendations(
+    String userId,
+    Map<String, dynamic> recommendations,
+  ) async {
+    try {
+      Logger.info('Applying adaptive recommendations...');
+
+      final patterns = recommendations['patterns'] as Map<String, dynamic>?;
+      if (patterns == null) return;
+
+      final problematicSlots =
+          patterns['problematicTimeSlots'] as List<dynamic>? ?? [];
+      final optimalSlots = patterns['optimalTimeSlots'] as List<dynamic>? ?? [];
+
+      // Update upcoming sessions that fall in problematic time slots
+      for (final session in _upcomingSessions) {
+        final scheduledTime = session['scheduledTime'] as String?;
+        if (scheduledTime != null) {
+          final dateTime = DateTime.parse(scheduledTime);
+          final hour = dateTime.hour;
+
+          // If session is in problematic slot, suggest moving to optimal slot
+          if (problematicSlots.contains(hour) && optimalSlots.isNotEmpty) {
+            final newHour = optimalSlots.first as int;
+            final newTime = DateTime(
+              dateTime.year,
+              dateTime.month,
+              dateTime.day,
+              newHour,
+              dateTime.minute,
+            );
+
+            // Update session time
+            session['scheduledTime'] = newTime.toIso8601String();
+            session['adaptedFromHour'] = hour;
+            session['adaptedToHour'] = newHour;
+
+            Logger.info(
+              'Adapted session "${session['title']}" from $hour:00 to $newHour:00',
+            );
+          }
+        }
+      }
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error applying adaptive recommendations: $e');
+    }
+  }
+
+  /// Accept an adaptation - user confirms AI suggestion
+  Future<Result<bool>> acceptAdaptation({
+    required String userId,
+    required String eventId,
+    required Map<String, dynamic> event,
+  }) async {
+    try {
+      Logger.info('Accepting adaptation for event: $eventId');
+
+      // Update event flags
+      event['wasAdapted'] = false;
+      event['isAdapted'] = false;
+      event['adaptationAccepted'] = true;
+      event['adaptationAcceptedAt'] = DateTime.now().toIso8601String();
+
+      // Persist to Firestore
+      await _firestore
+          .collection('timetable_events')
+          .doc(userId)
+          .collection('events')
+          .doc(eventId)
+          .update({
+        'wasAdapted': false,
+        'isAdapted': false,
+        'adaptationAccepted': true,
+        'adaptationAcceptedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Log acceptance for AI learning
+      await _firestore
+          .collection('timetable_adaptations')
+          .doc(userId)
+          .collection('history')
+          .add({
+        'eventId': eventId,
+        'eventTitle': event['title'],
+        'action': 'accepted',
+        'timestamp': FieldValue.serverTimestamp(),
+        'adaptedFromHour': event['adaptedFromHour'],
+        'adaptedToHour': event['adaptedToHour'],
+      });
+
+      Logger.info('Adaptation accepted and persisted for event: $eventId');
+      notifyListeners();
+
+      return Result.success(true);
+    } catch (e) {
+      Logger.error('Error accepting adaptation: $e');
+      return Result.error('Failed to accept adaptation: $e');
+    }
+  }
+
+  /// Reject an adaptation - user reverts to original schedule
+  Future<Result<bool>> rejectAdaptation({
+    required String userId,
+    required String eventId,
+    required Map<String, dynamic> event,
+  }) async {
+    try {
+      Logger.info('Rejecting adaptation for event: $eventId');
+
+      // Restore original time
+      final originalStartTime = event['originalStartTime'] as String?;
+      final originalEndTime = event['originalEndTime'] as String?;
+
+      if (originalStartTime != null) {
+        event['startTime'] = originalStartTime;
+      }
+      if (originalEndTime != null) {
+        event['endTime'] = originalEndTime;
+      }
+
+      // Update event flags
+      event['wasAdapted'] = false;
+      event['isAdapted'] = false;
+      event['adaptationRejected'] = true;
+      event['adaptationRejectedAt'] = DateTime.now().toIso8601String();
+
+      // Build update map
+      final updates = <String, dynamic>{
+        'wasAdapted': false,
+        'isAdapted': false,
+        'adaptationRejected': true,
+        'adaptationRejectedAt': FieldValue.serverTimestamp(),
+      };
+
+      // Add restored times if available
+      if (originalStartTime != null) {
+        updates['startTime'] = originalStartTime;
+      }
+      if (originalEndTime != null) {
+        updates['endTime'] = originalEndTime;
+      }
+
+      // Persist to Firestore
+      await _firestore
+          .collection('timetable_events')
+          .doc(userId)
+          .collection('events')
+          .doc(eventId)
+          .update(updates);
+
+      // Log rejection for AI learning
+      await _firestore
+          .collection('timetable_adaptations')
+          .doc(userId)
+          .collection('history')
+          .add({
+        'eventId': eventId,
+        'eventTitle': event['title'],
+        'action': 'rejected',
+        'timestamp': FieldValue.serverTimestamp(),
+        'adaptedFromHour': event['adaptedFromHour'],
+        'adaptedToHour': event['adaptedToHour'],
+        'restoredStartTime': originalStartTime,
+        'restoredEndTime': originalEndTime,
+      });
+
+      Logger.info('Adaptation rejected and reverted for event: $eventId');
+      notifyListeners();
+
+      return Result.success(true);
+    } catch (e) {
+      Logger.error('Error rejecting adaptation: $e');
+      return Result.error('Failed to reject adaptation: $e');
+    }
+  }
+}

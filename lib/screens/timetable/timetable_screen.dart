@@ -1,0 +1,1075 @@
+// ignore_for_file: duplicate_import
+// Removed unnecessary dart:ui import
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:flutter_animate/flutter_animate.dart';
+import '../../theme/app_theme.dart';
+import '../../providers/timetable_provider.dart';
+import '../../providers/auth_provider.dart';
+import '../../widgets/animations/animated_card.dart';
+import '../../widgets/loading/app_loading_screen.dart';
+import '../../config/responsive_typography.dart';
+
+class TimetableScreen extends StatefulWidget {
+  const TimetableScreen({super.key});
+
+  @override
+  State<TimetableScreen> createState() => _TimetableScreenState();
+}
+
+class _TimetableScreenState extends State<TimetableScreen>
+    with TickerProviderStateMixin {
+  late TabController _tabController;
+  late PageController _pageController;
+  int _currentWeek = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 2, vsync: this);
+    _pageController = PageController();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<TimetableProvider>().loadTimetable();
+    });
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: AppTheme.backgroundColor,
+      appBar: AppBar(
+        title: AppTheme.gradientText(
+          'Timetable',
+          style: ResponsiveTypography.headline1(context),
+        ),
+        elevation: 0,
+        iconTheme: const IconThemeData(color: Colors.white),
+        backgroundColor: AppTheme.primaryColor,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            onPressed: _showAddEventDialog,
+          ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
+          tabs: const [
+            Tab(text: 'Week View'),
+            Tab(text: 'List View'),
+          ],
+        ),
+      ),
+      body: Consumer<TimetableProvider>(
+        builder: (context, timetableProvider, child) {
+          if (timetableProvider.isLoading) {
+            return const AppLoadingScreen(message: 'Loading timetable...');
+          }
+
+          return TabBarView(
+            controller: _tabController,
+            children: [
+              _buildWeekView(timetableProvider),
+              _buildListView(timetableProvider),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildWeekView(TimetableProvider provider) {
+    return Column(
+      children: [
+        _buildWeekSelector(),
+        Expanded(
+          child: _buildWeekGrid(provider),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildWeekSelector() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      child: Row(
+        children: [
+          IconButton(
+            onPressed: _previousWeek,
+            icon: const Icon(Icons.chevron_left),
+          ),
+          Expanded(
+            child: Text(
+              'Week ${_currentWeek + 1}',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+          ),
+          IconButton(
+            onPressed: _nextWeek,
+            icon: const Icon(Icons.chevron_right),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildWeekGrid(TimetableProvider provider) {
+    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    final hours = List.generate(12, (index) => index + 8); // 8 AM to 7 PM
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        children: [
+          // Day headers
+          Row(
+            children: [
+              const SizedBox(width: 60), // Time column width
+              ...days.map((day) => Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                        border: Border.all(
+                            color: Colors.grey.withValues(alpha: 0.3)),
+                      ),
+                      child: Text(
+                        day,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  )),
+            ],
+          ),
+          // Time grid
+          Expanded(
+            child: Row(
+              children: [
+                // Time column
+                SizedBox(
+                  width: 60,
+                  child: Column(
+                    children: hours
+                        .map((hour) => Container(
+                              height: 60,
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                    color: Colors.grey.withValues(alpha: 0.3)),
+                              ),
+                              child: Center(
+                                child: Text(
+                                  '$hour:00',
+                                  style: Theme.of(context).textTheme.bodySmall,
+                                ),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ),
+                // Day columns
+                Expanded(
+                  child: Row(
+                    children: days
+                        .map((day) => Expanded(
+                              child: Column(
+                                children: hours
+                                    .map((hour) => Container(
+                                          height: 60,
+                                          decoration: BoxDecoration(
+                                            border: Border.all(
+                                                color: Colors.grey
+                                                    .withValues(alpha: 0.3)),
+                                          ),
+                                          child: _buildTimeSlot(
+                                              day, hour, provider),
+                                        ))
+                                    .toList(),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTimeSlot(String day, int hour, TimetableProvider provider) {
+    final events = provider.getEventsForDayAndHour(day, hour);
+
+    if (events.isEmpty) {
+      return Container();
+    }
+
+    return Container(
+      margin: const EdgeInsets.all(1),
+      decoration: BoxDecoration(
+        color: AppTheme.primaryColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
+      ),
+      child: Center(
+        child: Text(
+          (events.first['title'] ?? '').toString(),
+          style: const TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.bold,
+          ),
+          textAlign: TextAlign.center,
+          maxLines: 2,
+          overflow: TextOverflow.ellipsis,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildListView(TimetableProvider provider) {
+    final events = provider.upcomingEvents;
+
+    if (events.isEmpty) {
+      return _buildEmptyState();
+    }
+
+    return RefreshIndicator(
+      onRefresh: () => provider.loadTimetable(),
+      child: ListView.builder(
+        padding: const EdgeInsets.all(16),
+        itemCount: events.length,
+        itemBuilder: (context, index) {
+          final event = events[index];
+          return AnimatedCard(
+            child: _buildEventCard(event, index),
+          ).animate().fadeIn(delay: Duration(milliseconds: index * 100));
+        },
+      ),
+    );
+  }
+
+  Widget _buildEventCard(Map<String, dynamic> event, int index) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Card(
+        elevation: 2,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 4,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: _getEventColor(event['type']),
+                      borderRadius: BorderRadius.circular(2),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Flexible(
+                              child: Text(
+                                event['title'] ?? 'Untitled Event',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                              ),
+                            ),
+                            // "Adapted" badge if AI modified this event
+                            if (event['wasAdapted'] == true ||
+                                event['isAdapted'] == true) ...[
+                              const SizedBox(width: 8),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                    horizontal: 6, vertical: 2),
+                                decoration: BoxDecoration(
+                                  gradient: const LinearGradient(
+                                    colors: [
+                                      Color(0xFF3F51B5),
+                                      Color(0xFF009688)
+                                    ],
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    const Icon(
+                                      Icons.auto_awesome,
+                                      size: 10,
+                                      color: Colors.white,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    const Text(
+                                      'Adapted',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 9,
+                                        fontWeight: FontWeight.w600,
+                                        letterSpacing: 0.5,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          event['description'] ?? 'No description',
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.7),
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _getEventColor(event['type']),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      event['type']?.toUpperCase() ?? 'EVENT',
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(
+                    Icons.access_time,
+                    size: 16,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.7),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    _formatEventTime(event['startTime'], event['endTime']),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.7),
+                        ),
+                  ),
+                  const Spacer(),
+                  Icon(
+                    Icons.location_on,
+                    size: 16,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.7),
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    event['location'] ?? 'No location',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.7),
+                        ),
+                  ),
+                ],
+              ),
+              // Manual adaptation controls for AI-adapted events
+              if (event['wasAdapted'] == true ||
+                  event['isAdapted'] == true) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(
+                        Icons.info_outline,
+                        size: 14,
+                        color: AppTheme.primaryColor,
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          'AI adjusted this session based on your study patterns',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: AppTheme.primaryColor,
+                                    fontSize: 11,
+                                  ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Accept button
+                      InkWell(
+                        onTap: () => _acceptAdaptation(event),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.green.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: Colors.green,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.check,
+                                size: 14,
+                                color: Colors.green,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Keep',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Colors.green,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      // Reject button
+                      InkWell(
+                        onTap: () => _rejectAdaptation(event),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 6),
+                          decoration: BoxDecoration(
+                            color: Colors.orange.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(6),
+                            border: Border.all(
+                              color: Colors.orange,
+                              width: 1,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.close,
+                                size: 14,
+                                color: Colors.orange,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                'Revert',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Colors.orange,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 11,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(
+            Icons.calendar_today_outlined,
+            size: 80,
+            color: Colors.grey.withValues(alpha: 0.5),
+          ),
+          const SizedBox(height: 16),
+          Text('No Events Scheduled',
+              style: ResponsiveTypography.headline2(context)
+                  .copyWith(fontWeight: FontWeight.bold, color: Colors.grey)),
+          const SizedBox(height: 8),
+          Text(
+            'Add events to your timetable to stay organized!',
+            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: Colors.grey.withValues(alpha: 0.7),
+                ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            onPressed: _showAddEventDialog,
+            icon: const Icon(Icons.add),
+            label: const Text('Add Event'),
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _getEventColor(String? type) {
+    switch (type?.toLowerCase()) {
+      case 'study':
+        return AppTheme.primaryColor;
+      case 'exam':
+        return AppTheme.errorColor;
+      case 'break':
+        return AppTheme.successColor;
+      case 'meeting':
+        return AppTheme.warningColor;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  String _formatEventTime(DateTime? startTime, DateTime? endTime) {
+    if (startTime == null) return 'No time set';
+
+    final start =
+        '${startTime.hour.toString().padLeft(2, '0')}:${startTime.minute.toString().padLeft(2, '0')}';
+
+    if (endTime == null) return start;
+
+    final end =
+        '${endTime.hour.toString().padLeft(2, '0')}:${endTime.minute.toString().padLeft(2, '0')}';
+    return '$start - $end';
+  }
+
+  /// Accept AI adaptation - keep the adapted schedule
+  Future<void> _acceptAdaptation(Map<String, dynamic> event) async {
+    final eventId = event['id'] as String?;
+    if (eventId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error: Event ID not found'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Get userId from AuthProvider
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error: User not authenticated'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Remove the adaptation flag to hide the controls immediately
+    event['wasAdapted'] = false;
+    event['isAdapted'] = false;
+    event['adaptationAccepted'] = true;
+
+    setState(() {});
+
+    // Show success feedback
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.white),
+            SizedBox(width: 8),
+            Text('Adaptation accepted! Schedule updated.'),
+          ],
+        ),
+        backgroundColor: Colors.green,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+
+    // Persist the acceptance to Firestore asynchronously
+    final provider = context.read<TimetableProvider>();
+    final result = await provider.acceptAdaptation(
+      userId: userId,
+      eventId: eventId,
+      event: event,
+    );
+
+    if (!result.isSuccess) {
+      // Show error if persistence failed
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Warning: ${result.errorMessage}'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Reject AI adaptation - revert to original schedule
+  Future<void> _rejectAdaptation(Map<String, dynamic> event) async {
+    final eventId = event['id'] as String?;
+    if (eventId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error: Event ID not found'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Show confirmation dialog
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Revert Adaptation?'),
+        content: const Text(
+          'This will restore the original schedule. The AI will learn from your preference.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Revert'),
+          ),
+        ],
+      ),
+    );
+
+    // User cancelled
+    if (confirmed != true) return;
+
+    // Get userId from AuthProvider
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Error: User not authenticated'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    // Remove the adaptation and revert to original values immediately
+    event['wasAdapted'] = false;
+    event['isAdapted'] = false;
+    event['adaptationRejected'] = true;
+
+    setState(() {});
+
+    // Show success feedback
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: const Row(
+          children: [
+            Icon(Icons.restore, color: Colors.white),
+            SizedBox(width: 8),
+            Text('Reverted to original schedule'),
+          ],
+        ),
+        backgroundColor: Colors.orange,
+        duration: const Duration(seconds: 2),
+      ),
+    );
+
+    // Persist the rejection to Firestore and revert time asynchronously
+    final provider = context.read<TimetableProvider>();
+    final result = await provider.rejectAdaptation(
+      userId: userId,
+      eventId: eventId,
+      event: event,
+    );
+
+    if (!result.isSuccess) {
+      // Show error if persistence failed
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Warning: ${result.errorMessage}'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    }
+  }
+
+  void _previousWeek() {
+    if (_currentWeek > 0) {
+      setState(() {
+        _currentWeek--;
+      });
+    }
+  }
+
+  void _nextWeek() {
+    setState(() {
+      _currentWeek++;
+    });
+  }
+
+  void _showAddEventDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => _AddEventDialog(
+        onEventAdded: (event) {
+          context.read<TimetableProvider>().addEvent(event);
+        },
+      ),
+    );
+  }
+}
+
+class _AddEventDialog extends StatefulWidget {
+  const _AddEventDialog({required this.onEventAdded});
+  final Function(Map<String, dynamic>) onEventAdded;
+
+  @override
+  State<_AddEventDialog> createState() => _AddEventDialogState();
+}
+
+class _AddEventDialogState extends State<_AddEventDialog> {
+  final _formKey = GlobalKey<FormState>();
+  final _titleController = TextEditingController();
+  final _descriptionController = TextEditingController();
+  final _locationController = TextEditingController();
+
+  String _selectedType = 'study';
+  DateTime _selectedDate = DateTime.now();
+  TimeOfDay _startTime = const TimeOfDay(hour: 9, minute: 0);
+  TimeOfDay _endTime = const TimeOfDay(hour: 10, minute: 0);
+  bool _isRecurring = false;
+  String _recurrenceType = 'none';
+
+  final List<String> _eventTypes = [
+    'study',
+    'exam',
+    'break',
+    'meeting',
+    'assignment',
+    'other'
+  ];
+
+  final List<String> _recurrenceTypes = ['none', 'daily', 'weekly', 'monthly'];
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _descriptionController.dispose();
+    _locationController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Add New Event'),
+      content: SizedBox(
+        width: double.maxFinite,
+        child: Form(
+          key: _formKey,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Title
+                TextFormField(
+                  controller: _titleController,
+                  decoration: const InputDecoration(
+                    labelText: 'Event Title',
+                    border: OutlineInputBorder(),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.isEmpty) {
+                      return 'Please enter a title';
+                    }
+                    return null;
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                // Description
+                TextFormField(
+                  controller: _descriptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Description (Optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 2,
+                ),
+                const SizedBox(height: 16),
+
+                // Event Type
+                DropdownButtonFormField<String>(
+                  initialValue: _selectedType,
+                  decoration: const InputDecoration(
+                    labelText: 'Event Type',
+                    border: OutlineInputBorder(),
+                  ),
+                  items: _eventTypes.map((type) {
+                    return DropdownMenuItem(
+                      value: type,
+                      child: Text(type.toUpperCase()),
+                    );
+                  }).toList(),
+                  onChanged: (value) {
+                    setState(() {
+                      _selectedType = value!;
+                    });
+                  },
+                ),
+                const SizedBox(height: 16),
+
+                // Date
+                ListTile(
+                  title: const Text('Date'),
+                  subtitle: Text(
+                    '${_selectedDate.day}/${_selectedDate.month}/${_selectedDate.year}',
+                  ),
+                  trailing: const Icon(Icons.calendar_today),
+                  onTap: _selectDate,
+                ),
+                const SizedBox(height: 8),
+
+                // Start Time
+                ListTile(
+                  title: const Text('Start Time'),
+                  subtitle: Text(_startTime.format(context)),
+                  trailing: const Icon(Icons.access_time),
+                  onTap: _selectStartTime,
+                ),
+                const SizedBox(height: 8),
+
+                // End Time
+                ListTile(
+                  title: const Text('End Time'),
+                  subtitle: Text(_endTime.format(context)),
+                  trailing: const Icon(Icons.access_time),
+                  onTap: _selectEndTime,
+                ),
+                const SizedBox(height: 16),
+
+                // Location
+                TextFormField(
+                  controller: _locationController,
+                  decoration: const InputDecoration(
+                    labelText: 'Location (Optional)',
+                    border: OutlineInputBorder(),
+                  ),
+                ),
+                const SizedBox(height: 16),
+
+                // Recurring
+                CheckboxListTile(
+                  title: const Text('Recurring Event'),
+                  value: _isRecurring,
+                  onChanged: (value) {
+                    setState(() {
+                      _isRecurring = value!;
+                    });
+                  },
+                ),
+
+                if (_isRecurring) ...[
+                  const SizedBox(height: 8),
+                  DropdownButtonFormField<String>(
+                    initialValue: _recurrenceType,
+                    decoration: const InputDecoration(
+                      labelText: 'Recurrence',
+                      border: OutlineInputBorder(),
+                    ),
+                    items: _recurrenceTypes.map((type) {
+                      return DropdownMenuItem(
+                        value: type,
+                        child: Text(type.toUpperCase()),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      setState(() {
+                        _recurrenceType = value!;
+                      });
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+        ElevatedButton(
+          onPressed: _saveEvent,
+          style:
+              ElevatedButton.styleFrom(backgroundColor: AppTheme.primaryColor),
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _selectDate() async {
+    final DateTime? picked = await showDatePicker(
+      context: context,
+      initialDate: _selectedDate,
+      firstDate: DateTime.now(),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+    );
+    if (picked != null && picked != _selectedDate) {
+      setState(() {
+        _selectedDate = picked;
+      });
+    }
+  }
+
+  Future<void> _selectStartTime() async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: _startTime,
+    );
+    if (picked != null && picked != _startTime) {
+      setState(() {
+        _startTime = picked;
+        // Auto-adjust end time if it's before start time
+        if (_endTime.hour < _startTime.hour ||
+            (_endTime.hour == _startTime.hour &&
+                _endTime.minute <= _startTime.minute)) {
+          _endTime = TimeOfDay(
+            hour: _startTime.hour + 1,
+            minute: _startTime.minute,
+          );
+        }
+      });
+    }
+  }
+
+  Future<void> _selectEndTime() async {
+    final TimeOfDay? picked = await showTimePicker(
+      context: context,
+      initialTime: _endTime,
+    );
+    if (picked != null && picked != _endTime) {
+      setState(() {
+        _endTime = picked;
+      });
+    }
+  }
+
+  void _saveEvent() {
+    if (_formKey.currentState!.validate()) {
+      final startDateTime = DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        _startTime.hour,
+        _startTime.minute,
+      );
+
+      final endDateTime = DateTime(
+        _selectedDate.year,
+        _selectedDate.month,
+        _selectedDate.day,
+        _endTime.hour,
+        _endTime.minute,
+      );
+
+      final event = {
+        'id': DateTime.now().millisecondsSinceEpoch.toString(),
+        'title': _titleController.text,
+        'description': _descriptionController.text,
+        'type': _selectedType,
+        'startTime': startDateTime,
+        'endTime': endDateTime,
+        'location': _locationController.text,
+        'isRecurring': _isRecurring,
+        'recurrenceType': _recurrenceType,
+        'createdAt': DateTime.now(),
+      };
+
+      widget.onEventAdded(event);
+      Navigator.pop(context);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Event "${_titleController.text}" added successfully!'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+    }
+  }
+}
