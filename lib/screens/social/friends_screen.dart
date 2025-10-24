@@ -22,12 +22,15 @@ class _FriendsScreenState extends State<FriendsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final SocialProvider _socialProvider = SocialProvider();
+  List<Map<String, dynamic>> _suggestedFriends = [];
+  bool _isLoadingSuggestions = true;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     _loadFriends();
+    _loadSuggestions();
   }
 
   @override
@@ -42,6 +45,19 @@ class _FriendsScreenState extends State<FriendsScreen>
       await _socialProvider.loadFriends(authProvider.user!.id);
       if (!mounted) return;
       setState(() {});
+    }
+  }
+
+  Future<void> _loadSuggestions() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.user != null) {
+      final suggestions =
+          await _socialProvider.getFriendSuggestions(authProvider.user!.id);
+      if (!mounted) return;
+      setState(() {
+        _suggestedFriends = suggestions;
+        _isLoadingSuggestions = false;
+      });
     }
   }
 
@@ -435,9 +451,26 @@ class _FriendsScreenState extends State<FriendsScreen>
                   ),
             ),
             const SizedBox(height: 16),
-            _buildSuggestedFriendItem('John Doe', 'john@example.com', 85),
-            _buildSuggestedFriendItem('Jane Smith', 'jane@example.com', 92),
-            _buildSuggestedFriendItem('Mike Johnson', 'mike@example.com', 78),
+            if (_isLoadingSuggestions)
+              const Center(child: CircularProgressIndicator())
+            else if (_suggestedFriends.isEmpty)
+              Text(
+                'No suggestions available at the moment',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.5),
+                    ),
+              )
+            else
+              ..._suggestedFriends
+                  .map((suggestion) => _buildSuggestedFriendItem(
+                        suggestion['displayName'] ?? 'Unknown',
+                        suggestion['email'] ?? '',
+                        ((suggestion['compatibilityScore'] ?? 0.0) * 100)
+                            .toInt(),
+                      )),
           ],
         ),
       ),

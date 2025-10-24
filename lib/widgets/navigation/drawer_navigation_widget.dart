@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import '../../providers/auth_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
@@ -27,52 +28,56 @@ class DrawerNavigationWidget extends StatelessWidget {
                     icon: Icons.school,
                     title: 'Study Sessions',
                     subtitle: 'Continue your learning',
-                    onTap: () => _navigateToRoute(context, AppRouter.studyRoute),
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.studyRoute),
                   ),
                   _buildDrawerItem(
                     icon: Icons.quiz,
                     title: 'Practice Exams',
                     subtitle: 'Test your knowledge',
-                    onTap: () => _navigateToRoute(context, AppRouter.examsRoute),
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.examsRoute),
                   ),
                   _buildDrawerItem(
                     icon: Icons.quiz,
                     title: 'Review Failed',
                     subtitle: 'Improve weak areas',
-                    onTap: () => _navigateToRoute(context, AppRouter.reviewRoute),
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.reviewRoute),
                   ),
                 ]),
-
                 _buildNavigationSection('Content', [
                   _buildDrawerItem(
                     icon: Icons.folder,
                     title: 'My Documents',
                     subtitle: 'Manage your files',
-                    onTap: () => _navigateToRoute(context, AppRouter.documentsRoute),
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.documentsRoute),
                   ),
                   _buildDrawerItem(
                     icon: Icons.upload,
                     title: 'Upload Document',
                     subtitle: 'Add new study material',
-                    onTap: () => _navigateToRoute(context, AppRouter.documentUploadRoute),
+                    onTap: () => _navigateToRoute(
+                        context, AppRouter.documentUploadRoute),
                   ),
                 ]),
-
                 _buildNavigationSection('Progress', [
                   _buildDrawerItem(
                     icon: Icons.analytics,
                     title: 'Analytics',
                     subtitle: 'View your progress',
-                    onTap: () => _navigateToRoute(context, AppRouter.analyticsRoute),
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.analyticsRoute),
                   ),
                   _buildDrawerItem(
                     icon: Icons.leaderboard,
                     title: 'Leaderboard',
                     subtitle: 'Compare with others',
-                    onTap: () => _navigateToRoute(context, AppRouter.analyticsRoute),
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.analyticsRoute),
                   ),
                 ]),
-
                 _buildNavigationSection('Support', [
                   _buildDrawerItem(
                     icon: Icons.chat,
@@ -87,17 +92,16 @@ class DrawerNavigationWidget extends StatelessWidget {
                     onTap: () => _navigateToRoute(context, AppRouter.helpRoute),
                   ),
                 ]),
-
                 _buildNavigationSection('Quick Controls', [
                   _buildSoundToggle(),
                 ]),
-
                 _buildNavigationSection('Account', [
                   _buildDrawerItem(
                     icon: Icons.settings,
                     title: 'Settings',
                     subtitle: 'App preferences',
-                    onTap: () => _navigateToRoute(context, AppRouter.settingsRoute),
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.settingsRoute),
                   ),
                   _buildDrawerItem(
                     icon: Icons.logout,
@@ -119,53 +123,78 @@ class DrawerNavigationWidget extends StatelessWidget {
   }
 
   Widget _buildDrawerHeader() {
-    return Container(
-      height: 200,
-      decoration: const BoxDecoration(
-        gradient: AppTheme.primaryGradient,
-      ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(AppTheme.spacingL),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // App Logo
-              Container(
-                width: 60,
-                height: 60,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusL),
-                ),
-                child: const Icon(
-                  Icons.school,
-                  color: Colors.white,
-                  size: 30,
-                ),
-              ),
+    return Consumer<AuthProvider>(
+      builder: (context, authProvider, child) {
+        final user = authProvider.user;
+        final displayName = user?.displayName ?? 'User';
+        final email = user?.email ?? 'No email';
 
-              const SizedBox(height: AppTheme.spacingM),
-
-              // User Info
-              Text(
-                'Welcome back!',
-                style: AppTheme.headline6.copyWith(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: AppTheme.spacingXS),
-              Text(
-                'john.doe@example.com',
-                style: AppTheme.bodyMedium.copyWith(
-                  color: Colors.white70,
-                ),
-              ),
-            ],
+        return Container(
+          height: 200,
+          decoration: const BoxDecoration(
+            gradient: AppTheme.primaryGradient,
           ),
-        ),
-      ),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.all(AppTheme.spacingL),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Profile Avatar or App Logo
+                  Container(
+                    width: 60,
+                    height: 60,
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                    ),
+                    child: user?.profilePhoto != null
+                        ? ClipRRect(
+                            borderRadius:
+                                BorderRadius.circular(AppTheme.radiusL),
+                            child: Image.network(
+                              user!.profilePhoto!,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) =>
+                                  const Icon(
+                                Icons.person,
+                                color: Colors.white,
+                                size: 30,
+                              ),
+                            ),
+                          )
+                        : const Icon(
+                            Icons.person,
+                            color: Colors.white,
+                            size: 30,
+                          ),
+                  ),
+
+                  const SizedBox(height: AppTheme.spacingM),
+
+                  // User Info
+                  Text(
+                    'Welcome back, $displayName!',
+                    style: AppTheme.headline6.copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: AppTheme.spacingXS),
+                  Text(
+                    email,
+                    style: AppTheme.bodyMedium.copyWith(
+                      color: Colors.white70,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -205,16 +234,14 @@ class DrawerNavigationWidget extends StatelessWidget {
         width: 40,
         height: 40,
         decoration: BoxDecoration(
-          color: isDestructive 
+          color: isDestructive
               ? AppTheme.errorColor.withValues(alpha: 0.1)
               : AppTheme.primaryColor.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(AppTheme.radiusM),
         ),
         child: Icon(
           icon,
-          color: isDestructive 
-              ? AppTheme.errorColor
-              : AppTheme.primaryColor,
+          color: isDestructive ? AppTheme.errorColor : AppTheme.primaryColor,
           size: 20,
         ),
       ),
@@ -222,9 +249,7 @@ class DrawerNavigationWidget extends StatelessWidget {
         title,
         style: AppTheme.bodyLarge.copyWith(
           fontWeight: FontWeight.w600,
-          color: isDestructive 
-              ? AppTheme.errorColor
-              : AppTheme.textPrimary,
+          color: isDestructive ? AppTheme.errorColor : AppTheme.textPrimary,
         ),
       ),
       subtitle: Text(
@@ -238,14 +263,22 @@ class DrawerNavigationWidget extends StatelessWidget {
   }
 
   Widget _buildAppVersion() {
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingL),
-      child: Text(
-        'Flaire v1.0.0',
-        style: AppTheme.bodySmall.copyWith(
-          color: AppTheme.textTertiary,
-        ),
-      ),
+    return FutureBuilder<PackageInfo>(
+      future: PackageInfo.fromPlatform(),
+      builder: (context, snapshot) {
+        final version =
+            snapshot.hasData ? 'Flaire v${snapshot.data!.version}' : 'Flaire';
+
+        return Container(
+          padding: const EdgeInsets.all(AppTheme.spacingL),
+          child: Text(
+            version,
+            style: AppTheme.bodySmall.copyWith(
+              color: AppTheme.textTertiary,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -292,12 +325,15 @@ class DrawerNavigationWidget extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.2)),
+            border:
+                Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.2)),
           ),
           child: ListTile(
             leading: Icon(
               soundService.soundsEnabled ? Icons.volume_up : Icons.volume_off,
-              color: soundService.soundsEnabled ? AppTheme.primaryColor : Colors.grey,
+              color: soundService.soundsEnabled
+                  ? AppTheme.primaryColor
+                  : Colors.grey,
             ),
             title: Text(
               'Sound Effects',
@@ -308,7 +344,9 @@ class DrawerNavigationWidget extends StatelessWidget {
             subtitle: Text(
               soundService.soundsEnabled ? 'Enabled' : 'Disabled',
               style: AppTheme.bodySmall.copyWith(
-                color: soundService.soundsEnabled ? AppTheme.primaryColor : Colors.grey,
+                color: soundService.soundsEnabled
+                    ? AppTheme.primaryColor
+                    : Colors.grey,
               ),
             ),
             trailing: Switch(
