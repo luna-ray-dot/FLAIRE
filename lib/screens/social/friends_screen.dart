@@ -873,7 +873,8 @@ class _FriendProfileDialog extends StatelessWidget {
                   CircleAvatar(
                     radius: 40,
                     backgroundImage: friend.friendProfilePhotoUrl != null
-                        ? CachedNetworkImageProvider(friend.friendProfilePhotoUrl!)
+                        ? CachedNetworkImageProvider(
+                            friend.friendProfilePhotoUrl!)
                         : null,
                     child: friend.friendProfilePhotoUrl == null
                         ? Text(

@@ -4,8 +4,8 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../services/podcast_service.dart';
 import '../../models/podcast_model.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../config/responsive_typography.dart';
 // No loading/error widgets used directly here
 
 class PodcastIntegrationScreen extends StatefulWidget {
@@ -69,32 +69,32 @@ class _PodcastIntegrationScreenState extends State<PodcastIntegrationScreen> {
       ),
       body: Column(
         children: [
-            // Frosted info banner (uses dart:ui ImageFilter.blur)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
+          // Frosted info banner (uses dart:ui ImageFilter.blur)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.24),
                   ),
-                  child: Text(
-                    'Track your progress and explore features.',
-                    style: glassTextStyle(
-                      ResponsiveTypography.body1(context),
-                      color: Colors.white,
-                    ),
+                ),
+                child: Text(
+                  'Track your progress and explore features.',
+                  style: glassTextStyle(
+                    ResponsiveTypography.body1(context),
+                    color: Colors.white,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
 
           _buildSearchAndFilters(),
           Expanded(
@@ -289,9 +289,8 @@ class _PodcastIntegrationScreenState extends State<PodcastIntegrationScreen> {
                             errorWidget: (context, url, error) => Icon(
                               Icons.podcasts,
                               size: 40,
-                                color: Colors.grey[600],
-                              );
-                            },
+                              color: Colors.grey[600],
+                            ),
                           ),
                         )
                       : Icon(
@@ -345,7 +344,9 @@ class _PodcastIntegrationScreenState extends State<PodcastIntegrationScreen> {
                           ),
                           const SizedBox(width: 4),
                           Text(
-                            '${(podcast.duration / 3600).toStringAsFixed(1)} hrs',
+                            podcast.duration != null
+                                ? '${(podcast.duration!.inSeconds / 3600).toStringAsFixed(1)} hrs'
+                                : 'N/A',
                             style:
                                 Theme.of(context).textTheme.bodySmall?.copyWith(
                                       color: Colors.grey[600],
@@ -405,7 +406,9 @@ class _PodcastIntegrationScreenState extends State<PodcastIntegrationScreen> {
                 ),
                 Chip(
                   label: Text(
-                    _formatSeconds(podcast.duration),
+                    podcast.duration != null
+                        ? _formatSeconds(podcast.duration!.inSeconds)
+                        : 'N/A',
                     style: const TextStyle(fontSize: 12),
                   ),
                   materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,

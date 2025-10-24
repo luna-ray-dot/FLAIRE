@@ -539,7 +539,8 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: (isMyTurn ? Colors.green : Colors.orange).withValues(alpha: 0.3),
+            color: (isMyTurn ? Colors.green : Colors.orange)
+                .withValues(alpha: 0.3),
             spreadRadius: 2,
             blurRadius: 8,
             offset: const Offset(0, 2),
