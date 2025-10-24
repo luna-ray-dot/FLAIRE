@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../providers/auth_provider.dart';
@@ -301,7 +302,7 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
           CircleAvatar(
             radius: 24,
             backgroundImage: participant.avatarUrl != null
-                ? NetworkImage(participant.avatarUrl!)
+                ? CachedNetworkImageProvider(participant.avatarUrl!)
                 : null,
             child: participant.avatarUrl == null
                 ? Text(

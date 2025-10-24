@@ -1,6 +1,7 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_rooms_provider.dart';
 import '../../models/study_room.dart';
@@ -254,7 +255,7 @@ class _StudyRoomsScreenState extends State<StudyRoomsScreen>
                 CircleAvatar(
                   radius: 12,
                   backgroundImage: room.hostProfilePhotoUrl != null
-                      ? NetworkImage(room.hostProfilePhotoUrl!)
+                      ? CachedNetworkImageProvider(room.hostProfilePhotoUrl!)
                       : null,
                   child: room.hostProfilePhotoUrl == null
                       ? Text(

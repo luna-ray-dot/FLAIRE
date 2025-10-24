@@ -2,6 +2,7 @@ import 'dart:async';
 // Removed unnecessary dart:ui import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../services/sound_service.dart';
@@ -240,7 +241,7 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
                       CircleAvatar(
                         radius: 16,
                         backgroundImage: participant.avatarUrl != null
-                            ? NetworkImage(participant.avatarUrl!)
+                            ? CachedNetworkImageProvider(participant.avatarUrl!)
                             : null,
                         child: participant.avatarUrl == null
                             ? Text(

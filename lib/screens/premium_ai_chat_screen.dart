@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../models/ai_chat_message.dart';
 import '../services/premium_ai_service.dart';
 import '../services/chat_history_service.dart';
@@ -692,10 +693,13 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
           const SizedBox(height: 12),
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              message.mediaPath!,
+            child: CachedNetworkImage(
+              imageUrl: message.mediaPath!,
               fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
+              placeholder: (context, url) => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              errorWidget: (context, url, error) => Container(
                 padding: const EdgeInsets.all(16),
                 color: Colors.red.withValues(alpha: 0.2),
                 child: const Text(

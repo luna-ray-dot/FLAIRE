@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../services/battle_matchmaking_service.dart';
 import '../../services/social_features_integration_service.dart';
 import '../../services/competitive_leaderboard_service.dart';
@@ -261,7 +262,7 @@ class _FriendsListWidgetState extends State<FriendsListWidget> {
       child: ListTile(
         leading: CircleAvatar(
           backgroundImage: request['photoURL'] != null
-              ? NetworkImage(request['photoURL'])
+              ? CachedNetworkImageProvider(request['photoURL'])
               : null,
           child: request['photoURL'] == null
               ? Text(request['displayName'][0])
@@ -307,7 +308,7 @@ class _FriendsListWidgetState extends State<FriendsListWidget> {
           children: [
             CircleAvatar(
               backgroundImage: friend['photoURL'] != null
-                  ? NetworkImage(friend['photoURL'])
+                  ? CachedNetworkImageProvider(friend['photoURL'])
                   : null,
               child: friend['photoURL'] == null
                   ? Text(friend['displayName'][0])

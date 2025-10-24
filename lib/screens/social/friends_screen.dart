@@ -1,5 +1,6 @@
 // Removed unnecessary dart:ui import
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/gradient_theme_provider.dart';
 // duplicate import removed
 import '../../config/responsive_typography.dart';
@@ -217,7 +218,7 @@ class _FriendsScreenState extends State<FriendsScreen>
             CircleAvatar(
               radius: 30,
               backgroundImage: friend.friendProfilePhotoUrl != null
-                  ? NetworkImage(friend.friendProfilePhotoUrl!)
+                  ? CachedNetworkImageProvider(friend.friendProfilePhotoUrl!)
                   : null,
               child: friend.friendProfilePhotoUrl == null
                   ? Text(
@@ -305,7 +306,7 @@ class _FriendsScreenState extends State<FriendsScreen>
             CircleAvatar(
               radius: 30,
               backgroundImage: friend.friendProfilePhotoUrl != null
-                  ? NetworkImage(friend.friendProfilePhotoUrl!)
+                  ? CachedNetworkImageProvider(friend.friendProfilePhotoUrl!)
                   : null,
               child: friend.friendProfilePhotoUrl == null
                   ? Text(
@@ -872,7 +873,7 @@ class _FriendProfileDialog extends StatelessWidget {
                   CircleAvatar(
                     radius: 40,
                     backgroundImage: friend.friendProfilePhotoUrl != null
-                        ? NetworkImage(friend.friendProfilePhotoUrl!)
+                        ? CachedNetworkImageProvider(friend.friendProfilePhotoUrl!)
                         : null,
                     child: friend.friendProfilePhotoUrl == null
                         ? Text(

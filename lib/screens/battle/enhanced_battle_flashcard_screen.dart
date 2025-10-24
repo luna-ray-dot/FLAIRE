@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../widgets/battle/flashcard_deck.dart';
@@ -356,7 +357,7 @@ class _EnhancedBattleFlashcardScreenState
                         radius: 16,
                         backgroundColor: Colors.grey.shade100,
                         backgroundImage: participant.avatarUrl != null
-                            ? NetworkImage(participant.avatarUrl!)
+                            ? CachedNetworkImageProvider(participant.avatarUrl!)
                             : null,
                         child: participant.avatarUrl == null
                             ? Text(

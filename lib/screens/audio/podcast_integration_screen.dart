@@ -1,9 +1,10 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../services/audio_learning_service.dart';
-import '../../models/audio_learning.dart';
-import '../../config/responsive_typography.dart';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../../services/podcast_service.dart';
+import '../../models/podcast_model.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
 // No loading/error widgets used directly here
 
@@ -279,13 +280,15 @@ class _PodcastIntegrationScreenState extends State<PodcastIntegrationScreen> {
                   child: podcast.imageUrl != null
                       ? ClipRRect(
                           borderRadius: BorderRadius.circular(8),
-                          child: Image.network(
-                            podcast.imageUrl!,
+                          child: CachedNetworkImage(
+                            imageUrl: podcast.imageUrl!,
                             fit: BoxFit.cover,
-                            errorBuilder: (context, error, stackTrace) {
-                              return Icon(
-                                Icons.podcasts,
-                                size: 40,
+                            placeholder: (context, url) => const Center(
+                              child: CircularProgressIndicator(),
+                            ),
+                            errorWidget: (context, url, error) => Icon(
+                              Icons.podcasts,
+                              size: 40,
                                 color: Colors.grey[600],
                               );
                             },

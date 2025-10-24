@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../theme/design_tokens.dart';
 
 /// FLAIRE Card Component System
@@ -392,11 +393,20 @@ class FlaireFeatureCard extends StatelessWidget {
                           topLeft: Radius.circular(DesignTokens.radiusXl),
                           topRight: Radius.circular(DesignTokens.radiusXl),
                         ),
-                        child: Image.network(
-                          image!,
+                        child: CachedNetworkImage(
+                          imageUrl: image!,
                           fit: BoxFit.cover,
                           width: double.infinity,
                           height: 120,
+                          placeholder: (context, url) => Container(
+                            color: Colors.grey[300],
+                            child: const Center(
+                                child: CircularProgressIndicator()),
+                          ),
+                          errorWidget: (context, url, error) => Container(
+                            color: Colors.grey[300],
+                            child: const Icon(Icons.image_not_supported),
+                          ),
                         ),
                       ),
               ),

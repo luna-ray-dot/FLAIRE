@@ -3,6 +3,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -107,11 +108,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   radius: 50,
                   child: user.profilePhoto != null
                       ? ClipOval(
-                          child: Image.network(
-                            user.profilePhoto!,
+                          child: CachedNetworkImage(
+                            imageUrl: user.profilePhoto!,
                             width: 100,
                             height: 100,
                             fit: BoxFit.cover,
+                            placeholder: (context, url) =>
+                                const CircularProgressIndicator(),
+                            errorWidget: (context, url, error) =>
+                                const Icon(Icons.error),
                           ),
                         )
                       : Icon(
