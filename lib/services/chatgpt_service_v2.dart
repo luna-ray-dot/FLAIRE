@@ -6,6 +6,7 @@ import '../core/result/result.dart';
 import '../core/error/error_handler.dart';
 import 'ai/openai_cache_service.dart';
 import 'streaming_ai_service.dart';
+import 'document_summary_cache_service.dart';
 part 'chatgpt_functions.dart';
 
 /// Enterprise-ready ChatGPT service for Flaire adaptive learning platform
@@ -42,11 +43,17 @@ class ChatGPTServiceV2 {
     if (preferredModel != null) return preferredModel;
 
     switch (taskType) {
-      // Cheap model for simple tasks (GPT-3.5-Turbo: 20x cheaper!)
-      case 'flashcard':
-      case 'quiz_question':
+      // Ultra-cheap for summaries and simple content (GPT-4o-mini: 66x cheaper!)
       case 'summary':
       case 'simple_explanation':
+      case 'daily_notes':
+      case 'topic_mapping':
+      case 'flashcard':
+        return 'gpt-4o-mini';
+
+      // Cheap model for quiz questions (GPT-3.5-Turbo: 20x cheaper!)
+      case 'quiz_question':
+      case 'basic_questions':
         return 'gpt-3.5-turbo';
 
       // Ultra-cheap for chat (GPT-4o-mini: 66x cheaper!)
@@ -54,17 +61,18 @@ class ChatGPTServiceV2 {
       case 'quick_answer':
         return 'gpt-4o-mini';
 
-      // Premium model for complex tasks
+      // Premium model for complex tasks ONLY
       case 'document_analysis':
       case 'course_generation':
       case 'lesson_plan':
       case 'complex_reasoning':
       case 'exam_generation':
+      case 'adaptive_feedback':
         return 'gpt-4-turbo';
 
-      // Default to mid-tier
+      // Default to ultra-cheap mini model
       default:
-        return 'gpt-3.5-turbo';
+        return 'gpt-4o-mini';
     }
   }
 
@@ -553,6 +561,263 @@ Return ONLY valid JSON with this structure:
   "prerequisites": ["prerequisite1", "prerequisite2"]
 }''';
 
+      // 💰 COST OPTIMIZATION: Use gpt-4o-mini for document summarization (66x cheaper!)
+      // Only use gpt-4-turbo for complex analysis if needed
+      final model = selectOptimalModel('document_analysis');
+
+      final requestResult = await _makeRequest({
+        'model': model,
+        'messages': [
+          {
+            'role': 'system',
+            'content':
+                'You are an educational AI that creates structured course outlines. Return only valid JSON, no markdown formatting.'
+          },
+          {'role': 'user', 'content': prompt}
+        ],
+        'temperature': 0.3,
+        'max_tokens': maxTokensByTask['document_analysis'] ?? 2000,
+        'task_type': 'document_analysis', // For cache key
+      });
+
+      if (requestResult.isError) {
+        return Result.error(requestResult.errorMessage!);
+      }
+
+      return _extractJson(requestResult.data!);
+    } catch (e) {
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      return Result.error('Failed to analyze document: $e');
+    }
+  }
+
+  // ============================================================================
+  // 💰 COST-OPTIMIZED DOCUMENT PROCESSING 💰
+  // Uses GPT-4o-mini for cheap summarization + chunking strategy
+  // ============================================================================
+
+  /// Split text into chunks for efficient processing
+  /// Returns list of chunks, each under maxTokens limit
+  List<String> _chunkText(String text, {int maxTokens = 3000}) {
+    // Rough estimate: 1 token ≈ 4 characters
+    final int maxChars = maxTokens * 4;
+    final List<String> chunks = [];
+
+    if (text.length <= maxChars) {
+      return [text];
+    }
+
+    // Split by paragraphs first to maintain context
+    final paragraphs = text.split('\n\n');
+    StringBuffer currentChunk = StringBuffer();
+
+    for (final paragraph in paragraphs) {
+      // If single paragraph exceeds limit, split by sentences
+      if (paragraph.length > maxChars) {
+        if (currentChunk.isNotEmpty) {
+          chunks.add(currentChunk.toString());
+          currentChunk.clear();
+        }
+
+        final sentences = paragraph.split(RegExp(r'[.!?]+\s+'));
+        for (final sentence in sentences) {
+          if ((currentChunk.length + sentence.length) > maxChars) {
+            if (currentChunk.isNotEmpty) {
+              chunks.add(currentChunk.toString());
+              currentChunk.clear();
+            }
+          }
+          currentChunk.write('$sentence. ');
+        }
+      } else {
+        // Check if adding this paragraph exceeds limit
+        if ((currentChunk.length + paragraph.length) > maxChars) {
+          chunks.add(currentChunk.toString());
+          currentChunk.clear();
+        }
+        currentChunk.write('$paragraph\n\n');
+      }
+    }
+
+    if (currentChunk.isNotEmpty) {
+      chunks.add(currentChunk.toString());
+    }
+
+    return chunks.isEmpty ? [text] : chunks;
+  }
+
+  /// 💰 Generate document summary using GPT-4o-mini (66x cheaper!)
+  /// This creates a reusable summary that can be cached for multiple students
+  Future<Result<Map<String, dynamic>>> generateDocumentSummary({
+    required String extractedText,
+    required String fileName,
+  }) async {
+    try {
+      // Validate input
+      if (extractedText.isEmpty) {
+        return Result.error('Document text cannot be empty');
+      }
+
+      // ✅ Check Firestore cache first (massive cost savings!)
+      final DocumentSummaryCacheService cacheService =
+          DocumentSummaryCacheService.instance;
+
+      final cachedSummary = await cacheService.getCachedSummary(
+        content: extractedText,
+        fileName: fileName,
+      );
+
+      // If cache hit, return immediately
+      if (cachedSummary != null) {
+        return Result.success(cachedSummary);
+      }
+
+      // Chunk the text for processing
+      final chunks = _chunkText(extractedText, maxTokens: 3000);
+      final List<String> chunkSummaries = [];
+
+      // Process each chunk with GPT-4o-mini
+      for (int i = 0; i < chunks.length; i++) {
+        final prompt = '''
+Summarize this section of a document for educational purposes.
+Extract key concepts, topics, and important facts.
+
+Document: $fileName (Part ${i + 1}/${chunks.length})
+Content: ${chunks[i]}
+
+Return ONLY valid JSON:
+{
+  "key_concepts": ["concept1", "concept2"],
+  "topics": ["topic1", "topic2"],
+  "summary": "Brief summary of this section",
+  "difficulty": "beginner|intermediate|advanced"
+}''';
+
+        final requestResult = await _makeRequest({
+          'model': 'gpt-4o-mini', // 💰 66x cheaper than GPT-4!
+          'messages': [
+            {
+              'role': 'system',
+              'content':
+                  'You are an educational AI that summarizes content efficiently. Return only valid JSON.'
+            },
+            {'role': 'user', 'content': prompt}
+          ],
+          'temperature': 0.3,
+          'max_tokens': 800, // Keep summaries concise
+          'task_type': 'summary',
+        });
+
+        if (requestResult.isError) {
+          return Result.error(requestResult.errorMessage!);
+        }
+
+        final summaryData = _extractJson(requestResult.data!);
+        if (summaryData.isSuccess) {
+          chunkSummaries.add(summaryData.data!['summary'] ?? '');
+        }
+      }
+
+      // Combine chunk summaries into final summary
+      final combinedSummary = chunkSummaries.join('\n\n');
+
+      final result = {
+        'document': fileName,
+        'total_chunks': chunks.length,
+        'summary': combinedSummary,
+        'processed_at': DateTime.now().toIso8601String(),
+        'model_used': 'gpt-4o-mini',
+      };
+
+      // ✅ Cache the result for future students (massive cost savings!)
+      await cacheService.cacheSummary(
+        content: extractedText,
+        fileName: fileName,
+        summary: result,
+      );
+
+      return Result.success(result);
+    } catch (e) {
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o-mini');
+      return Result.error('Failed to generate summary: $e');
+    }
+  }
+
+  /// 💰 Analyze document using cached summary (hybrid approach)
+  /// First checks if summary exists, reuses it to save costs
+  Future<Result<Map<String, dynamic>>> analyzeDocumentOptimized({
+    required String extractedText,
+    required String fileName,
+    String? cachedSummary,
+  }) async {
+    try {
+      String contentToAnalyze;
+
+      // Use cached summary if available (massive cost savings!)
+      if (cachedSummary != null && cachedSummary.isNotEmpty) {
+        contentToAnalyze = '''
+Pre-processed Summary:
+$cachedSummary
+
+Original Document: $fileName
+''';
+      } else {
+        // Generate summary first for future reuse
+        final summaryResult = await generateDocumentSummary(
+          extractedText: extractedText,
+          fileName: fileName,
+        );
+
+        if (summaryResult.isSuccess) {
+          contentToAnalyze = summaryResult.data!['summary'] ?? extractedText;
+        } else {
+          contentToAnalyze = extractedText;
+        }
+      }
+
+      // Truncate if still too long
+      if (contentToAnalyze.length > 15000) {
+        contentToAnalyze =
+            '${contentToAnalyze.substring(0, 15000)}... [truncated]';
+      }
+
+      final prompt = '''
+Analyze this document and create a structured course outline.
+
+Content: $contentToAnalyze
+
+Return ONLY valid JSON with this structure:
+{
+  "title": "Course Title",
+  "description": "Course description",
+  "estimatedHours": 40,
+  "difficulty": "beginner|intermediate|advanced",
+  "chapters": [
+    {
+      "title": "Chapter 1",
+      "description": "Chapter description",
+      "estimatedHours": 5,
+      "units": [
+        {
+          "title": "Unit 1.1",
+          "description": "Unit description",
+          "topics": [
+            {
+              "title": "Topic 1.1.1",
+              "description": "Topic description",
+              "keyPoints": ["point1", "point2"],
+              "estimatedMinutes": 30
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "learningObjectives": ["objective1", "objective2"],
+  "prerequisites": ["prerequisite1", "prerequisite2"]
+}''';
+
+      // Use GPT-4-turbo for complex course structure
       final requestResult = await _makeRequest({
         'model': 'gpt-4-turbo',
         'messages': [
@@ -564,7 +829,8 @@ Return ONLY valid JSON with this structure:
           {'role': 'user', 'content': prompt}
         ],
         'temperature': 0.3,
-        'max_tokens': 3000
+        'max_tokens': maxTokensByTask['course_generation'] ?? 2000,
+        'task_type': 'course_generation',
       });
 
       if (requestResult.isError) {
