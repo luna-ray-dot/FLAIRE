@@ -304,18 +304,8 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
             ),
           ),
           const SizedBox(height: MobileFirstDesignSystem.spacingM),
-          // Placeholder for performance chart
-          Container(
-            height: 200,
-            decoration: BoxDecoration(
-              color: Colors.grey[100],
-              borderRadius:
-                  BorderRadius.circular(MobileFirstDesignSystem.radiusM),
-            ),
-            child: const Center(
-              child: Text('Performance Chart Placeholder'),
-            ),
-          ),
+          // Performance chart with metrics data
+          _buildPerformanceChart(),
         ],
       ),
     );
@@ -335,6 +325,60 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
           else
             ..._testSessions.map((session) => _buildTestSessionCard(session)),
         ],
+      ),
+    );
+  }
+
+  Widget _buildPerformanceChart() {
+    // Sample performance data from test sessions
+    final performanceData = _testSessions.map((session) {
+      final completionRate = session.results.isNotEmpty
+          ? session.results.where((r) => r.completed).length /
+              session.results.length
+          : 0.0;
+      return {
+        'subject': session.testName.split(' ').first,
+        'score': completionRate,
+        'timestamp': session.startTime.toString(),
+      };
+    }).toList();
+
+    if (performanceData.isEmpty) {
+      return Container(
+        height: 200,
+        decoration: BoxDecoration(
+          color: Colors.grey[100],
+          borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
+        ),
+        child: const Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.show_chart, size: 48, color: Colors.grey),
+              SizedBox(height: 8),
+              Text('No performance data available'),
+              SizedBox(height: 4),
+              Text(
+                'Complete test sessions to see trends',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return Container(
+      height: 200,
+      padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingM),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
+        border: Border.all(color: Colors.grey[300]!),
+      ),
+      child: CustomPaint(
+        painter: UXPerformanceChartPainter(performanceData),
+        size: const Size(double.infinity, double.infinity),
       ),
     );
   }
@@ -917,4 +961,53 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
   String _formatDate(DateTime date) {
     return '${date.day}/${date.month}/${date.year}';
   }
+}
+
+/// Custom painter for UX performance chart
+class UXPerformanceChartPainter extends CustomPainter {
+  const UXPerformanceChartPainter(this.data);
+  final List<dynamic> data;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (data.isEmpty) return;
+
+    final paint = Paint()
+      ..strokeWidth = 2
+      ..style = PaintingStyle.stroke
+      ..color = AppTheme.primaryColor;
+
+    final path = Path();
+    const maxScore = 1.0;
+    const minScore = 0.0;
+
+    for (int i = 0; i < data.length; i++) {
+      final score = data[i]['score'] as double? ?? 0.0;
+      final x = (i / (data.length > 1 ? data.length - 1 : 1)) * size.width;
+      final y = size.height -
+          ((score - minScore) / (maxScore - minScore)) * size.height;
+
+      if (i == 0) {
+        path.moveTo(x, y);
+      } else {
+        path.lineTo(x, y);
+      }
+    }
+
+    // Draw line
+    canvas.drawPath(path, paint);
+
+    // Draw points
+    paint.style = PaintingStyle.fill;
+    for (int i = 0; i < data.length; i++) {
+      final score = data[i]['score'] as double? ?? 0.0;
+      final x = (i / (data.length > 1 ? data.length - 1 : 1)) * size.width;
+      final y = size.height -
+          ((score - minScore) / (maxScore - minScore)) * size.height;
+      canvas.drawCircle(Offset(x, y), 4, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => true;
 }

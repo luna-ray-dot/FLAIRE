@@ -21,6 +21,59 @@ class MarketplaceService {
   final LPEconomyService _lpService = LPEconomyService();
   final SafetyService _safetyService = SafetyService();
 
+  /// Get creator name from user ID
+  Future<String> _getCreatorName(String userId) async {
+    try {
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      if (userDoc.exists) {
+        final data = userDoc.data();
+        return data?['displayName'] as String? ??
+            data?['name'] as String? ??
+            data?['email']?.toString().split('@').first ??
+            'User';
+      }
+      return 'User';
+    } catch (e) {
+      Logger.warning('Error getting creator name: $e');
+      return 'User';
+    }
+  }
+
+  /// Extract page count from PDF file
+  Future<int> _extractPdfPageCount(File file) async {
+    try {
+      final bytes = await file.readAsBytes();
+      final pdfString = String.fromCharCodes(bytes);
+
+      // Method 1: Count /Page objects
+      final pagePattern = RegExp(r'/Type\s*/Page[^s]');
+      final pageMatches = pagePattern.allMatches(pdfString);
+      if (pageMatches.isNotEmpty) {
+        return pageMatches.length;
+      }
+
+      // Method 2: Look for /Count in Pages object
+      final countPattern = RegExp(r'/Count\s+(\d+)');
+      final countMatch = countPattern.firstMatch(pdfString);
+      if (countMatch != null) {
+        return int.tryParse(countMatch.group(1) ?? '1') ?? 1;
+      }
+
+      // Method 3: Count "endobj" markers as rough estimate
+      final endobjCount = RegExp(r'endobj').allMatches(pdfString).length;
+      if (endobjCount > 0) {
+        // Rough heuristic: typically 3-5 objects per page
+        return (endobjCount / 4).ceil().clamp(1, 1000);
+      }
+
+      // Default fallback
+      return 1;
+    } catch (e) {
+      Logger.warning('Error extracting PDF page count: $e');
+      return 1; // Safe default
+    }
+  }
+
   /// Publish note to marketplace
   Future<MarketplaceNote> publishNote({
     required String creatorId,
@@ -43,6 +96,12 @@ class MarketplaceService {
       final uploadTask = await storageRef.putFile(file);
       final fileUrl = await uploadTask.ref.getDownloadURL();
       final fileSizeBytes = await file.length();
+
+      // Get creator name from Firestore
+      final creatorName = await _getCreatorName(creatorId);
+
+      // Extract PDF page count
+      final pageCount = await _extractPdfPageCount(file);
 
       // Calculate quality score using AI
       final qualityMetrics = await _safetyService.calculateQualityScore(
@@ -80,14 +139,14 @@ class MarketplaceService {
       final note = MarketplaceNote(
         id: '',
         creatorId: creatorId,
-        creatorName: 'User', // TODO: Get from auth
+        creatorName: creatorName, // Retrieved from Firestore
         title: title,
         description: description,
         subject: subject,
         tags: tags ?? [],
         fileUrl: fileUrl,
         fileSize: fileSizeBytes,
-        pageCount: 1, // TODO: Calculate from PDF
+        pageCount: pageCount, // Extracted from PDF
         priceLP: priceLp,
         suggestedPriceLP: priceLp,
         qualityScore: qualityMetrics['overallScore'] ?? 0.5,
@@ -537,6 +596,25 @@ class MarketplaceService {
     } catch (e) {
       Logger.error('Error getting creator earnings: $e');
       return {};
+    }
+  }
+
+  /// Get ratings for a specific note
+  Future<List<NoteRating>> getNoteRatings(String noteId) async {
+    try {
+      Logger.info('Loading ratings for note: $noteId');
+
+      final snapshot = await _firestore
+          .collection('note_ratings')
+          .where('noteId', isEqualTo: noteId)
+          .orderBy('createdAt', descending: true)
+          .limit(50)
+          .get();
+
+      return snapshot.docs.map((doc) => NoteRating.fromFirestore(doc)).toList();
+    } catch (e) {
+      Logger.error('Error loading note ratings: $e');
+      return [];
     }
   }
 }

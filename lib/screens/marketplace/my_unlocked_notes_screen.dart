@@ -1,23 +1,413 @@
 import 'package:flutter/material.dart';
+import 'dart:ui';
+import 'package:provider/provider.dart';
+import '../../services/marketplace/marketplace_service.dart';
+import '../../models/marketplace/marketplace_note.dart';
+import '../../utils/logger.dart';
+import 'note_detail_screen.dart';
 
-/// My Unlocked Notes Screen - Placeholder
-class MyUnlockedNotesScreen extends StatelessWidget {
+/// My Unlocked Notes Screen
+/// Shows all notes purchased/unlocked by the user
+class MyUnlockedNotesScreen extends StatefulWidget {
   const MyUnlockedNotesScreen({Key? key}) : super(key: key);
+
+  @override
+  State<MyUnlockedNotesScreen> createState() => _MyUnlockedNotesScreenState();
+}
+
+class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
+  bool _isLoading = true;
+  List<MarketplaceNote> _unlockedNotes = [];
+  List<MarketplaceNote> _filteredNotes = [];
+  String _searchQuery = '';
+  String _selectedSubject = 'All';
+  String _sortBy = 'recent';
+
+  final List<String> _subjects = [
+    'All',
+    'Computer Science',
+    'Mathematics',
+    'Science',
+    'Engineering',
+    'Business',
+    'Arts & Humanities',
+    'Social Sciences',
+    'Language',
+    'Medicine',
+    'Other',
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnlockedNotes();
+  }
+
+  Future<void> _loadUnlockedNotes() async {
+    setState(() => _isLoading = true);
+
+    try {
+      final userId = Provider.of<String?>(context, listen: false);
+      if (userId == null) return;
+
+      final marketplaceService =
+          Provider.of<MarketplaceService>(context, listen: false);
+      _unlockedNotes = await marketplaceService.getUnlockedNotes(userId);
+      _applyFilters();
+
+      setState(() => _isLoading = false);
+    } catch (e) {
+      Logger.error('Error loading unlocked notes: $e');
+      setState(() => _isLoading = false);
+    }
+  }
+
+  void _applyFilters() {
+    _filteredNotes = _unlockedNotes.where((note) {
+      final matchesSearch = note.title
+              .toLowerCase()
+              .contains(_searchQuery.toLowerCase()) ||
+          note.description.toLowerCase().contains(_searchQuery.toLowerCase());
+      final matchesSubject =
+          _selectedSubject == 'All' || note.subject == _selectedSubject;
+      return matchesSearch && matchesSubject;
+    }).toList();
+
+    // Apply sorting
+    switch (_sortBy) {
+      case 'recent':
+        _filteredNotes.sort((a, b) => b.publishedAt.compareTo(a.publishedAt));
+        break;
+      case 'subject':
+        _filteredNotes.sort((a, b) => a.subject.compareTo(b.subject));
+        break;
+      case 'price':
+        _filteredNotes.sort((a, b) => b.priceLP.compareTo(a.priceLP));
+        break;
+      case 'rating':
+        _filteredNotes.sort((a, b) => b.avgRating.compareTo(a.avgRating));
+        break;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       backgroundColor: Colors.black,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
+        elevation: 0,
         title: const Text('My Unlocked Notes'),
       ),
-      body: const Center(
-        child: Text(
-          'My Unlocked Notes Screen\nComing Soon',
-          style: TextStyle(color: Colors.white, fontSize: 18),
-          textAlign: TextAlign.center,
+      body: Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.deepPurple.withOpacity(0.3), Colors.black],
+              ),
+            ),
+          ),
+          SafeArea(
+            child: _isLoading
+                ? const Center(child: CircularProgressIndicator())
+                : Column(
+                    children: [
+                      const SizedBox(height: 20),
+                      _buildSearchBar(),
+                      const SizedBox(height: 12),
+                      _buildFilters(),
+                      const SizedBox(height: 12),
+                      Expanded(
+                        child: _filteredNotes.isEmpty
+                            ? _buildEmptyState()
+                            : RefreshIndicator(
+                                onRefresh: _loadUnlockedNotes,
+                                child: GridView.builder(
+                                  padding: const EdgeInsets.all(16),
+                                  gridDelegate:
+                                      const SliverGridDelegateWithFixedCrossAxisCount(
+                                    crossAxisCount: 2,
+                                    childAspectRatio: 0.7,
+                                    crossAxisSpacing: 12,
+                                    mainAxisSpacing: 12,
+                                  ),
+                                  itemCount: _filteredNotes.length,
+                                  itemBuilder: (context, index) =>
+                                      _buildNoteCard(_filteredNotes[index]),
+                                ),
+                              ),
+                      ),
+                    ],
+                  ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBar() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.1),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withOpacity(0.2)),
+            ),
+            child: TextField(
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'Search unlocked notes...',
+                hintStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                border: InputBorder.none,
+                icon: const Icon(Icons.search, color: Colors.white70),
+                suffixIcon: _searchQuery.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear, color: Colors.white70),
+                        onPressed: () {
+                          setState(() {
+                            _searchQuery = '';
+                            _applyFilters();
+                          });
+                        },
+                      )
+                    : null,
+              ),
+              onChanged: (value) {
+                setState(() {
+                  _searchQuery = value;
+                  _applyFilters();
+                });
+              },
+            ),
+          ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildFilters() {
+    return SizedBox(
+      height: 50,
+      child: Row(
+        children: [
+          Expanded(
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              children: _subjects.map((subject) {
+                final isSelected = _selectedSubject == subject;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: GestureDetector(
+                    onTap: () {
+                      setState(() {
+                        _selectedSubject = subject;
+                        _applyFilters();
+                      });
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? Colors.deepPurple.withOpacity(0.5)
+                            : Colors.white.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(
+                          color: isSelected
+                              ? Colors.deepPurple
+                              : Colors.white.withOpacity(0.2),
+                        ),
+                      ),
+                      child: Text(
+                        subject,
+                        style: TextStyle(
+                          color: isSelected ? Colors.white : Colors.white70,
+                          fontWeight:
+                              isSelected ? FontWeight.bold : FontWeight.normal,
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 20),
+            child: PopupMenuButton<String>(
+              icon: const Icon(Icons.sort, color: Colors.white70),
+              onSelected: (value) {
+                setState(() {
+                  _sortBy = value;
+                  _applyFilters();
+                });
+              },
+              itemBuilder: (context) => [
+                const PopupMenuItem(
+                    value: 'recent', child: Text('Most Recent')),
+                const PopupMenuItem(value: 'subject', child: Text('Subject')),
+                const PopupMenuItem(value: 'price', child: Text('Price')),
+                const PopupMenuItem(value: 'rating', child: Text('Rating')),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNoteCard(MarketplaceNote note) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => NoteDetailScreen(note: note),
+          ),
+        );
+      },
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.05),
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: Colors.white.withOpacity(0.1)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header with download button
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.deepPurple.withOpacity(0.3),
+                        Colors.transparent
+                      ],
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Icon(Icons.check_circle,
+                          color: Colors.green, size: 20),
+                      Container(
+                        padding: const EdgeInsets.all(6),
+                        decoration: BoxDecoration(
+                          color: Colors.blue.withOpacity(0.3),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: const Icon(Icons.download,
+                            color: Colors.blue, size: 16),
+                      ),
+                    ],
+                  ),
+                ),
+                // Content
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          note.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          note.subject,
+                          style: TextStyle(
+                            color: Colors.deepPurple.withOpacity(0.8),
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                        const Spacer(),
+                        Row(
+                          children: [
+                            const Icon(Icons.star,
+                                color: Colors.amber, size: 14),
+                            const SizedBox(width: 4),
+                            Text(
+                              note.avgRating.toStringAsFixed(1),
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 12),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            const Icon(Icons.stars,
+                                color: Colors.amber, size: 14),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${note.priceLP} LP',
+                              style: const TextStyle(
+                                  color: Colors.amber,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.bold),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEmptyState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.lock_open, size: 80, color: Colors.white30),
+          const SizedBox(height: 16),
+          Text(
+            _searchQuery.isEmpty && _selectedSubject == 'All'
+                ? 'No unlocked notes yet'
+                : 'No notes found',
+            style:
+                TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 18),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            _searchQuery.isEmpty && _selectedSubject == 'All'
+                ? 'Purchase notes from the marketplace to access them here'
+                : 'Try adjusting your filters',
+            style:
+                TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14),
+            textAlign: TextAlign.center,
+          ),
+        ],
       ),
     );
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../models/marketplace/marketplace_note.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
@@ -32,10 +33,12 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
   Future<void> _loadRatings() async {
     try {
-      // TODO: Implement getNoteRatings method in MarketplaceService
-      // For now, load empty list
+      final marketplaceService =
+          Provider.of<MarketplaceService>(context, listen: false);
+      final ratings = await marketplaceService.getNoteRatings(widget.note.id);
+
       setState(() {
-        _ratings = [];
+        _ratings = ratings;
         _isLoadingRatings = false;
       });
     } catch (e) {
@@ -127,6 +130,72 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     }
   }
 
+  void _shareNote() {
+    _haptics.lightImpact();
+
+    final shareText = '''
+📚 Check out this note on FLAIRE Marketplace!
+
+${widget.note.title}
+
+Subject: ${widget.note.subject}
+Price: ${widget.note.priceLP} LP
+Rating: ${widget.note.avgRating.toStringAsFixed(1)} ⭐
+
+${widget.note.description}
+''';
+
+    Share.share(shareText, subject: widget.note.title);
+  }
+
+  Future<void> _reportNote() async {
+    _haptics.lightImpact();
+
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (context) => _buildReportDialog(),
+    );
+
+    if (reason == null) return;
+
+    try {
+      final userId = Provider.of<String?>(context, listen: false);
+      if (userId == null) return;
+
+      final marketplaceService =
+          Provider.of<MarketplaceService>(context, listen: false);
+
+      // Submit report to Firestore
+      await marketplaceService.reportNote(
+        noteId: widget.note.id,
+        reporterId: userId,
+        reason: reason,
+      );
+
+      _haptics.success();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Report submitted. Thank you for keeping FLAIRE safe! 🛡️'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error reporting note: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to submit report: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -142,15 +211,11 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.share, color: Colors.white),
-            onPressed: () {
-              // TODO: Implement sharing
-            },
+            onPressed: _shareNote,
           ),
           IconButton(
             icon: const Icon(Icons.flag_outlined, color: Colors.white),
-            onPressed: () {
-              // TODO: Implement reporting
-            },
+            onPressed: _reportNote,
           ),
         ],
       ),
@@ -180,24 +245,76 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
                   height: 300,
                   child: Stack(
                     children: [
-                      // Placeholder for note preview
+                      // Note preview with gradient background
                       Container(
-                        color: Colors.white.withOpacity(0.1),
-                        child: Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.description,
-                                  size: 80, color: Colors.white30),
-                              const SizedBox(height: 16),
-                              Text(
-                                '${widget.note.pageCount} Pages',
-                                style: TextStyle(
-                                  color: Colors.white.withOpacity(0.6),
-                                  fontSize: 16,
-                                ),
-                              ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.deepPurple.withOpacity(0.3),
+                              Colors.blue.withOpacity(0.2),
+                              Colors.purple.withOpacity(0.3),
                             ],
+                          ),
+                        ),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                          child: Container(
+                            color: Colors.white.withOpacity(0.05),
+                            child: Center(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(20),
+                                    decoration: BoxDecoration(
+                                      color: Colors.white.withOpacity(0.1),
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color: Colors.white.withOpacity(0.3),
+                                        width: 2,
+                                      ),
+                                    ),
+                                    child: const Icon(
+                                      Icons.description,
+                                      size: 60,
+                                      color: Colors.white70,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 20),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 16,
+                                      vertical: 8,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: Colors.black.withOpacity(0.3),
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: Colors.white.withOpacity(0.2),
+                                      ),
+                                    ),
+                                    child: Text(
+                                      '${widget.note.pageCount} Pages • ${(widget.note.fileSize / 1024 / 1024).toStringAsFixed(1)} MB',
+                                      style: TextStyle(
+                                        color: Colors.white.withOpacity(0.9),
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.w500,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    'PDF Document',
+                                    style: TextStyle(
+                                      color: Colors.white.withOpacity(0.6),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                           ),
                         ),
                       ),
@@ -879,6 +996,80 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
           child: const Text('Purchase'),
         ),
       ],
+    );
+  }
+
+  Widget _buildReportDialog() {
+    String? selectedReason;
+    final reasons = [
+      'Inappropriate Content',
+      'Plagiarism',
+      'Low Quality',
+      'Misleading Information',
+      'Spam',
+      'Copyright Violation',
+      'Other',
+    ];
+
+    return StatefulBuilder(
+      builder: (context, setState) {
+        return AlertDialog(
+          backgroundColor: Colors.grey[900],
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+          title: const Text(
+            'Report Note',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Why are you reporting this note?',
+                style: TextStyle(color: Colors.white.withOpacity(0.7)),
+              ),
+              const SizedBox(height: 16),
+              ...reasons.map((reason) {
+                return RadioListTile<String>(
+                  value: reason,
+                  groupValue: selectedReason,
+                  onChanged: (value) {
+                    setState(() => selectedReason = value);
+                  },
+                  title: Text(
+                    reason,
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                  activeColor: Colors.red,
+                );
+              }).toList(),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(null),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: Colors.white.withOpacity(0.6)),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: selectedReason == null
+                  ? null
+                  : () => Navigator.of(context).pop(selectedReason),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                disabledBackgroundColor: Colors.grey,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              child: const Text('Submit Report'),
+            ),
+          ],
+        );
+      },
     );
   }
 
