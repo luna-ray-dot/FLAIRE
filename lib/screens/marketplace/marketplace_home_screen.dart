@@ -255,7 +255,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             end: Alignment.bottomRight,
             colors: [
               const Color(0xFF0A1128),
-              const Color(0xFF1A2137).withOpacity(0.8),
+              const Color(0xFF1A2137).withValues(alpha: 0.8),
               const Color(0xFF0A1128),
             ],
           ),
@@ -316,13 +316,13 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.white.withOpacity(0.1),
-                  Colors.white.withOpacity(0.05),
+                  Colors.white.withValues(alpha: 0.1),
+                  Colors.white.withValues(alpha: 0.05),
                 ],
               ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 width: 1.5,
               ),
             ),
@@ -331,7 +331,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Search notes...',
-                hintStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                 prefixIcon: const Icon(Icons.search, color: Colors.white70),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
@@ -389,19 +389,19 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                       gradient: LinearGradient(
                         colors: isSelected
                             ? [
-                                Colors.amber.withOpacity(0.3),
-                                Colors.orange.withOpacity(0.2),
+                                Colors.amber.withValues(alpha: 0.3),
+                                Colors.orange.withValues(alpha: 0.2),
                               ]
                             : [
-                                Colors.white.withOpacity(0.1),
-                                Colors.white.withOpacity(0.05),
+                                Colors.white.withValues(alpha: 0.1),
+                                Colors.white.withValues(alpha: 0.05),
                               ],
                       ),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: isSelected
-                            ? Colors.amber.withOpacity(0.5)
-                            : Colors.white.withOpacity(0.2),
+                            ? Colors.amber.withValues(alpha: 0.5)
+                            : Colors.white.withValues(alpha: 0.2),
                         width: 1.5,
                       ),
                     ),
@@ -475,12 +475,12 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             fontSize: 12,
           ),
           backgroundColor: isSelected
-              ? Colors.amber.withOpacity(0.2)
-              : Colors.white.withOpacity(0.1),
+              ? Colors.amber.withValues(alpha: 0.2)
+              : Colors.white.withValues(alpha: 0.1),
           side: BorderSide(
             color: isSelected
-                ? Colors.amber.withOpacity(0.5)
-                : Colors.white.withOpacity(0.2),
+                ? Colors.amber.withValues(alpha: 0.5)
+                : Colors.white.withValues(alpha: 0.2),
           ),
         ),
       ),
@@ -564,12 +564,12 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(Icons.inventory_2_outlined,
-              size: 80, color: Colors.white.withOpacity(0.3)),
+              size: 80, color: Colors.white.withValues(alpha: 0.3)),
           const SizedBox(height: 16),
           Text(
             'No notes found',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
               fontSize: 18,
             ),
           ),
@@ -577,7 +577,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
           Text(
             'Try adjusting your filters',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               fontSize: 14,
             ),
           ),

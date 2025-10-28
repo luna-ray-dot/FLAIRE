@@ -71,7 +71,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Colors.deepPurple.withOpacity(0.3), Colors.black],
+                colors: [Colors.deepPurple.withValues(alpha: 0.3), Colors.black],
               ),
             ),
           ),
@@ -112,7 +112,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                                           'No published notes yet',
                                           style: TextStyle(
                                               color:
-                                                  Colors.white.withOpacity(0.6),
+                                                  Colors.white.withValues(alpha: 0.6),
                                               fontSize: 16),
                                         ),
                                       ],
@@ -148,12 +148,12 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.amber.withOpacity(0.2),
-                  Colors.orange.withOpacity(0.1)
+                  Colors.amber.withValues(alpha: 0.2),
+                  Colors.orange.withValues(alpha: 0.1)
                 ],
               ),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.amber.withOpacity(0.3)),
+              border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
             ),
             child: Column(
               children: [
@@ -210,9 +210,9 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.3),
+        color: Colors.black.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.3)),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
       child: Column(
         children: [
@@ -224,7 +224,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
           const SizedBox(height: 4),
           Text(label,
               style: TextStyle(
-                  color: Colors.white.withOpacity(0.6), fontSize: 12)),
+                  color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
         ],
       ),
     );
@@ -243,9 +243,9 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,11 +256,11 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: _getStatusColor(note.status).withOpacity(0.2),
+                        color: _getStatusColor(note.status).withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                             color:
-                                _getStatusColor(note.status).withOpacity(0.5)),
+                                _getStatusColor(note.status).withValues(alpha: 0.5)),
                       ),
                       child: Text(
                         note.status.toString().split('.').last.toUpperCase(),
@@ -294,27 +294,27 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                 Row(
                   children: [
                     Icon(Icons.lock_open_outlined,
-                        size: 14, color: Colors.white.withOpacity(0.6)),
+                        size: 14, color: Colors.white.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text('$unlocks unlocks',
                         style: TextStyle(
-                            color: Colors.white.withOpacity(0.6),
+                            color: Colors.white.withValues(alpha: 0.6),
                             fontSize: 12)),
                     const SizedBox(width: 16),
                     Icon(Icons.star,
-                        size: 14, color: Colors.white.withOpacity(0.6)),
+                        size: 14, color: Colors.white.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text(note.avgRating.toStringAsFixed(1),
                         style: TextStyle(
-                            color: Colors.white.withOpacity(0.6),
+                            color: Colors.white.withValues(alpha: 0.6),
                             fontSize: 12)),
                     const SizedBox(width: 16),
                     Icon(Icons.attach_money,
-                        size: 14, color: Colors.white.withOpacity(0.6)),
+                        size: 14, color: Colors.white.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text('${note.priceLP} LP',
                         style: TextStyle(
-                            color: Colors.white.withOpacity(0.6),
+                            color: Colors.white.withValues(alpha: 0.6),
                             fontSize: 12)),
                   ],
                 ),

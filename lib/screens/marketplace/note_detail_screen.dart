@@ -228,7 +228,7 @@ ${widget.note.description}
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.deepPurple.withOpacity(0.3),
+                  Colors.deepPurple.withValues(alpha: 0.3),
                   Colors.black,
                   Colors.black,
                 ],
@@ -252,16 +252,16 @@ ${widget.note.description}
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              Colors.deepPurple.withOpacity(0.3),
-                              Colors.blue.withOpacity(0.2),
-                              Colors.purple.withOpacity(0.3),
+                              Colors.deepPurple.withValues(alpha: 0.3),
+                              Colors.blue.withValues(alpha: 0.2),
+                              Colors.purple.withValues(alpha: 0.3),
                             ],
                           ),
                         ),
                         child: BackdropFilter(
                           filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                           child: Container(
-                            color: Colors.white.withOpacity(0.05),
+                            color: Colors.white.withValues(alpha: 0.05),
                             child: Center(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -269,10 +269,12 @@ ${widget.note.description}
                                   Container(
                                     padding: const EdgeInsets.all(20),
                                     decoration: BoxDecoration(
-                                      color: Colors.white.withOpacity(0.1),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.1),
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: Colors.white.withOpacity(0.3),
+                                        color:
+                                            Colors.white.withValues(alpha: 0.3),
                                         width: 2,
                                       ),
                                     ),
@@ -289,16 +291,19 @@ ${widget.note.description}
                                       vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.black.withOpacity(0.3),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.3),
                                       borderRadius: BorderRadius.circular(20),
                                       border: Border.all(
-                                        color: Colors.white.withOpacity(0.2),
+                                        color:
+                                            Colors.white.withValues(alpha: 0.2),
                                       ),
                                     ),
                                     child: Text(
                                       '${widget.note.pageCount} Pages • ${(widget.note.fileSize / 1024 / 1024).toStringAsFixed(1)} MB',
                                       style: TextStyle(
-                                        color: Colors.white.withOpacity(0.9),
+                                        color:
+                                            Colors.white.withValues(alpha: 0.9),
                                         fontSize: 14,
                                         fontWeight: FontWeight.w500,
                                       ),
@@ -308,7 +313,8 @@ ${widget.note.description}
                                   Text(
                                     'PDF Document',
                                     style: TextStyle(
-                                      color: Colors.white.withOpacity(0.6),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.6),
                                       fontSize: 12,
                                     ),
                                   ),
@@ -352,7 +358,8 @@ ${widget.note.description}
                         children: [
                           CircleAvatar(
                             radius: 20,
-                            backgroundColor: Colors.white.withOpacity(0.2),
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.2),
                             child: Text(
                               widget.note.creatorName[0].toUpperCase(),
                               style: const TextStyle(
@@ -378,7 +385,7 @@ ${widget.note.description}
                                 Text(
                                   'Created ${_formatDate(widget.note.publishedAt)}',
                                   style: TextStyle(
-                                    color: Colors.white.withOpacity(0.6),
+                                    color: Colors.white.withValues(alpha: 0.6),
                                     fontSize: 12,
                                   ),
                                 ),
@@ -441,7 +448,7 @@ ${widget.note.description}
                       Text(
                         widget.note.description,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
+                          color: Colors.white.withValues(alpha: 0.8),
                           fontSize: 15,
                           height: 1.5,
                         ),
@@ -478,7 +485,7 @@ ${widget.note.description}
                           Text(
                             '${widget.note.ratingCount} reviews',
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.6),
+                              color: Colors.white.withValues(alpha: 0.6),
                               fontSize: 14,
                             ),
                           ),
@@ -508,7 +515,7 @@ ${widget.note.description}
                               'No reviews yet. Be the first to review!',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.6),
+                                color: Colors.white.withValues(alpha: 0.6),
                               ),
                             ),
                           ),
@@ -559,12 +566,12 @@ ${widget.note.description}
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                color.withOpacity(0.3),
-                color.withOpacity(0.2),
+                color.withValues(alpha: 0.3),
+                color.withValues(alpha: 0.2),
               ],
             ),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: color.withOpacity(0.5)),
+            border: Border.all(color: color.withValues(alpha: 0.5)),
           ),
           child: Column(
             children: [
@@ -581,7 +588,7 @@ ${widget.note.description}
               Text(
                 'Quality',
                 style: TextStyle(
-                  color: color.withOpacity(0.8),
+                  color: color.withValues(alpha: 0.8),
                   fontSize: 11,
                 ),
               ),
@@ -601,9 +608,9 @@ ${widget.note.description}
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: color.withOpacity(0.3)),
+            border: Border.all(color: color.withValues(alpha: 0.3)),
           ),
           child: Column(
             children: [
@@ -625,7 +632,7 @@ ${widget.note.description}
               Text(
                 label,
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.6),
+                  color: Colors.white.withValues(alpha: 0.6),
                   fontSize: 11,
                 ),
               ),
@@ -640,9 +647,9 @@ ${widget.note.description}
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.2),
+        color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: color.withOpacity(0.5)),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
       child: Text(
         label,
@@ -692,7 +699,7 @@ ${widget.note.description}
             Text(
               label,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.8),
+                color: Colors.white.withValues(alpha: 0.8),
                 fontSize: 14,
               ),
             ),
@@ -711,7 +718,7 @@ ${widget.note.description}
           borderRadius: BorderRadius.circular(8),
           child: LinearProgressIndicator(
             value: value,
-            backgroundColor: Colors.white.withOpacity(0.1),
+            backgroundColor: Colors.white.withValues(alpha: 0.1),
             valueColor: AlwaysStoppedAnimation(color),
             minHeight: 8,
           ),
@@ -730,9 +737,9 @@ ${widget.note.description}
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -741,7 +748,7 @@ ${widget.note.description}
                   children: [
                     CircleAvatar(
                       radius: 16,
-                      backgroundColor: Colors.white.withOpacity(0.2),
+                      backgroundColor: Colors.white.withValues(alpha: 0.2),
                       child: Text(
                         rating.userName[0].toUpperCase(),
                         style: const TextStyle(
@@ -766,7 +773,7 @@ ${widget.note.description}
                           Text(
                             _formatDate(rating.createdAt),
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.5),
+                              color: Colors.white.withValues(alpha: 0.5),
                               fontSize: 11,
                             ),
                           ),
@@ -791,7 +798,7 @@ ${widget.note.description}
                   Text(
                     rating.review!,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                       fontSize: 13,
                       height: 1.4,
                     ),
@@ -817,12 +824,12 @@ ${widget.note.description}
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.black.withOpacity(0.7),
-                Colors.black.withOpacity(0.9),
+                Colors.black.withValues(alpha: 0.7),
+                Colors.black.withValues(alpha: 0.9),
               ],
             ),
             border: Border(
-              top: BorderSide(color: Colors.white.withOpacity(0.2)),
+              top: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
             ),
           ),
           child: SafeArea(
@@ -837,7 +844,7 @@ ${widget.note.description}
                     Text(
                       'Price',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withValues(alpha: 0.6),
                         fontSize: 12,
                       ),
                     ),
@@ -926,7 +933,7 @@ ${widget.note.description}
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Price:',
-                  style: TextStyle(color: Colors.white.withOpacity(0.7))),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
               Row(
                 children: [
                   const Icon(Icons.stars, color: Colors.amber, size: 16),
@@ -945,7 +952,7 @@ ${widget.note.description}
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Your Balance:',
-                  style: TextStyle(color: Colors.white.withOpacity(0.7))),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
               Row(
                 children: [
                   const Icon(Icons.stars, color: Colors.amber, size: 16),
@@ -964,7 +971,7 @@ ${widget.note.description}
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('After Purchase:',
-                  style: TextStyle(color: Colors.white.withOpacity(0.7))),
+                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
               Row(
                 children: [
                   const Icon(Icons.stars, color: Colors.green, size: 16),
@@ -984,7 +991,7 @@ ${widget.note.description}
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           child: Text('Cancel',
-              style: TextStyle(color: Colors.white.withOpacity(0.6))),
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.6))),
         ),
         ElevatedButton(
           onPressed: () => Navigator.of(context).pop(true),
@@ -1027,21 +1034,75 @@ ${widget.note.description}
             children: [
               Text(
                 'Why are you reporting this note?',
-                style: TextStyle(color: Colors.white.withOpacity(0.7)),
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
               ),
               const SizedBox(height: 16),
               ...reasons.map((reason) {
-                return RadioListTile<String>(
-                  value: reason,
-                  groupValue: selectedReason,
-                  onChanged: (value) {
-                    setState(() => selectedReason = value);
+                final isSelected = selectedReason == reason;
+                return InkWell(
+                  onTap: () {
+                    setState(() => selectedReason = reason);
                   },
-                  title: Text(
-                    reason,
-                    style: const TextStyle(color: Colors.white),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                        vertical: 12, horizontal: 16),
+                    margin: const EdgeInsets.only(bottom: 8),
+                    decoration: BoxDecoration(
+                      color: isSelected
+                          ? Colors.red.withValues(alpha: 0.2)
+                          : Colors.transparent,
+                      border: Border.all(
+                        color: isSelected
+                            ? Colors.red
+                            : Colors.white.withValues(alpha: 0.2),
+                        width: isSelected ? 2 : 1,
+                      ),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 20,
+                          height: 20,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            border: Border.all(
+                              color: isSelected
+                                  ? Colors.red
+                                  : Colors.white.withValues(alpha: 0.5),
+                              width: 2,
+                            ),
+                          ),
+                          child: isSelected
+                              ? Center(
+                                  child: Container(
+                                    width: 10,
+                                    height: 10,
+                                    decoration: const BoxDecoration(
+                                      shape: BoxShape.circle,
+                                      color: Colors.red,
+                                    ),
+                                  ),
+                                )
+                              : null,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            reason,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? Colors.white
+                                  : Colors.white.withValues(alpha: 0.9),
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                  activeColor: Colors.red,
                 );
               }).toList(),
             ],
@@ -1051,7 +1112,7 @@ ${widget.note.description}
               onPressed: () => Navigator.of(context).pop(null),
               child: Text(
                 'Cancel',
-                style: TextStyle(color: Colors.white.withOpacity(0.6)),
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
               ),
             ),
             ElevatedButton(

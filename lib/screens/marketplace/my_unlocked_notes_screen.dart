@@ -107,7 +107,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Colors.deepPurple.withOpacity(0.3), Colors.black],
+                colors: [Colors.deepPurple.withValues(alpha: 0.3), Colors.black],
               ),
             ),
           ),
@@ -159,15 +159,15 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.2)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
             ),
             child: TextField(
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Search unlocked notes...',
-                hintStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                 border: InputBorder.none,
                 icon: const Icon(Icons.search, color: Colors.white70),
                 suffixIcon: _searchQuery.isNotEmpty
@@ -220,13 +220,13 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
                           horizontal: 16, vertical: 8),
                       decoration: BoxDecoration(
                         color: isSelected
-                            ? Colors.deepPurple.withOpacity(0.5)
-                            : Colors.white.withOpacity(0.1),
+                            ? Colors.deepPurple.withValues(alpha: 0.5)
+                            : Colors.white.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(20),
                         border: Border.all(
                           color: isSelected
                               ? Colors.deepPurple
-                              : Colors.white.withOpacity(0.2),
+                              : Colors.white.withValues(alpha: 0.2),
                         ),
                       ),
                       child: Text(
@@ -283,9 +283,9 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withOpacity(0.1)),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -296,7 +296,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        Colors.deepPurple.withOpacity(0.3),
+                        Colors.deepPurple.withValues(alpha: 0.3),
                         Colors.transparent
                       ],
                     ),
@@ -309,7 +309,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
                       Container(
                         padding: const EdgeInsets.all(6),
                         decoration: BoxDecoration(
-                          color: Colors.blue.withOpacity(0.3),
+                          color: Colors.blue.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(8),
                         ),
                         child: const Icon(Icons.download,
@@ -339,7 +339,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
                         Text(
                           note.subject,
                           style: TextStyle(
-                            color: Colors.deepPurple.withOpacity(0.8),
+                            color: Colors.deepPurple.withValues(alpha: 0.8),
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
                           ),
@@ -396,7 +396,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
                 ? 'No unlocked notes yet'
                 : 'No notes found',
             style:
-                TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 18),
+                TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 18),
           ),
           const SizedBox(height: 8),
           Text(
@@ -404,7 +404,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
                 ? 'Purchase notes from the marketplace to access them here'
                 : 'Try adjusting your filters',
             style:
-                TextStyle(color: Colors.white.withOpacity(0.4), fontSize: 14),
+                TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 14),
             textAlign: TextAlign.center,
           ),
         ],

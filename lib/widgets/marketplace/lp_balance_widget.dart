@@ -8,7 +8,7 @@ import '../../services/marketplace/lp_economy_service.dart';
 class LPBalanceWidget extends StatefulWidget {
   final VoidCallback? onTap;
 
-  const LPBalanceWidget({Key? key, this.onTap}) : super(key: key);
+  const LPBalanceWidget({super.key, this.onTap});
 
   @override
   State<LPBalanceWidget> createState() => _LPBalanceWidgetState();
@@ -75,18 +75,18 @@ class _LPBalanceWidgetState extends State<LPBalanceWidget>
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                       colors: [
-                        Colors.amber.withOpacity(0.3),
-                        Colors.orange.withOpacity(0.2),
+                        Colors.amber.withValues(alpha: 0.3),
+                        Colors.orange.withValues(alpha: 0.2),
                       ],
                     ),
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
-                      color: Colors.amber.withOpacity(0.4),
+                      color: Colors.amber.withValues(alpha: 0.4),
                       width: 1.5,
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.amber.withOpacity(0.2),
+                        color: Colors.amber.withValues(alpha: 0.2),
                         blurRadius: 15,
                         offset: const Offset(0, 5),
                       ),
@@ -113,13 +113,13 @@ class _LPBalanceWidgetState extends State<LPBalanceWidget>
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: [
-                                Colors.amber.withOpacity(0.8),
-                                Colors.orange.withOpacity(0.6),
+                                Colors.amber.withValues(alpha: 0.8),
+                                Colors.orange.withValues(alpha: 0.6),
                               ],
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.amber.withOpacity(0.5),
+                                color: Colors.amber.withValues(alpha: 0.5),
                                 blurRadius: 8,
                                 spreadRadius: 1,
                               ),
@@ -142,7 +142,7 @@ class _LPBalanceWidgetState extends State<LPBalanceWidget>
                           Text(
                             'Learning Points',
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.8),
+                              color: Colors.white.withValues(alpha: 0.8),
                               fontSize: 10,
                               fontWeight: FontWeight.w500,
                             ),
@@ -177,7 +177,7 @@ class _LPBalanceWidgetState extends State<LPBalanceWidget>
                         const SizedBox(width: 8),
                         Icon(
                           Icons.arrow_forward_ios,
-                          color: Colors.white.withOpacity(0.6),
+                          color: Colors.white.withValues(alpha: 0.6),
                           size: 14,
                         ),
                       ],

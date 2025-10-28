@@ -355,8 +355,9 @@ Content preview: ${fileContent.substring(0, fileContent.length > 500 ? 500 : fil
 
     // Title quality
     if (title.length >= 10 && title.length <= 100) score += 0.3;
-    if (!title.contains(RegExp(r'[!?]{2,}')))
+    if (!title.contains(RegExp(r'[!?]{2,}'))) {
       score += 0.2; // No excessive punctuation
+    }
 
     // Description quality
     if (description.length >= 50 && description.length <= 500) score += 0.3;
