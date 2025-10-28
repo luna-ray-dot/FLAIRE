@@ -683,19 +683,32 @@ class _CreateEnhancedBattleScreenState
                 onTap: () => setState(() => _difficulty = difficulty),
                 child: Container(
                   margin: const EdgeInsets.only(right: 8),
-                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  padding: const EdgeInsets.symmetric(vertical: 12),
                   decoration: BoxDecoration(
                     color:
                         isSelected ? Colors.deepPurple : Colors.grey.shade100,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: Text(
-                    difficulty.name.toUpperCase(),
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.black87,
-                      fontWeight: FontWeight.w600,
-                    ),
+                  child: Column(
+                    children: [
+                      Icon(
+                        _getDifficultyIcon(difficulty),
+                        color: isSelected
+                            ? Colors.white
+                            : _getDifficultyColor(difficulty),
+                        size: 24,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        difficulty.name.toUpperCase(),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: isSelected ? Colors.white : Colors.black87,
+                          fontWeight: FontWeight.w600,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -704,6 +717,32 @@ class _CreateEnhancedBattleScreenState
         ),
       ],
     );
+  }
+
+  IconData _getDifficultyIcon(BattleDifficulty difficulty) {
+    switch (difficulty) {
+      case BattleDifficulty.easy:
+        return Icons.circle; // 🟢 Green circle
+      case BattleDifficulty.medium:
+        return Icons.circle; // 🟡 Yellow circle
+      case BattleDifficulty.hard:
+        return Icons.circle; // 🔴 Red circle
+      case BattleDifficulty.mixed:
+        return Icons.star; // ⭐ Star for mixed difficulty
+    }
+  }
+
+  Color _getDifficultyColor(BattleDifficulty difficulty) {
+    switch (difficulty) {
+      case BattleDifficulty.easy:
+        return const Color(0xFF4CAF50); // Green
+      case BattleDifficulty.medium:
+        return const Color(0xFFFFA726); // Orange/Yellow
+      case BattleDifficulty.hard:
+        return const Color(0xFFEF5350); // Red
+      case BattleDifficulty.mixed:
+        return const Color(0xFF9C27B0); // Purple for mixed
+    }
   }
 
   Widget _buildMaxPlayersSelection() {

@@ -798,7 +798,7 @@ class _EnhancedBattleResultsScreenState
           ...battle.questions.asMap().entries.map((entry) {
             final index = entry.key;
             final question = entry.value;
-            final userAnswer = _getUserAnswerForQuestion(index);
+            final userAnswer = _getUserAnswerForQuestion(index, battle);
             return _buildQuestionReviewItem(question, index + 1, userAnswer);
           }),
         ],
@@ -1338,10 +1338,22 @@ class _EnhancedBattleResultsScreenState
     return pow(level - 1, 2).toInt() * 50;
   }
 
-  String _getUserAnswerForQuestion(int questionIndex) {
-    // This would get the actual user's answer for the question
-    // For now, return a placeholder
-    return 'A';
+  String _getUserAnswerForQuestion(int questionIndex, EnhancedBattle battle) {
+    // Get the current user's participant data
+    final userId = context.read<AuthProvider>().user?.id;
+    if (userId == null) return '';
+
+    final participant = battle.participants.firstWhere(
+      (p) => p.userId == userId,
+      orElse: () => battle.participants.first,
+    );
+
+    // Return the user's answer for this question if available
+    if (questionIndex >= 0 && questionIndex < participant.answers.length) {
+      return participant.answers[questionIndex];
+    }
+
+    return ''; // No answer recorded
   }
 
   void _createRematch() {

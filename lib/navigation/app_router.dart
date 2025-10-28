@@ -121,6 +121,8 @@ import '../screens/ceat/emotion_tracking_screen.dart';
 import '../screens/ceat/memory_graph_visualization_screen.dart';
 import '../screens/ceat/motivation_profile_screen.dart';
 import '../screens/ceat/ceat_dashboard_screen.dart';
+import '../screens/ai/ai_schedule_optimizer_screen.dart';
+import '../screens/analytics/predictive_intervention_screen.dart';
 
 /// Main app router for navigation management
 class AppRouter {
@@ -268,6 +270,9 @@ class AppRouter {
   static const String memoryGraphRoute = '/ceat/memory-graph';
   static const String motivationProfileRoute = '/ceat/motivation-profile';
   static const String ceatDashboardRoute = '/ceat/dashboard';
+  static const String aiScheduleOptimizerRoute = '/ai/schedule-optimizer';
+  static const String predictiveInterventionDashboardRoute =
+      '/analytics/predictive-intervention';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -1070,6 +1075,18 @@ class AppRouter {
       case ceatDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const CEATDashboardScreen(),
+          settings: settings,
+        );
+
+      case aiScheduleOptimizerRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AIScheduleOptimizerScreen(),
+          settings: settings,
+        );
+
+      case predictiveInterventionDashboardRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PredictiveInterventionScreen(),
           settings: settings,
         );
 
