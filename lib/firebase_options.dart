@@ -59,11 +59,11 @@ class DefaultFirebaseOptions {
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'your-android-api-key',
-    appId: '1:your-project-number:android:your-android-app-id',
-    messagingSenderId: 'your-sender-id',
-    projectId: 'your-project-id',
-    storageBucket: 'your-project-id.appspot.com',
+    apiKey: 'AIzaSyAzsoxknpYyz2ay-WCxyIl_simdNuGnPR4',
+    appId: '1:875756370813:android:32467f7ab3391a89d8aa14',
+    messagingSenderId: '875756370813',
+    projectId: 'maxx-a1e63',
+    storageBucket: 'maxx-a1e63.firebasestorage.com',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
