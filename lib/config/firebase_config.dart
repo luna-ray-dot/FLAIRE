@@ -27,12 +27,24 @@ class FirebaseConfig {
         _app = Firebase.app();
         print('✅ Firebase already initialized (using existing instance)');
       } catch (e) {
-        // No existing app, initialize it
-        print('🔄 No existing Firebase app, initializing...');
-        _app = await Firebase.initializeApp(
-          options: DefaultFirebaseOptions.currentPlatform,
-        );
-        print('✅ Firebase manually initialized');
+        // No existing app in Dart, try to initialize
+        // (or reconnect to native instance)
+        print('🔄 No existing Firebase app in Dart, initializing...');
+        try {
+          _app = await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          );
+          print('✅ Firebase manually initialized');
+        } on FirebaseException catch (e) {
+          if (e.code == 'duplicate-app') {
+            // Firebase exists in native but not in Dart after hot restart
+            print('⚠️ Firebase exists in native layer, reconnecting...');
+            _app = Firebase.app();
+            print('✅ Reconnected to existing Firebase instance');
+          } else {
+            rethrow;
+          }
+        }
       }
 
       // Initialize services
