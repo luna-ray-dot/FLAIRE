@@ -4,7 +4,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:video_player/video_player.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:image_gallery_saver/image_gallery_saver.dart';
+import 'package:gal/gal.dart';
 import '../../models/ai_chat_message.dart';
 import '../../services/premium_ai_service.dart';
 import '../../utils/logger.dart';
@@ -260,17 +260,15 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
   Future<void> _downloadMedia(String path, String type) async {
     try {
       if (type == 'video' || type == 'image') {
-        final result = await ImageGallerySaver.saveFile(path);
-        if (result['isSuccess']) {
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text('$type saved to gallery!'),
-                backgroundColor: Colors.green,
-                behavior: SnackBarBehavior.floating,
-              ),
-            );
-          }
+        await Gal.putVideo(path); // gal package method
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('$type saved to gallery!'),
+              backgroundColor: Colors.green,
+              behavior: SnackBarBehavior.floating,
+            ),
+          );
         }
       }
     } catch (e) {

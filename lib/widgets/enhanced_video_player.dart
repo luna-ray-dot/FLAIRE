@@ -2,7 +2,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:video_player/video_player.dart';
-import 'package:image_gallery_saver/image_gallery_saver.dart';
+import 'package:gal/gal.dart';
 import 'package:share_plus/share_plus.dart';
 import '../utils/logger.dart';
 
@@ -60,8 +60,8 @@ class _EnhancedVideoPlayerState extends State<EnhancedVideoPlayer> {
 
   Future<void> _downloadVideo() async {
     try {
-      final result = await ImageGallerySaver.saveFile(widget.videoPath);
-      if (result['isSuccess'] && mounted) {
+      await Gal.putVideo(widget.videoPath); // gal package method
+      if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
             content: Text('✓ Video saved to gallery!'),
