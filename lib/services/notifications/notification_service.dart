@@ -120,7 +120,7 @@ class NotificationService {
 
     // Initialize local notifications
     const androidSettings =
-        AndroidInitializationSettings('@mipmap/ic_launcher');
+        AndroidInitializationSettings('@mipmap/launcher_icon');
     const iosSettings = DarwinInitializationSettings(
       requestAlertPermission: true,
       requestBadgePermission: true,
@@ -190,7 +190,8 @@ class NotificationService {
           playSound: _preferences?.soundEnabled ?? true,
           styleInformation: _getStyleInformation(title, body, type),
           color: _getColor(type),
-          largeIcon: const DrawableResourceAndroidBitmap('@mipmap/ic_launcher'),
+          largeIcon:
+              const DrawableResourceAndroidBitmap('@mipmap/launcher_icon'),
         ),
         iOS: DarwinNotificationDetails(
           sound: '${_getSound(type)}.aiff',
