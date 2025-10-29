@@ -151,7 +151,8 @@ class AnalyticsService {
       // Log to Firebase Analytics
       await _analytics.logEvent(
         name: eventName,
-        parameters: eventParams,
+        parameters:
+            eventParams.map((key, value) => MapEntry(key, value as Object)),
       );
 
       // Log to custom Firestore collection

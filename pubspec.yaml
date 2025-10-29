@@ -14,16 +14,16 @@ dependencies:
   # State Management
   provider: ^6.1.0
 
-  # Firebase
-  firebase_core: ^2.24.0
-  firebase_auth: ^4.15.0
-  cloud_firestore: ^4.13.0
-  firebase_storage: ^11.5.0
-  firebase_database: ^10.4.0
-  firebase_analytics: ^10.7.4
-  firebase_crashlytics: ^3.4.8
-  firebase_messaging: ^14.7.10
-  cloud_functions: ^4.6.0
+  # Firebase (Updated to fix authentication serialization bug)
+  firebase_core: ^3.8.1
+  firebase_auth: ^5.3.3
+  cloud_firestore: ^5.5.2
+  firebase_storage: ^12.3.6
+  firebase_database: ^11.1.7
+  firebase_analytics: ^11.3.8
+  firebase_crashlytics: ^4.1.8
+  firebase_messaging: ^15.1.8
+  cloud_functions: ^5.1.8
 
   # Google Sign-In
   google_sign_in: ^7.2.0

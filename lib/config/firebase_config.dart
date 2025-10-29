@@ -228,6 +228,7 @@ class FirebaseConfig {
           criticalAlert: AppleNotificationSetting.disabled,
           lockScreen: AppleNotificationSetting.disabled,
           notificationCenter: AppleNotificationSetting.disabled,
+          providesAppNotificationSettings: AppleNotificationSetting.disabled,
           showPreviews: AppleShowPreviewSetting.always,
           sound: AppleNotificationSetting.disabled,
           timeSensitive: AppleNotificationSetting.disabled,
