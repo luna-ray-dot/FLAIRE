@@ -87,8 +87,13 @@ Future<void> main() async {
         fatal: true,
       );
 
-      // Record in Crashlytics
-      FirebaseCrashlytics.instance.recordError(e, stack, fatal: true);
+      // Record in Crashlytics only if Firebase is initialized
+      try {
+        FirebaseCrashlytics.instance.recordError(e, stack, fatal: true);
+      } catch (_) {
+        // Firebase not initialized yet, skip Crashlytics
+        print('Firebase not initialized, cannot record error to Crashlytics');
+      }
 
       // Show error screen
       runApp(
@@ -104,6 +109,12 @@ Future<void> main() async {
     }
   }, (error, stack) {
     // Catch errors that occur outside of the Flutter framework
-    FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    // Only record to Crashlytics if Firebase is initialized
+    try {
+      FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+    } catch (_) {
+      // Firebase not initialized yet, just print error
+      print('Error before Firebase initialized: $error');
+    }
   });
 }
