@@ -101,6 +101,7 @@ Future<void> main() async {
       // Show error screen
       runApp(
         MaterialApp(
+          debugShowCheckedModeBanner: false,
           theme: ThemeData.light(),
           home: const Scaffold(
             body: Center(
