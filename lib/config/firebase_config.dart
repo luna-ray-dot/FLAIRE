@@ -22,10 +22,17 @@ class FirebaseConfig {
   /// Initialize Firebase with all services
   static Future<void> initialize() async {
     try {
-      // Initialize Firebase app
-      _app = await Firebase.initializeApp(
-        options: DefaultFirebaseOptions.currentPlatform,
-      );
+      // Check if Firebase is already initialized (auto-initialized by Android/iOS)
+      try {
+        _app = Firebase.app();
+        print('✅ Firebase already initialized (auto-init)');
+      } catch (e) {
+        // Firebase not initialized yet, initialize it manually
+        _app = await Firebase.initializeApp(
+          options: DefaultFirebaseOptions.currentPlatform,
+        );
+        print('✅ Firebase manually initialized');
+      }
 
       // Initialize services
       _auth = FirebaseAuth.instance;
@@ -61,7 +68,8 @@ class FirebaseConfig {
   /// Get Firebase App instance
   static FirebaseApp get app {
     if (_app == null) {
-      throw Exception('Firebase not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Firebase not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _app!;
   }
@@ -69,7 +77,8 @@ class FirebaseConfig {
   /// Get Firebase Auth instance
   static FirebaseAuth get auth {
     if (_auth == null) {
-      throw Exception('Firebase Auth not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Firebase Auth not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _auth!;
   }
@@ -77,7 +86,8 @@ class FirebaseConfig {
   /// Get Firestore instance
   static FirebaseFirestore get firestore {
     if (_firestore == null) {
-      throw Exception('Firestore not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Firestore not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _firestore!;
   }
@@ -85,7 +95,8 @@ class FirebaseConfig {
   /// Get Storage instance
   static FirebaseStorage get storage {
     if (_storage == null) {
-      throw Exception('Storage not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Storage not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _storage!;
   }
@@ -93,7 +104,8 @@ class FirebaseConfig {
   /// Get Analytics instance
   static FirebaseAnalytics get analytics {
     if (_analytics == null) {
-      throw Exception('Analytics not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Analytics not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _analytics!;
   }
@@ -101,7 +113,8 @@ class FirebaseConfig {
   /// Get Crashlytics instance
   static FirebaseCrashlytics get crashlytics {
     if (_crashlytics == null) {
-      throw Exception('Crashlytics not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Crashlytics not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _crashlytics!;
   }
@@ -109,7 +122,8 @@ class FirebaseConfig {
   /// Get Messaging instance
   static FirebaseMessaging get messaging {
     if (_messaging == null) {
-      throw Exception('Messaging not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Messaging not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _messaging!;
   }
@@ -117,7 +131,8 @@ class FirebaseConfig {
   /// Get Database instance
   static FirebaseDatabase get database {
     if (_database == null) {
-      throw Exception('Database not initialized. Call FirebaseConfig.initialize() first.');
+      throw Exception(
+          'Database not initialized. Call FirebaseConfig.initialize() first.');
     }
     return _database!;
   }
@@ -183,26 +198,27 @@ class FirebaseConfig {
   /// Request notification permissions
   static Future<NotificationSettings> requestNotificationPermissions() async {
     return await _messaging?.requestPermission(
-      alert: true,
-      announcement: false,
-      badge: true,
-      carPlay: false,
-      criticalAlert: false,
-      sound: true,
-      provisional: false,
-    ) ?? const NotificationSettings(
-      authorizationStatus: AuthorizationStatus.notDetermined,
-      alert: AppleNotificationSetting.disabled,
-      announcement: AppleNotificationSetting.disabled,
-      badge: AppleNotificationSetting.disabled,
-      carPlay: AppleNotificationSetting.disabled,
-      criticalAlert: AppleNotificationSetting.disabled,
-      lockScreen: AppleNotificationSetting.disabled,
-      notificationCenter: AppleNotificationSetting.disabled,
-      showPreviews: AppleShowPreviewSetting.always,
-      sound: AppleNotificationSetting.disabled,
-      timeSensitive: AppleNotificationSetting.disabled,
-    );
+          alert: true,
+          announcement: false,
+          badge: true,
+          carPlay: false,
+          criticalAlert: false,
+          sound: true,
+          provisional: false,
+        ) ??
+        const NotificationSettings(
+          authorizationStatus: AuthorizationStatus.notDetermined,
+          alert: AppleNotificationSetting.disabled,
+          announcement: AppleNotificationSetting.disabled,
+          badge: AppleNotificationSetting.disabled,
+          carPlay: AppleNotificationSetting.disabled,
+          criticalAlert: AppleNotificationSetting.disabled,
+          lockScreen: AppleNotificationSetting.disabled,
+          notificationCenter: AppleNotificationSetting.disabled,
+          showPreviews: AppleShowPreviewSetting.always,
+          sound: AppleNotificationSetting.disabled,
+          timeSensitive: AppleNotificationSetting.disabled,
+        );
   }
 
   /// Log custom event
