@@ -78,8 +78,15 @@ Future<void> main() async {
       await advanced_notifications.NotificationService.initialize();
 
       // Initialize background notification scheduler
-      await BackgroundNotificationScheduler.initialize();
-      await BackgroundNotificationScheduler.registerPeriodicTasks();
+      // Note: Workmanager doesn't support hot restart, only cold start
+      try {
+        await BackgroundNotificationScheduler.initialize();
+        await BackgroundNotificationScheduler.registerPeriodicTasks();
+      } catch (e) {
+        print(
+            '⚠️ Background scheduler init failed (expected on hot restart): $e');
+        // Non-fatal error, continue app initialization
+      }
 
       runApp(const FlaireApp());
     } catch (e, stack) {
