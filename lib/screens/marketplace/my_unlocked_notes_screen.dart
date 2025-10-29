@@ -9,7 +9,6 @@ import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_note.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
-import 'note_detail_screen.dart';
 import 'pdf_viewer_screen.dart';
 
 /// My Unlocked Notes Screen

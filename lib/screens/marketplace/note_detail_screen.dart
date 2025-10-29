@@ -24,7 +24,6 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   final HapticsService _haptics = HapticsService();
   bool _isUnlocking = false;
   bool _isLoadingRatings = true;
-  bool _isCheckingUnlock = true;
   bool _hasUnlocked = false;
   List<NoteRating> _ratings = [];
 
@@ -39,7 +38,6 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
     try {
       final userId = Provider.of<String?>(context, listen: false);
       if (userId == null) {
-        setState(() => _isCheckingUnlock = false);
         return;
       }
 
@@ -52,11 +50,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
       setState(() {
         _hasUnlocked = hasUnlocked;
-        _isCheckingUnlock = false;
       });
     } catch (e) {
       Logger.error('Error checking unlock status: $e');
-      setState(() => _isCheckingUnlock = false);
     }
   }
 
