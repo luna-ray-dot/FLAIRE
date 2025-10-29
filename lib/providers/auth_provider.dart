@@ -12,10 +12,12 @@ class AuthProvider extends ChangeNotifier {
 
   User? _user;
   bool _isLoading = true;
+  bool _isEmailVerified = false;
 
   User? get user => _user;
   bool get isLoading => _isLoading;
   bool get isAuthenticated => _user != null;
+  bool get isEmailVerified => _isEmailVerified;
 
   /// Initialize the auth provider
   Future<void> initialize() async {
@@ -30,10 +32,15 @@ class AuthProvider extends ChangeNotifier {
       // Listen to auth state changes
       _authService.authStateChanges.listen((firebaseUser) async {
         if (firebaseUser != null) {
+          // Check email verification status
+          await firebaseUser.reload(); // Refresh user data
+          _isEmailVerified = firebaseUser.emailVerified;
+
           final result = await _authService.getUserData(firebaseUser.uid);
           _user = result.isSuccess ? result.data : null;
         } else {
           _user = null;
+          _isEmailVerified = false;
         }
         _isLoading = false;
         notifyListeners();
@@ -381,7 +388,57 @@ class AuthProvider extends ChangeNotifier {
   // Note: Public methods removed as they were causing type conflicts
   // Use signUp() and signIn() methods instead which return String? for error handling
 
-  // Send verification email to current Firebase user
+  // ============================================
+  // EMAIL VERIFICATION METHODS
+  // ============================================
+
+  /// Send verification email to current user
+  Future<String?> sendEmailVerificationToUser() async {
+    try {
+      final result = await _authService.sendEmailVerification();
+      if (result.isSuccess) {
+        return null; // Success
+      }
+      return result.errorMessage ?? 'Failed to send verification email';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  /// Check if current user's email is verified (refreshes from server)
+  Future<bool> checkEmailVerified() async {
+    try {
+      final isVerified = await _authService.isEmailVerified();
+      _isEmailVerified = isVerified;
+
+      // If email is now verified, refresh user data
+      if (isVerified && _user != null) {
+        final result = await _authService.getUserData(_user!.id);
+        _user = result.isSuccess ? result.data : _user;
+      }
+
+      notifyListeners();
+      return isVerified;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Resend verification email with cooldown
+  Future<String?> resendEmailVerification() async {
+    try {
+      final result = await _authService.resendEmailVerification();
+      if (result.isSuccess) {
+        return null; // Success
+      }
+      return result.errorMessage ?? 'Failed to resend verification email';
+    } catch (e) {
+      return e.toString();
+    }
+  }
+
+  // Send verification email to current Firebase user (deprecated - use sendEmailVerificationToUser)
+  @Deprecated('Use sendEmailVerificationToUser() instead')
   Future<void> sendEmailVerification() async {
     final current = fb_auth.FirebaseAuth.instance.currentUser;
     if (current == null) return;

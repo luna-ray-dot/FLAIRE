@@ -17,13 +17,21 @@ class AuthService {
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
 
+  // Security settings
+  static const int _maxLoginAttempts = 5;
+  static const Duration _lockoutDuration = Duration(minutes: 15);
+
+  // Track login attempts for security
+  final Map<String, List<DateTime>> _loginAttempts = {};
+  final Map<String, DateTime> _lockedAccounts = {};
+
   // Get current user
   firebase_auth.User? get currentUser => _auth.currentUser;
 
   // Auth state changes stream
   Stream<firebase_auth.User?> get authStateChanges => _auth.authStateChanges();
 
-  // Sign up with email and password
+  // Sign up with email and password - ENHANCED with email verification
   Future<Result<firebase_auth.User>> signUpWithEmailAndPassword({
     required String email,
     required String password,
@@ -36,7 +44,8 @@ class AuthService {
         return Result.error(emailError);
       }
 
-      final passwordError = Validators.password(password);
+      // Enhanced password validation
+      final passwordError = _validatePasswordStrength(password);
       if (passwordError != null) {
         return Result.error(passwordError);
       }
@@ -71,6 +80,15 @@ class AuthService {
       // Update display name
       await user.updateDisplayName(sanitizedDisplayName);
 
+      // 🔐 SECURITY: Send email verification (prevents fake emails)
+      try {
+        await user.sendEmailVerification();
+        print('✅ Email verification sent to: $sanitizedEmail');
+      } catch (e) {
+        print('⚠️ Failed to send verification email: $e');
+        // Continue anyway - user can resend later
+      }
+
       // Create user document in Firestore
       final createUserResult = await _createUserDocument(
           user.uid, sanitizedEmail, sanitizedDisplayName);
@@ -82,9 +100,17 @@ class AuthService {
             'Failed to create user profile: ${createUserResult.errorMessage}');
       }
 
+      // Log security event
+      await _logSecurityEvent(
+        userId: user.uid,
+        eventType: 'account_created',
+        details: 'Account created with email: $sanitizedEmail',
+      );
+
       // Set user context for error reporting
       _errorHandler.setUserContext(user.uid,
           email: sanitizedEmail, displayName: sanitizedDisplayName);
+
       // Update last login via callable function
       try {
         await FirebaseFunctions.instance
@@ -99,12 +125,22 @@ class AuthService {
     }
   }
 
-  // Sign in with email and password
+  // Sign in with email and password - ENHANCED with email verification check
   Future<Result<firebase_auth.User>> signInWithEmailAndPassword({
     required String email,
     required String password,
   }) async {
     try {
+      // 🔐 SECURITY: Check if account is locked due to failed attempts
+      if (_isAccountLocked(email)) {
+        final lockTime = _lockedAccounts[email];
+        final remainingTime =
+            _lockoutDuration - DateTime.now().difference(lockTime!);
+        final minutes = remainingTime.inMinutes;
+        return Result.error(
+            'Account temporarily locked due to too many failed attempts. Try again in $minutes minutes.');
+      }
+
       // Validate inputs
       final emailError = Validators.email(email);
       if (emailError != null) {
@@ -130,9 +166,34 @@ class AuthService {
         return Result.error('Failed to sign in');
       }
 
+      // 🔐 SECURITY: Check email verification status
+      await user.reload(); // Refresh user data
+      if (!user.emailVerified) {
+        // Log failed login attempt due to unverified email
+        await _logSecurityEvent(
+          userId: user.uid,
+          eventType: 'login_blocked_unverified',
+          details: 'Login attempt blocked - email not verified',
+        );
+
+        return Result.error(
+            'Please verify your email before signing in. Check your inbox for the verification link.');
+      }
+
+      // 🔐 SECURITY: Clear failed login attempts on successful login
+      _clearFailedAttempts(sanitizedEmail);
+
+      // Log successful login
+      await _logSecurityEvent(
+        userId: user.uid,
+        eventType: 'login_success',
+        details: 'Successful login from email: $sanitizedEmail',
+      );
+
       // Set user context for error reporting
       _errorHandler.setUserContext(user.uid,
           email: sanitizedEmail, displayName: user.displayName);
+
       // Update last login via callable function
       try {
         await FirebaseFunctions.instance
@@ -142,6 +203,16 @@ class AuthService {
 
       return Result.success(user);
     } catch (e) {
+      // 🔐 SECURITY: Record failed login attempt
+      _recordFailedAttempt(email);
+
+      // Log failed login
+      await _logSecurityEvent(
+        userId: email,
+        eventType: 'login_failed',
+        details: 'Failed login attempt: ${_handleAuthException(e)}',
+      );
+
       _errorHandler.handleAuthError(e, authMethod: 'email_signin');
       return Result.error(_handleAuthException(e).toString(), e);
     }
@@ -156,10 +227,19 @@ class AuthService {
     }
   }
 
-  // Send password reset email
+  // Send password reset email - ENHANCED with security logging
   Future<void> sendPasswordResetEmail(String email) async {
     try {
-      await _auth.sendPasswordResetEmail(email: email);
+      final sanitizedEmail = Validators.sanitize(email.toLowerCase().trim());
+
+      await _auth.sendPasswordResetEmail(email: sanitizedEmail);
+
+      // Log security event
+      await _logSecurityEvent(
+        userId: sanitizedEmail,
+        eventType: 'password_reset_requested',
+        details: 'Password reset requested for: $sanitizedEmail',
+      );
     } catch (e) {
       throw _handleAuthException(e);
     }
@@ -782,6 +862,174 @@ class AuthService {
       });
     } catch (e) {
       throw Exception('Failed to update learning profile: ${e.toString()}');
+    }
+  }
+
+  // ============================================
+  // EMAIL VERIFICATION METHODS
+  // ============================================
+
+  /// Send email verification to current user
+  Future<Result<void>> sendEmailVerification() async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        return Result.error('No user logged in');
+      }
+
+      if (user.emailVerified) {
+        return Result.error('Email is already verified');
+      }
+
+      await user.sendEmailVerification();
+
+      await _logSecurityEvent(
+        userId: user.uid,
+        eventType: 'email_verification_sent',
+        details: 'Email verification sent to: ${user.email}',
+      );
+
+      return Result.success(null);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Send email verification');
+      return Result.error(
+          'Failed to send verification email: ${_handleAuthException(e)}', e);
+    }
+  }
+
+  /// Check if current user's email is verified (refreshes user data)
+  Future<bool> isEmailVerified() async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return false;
+
+      await user.reload(); // Refresh user data from server
+      return user.emailVerified;
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Check email verification');
+      return false;
+    }
+  }
+
+  /// Resend email verification with cooldown check
+  Future<Result<void>> resendEmailVerification() async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        return Result.error('No user logged in');
+      }
+
+      if (user.emailVerified) {
+        return Result.error('Email is already verified');
+      }
+
+      // Send verification email
+      await user.sendEmailVerification();
+
+      await _logSecurityEvent(
+        userId: user.uid,
+        eventType: 'email_verification_resent',
+        details: 'Email verification resent to: ${user.email}',
+      );
+
+      return Result.success(null);
+    } catch (e) {
+      if (e is firebase_auth.FirebaseAuthException &&
+          e.code == 'too-many-requests') {
+        return Result.error(
+            'Too many requests. Please wait a few minutes before trying again.');
+      }
+      _errorHandler.handleError(e, context: 'Resend email verification');
+      return Result.error(
+          'Failed to resend verification email: ${_handleAuthException(e)}', e);
+    }
+  }
+
+  // ============================================
+  // SECURITY HELPER METHODS
+  // ============================================
+
+  /// Validate password strength (enhanced from basic validation)
+  String? _validatePasswordStrength(String password) {
+    if (password.length < 8) {
+      return 'Password must be at least 8 characters long';
+    }
+
+    if (!RegExp(r'[A-Z]').hasMatch(password)) {
+      return 'Password must contain at least one uppercase letter';
+    }
+
+    if (!RegExp(r'[a-z]').hasMatch(password)) {
+      return 'Password must contain at least one lowercase letter';
+    }
+
+    if (!RegExp(r'[0-9]').hasMatch(password)) {
+      return 'Password must contain at least one number';
+    }
+
+    if (!RegExp(r'[!@#\$&*~\-_=+\[\]{}|;:,.<>?/]').hasMatch(password)) {
+      return 'Password must contain at least one special character (!@#\$&*~-_=+[]{}|;:,.<>?/)';
+    }
+
+    return null; // Password is strong
+  }
+
+  /// Check if account is locked due to failed login attempts
+  bool _isAccountLocked(String email) {
+    final lockTime = _lockedAccounts[email];
+    if (lockTime == null) return false;
+
+    // Check if lockout period has expired
+    if (DateTime.now().difference(lockTime) > _lockoutDuration) {
+      _lockedAccounts.remove(email);
+      _loginAttempts.remove(email);
+      return false;
+    }
+
+    return true;
+  }
+
+  /// Record a failed login attempt
+  void _recordFailedAttempt(String email) {
+    _loginAttempts[email] ??= [];
+    _loginAttempts[email]!.add(DateTime.now());
+
+    // Remove attempts older than 1 hour
+    _loginAttempts[email]!.removeWhere((attempt) =>
+        DateTime.now().difference(attempt) > const Duration(hours: 1));
+
+    // Lock account if too many failed attempts
+    if (_loginAttempts[email]!.length >= _maxLoginAttempts) {
+      _lockedAccounts[email] = DateTime.now();
+      print(
+          '🔒 Account locked for $email due to ${_loginAttempts[email]!.length} failed attempts');
+    }
+  }
+
+  /// Clear failed login attempts (called on successful login)
+  void _clearFailedAttempts(String email) {
+    _loginAttempts.remove(email);
+    _lockedAccounts.remove(email);
+  }
+
+  /// Log security events to Firestore
+  Future<void> _logSecurityEvent({
+    required String userId,
+    required String eventType,
+    required String details,
+  }) async {
+    try {
+      await _firestore.collection('security_events').add({
+        'userId': userId,
+        'eventType': eventType,
+        'details': details,
+        'timestamp': FieldValue.serverTimestamp(),
+        'ipAddress': 'unknown', // Would be passed from client in production
+        'userAgent': 'unknown', // Would be passed from client in production
+      });
+    } catch (e) {
+      // Don't throw - logging failure shouldn't break auth flow
+      print('⚠️ Failed to log security event: $e');
     }
   }
 }

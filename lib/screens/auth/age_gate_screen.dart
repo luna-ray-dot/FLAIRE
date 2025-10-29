@@ -322,9 +322,10 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
       });
 
       if (mounted) {
-        // Navigate to onboarding or dashboard
+        // Navigate to email verification screen
+        // User must verify email before accessing the app
         Navigator.of(context).pushNamedAndRemoveUntil(
-          '/onboarding',
+          '/email-verification',
           (route) => false,
         );
       }

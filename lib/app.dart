@@ -70,6 +70,7 @@ import 'widgets/error/error_boundary.dart';
 import 'widgets/navigation/main_navigation_wrapper.dart';
 import 'screens/onboarding/optimized_onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
+import 'screens/auth/email_verification_screen.dart';
 
 /// Main Flaire AI Study Platform App
 class FlaireApp extends StatelessWidget {
@@ -251,12 +252,18 @@ class AppNavigator extends StatelessWidget {
           return const LoginScreen();
         }
 
+        // 🔐 SECURITY: Check email verification status
+        // Users must verify email before accessing the app (prevents fake emails)
+        if (!authProvider.isEmailVerified) {
+          return const EmailVerificationScreen();
+        }
+
         // Show onboarding if user hasn't completed it
         if (!(authProvider.user?.onboardingCompleted ?? false)) {
           return const OptimizedOnboardingScreen();
         }
 
-        // Show main app
+        // Show main app (dashboard)
         return const MainNavigationWrapper();
       },
     );
