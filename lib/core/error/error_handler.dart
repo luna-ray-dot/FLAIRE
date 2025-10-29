@@ -11,7 +11,12 @@ class GlobalErrorHandler {
   static final GlobalErrorHandler _instance = GlobalErrorHandler._internal();
 
   // Logger is a static class, no need to instantiate
-  final FirebaseCrashlytics _crashlytics = FirebaseCrashlytics.instance;
+  // Lazy-initialize Crashlytics to avoid accessing it before Firebase init
+  FirebaseCrashlytics? _crashlytics;
+  FirebaseCrashlytics get crashlytics {
+    _crashlytics ??= FirebaseCrashlytics.instance;
+    return _crashlytics!;
+  }
 
   /// Initialize the global error handler
   void initialize() {
@@ -40,11 +45,16 @@ class GlobalErrorHandler {
 
   /// Handle Flutter framework errors
   void _handleFlutterError(FlutterErrorDetails details) {
-    Logger.error('Flutter Error: ${details.exception}', 'FLUTTER_ERROR', details.exception, details.stack);
-    
-    // Report to Crashlytics
-    _crashlytics.recordFlutterFatalError(details);
-    
+    Logger.error('Flutter Error: ${details.exception}', 'FLUTTER_ERROR',
+        details.exception, details.stack);
+
+    // Report to Crashlytics (only if Firebase initialized)
+    try {
+      crashlytics.recordFlutterFatalError(details);
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
+    }
+
     // In debug mode, show the error
     if (kDebugMode) {
       FlutterError.presentError(details);
@@ -54,17 +64,25 @@ class GlobalErrorHandler {
   /// Handle async errors
   void _handleAsyncError(Object error, StackTrace stackTrace) {
     Logger.error('Async Error: $error', 'ASYNC_ERROR', error, stackTrace);
-    
-    // Report to Crashlytics
-    _crashlytics.recordError(error, stackTrace, fatal: true);
+
+    // Report to Crashlytics (only if Firebase initialized)
+    try {
+      crashlytics.recordError(error, stackTrace, fatal: true);
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
+    }
   }
 
   /// Handle isolate errors
   void _handleIsolateError(dynamic error, dynamic stackTrace) {
     Logger.error('Isolate Error: $error', 'ISOLATE_ERROR', error, stackTrace);
-    
-    // Report to Crashlytics
-    _crashlytics.recordError(error, stackTrace, fatal: true);
+
+    // Report to Crashlytics (only if Firebase initialized)
+    try {
+      crashlytics.recordError(error, stackTrace, fatal: true);
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
+    }
   }
 
   /// Handle and log application errors
@@ -75,23 +93,28 @@ class GlobalErrorHandler {
     bool fatal = false,
     Map<String, dynamic>? additionalData,
   }) {
-    final errorMessage = context != null ? '$context: $error' : error.toString();
-    
+    final errorMessage =
+        context != null ? '$context: $error' : error.toString();
+
     Logger.error(errorMessage, 'APP_ERROR', error, stackTrace);
-    
-    // Add additional data to Crashlytics
-    if (additionalData != null) {
-      for (final entry in additionalData.entries) {
-        _crashlytics.setCustomKey(entry.key, entry.value);
+
+    try {
+      // Add additional data to Crashlytics
+      if (additionalData != null) {
+        for (final entry in additionalData.entries) {
+          crashlytics.setCustomKey(entry.key, entry.value);
+        }
       }
+
+      // Report to Crashlytics
+      crashlytics.recordError(
+        error,
+        stackTrace,
+        fatal: fatal,
+      );
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
     }
-    
-    // Report to Crashlytics
-    _crashlytics.recordError(
-      error,
-      stackTrace,
-      fatal: fatal,
-    );
   }
 
   /// Handle network errors specifically
@@ -180,20 +203,28 @@ class GlobalErrorHandler {
 
   /// Set user context for error reporting
   void setUserContext(String userId, {String? email, String? displayName}) {
-    _crashlytics.setUserIdentifier(userId);
-    if (email != null) {
-      _crashlytics.setCustomKey('user_email', email);
-    }
-    if (displayName != null) {
-      _crashlytics.setCustomKey('user_display_name', displayName);
+    try {
+      crashlytics.setUserIdentifier(userId);
+      if (email != null) {
+        crashlytics.setCustomKey('user_email', email);
+      }
+      if (displayName != null) {
+        crashlytics.setCustomKey('user_display_name', displayName);
+      }
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
     }
   }
 
   /// Clear user context
   void clearUserContext() {
-    _crashlytics.setUserIdentifier('');
-    _crashlytics.setCustomKey('user_email', '');
-    _crashlytics.setCustomKey('user_display_name', '');
+    try {
+      crashlytics.setUserIdentifier('');
+      crashlytics.setCustomKey('user_email', '');
+      crashlytics.setCustomKey('user_display_name', '');
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
+    }
   }
 
   /// Log a non-fatal error
@@ -204,18 +235,22 @@ class GlobalErrorHandler {
     Map<String, dynamic>? additionalData,
   }) {
     Logger.warning(message, 'NON_FATAL_ERROR', error, stackTrace);
-    
-    if (additionalData != null) {
-      for (final entry in additionalData.entries) {
-        _crashlytics.setCustomKey(entry.key, entry.value);
+
+    try {
+      if (additionalData != null) {
+        for (final entry in additionalData.entries) {
+          crashlytics.setCustomKey(entry.key, entry.value);
+        }
       }
+
+      crashlytics.recordError(
+        error ?? message,
+        stackTrace,
+        fatal: false,
+      );
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
     }
-    
-    _crashlytics.recordError(
-      error ?? message,
-      stackTrace,
-      fatal: false,
-    );
   }
 
   /// Log a warning
@@ -224,11 +259,15 @@ class GlobalErrorHandler {
     Map<String, dynamic>? additionalData,
   }) {
     Logger.warning(message, 'WARNING');
-    
-    if (additionalData != null) {
-      for (final entry in additionalData.entries) {
-        _crashlytics.setCustomKey(entry.key, entry.value);
+
+    try {
+      if (additionalData != null) {
+        for (final entry in additionalData.entries) {
+          crashlytics.setCustomKey(entry.key, entry.value);
+        }
       }
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
     }
   }
 
@@ -238,11 +277,15 @@ class GlobalErrorHandler {
     Map<String, dynamic>? additionalData,
   }) {
     Logger.info(message, 'INFO');
-    
-    if (additionalData != null) {
-      for (final entry in additionalData.entries) {
-        _crashlytics.setCustomKey(entry.key, entry.value);
+
+    try {
+      if (additionalData != null) {
+        for (final entry in additionalData.entries) {
+          crashlytics.setCustomKey(entry.key, entry.value);
+        }
       }
+    } catch (_) {
+      // Firebase not initialized yet, skip Crashlytics
     }
   }
 }
