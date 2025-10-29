@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Google Sign-In Web Client ID (OAuth 2.0) -->
+    <string name="default_web_client_id">875756370813-21s1n5biqr59120uh5qjjkt4331s610o.apps.googleusercontent.com</string>
+</resources>

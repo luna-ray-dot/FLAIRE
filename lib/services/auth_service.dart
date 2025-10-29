@@ -17,6 +17,13 @@ class AuthService {
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
 
+  // Initialize Google Sign-In (call this before using Google Sign-In)
+  Future<void> _initializeGoogleSignIn() async {
+    await _googleSignIn.initialize(
+      serverClientId: '875756370813-21s1n5biqr59120uh5qjjkt4331s610o.apps.googleusercontent.com',
+    );
+  }
+
   // Security settings
   static const int _maxLoginAttempts = 5;
   static const Duration _lockoutDuration = Duration(minutes: 15);
@@ -369,6 +376,9 @@ class AuthService {
   // Google Sign-In with v7.2.0 API
   Future<firebase_auth.User?> signInWithGoogle() async {
     try {
+      // Initialize Google Sign-In first
+      await _initializeGoogleSignIn();
+
       // Authenticate with Google (shows sign-in UI)
       final googleUser = await _googleSignIn.authenticate(
         scopeHint: [
@@ -515,6 +525,9 @@ class AuthService {
     try {
       final firebase_auth.User? currentUser = _auth.currentUser;
       if (currentUser == null) throw Exception('No user logged in');
+
+      // Initialize Google Sign-In first
+      await _initializeGoogleSignIn();
 
       // Authenticate with Google
       final googleUser = await _googleSignIn.authenticate(
