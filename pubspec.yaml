@@ -160,6 +160,7 @@ flutter:
   uses-material-design: true
 
   assets:
+    - .env.development
     - assets/images/
     - assets/icons/
     - assets/animations/
