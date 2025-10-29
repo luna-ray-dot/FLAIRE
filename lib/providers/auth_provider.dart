@@ -29,7 +29,23 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // Listen to auth state changes
+      // Check current user first (synchronously)
+      final currentFirebaseUser = _authService.currentUser;
+      if (currentFirebaseUser != null) {
+        await currentFirebaseUser.reload();
+        _isEmailVerified = currentFirebaseUser.emailVerified;
+        final result = await _authService.getUserData(currentFirebaseUser.uid);
+        _user = result.isSuccess ? result.data : null;
+      } else {
+        _user = null;
+        _isEmailVerified = false;
+      }
+
+      // Set loading to false immediately after initial check
+      _isLoading = false;
+      notifyListeners();
+
+      // Listen to auth state changes for future updates
       _authService.authStateChanges.listen((firebaseUser) async {
         if (firebaseUser != null) {
           // Check email verification status
@@ -42,7 +58,6 @@ class AuthProvider extends ChangeNotifier {
           _user = null;
           _isEmailVerified = false;
         }
-        _isLoading = false;
         notifyListeners();
       });
     } catch (e) {

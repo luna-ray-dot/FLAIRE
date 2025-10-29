@@ -287,6 +287,13 @@ service cloud.firestore {
       allow update, delete: if false; // Error logs are immutable
     }
     
+    // Security events - users can write their own, admins can read all
+    match /security_events/{eventId} {
+      allow read: if isAdmin() || (isAuthenticated() && resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated();
+      allow update, delete: if false; // Security events are immutable
+    }
+    
     // ============================================================================
     // CEAT (Cognitive-Emotional Adaptive Tutoring)
     // ============================================================================

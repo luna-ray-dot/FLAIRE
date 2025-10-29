@@ -20,7 +20,8 @@ class AuthService {
   // Initialize Google Sign-In (call this before using Google Sign-In)
   Future<void> _initializeGoogleSignIn() async {
     await _googleSignIn.initialize(
-      serverClientId: '875756370813-21s1n5biqr59120uh5qjjkt4331s610o.apps.googleusercontent.com',
+      serverClientId:
+          '875756370813-21s1n5biqr59120uh5qjjkt4331s610o.apps.googleusercontent.com',
     );
   }
 

@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../auth/login_screen.dart';
+import '../auth/email_verification_screen.dart';
 import '../onboarding/optimized_onboarding_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 
@@ -117,7 +118,27 @@ class _SplashScreenState extends State<SplashScreen>
     if (mounted) {
       if (authProvider.isAuthenticated) {
         final user = authProvider.user;
-        if (user != null && user.onboardingCompleted) {
+
+        // Check if email is verified first (for email/password accounts)
+        if (!authProvider.isEmailVerified && user?.email != null) {
+          // User is authenticated but email not verified - go to verification screen
+          Navigator.pushReplacement(
+            context,
+            PageRouteBuilder(
+              pageBuilder: (context, animation, secondaryAnimation) =>
+                  const EmailVerificationScreen(),
+              transitionsBuilder:
+                  (context, animation, secondaryAnimation, child) {
+                return FadeTransition(
+                  opacity: animation,
+                  child: child,
+                );
+              },
+              transitionDuration: const Duration(milliseconds: 800),
+            ),
+          );
+        } else if (user != null && user.onboardingCompleted) {
+          // Email verified and onboarding completed - go to dashboard
           Navigator.pushReplacement(
             context,
             PageRouteBuilder(
@@ -134,6 +155,7 @@ class _SplashScreenState extends State<SplashScreen>
             ),
           );
         } else {
+          // Email verified but onboarding not completed - go to onboarding
           Navigator.pushReplacement(
             context,
             PageRouteBuilder(

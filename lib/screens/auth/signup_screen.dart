@@ -31,6 +31,7 @@ class _SignupScreenState extends State<SignupScreen> {
   bool _obscurePassword = true;
   bool _obscureConfirmPassword = true;
   bool _agreeToTerms = false;
+  bool _isAuthenticating = false;
 
   @override
   void dispose() {
@@ -54,53 +55,70 @@ class _SignupScreenState extends State<SignupScreen> {
       return;
     }
 
-    final authProvider = context.read<AuthProvider>();
+    setState(() => _isAuthenticating = true);
 
-    final result = await authProvider.signUp(
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
-      displayName: _nameController.text.trim(),
-    );
+    try {
+      final authProvider = context.read<AuthProvider>();
 
-    if (result == null) {
-      if (mounted) {
-        AppRouter.pushNamedAndRemoveUntil(
-          context,
-          AppRouter.onboardingRoute,
-        );
+      final result = await authProvider.signUp(
+        email: _emailController.text.trim(),
+        password: _passwordController.text,
+        displayName: _nameController.text.trim(),
+      );
+
+      if (result == null) {
+        if (mounted) {
+          // Navigate to email verification screen after successful signup
+          AppRouter.pushNamedAndRemoveUntil(
+            context,
+            AppRouter.emailVerificationRoute,
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result),
+              backgroundColor: AppTheme.errorColor,
+            ),
+          );
+        }
       }
-    } else {
+    } finally {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
+        setState(() => _isAuthenticating = false);
       }
     }
   }
 
   Future<void> _handleGoogleSignUp() async {
-    final authProvider = context.read<AuthProvider>();
+    setState(() => _isAuthenticating = true);
 
-    final result = await authProvider.signInWithGoogle();
+    try {
+      final authProvider = context.read<AuthProvider>();
 
-    if (result == null) {
-      if (mounted) {
-        AppRouter.pushNamedAndRemoveUntil(
-          context,
-          AppRouter.onboardingRoute,
-        );
+      final result = await authProvider.signInWithGoogle();
+
+      if (result == null) {
+        if (mounted) {
+          AppRouter.pushNamedAndRemoveUntil(
+            context,
+            AppRouter.onboardingRoute,
+          );
+        }
+      } else {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(result),
+              backgroundColor: AppTheme.errorColor,
+            ),
+          );
+        }
       }
-    } else {
+    } finally {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(result),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
+        setState(() => _isAuthenticating = false);
       }
     }
   }
@@ -369,30 +387,29 @@ class _SignupScreenState extends State<SignupScreen> {
                       const SizedBox(height: AppTheme.spacingXL),
 
                       // Sign Up Button with Glass Design
-                      Consumer<AuthProvider>(
-                        builder: (context, authProvider, child) {
-                          return authProvider.isLoading
-                              ? Center(
-                                  child: CircularProgressIndicator(
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                      Colors.white,
-                                    ),
+                      GlassButton(
+                        onPressed: _isAuthenticating ? () {} : _handleSignUp,
+                        padding: const EdgeInsets.symmetric(
+                          vertical: AppTheme.spacingM,
+                        ),
+                        child: _isAuthenticating
+                            ? SizedBox(
+                                height: 24,
+                                width: 24,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white,
                                   ),
-                                )
-                              : GlassButton(
-                                  onPressed: _handleSignUp,
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: AppTheme.spacingM,
-                                  ),
-                                  child: Text(
-                                    'Create Account',
-                                    style: glassTextStyle(
-                                      ResponsiveTypography.label1(context),
-                                      color: Colors.white,
-                                    ),
-                                  ),
-                                );
-                        },
+                                ),
+                              )
+                            : Text(
+                                'Create Account',
+                                style: glassTextStyle(
+                                  ResponsiveTypography.label1(context),
+                                  color: Colors.white,
+                                ),
+                              ),
                       ),
 
                       const SizedBox(height: AppTheme.spacingL),
@@ -427,13 +444,22 @@ class _SignupScreenState extends State<SignupScreen> {
                       const SizedBox(height: AppTheme.spacingL),
 
                       // Google Sign Up Button
-                      SocialLoginButton(
-                        onPressed: _handleGoogleSignUp,
-                        text: 'Continue with Google',
-                        icon: Icons.g_mobiledata,
-                        backgroundColor: Colors.white,
-                        textColor: AppTheme.textPrimary,
-                        borderColor: AppTheme.borderColor,
+                      Opacity(
+                        opacity: _isAuthenticating ? 0.5 : 1.0,
+                        child: SocialLoginButton(
+                          onPressed: () {
+                            if (!_isAuthenticating) {
+                              _handleGoogleSignUp();
+                            }
+                          },
+                          text: _isAuthenticating
+                              ? 'Signing up...'
+                              : 'Continue with Google',
+                          icon: Icons.g_mobiledata,
+                          backgroundColor: Colors.white,
+                          textColor: AppTheme.textPrimary,
+                          borderColor: AppTheme.borderColor,
+                        ),
                       ),
 
                       const SizedBox(height: AppTheme.spacingM),
