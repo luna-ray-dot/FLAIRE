@@ -208,12 +208,13 @@ class EnvironmentConfig {
       firebaseApiKey;
       firebaseAuthDomain;
       firebaseStorageBucket;
-      
+
       // Log warnings for optional services
       if (openAIApiKey.isEmpty && isDevelopment) {
-        debugPrint('⚠️ Warning: OPENAI_API_KEY not set. AI features will be limited.');
+        debugPrint(
+            '⚠️ Warning: OPENAI_API_KEY not set. AI features will be limited.');
       }
-      
+
       debugPrint('✅ Environment configuration validated successfully');
     } catch (e) {
       debugPrint('❌ Environment configuration validation failed: $e');
