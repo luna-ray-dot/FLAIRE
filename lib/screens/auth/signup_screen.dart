@@ -464,11 +464,14 @@ class _SignupScreenState extends State<SignupScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            'Already have an account? ',
-                            style: glassTextStyle(
-                              ResponsiveTypography.body2(context),
-                              color: Colors.white.withValues(alpha: 0.9),
+                          Flexible(
+                            child: Text(
+                              'Already have an account? ',
+                              style: glassTextStyle(
+                                ResponsiveTypography.body2(context),
+                                color: Colors.white.withValues(alpha: 0.9),
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           GlassTextButton(
