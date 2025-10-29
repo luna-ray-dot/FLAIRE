@@ -663,7 +663,13 @@ class IntegrationService {
 
   Future<Result<bool>> deleteDocument(String documentId) async {
     try {
-      // Deletion not implemented in DatabaseService; return success stub
+      // Use database service to delete the document
+      final result = await _databaseService.deleteDocument(documentId);
+
+      if (result.isError) {
+        return Result.error(result.errorMessage ?? 'Failed to delete document');
+      }
+
       return Result.success(true);
     } catch (e) {
       _errorHandler.handleError(e, context: 'deleteDocument');
@@ -735,7 +741,15 @@ class IntegrationService {
     required Map<String, dynamic> updates,
   }) async {
     try {
-      // Stub success; can be wired to a timetable collection
+      final result = await _databaseService.updateTimetableSession(
+        sessionId: sessionId,
+        updates: updates,
+      );
+
+      if (result.isError) {
+        return Result.error(result.errorMessage ?? 'Failed to update session');
+      }
+
       return Result.success(true);
     } catch (e) {
       _errorHandler.handleError(e, context: 'updateSession');
@@ -895,7 +909,16 @@ class IntegrationService {
     required String status,
   }) async {
     try {
-      // Stub success
+      final result = await _databaseService.updateQuestionStatus(
+        questionId: questionId,
+        status: status,
+      );
+
+      if (result.isError) {
+        return Result.error(
+            result.errorMessage ?? 'Failed to update question status');
+      }
+
       return Result.success(true);
     } catch (e) {
       _errorHandler.handleError(e, context: 'updateQuestionStatus');

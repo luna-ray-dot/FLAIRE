@@ -476,25 +476,139 @@ class OfflineService {
     return size;
   }
 
-  /// Stub: Download content for offline. Returns counts for UI messaging.
+  /// Download content for offline access (flashcards, documents, etc.)
   Future<Map<String, dynamic>> downloadContentForOffline({
     required String userId,
     required List<String> subjectIds,
   }) async {
     try {
-      // Placeholder implementation: integrate with real download pipeline later
       Logger.info(
-          'Requested offline download for user=$userId subjects=${subjectIds.length}');
+          'Starting offline download for user=$userId subjects=${subjectIds.length}');
+
+      int totalFlashcards = 0;
+      int totalDocuments = 0;
+      int totalNotes = 0;
+
+      for (final subjectId in subjectIds) {
+        // Download flashcards for this subject
+        final flashcardsResult = await _downloadFlashcards(userId, subjectId);
+        totalFlashcards += flashcardsResult;
+
+        // Download study materials/documents
+        final documentsResult = await _downloadDocuments(userId, subjectId);
+        totalDocuments += documentsResult;
+
+        // Download notes
+        final notesResult = await _downloadNotes(userId, subjectId);
+        totalNotes += notesResult;
+      }
+
+      Logger.info(
+          'Offline download complete: $totalFlashcards flashcards, $totalDocuments documents, $totalNotes notes');
+
       return {
         'success': true,
-        'totalFlashcards': 0,
-        'totalDocuments': 0,
+        'totalFlashcards': totalFlashcards,
+        'totalDocuments': totalDocuments,
+        'totalNotes': totalNotes,
+        'totalSubjects': subjectIds.length,
       };
     } catch (e) {
+      Logger.error('Offline download failed: $e');
       return {
         'success': false,
         'error': e.toString(),
       };
+    }
+  }
+
+  /// Download flashcards for a subject
+  Future<int> _downloadFlashcards(String userId, String subjectId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: subjectId)
+          .get();
+
+      int count = 0;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        await _studyDataBox.put(
+          'flashcard_${doc.id}',
+          {
+            'id': doc.id,
+            ...data,
+            'downloadedAt': DateTime.now().toIso8601String(),
+          },
+        );
+        count++;
+      }
+
+      return count;
+    } catch (e) {
+      Logger.error('Failed to download flashcards: $e');
+      return 0;
+    }
+  }
+
+  /// Download documents for a subject
+  Future<int> _downloadDocuments(String userId, String subjectId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('documents')
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: subjectId)
+          .get();
+
+      int count = 0;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        await _studyDataBox.put(
+          'document_${doc.id}',
+          {
+            'id': doc.id,
+            ...data,
+            'downloadedAt': DateTime.now().toIso8601String(),
+          },
+        );
+        count++;
+      }
+
+      return count;
+    } catch (e) {
+      Logger.error('Failed to download documents: $e');
+      return 0;
+    }
+  }
+
+  /// Download notes for a subject
+  Future<int> _downloadNotes(String userId, String subjectId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('notes')
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: subjectId)
+          .get();
+
+      int count = 0;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        await _studyDataBox.put(
+          'note_${doc.id}',
+          {
+            'id': doc.id,
+            ...data,
+            'downloadedAt': DateTime.now().toIso8601String(),
+          },
+        );
+        count++;
+      }
+
+      return count;
+    } catch (e) {
+      Logger.error('Failed to download notes: $e');
+      return 0;
     }
   }
 

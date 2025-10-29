@@ -567,13 +567,16 @@ class _MarketplacePDFViewerScreenState
                                           begin: Alignment.topLeft,
                                           end: Alignment.bottomRight,
                                           colors: [
-                                            Colors.white.withValues(alpha: 0.15),
-                                            Colors.white.withValues(alpha: 0.05),
+                                            Colors.white
+                                                .withValues(alpha: 0.15),
+                                            Colors.white
+                                                .withValues(alpha: 0.05),
                                           ],
                                         ),
                                         borderRadius: BorderRadius.circular(16),
                                         border: Border.all(
-                                          color: Colors.white.withValues(alpha: 0.2),
+                                          color: Colors.white
+                                              .withValues(alpha: 0.2),
                                           width: 1.5,
                                         ),
                                       ),

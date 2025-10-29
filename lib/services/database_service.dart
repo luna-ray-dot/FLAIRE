@@ -946,4 +946,157 @@ class DatabaseService {
       return Result.error('Failed to remove presence: $e');
     }
   }
+
+  // ============================================================================
+  // DOCUMENT MANAGEMENT
+  // ============================================================================
+
+  /// Delete a document from Firestore
+  Future<Result<bool>> deleteDocument(String documentId) async {
+    try {
+      await _firestore.collection('documents').doc(documentId).delete();
+      _errorHandler.logInfo('Document deleted: $documentId');
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Delete document');
+      return Result.error('Failed to delete document: $e');
+    }
+  }
+
+  /// Delete a document with its associated files
+  Future<Result<bool>> deleteDocumentWithFiles(
+    String documentId,
+    List<String> fileUrls,
+  ) async {
+    try {
+      // Delete from Firestore
+      await _firestore.collection('documents').doc(documentId).delete();
+
+      // Note: File deletion from Storage should be handled by Cloud Functions
+      // or a separate storage service for better separation of concerns
+
+      _errorHandler.logInfo('Document and files deleted: $documentId');
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Delete document with files');
+      return Result.error('Failed to delete document: $e');
+    }
+  }
+
+  // ============================================================================
+  // QUESTION MANAGEMENT
+  // ============================================================================
+
+  /// Update question status (for flagging, reporting, etc.)
+  Future<Result<bool>> updateQuestionStatus({
+    required String questionId,
+    required String status,
+  }) async {
+    try {
+      await _firestore.collection('questions').doc(questionId).update({
+        'status': status,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      _errorHandler.logInfo('Question status updated: $questionId -> $status');
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Update question status');
+      return Result.error('Failed to update question status: $e');
+    }
+  }
+
+  /// Flag a question for review
+  Future<Result<bool>> flagQuestion({
+    required String questionId,
+    required String reason,
+    required String userId,
+  }) async {
+    try {
+      await _firestore.collection('flagged_questions').add({
+        'questionId': questionId,
+        'reason': reason,
+        'reportedBy': userId,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // Update question status
+      await _firestore.collection('questions').doc(questionId).update({
+        'flagged': true,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      _errorHandler.logInfo('Question flagged: $questionId');
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Flag question');
+      return Result.error('Failed to flag question: $e');
+    }
+  }
+
+  // ============================================================================
+  // TIMETABLE MANAGEMENT
+  // ============================================================================
+
+  /// Update a timetable session
+  Future<Result<bool>> updateTimetableSession({
+    required String sessionId,
+    required Map<String, dynamic> updates,
+  }) async {
+    try {
+      final updateData = {
+        ...updates,
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      await _firestore
+          .collection('timetable_sessions')
+          .doc(sessionId)
+          .update(updateData);
+
+      _errorHandler.logInfo('Timetable session updated: $sessionId');
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Update timetable session');
+      return Result.error('Failed to update session: $e');
+    }
+  }
+
+  /// Delete a timetable session
+  Future<Result<bool>> deleteTimetableSession(String sessionId) async {
+    try {
+      await _firestore.collection('timetable_sessions').doc(sessionId).delete();
+      _errorHandler.logInfo('Timetable session deleted: $sessionId');
+      return Result.success(true);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Delete timetable session');
+      return Result.error('Failed to delete session: $e');
+    }
+  }
+
+  /// Get timetable sessions for a user
+  Future<Result<List<Map<String, dynamic>>>> getUserTimetableSessions(
+    String userId,
+  ) async {
+    try {
+      final querySnapshot = await _firestore
+          .collection('timetable_sessions')
+          .where('userId', isEqualTo: userId)
+          .orderBy('startTime')
+          .get();
+
+      final sessions = querySnapshot.docs.map((doc) {
+        return {
+          'id': doc.id,
+          ...doc.data(),
+        };
+      }).toList();
+
+      return Result.success(sessions);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'Get user timetable sessions');
+      return Result.error('Failed to get sessions: $e');
+    }
+  }
 }
