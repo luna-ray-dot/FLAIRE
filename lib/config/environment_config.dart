@@ -99,11 +99,10 @@ class EnvironmentConfig {
   // Security Configuration
   static String get encryptionKey {
     final key = const String.fromEnvironment('ENCRYPTION_KEY');
-    if (key.isNotEmpty && key.length == 32) return key;
+    if (key.isNotEmpty) return key;
     final de = dotenv.env['ENCRYPTION_KEY'] ?? '';
-    if (de.isNotEmpty && de.length == 32) return de;
-    throw Exception(
-        'ENCRYPTION_KEY environment variable must be exactly 32 characters');
+    if (de.isNotEmpty) return de;
+    throw Exception('ENCRYPTION_KEY environment variable is required');
   }
 
   static String get jwtSecret {
@@ -204,16 +203,21 @@ class EnvironmentConfig {
   // Validation
   static void validate() {
     try {
-      // Validate required environment variables
+      // Validate only critical environment variables needed for app startup
       firebaseProjectId;
       firebaseApiKey;
       firebaseAuthDomain;
       firebaseStorageBucket;
-      openAIApiKey;
-      encryptionKey;
-      jwtSecret;
+      
+      // Log warnings for optional services
+      if (openAIApiKey.isEmpty && isDevelopment) {
+        debugPrint('⚠️ Warning: OPENAI_API_KEY not set. AI features will be limited.');
+      }
+      
+      debugPrint('✅ Environment configuration validated successfully');
     } catch (e) {
-      throw Exception('Environment configuration validation failed: $e');
+      debugPrint('❌ Environment configuration validation failed: $e');
+      rethrow;
     }
   }
 }
