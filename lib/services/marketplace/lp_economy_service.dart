@@ -118,7 +118,8 @@ class LPEconomyService {
 
       // Play success sound
       if (playSound) {
-        await _playSound('coin_collect.mp3');
+        await _playSound(
+            'achievement/xp_gain.mp3'); // Using existing xp_gain sound for LP collect
       }
 
       // Show notification
@@ -196,7 +197,8 @@ class LPEconomyService {
 
       // Play spend sound
       if (playSound) {
-        await _playSound('coin_spend.mp3');
+        await _playSound(
+            'ui/button_confirm.mp3'); // Using existing button_confirm sound for LP spend
       }
 
       Logger.info('User $userId spent $amount LP successfully');
