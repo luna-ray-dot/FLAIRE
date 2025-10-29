@@ -263,25 +263,31 @@ class _LoginScreenState extends State<LoginScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Row(
-                            children: [
-                              MicroInteractions.smoothToggle(
-                                value: _rememberMe,
-                                onChanged: (value) {
-                                  setState(() {
-                                    _rememberMe = value;
-                                  });
-                                },
-                              ),
-                              const SizedBox(width: AppTheme.spacingS),
-                              Text(
-                                'Remember me',
-                                style: glassTextStyle(
-                                  ResponsiveTypography.body2(context),
-                                  color: Colors.white.withValues(alpha: 0.9),
+                          Flexible(
+                            child: Row(
+                              children: [
+                                MicroInteractions.smoothToggle(
+                                  value: _rememberMe,
+                                  onChanged: (value) {
+                                    setState(() {
+                                      _rememberMe = value;
+                                    });
+                                  },
                                 ),
-                              ),
-                            ],
+                                const SizedBox(width: AppTheme.spacingS),
+                                Flexible(
+                                  child: Text(
+                                    'Remember me',
+                                    style: glassTextStyle(
+                                      ResponsiveTypography.body2(context),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.9),
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           MicroInteractions.pressableScale(
                             onPressed: () {
