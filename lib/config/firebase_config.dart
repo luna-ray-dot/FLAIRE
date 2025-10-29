@@ -22,16 +22,26 @@ class FirebaseConfig {
   /// Initialize Firebase with all services
   static Future<void> initialize() async {
     try {
-      // Check if Firebase is already initialized (auto-initialized by Android/iOS)
+      // Try to get existing Firebase app (handles both auto-init and manual init)
       try {
         _app = Firebase.app();
-        print('✅ Firebase already initialized (auto-init)');
+        print('✅ Firebase already initialized (using existing instance)');
+      } on FirebaseException catch (e) {
+        // Firebase.app() throws if no app exists - try to initialize
+        if (e.code == 'core/no-app') {
+          _app = await Firebase.initializeApp(
+            options: DefaultFirebaseOptions.currentPlatform,
+          );
+          print('✅ Firebase manually initialized');
+        } else {
+          rethrow;
+        }
       } catch (e) {
-        // Firebase not initialized yet, initialize it manually
+        // Any other error, try manual initialization
         _app = await Firebase.initializeApp(
           options: DefaultFirebaseOptions.currentPlatform,
         );
-        print('✅ Firebase manually initialized');
+        print('✅ Firebase manually initialized (fallback)');
       }
 
       // Initialize services
