@@ -1,17 +1,21 @@
 import 'dart:async';
+import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/gradient_theme_provider.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/ui/glass_card.dart';
+import '../../config/responsive_typography.dart';
 
 /// Email verification screen shown after user registration
-/// Checks verification status periodically and allows resending email
+/// Matches the beautiful UI design of the login screen
 class EmailVerificationScreen extends StatefulWidget {
   const EmailVerificationScreen({super.key});
 
   @override
-  State<EmailVerificationScreen> createState() =>
-      _EmailVerificationScreenState();
+  State<EmailVerificationScreen> createState() => _EmailVerificationScreenState();
 }
 
 class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
@@ -62,10 +66,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
         if (mounted) {
           // Show success message
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('✅ Email verified successfully!'),
+            SnackBar(
+              content: const Text('✅ Email verified successfully!'),
               backgroundColor: Colors.green,
-              duration: Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppTheme.radiusL),
+              ),
             ),
           );
 
@@ -90,11 +97,9 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     if (_lastResendTime != null) {
       final timeSinceLastResend = DateTime.now().difference(_lastResendTime!);
       if (timeSinceLastResend < _resendCooldown) {
-        final remainingSeconds =
-            _resendCooldown.inSeconds - timeSinceLastResend.inSeconds;
+        final remainingSeconds = _resendCooldown.inSeconds - timeSinceLastResend.inSeconds;
         setState(() {
-          _statusMessage =
-              'Please wait $remainingSeconds seconds before resending';
+          _statusMessage = '⏳ Please wait $remainingSeconds seconds before resending';
         });
         return;
       }
@@ -148,9 +153,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       final isVerified = await authProvider.checkEmailVerified();
       if (!isVerified) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Email not verified yet. Please check your inbox.'),
+          SnackBar(
+            content: const Text('Email not verified yet. Please check your inbox.'),
             backgroundColor: Colors.orange,
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppTheme.radiusL),
+            ),
           ),
         );
       }
@@ -168,193 +177,339 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Widget build(BuildContext context) {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     final email = user?.email ?? 'your email';
+    final gradientProvider = context.watch<GradientThemeProvider>();
 
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Verify Your Email'),
-        automaticallyImplyLeading: false, // Remove back button
-        actions: [
-          TextButton.icon(
-            onPressed: _signOut,
-            icon: const Icon(Icons.logout, color: Colors.white),
-            label:
-                const Text('Sign Out', style: TextStyle(color: Colors.white)),
-          ),
-        ],
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                // Email icon
-                Container(
-                  padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color:
-                        Theme.of(context).primaryColor.withValues(alpha: 0.1),
-                    shape: BoxShape.circle,
-                  ),
-                  child: Icon(
-                    Icons.email_outlined,
-                    size: 80,
-                    color: Theme.of(context).primaryColor,
-                  ),
-                ),
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 500),
+        decoration: BoxDecoration(
+          gradient: gradientProvider.currentGradient, // Match login screen gradient
+        ),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(AppTheme.spacingL),
+              child: GlassCard(
+                margin: const EdgeInsets.symmetric(vertical: AppTheme.spacingXL),
+                padding: const EdgeInsets.all(AppTheme.spacingXL),
+                borderRadius: 28,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const SizedBox(height: AppTheme.spacingL),
 
-                const SizedBox(height: 32),
-
-                // Title
-                Text(
-                  'Check Your Email',
-                  style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                  textAlign: TextAlign.center,
-                ),
-
-                const SizedBox(height: 16),
-
-                // Instructions
-                Text(
-                  'We\'ve sent a verification link to:',
-                  style: Theme.of(context).textTheme.bodyLarge,
-                  textAlign: TextAlign.center,
-                ),
-
-                const SizedBox(height: 8),
-
-                // Email address
-                Text(
-                  email,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                        color: Theme.of(context).primaryColor,
-                      ),
-                  textAlign: TextAlign.center,
-                ),
-
-                const SizedBox(height: 24),
-
-                // Instructions
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Text(
-                    'Click the link in the email to verify your account. Once verified, you\'ll be automatically redirected.',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Colors.grey[600],
-                        ),
-                    textAlign: TextAlign.center,
-                  ),
-                ),
-
-                const SizedBox(height: 32),
-
-                // Status message
-                if (_statusMessage != null)
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    margin: const EdgeInsets.only(bottom: 16),
-                    decoration: BoxDecoration(
-                      color: _statusMessage!.startsWith('✅')
-                          ? Colors.green.withValues(alpha: 0.1)
-                          : Colors.orange.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: _statusMessage!.startsWith('✅')
-                            ? Colors.green
-                            : Colors.orange,
-                      ),
-                    ),
-                    child: Text(
-                      _statusMessage!,
-                      style: TextStyle(
-                        color: _statusMessage!.startsWith('✅')
-                            ? Colors.green[700]
-                            : Colors.orange[700],
-                        fontWeight: FontWeight.w500,
-                      ),
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-
-                // Checking status indicator
-                if (_isCheckingVerification)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 16),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    // Email Icon with Glass Effect (matching login screen style)
+                    Column(
                       children: [
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                            child: Container(
+                              width: 100,
+                              height: 100,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    Colors.white.withValues(alpha: 0.3),
+                                    Colors.white.withValues(alpha: 0.1),
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.3),
+                                  width: 2,
+                                ),
+                              ),
+                              child: const Icon(
+                                Icons.email_outlined,
+                                size: 50,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(height: AppTheme.spacingL),
+                        
+                        // Title with gradient text
+                        AppTheme.gradientText(
+                          'Verify Your Email',
+                          style: ResponsiveTypography.headline1(context),
+                        ),
+                        const SizedBox(height: AppTheme.spacingS),
+                        
+                        // Subtitle
                         Text(
-                          'Checking verification status...',
-                          style: TextStyle(color: Colors.grey[600]),
+                          'We\'ve sent a verification link to:',
+                          style: glassTextStyle(
+                            ResponsiveTypography.body1(context),
+                            color: Colors.white.withValues(alpha: 0.9),
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                        const SizedBox(height: AppTheme.spacingS),
+                        
+                        // Email address with gradient
+                        AppTheme.gradientText(
+                          email,
+                          style: ResponsiveTypography.headline3(context).copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
                       ],
                     ),
-                  ),
 
-                // Manual check button
-                OutlinedButton.icon(
-                  onPressed:
-                      _isCheckingVerification ? null : _manualCheckVerification,
-                  icon: const Icon(Icons.refresh),
-                  label: const Text('Check Status Now'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 32, vertical: 16),
-                  ),
-                ),
+                    const SizedBox(height: AppTheme.spacingXL),
 
-                const SizedBox(height: 16),
+                    // Instructions
+                    Container(
+                      padding: const EdgeInsets.all(AppTheme.spacingL),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Text(
+                        '💡 Click the link in your email to verify your account. Once verified, you\'ll be automatically redirected to continue.',
+                        style: glassTextStyle(
+                          ResponsiveTypography.body2(context),
+                          color: Colors.white.withValues(alpha: 0.95),
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
 
-                // Resend email button
-                ElevatedButton.icon(
-                  onPressed:
-                      _isResendingEmail ? null : _resendVerificationEmail,
-                  icon: _isResendingEmail
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(
-                            strokeWidth: 2,
-                            valueColor:
-                                AlwaysStoppedAnimation<Color>(Colors.white),
+                    const SizedBox(height: AppTheme.spacingXL),
+
+                    // Status message
+                    if (_statusMessage != null)
+                      Container(
+                        padding: const EdgeInsets.all(AppTheme.spacingL),
+                        margin: const EdgeInsets.only(bottom: AppTheme.spacingL),
+                        decoration: BoxDecoration(
+                          color: _statusMessage!.startsWith('✅')
+                              ? Colors.green.withValues(alpha: 0.2)
+                              : _statusMessage!.startsWith('⏳')
+                                  ? Colors.blue.withValues(alpha: 0.2)
+                                  : Colors.orange.withValues(alpha: 0.2),
+                          borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                          border: Border.all(
+                            color: _statusMessage!.startsWith('✅')
+                                ? Colors.green.withValues(alpha: 0.5)
+                                : _statusMessage!.startsWith('⏳')
+                                    ? Colors.blue.withValues(alpha: 0.5)
+                                    : Colors.orange.withValues(alpha: 0.5),
+                            width: 1.5,
                           ),
-                        )
-                      : const Icon(Icons.send),
-                  label:
-                      Text(_isResendingEmail ? 'Sending...' : 'Resend Email'),
-                  style: ElevatedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(
-                        horizontal: 32, vertical: 16),
-                  ),
-                ),
+                        ),
+                        child: Text(
+                          _statusMessage!,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                            fontSize: 15,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
 
-                const SizedBox(height: 32),
+                    // Checking status indicator
+                    if (_isCheckingVerification)
+                      Container(
+                        padding: const EdgeInsets.all(AppTheme.spacingM),
+                        margin: const EdgeInsets.only(bottom: AppTheme.spacingL),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  Colors.white.withValues(alpha: 0.9),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Text(
+                              'Checking verification status...',
+                              style: glassTextStyle(
+                                ResponsiveTypography.body2(context),
+                                color: Colors.white.withValues(alpha: 0.9),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
 
-                // Help text
-                Text(
-                  'Didn\'t receive the email?',
-                  style: TextStyle(color: Colors.grey[600]),
+                    // Manual check button (glass style)
+                    GestureDetector(
+                      onTap: _isCheckingVerification ? null : _manualCheckVerification,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTheme.spacingXL,
+                          vertical: AppTheme.spacingL,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.white.withValues(alpha: 0.2),
+                              Colors.white.withValues(alpha: 0.1),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.3),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.refresh,
+                              color: Colors.white.withValues(alpha: 0.9),
+                            ),
+                            const SizedBox(width: AppTheme.spacingS),
+                            Text(
+                              'Check Status Now',
+                              style: glassTextStyle(
+                                ResponsiveTypography.label1(context),
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: AppTheme.spacingL),
+
+                    // Resend email button (primary glass button)
+                    GestureDetector(
+                      onTap: _isResendingEmail ? null : _resendVerificationEmail,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AppTheme.spacingXL,
+                          vertical: AppTheme.spacingL,
+                        ),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.white.withValues(alpha: 0.3),
+                              Colors.white.withValues(alpha: 0.15),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.4),
+                            width: 2,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.white.withValues(alpha: 0.1),
+                              blurRadius: 20,
+                              offset: const Offset(0, 10),
+                            ),
+                          ],
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            if (_isResendingEmail)
+                              SizedBox(
+                                width: 20,
+                                height: 20,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    Colors.white.withValues(alpha: 0.9),
+                                  ),
+                                ),
+                              )
+                            else
+                              const Icon(
+                                Icons.send,
+                                color: Colors.white,
+                              ),
+                            const SizedBox(width: AppTheme.spacingS),
+                            Text(
+                              _isResendingEmail ? 'Sending...' : 'Resend Verification Email',
+                              style: glassTextStyle(
+                                ResponsiveTypography.label1(context),
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: AppTheme.spacingXXL),
+
+                    // Help text
+                    Container(
+                      padding: const EdgeInsets.all(AppTheme.spacingL),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.05),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.15),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Text(
+                            'Didn\'t receive the email?',
+                            style: glassTextStyle(
+                              ResponsiveTypography.body2(context),
+                              color: Colors.white.withValues(alpha: 0.85),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: AppTheme.spacingS),
+                          Text(
+                            '• Check your spam folder\n• Make sure the email address is correct\n• Wait a few minutes and try resending',
+                            style: glassTextStyle(
+                              ResponsiveTypography.caption1(context),
+                              color: Colors.white.withValues(alpha: 0.7),
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    ),
+
+                    const SizedBox(height: AppTheme.spacingXL),
+
+                    // Sign out button
+                    TextButton.icon(
+                      onPressed: _signOut,
+                      icon: Icon(
+                        Icons.logout,
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                      label: Text(
+                        'Sign Out',
+                        style: glassTextStyle(
+                          ResponsiveTypography.body2(context),
+                          color: Colors.white.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ),
+
+                    const SizedBox(height: AppTheme.spacingL),
+                  ],
                 ),
-                const SizedBox(height: 8),
-                Text(
-                  '• Check your spam folder\n• Make sure the email address is correct\n• Wait a few minutes and try resending',
-                  style: TextStyle(
-                    color: Colors.grey[600],
-                    fontSize: 12,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ],
+              ),
             ),
           ),
         ),
