@@ -33,9 +33,12 @@ Future<void> main() async {
 
       // Validate environment configuration
       EnvironmentConfig.validate(); // can read from dotenv inside
+      print('✅ Environment validated');
 
       // Initialize Firebase FIRST - before using any Firebase services
+      print('🔄 Initializing Firebase...');
       await FirebaseConfig.initialize();
+      print('✅ Firebase initialized');
 
       // Set up Crashlytics AFTER Firebase initialization
       await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
