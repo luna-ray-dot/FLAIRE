@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
+import 'package:http/http.dart' as http;
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'package:open_file/open_file.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_note.dart';
 import '../../utils/logger.dart';
+import '../../utils/haptics_service.dart';
 import 'note_detail_screen.dart';
+import 'pdf_viewer_screen.dart';
 
 /// My Unlocked Notes Screen
 /// Shows all notes purchased/unlocked by the user
@@ -16,12 +22,14 @@ class MyUnlockedNotesScreen extends StatefulWidget {
 }
 
 class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
+  final HapticsService _haptics = HapticsService();
   bool _isLoading = true;
   List<MarketplaceNote> _unlockedNotes = [];
   List<MarketplaceNote> _filteredNotes = [];
   String _searchQuery = '';
   String _selectedSubject = 'All';
   String _sortBy = 'recent';
+  String? _downloadingNoteId;
 
   final List<String> _subjects = [
     'All',
@@ -90,6 +98,126 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
     }
   }
 
+  /// Open PDF in viewer
+  Future<void> _viewNote(MarketplaceNote note) async {
+    _haptics.lightImpact();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MarketplacePDFViewerScreen(
+          pdfUrl: note.fileUrl,
+          noteTitle: note.title,
+          noteId: note.id,
+        ),
+      ),
+    );
+  }
+
+  /// Download PDF to device
+  Future<void> _downloadNote(MarketplaceNote note) async {
+    setState(() => _downloadingNoteId = note.id);
+    _haptics.lightImpact();
+
+    try {
+      Logger.info('Downloading PDF: ${note.title}');
+
+      // Download file
+      final response = await http.get(Uri.parse(note.fileUrl));
+
+      if (response.statusCode == 200) {
+        // Get downloads directory
+        final Directory? downloadsDir = await getDownloadsDirectory();
+        String dirPath = downloadsDir?.path ?? '';
+
+        // Fallback to app documents directory if downloads not available
+        if (dirPath.isEmpty) {
+          final Directory appDocDir = await getApplicationDocumentsDirectory();
+          dirPath = '${appDocDir.path}/Downloads';
+          await Directory(dirPath).create(recursive: true);
+        }
+
+        // Clean filename
+        final cleanTitle = note.title.replaceAll(RegExp(r'[^\w\s-]'), '');
+        final fileName = '$cleanTitle.pdf';
+        final filePath = '$dirPath/$fileName';
+
+        // Save file
+        final file = File(filePath);
+        await file.writeAsBytes(response.bodyBytes);
+
+        _haptics.success();
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const Icon(Icons.check_circle, color: Colors.white),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Text('Download Complete! 📥',
+                            style: TextStyle(fontWeight: FontWeight.bold)),
+                        Text('Saved to: Downloads/$fileName',
+                            style: const TextStyle(fontSize: 12)),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: Colors.green,
+              duration: const Duration(seconds: 4),
+              action: SnackBarAction(
+                label: 'OPEN',
+                textColor: Colors.white,
+                onPressed: () async {
+                  try {
+                    await OpenFile.open(filePath);
+                  } catch (e) {
+                    Logger.error('Error opening file: $e');
+                  }
+                },
+              ),
+            ),
+          );
+        }
+
+        Logger.info('PDF downloaded successfully to: $filePath');
+      } else {
+        throw Exception('Failed to download: ${response.statusCode}');
+      }
+    } catch (e) {
+      Logger.error('Error downloading PDF: $e');
+      _haptics.error();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Download failed: ${e.toString()}'),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _downloadingNoteId = null);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -107,7 +235,10 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Colors.deepPurple.withValues(alpha: 0.3), Colors.black],
+                colors: [
+                  Colors.deepPurple.withValues(alpha: 0.3),
+                  Colors.black
+                ],
               ),
             ),
           ),
@@ -167,7 +298,8 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Search unlocked notes...',
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                hintStyle:
+                    TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                 border: InputBorder.none,
                 icon: const Icon(Icons.search, color: Colors.white70),
                 suffixIcon: _searchQuery.isNotEmpty
@@ -268,15 +400,10 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
   }
 
   Widget _buildNoteCard(MarketplaceNote note) {
+    final isDownloading = _downloadingNoteId == note.id;
+
     return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => NoteDetailScreen(note: note),
-          ),
-        );
-      },
+      onTap: () => _viewNote(note),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(16),
         child: BackdropFilter(
@@ -306,14 +433,27 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
                     children: [
                       const Icon(Icons.check_circle,
                           color: Colors.green, size: 20),
-                      Container(
-                        padding: const EdgeInsets.all(6),
-                        decoration: BoxDecoration(
-                          color: Colors.blue.withValues(alpha: 0.3),
-                          borderRadius: BorderRadius.circular(8),
+                      GestureDetector(
+                        onTap: () => _downloadNote(note),
+                        child: Container(
+                          padding: const EdgeInsets.all(6),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withValues(alpha: 0.3),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: isDownloading
+                              ? const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor:
+                                        AlwaysStoppedAnimation(Colors.blue),
+                                  ),
+                                )
+                              : const Icon(Icons.download,
+                                  color: Colors.blue, size: 16),
                         ),
-                        child: const Icon(Icons.download,
-                            color: Colors.blue, size: 16),
                       ),
                     ],
                   ),
@@ -395,16 +535,16 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
             _searchQuery.isEmpty && _selectedSubject == 'All'
                 ? 'No unlocked notes yet'
                 : 'No notes found',
-            style:
-                TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 18),
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6), fontSize: 18),
           ),
           const SizedBox(height: 8),
           Text(
             _searchQuery.isEmpty && _selectedSubject == 'All'
                 ? 'Purchase notes from the marketplace to access them here'
                 : 'Try adjusting your filters',
-            style:
-                TextStyle(color: Colors.white.withValues(alpha: 0.4), fontSize: 14),
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.4), fontSize: 14),
             textAlign: TextAlign.center,
           ),
         ],

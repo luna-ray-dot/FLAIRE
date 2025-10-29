@@ -7,6 +7,7 @@ import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
+import 'pdf_viewer_screen.dart';
 
 /// Note Detail Screen
 /// Full preview of a marketplace note with purchase option
@@ -23,12 +24,40 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   final HapticsService _haptics = HapticsService();
   bool _isUnlocking = false;
   bool _isLoadingRatings = true;
+  bool _isCheckingUnlock = true;
+  bool _hasUnlocked = false;
   List<NoteRating> _ratings = [];
 
   @override
   void initState() {
     super.initState();
     _loadRatings();
+    _checkUnlockStatus();
+  }
+
+  Future<void> _checkUnlockStatus() async {
+    try {
+      final userId = Provider.of<String?>(context, listen: false);
+      if (userId == null) {
+        setState(() => _isCheckingUnlock = false);
+        return;
+      }
+
+      final marketplaceService =
+          Provider.of<MarketplaceService>(context, listen: false);
+      final hasUnlocked = await marketplaceService.hasUnlockedNote(
+        userId,
+        widget.note.id,
+      );
+
+      setState(() {
+        _hasUnlocked = hasUnlocked;
+        _isCheckingUnlock = false;
+      });
+    } catch (e) {
+      Logger.error('Error checking unlock status: $e');
+      setState(() => _isCheckingUnlock = false);
+    }
   }
 
   Future<void> _loadRatings() async {
@@ -45,6 +74,21 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       Logger.error('Error loading ratings: $e');
       setState(() => _isLoadingRatings = false);
     }
+  }
+
+  Future<void> _viewPDF() async {
+    _haptics.lightImpact();
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MarketplacePDFViewerScreen(
+          pdfUrl: widget.note.fileUrl,
+          noteTitle: widget.note.title,
+          noteId: widget.note.id,
+        ),
+      ),
+    );
   }
 
   Future<void> _unlockNote() async {
@@ -834,80 +878,115 @@ ${widget.note.description}
           ),
           child: SafeArea(
             top: false,
-            child: Row(
-              children: [
-                // Price
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'Price',
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.6),
-                        fontSize: 12,
-                      ),
-                    ),
-                    Row(
-                      children: [
-                        const Icon(Icons.stars, color: Colors.amber, size: 20),
-                        const SizedBox(width: 6),
-                        Text(
-                          '${widget.note.priceLP} LP',
-                          style: const TextStyle(
-                            color: Colors.amber,
-                            fontSize: 24,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 20),
+            child:
+                _hasUnlocked ? _buildViewPDFButton() : _buildPurchaseButton(),
+          ),
+        ),
+      ),
+    );
+  }
 
-                // Unlock Button
-                Expanded(
-                  child: ElevatedButton(
-                    onPressed: _isUnlocking ? null : _unlockNote,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: Colors.blue,
-                      padding: const EdgeInsets.symmetric(vertical: 16),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      elevation: 0,
-                    ),
-                    child: _isUnlocking
-                        ? const SizedBox(
-                            height: 20,
-                            width: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              valueColor: AlwaysStoppedAnimation(Colors.white),
-                            ),
-                          )
-                        : Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: const [
-                              Icon(Icons.lock_open, size: 20),
-                              SizedBox(width: 8),
-                              Text(
-                                'Unlock Note',
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                ),
-                              ),
-                            ],
-                          ),
+  Widget _buildViewPDFButton() {
+    return ElevatedButton(
+      onPressed: _viewPDF,
+      style: ElevatedButton.styleFrom(
+        backgroundColor: Colors.green,
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 0,
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: const [
+          Icon(Icons.picture_as_pdf, size: 24),
+          SizedBox(width: 12),
+          Text(
+            'View PDF',
+            style: TextStyle(
+              fontSize: 18,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          SizedBox(width: 8),
+          Icon(Icons.check_circle, size: 20),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPurchaseButton() {
+    return Row(
+      children: [
+        // Price
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Price',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6),
+                fontSize: 12,
+              ),
+            ),
+            Row(
+              children: [
+                const Icon(Icons.stars, color: Colors.amber, size: 20),
+                const SizedBox(width: 6),
+                Text(
+                  '${widget.note.priceLP} LP',
+                  style: const TextStyle(
+                    color: Colors.amber,
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ],
             ),
+          ],
+        ),
+        const SizedBox(width: 20),
+
+        // Unlock Button
+        Expanded(
+          child: ElevatedButton(
+            onPressed: _isUnlocking ? null : _unlockNote,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.blue,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+              ),
+              elevation: 0,
+            ),
+            child: _isUnlocking
+                ? const SizedBox(
+                    height: 20,
+                    width: 20,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      valueColor: AlwaysStoppedAnimation(Colors.white),
+                    ),
+                  )
+                : Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: const [
+                      Icon(Icons.lock_open, size: 20),
+                      SizedBox(width: 8),
+                      Text(
+                        'Unlock Note',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         ),
-      ),
+      ],
     );
   }
 
