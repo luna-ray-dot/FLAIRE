@@ -259,11 +259,14 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Text(
-                            'Remember your password? ',
-                            style: glassTextStyle(
-                              ResponsiveTypography.body2(context),
-                              color: Colors.white.withValues(alpha: 0.9),
+                          Flexible(
+                            child: Text(
+                              'Remember your password? ',
+                              style: glassTextStyle(
+                                ResponsiveTypography.body2(context),
+                                color: Colors.white.withValues(alpha: 0.9),
+                              ),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
                           GlassTextButton(
