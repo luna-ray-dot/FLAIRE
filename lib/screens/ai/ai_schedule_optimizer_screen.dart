@@ -866,7 +866,8 @@ class _AIScheduleOptimizerScreenState extends State<AIScheduleOptimizerScreen>
       ),
       value: value,
       onChanged: (val) {},
-      activeColor: const Color(0xFF667eea),
+      activeTrackColor: const Color(0xFF667eea),
+      activeThumbColor: Colors.white,
     );
   }
 }

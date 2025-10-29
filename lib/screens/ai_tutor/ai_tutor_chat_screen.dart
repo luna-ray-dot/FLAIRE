@@ -14,7 +14,6 @@ import '../../providers/study_provider.dart';
 import '../../models/chat_message.dart';
 import '../../models/group_message.dart';
 import '../../widgets/animations/animated_card.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../profile/live_chat_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
@@ -331,6 +330,296 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
     final gradientProvider = context.watch<GradientThemeProvider>();
 
     return Scaffold(
+      extendBodyBehindAppBar: true,
+      appBar: PreferredSize(
+        preferredSize: const Size.fromHeight(70),
+        child: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.1),
+                Colors.white.withValues(alpha: 0.05),
+              ],
+            ),
+            border: Border(
+              bottom: BorderSide(
+                color: Colors.white.withValues(alpha: 0.2),
+                width: 1,
+              ),
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+            ],
+          ),
+          child: SafeArea(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Row(
+                children: [
+                  // Back button
+                  Container(
+                    decoration: BoxDecoration(
+                      gradient: AppTheme.primaryGradient,
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: () => Navigator.pop(context),
+                        borderRadius: BorderRadius.circular(12),
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.arrow_back_ios_new,
+                            color: Colors.white,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ).animate().fadeIn(duration: 300.ms).scale(delay: 100.ms),
+
+                  const SizedBox(width: 12),
+
+                  // AI Avatar with glow
+                  Container(
+                    padding: const EdgeInsets.all(2),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: AppTheme.primaryGradient,
+                      boxShadow: [
+                        BoxShadow(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.5),
+                          blurRadius: 12,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.1),
+                      ),
+                      child: const Icon(
+                        Icons.auto_awesome,
+                        color: Colors.white,
+                        size: 24,
+                      ),
+                    ),
+                  )
+                      .animate()
+                      .fadeIn(duration: 300.ms)
+                      .scale(delay: 150.ms)
+                      .then()
+                      .shimmer(
+                          duration: 2000.ms,
+                          color: Colors.white.withValues(alpha: 0.3)),
+
+                  const SizedBox(width: 12),
+
+                  // Title
+                  Expanded(
+                    child: GestureDetector(
+                      onTap: _canRename ? _renameConversation : null,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            _conversationTitle,
+                            style:
+                                ResponsiveTypography.title3(context).copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black.withValues(alpha: 0.3),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ],
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          const SizedBox(height: 2),
+                          Row(
+                            children: [
+                              Container(
+                                width: 8,
+                                height: 8,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  color: Colors.greenAccent,
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Colors.greenAccent
+                                          .withValues(alpha: 0.6),
+                                      blurRadius: 6,
+                                      spreadRadius: 1,
+                                    ),
+                                  ],
+                                ),
+                              )
+                                  .animate()
+                                  .fadeIn(duration: 300.ms)
+                                  .then(delay: 500.ms)
+                                  .shimmer(duration: 1500.ms),
+                              const SizedBox(width: 6),
+                              Text(
+                                'Online',
+                                style: ResponsiveTypography.caption1(context)
+                                    .copyWith(
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    )
+                        .animate()
+                        .fadeIn(duration: 400.ms, delay: 200.ms)
+                        .slideX(begin: -0.2, end: 0),
+                  ),
+
+                  // Actions
+                  Container(
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        width: 1,
+                      ),
+                    ),
+                    child: PopupMenuButton(
+                      icon: const Icon(Icons.more_vert, color: Colors.white),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      color: Theme.of(context)
+                          .colorScheme
+                          .surface
+                          .withValues(alpha: 0.95),
+                      itemBuilder: (context) => [
+                        PopupMenuItem(
+                          value: 'history',
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  gradient: AppTheme.primaryGradient,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.history,
+                                    color: Colors.white, size: 18),
+                              ),
+                              const SizedBox(width: 12),
+                              const Text('Chat History'),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'export',
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [Colors.blue, Colors.blueAccent],
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.download,
+                                    color: Colors.white, size: 18),
+                              ),
+                              const SizedBox(width: 12),
+                              const Text('Export Chat'),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'support',
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [Colors.orange, Colors.deepOrange],
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.support_agent,
+                                    color: Colors.white, size: 18),
+                              ),
+                              const SizedBox(width: 12),
+                              const Text('Contact Support'),
+                            ],
+                          ),
+                        ),
+                        PopupMenuItem(
+                          value: 'delete',
+                          child: Row(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(6),
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    colors: [Colors.red, Colors.redAccent],
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: const Icon(Icons.delete,
+                                    color: Colors.white, size: 18),
+                              ),
+                              const SizedBox(width: 12),
+                              const Text('Delete Chat'),
+                            ],
+                          ),
+                        ),
+                      ],
+                      onSelected: (value) {
+                        switch (value) {
+                          case 'history':
+                            _navigateToHistory();
+                            break;
+                          case 'export':
+                            _exportChat();
+                            break;
+                          case 'support':
+                            _contactSupport();
+                            break;
+                          case 'delete':
+                            _showDeleteDialog();
+                            break;
+                        }
+                      },
+                    ),
+                  ).animate().fadeIn(duration: 300.ms, delay: 250.ms).scale(),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
         decoration: BoxDecoration(
@@ -338,76 +627,7 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
         ),
         child: Column(
           children: [
-            // Header with conversation title and options
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                border: Border(
-                  bottom: BorderSide(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .outline
-                        .withValues(alpha: 0.2),
-                  ),
-                ),
-              ),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: GestureDetector(
-                      onTap: _canRename ? _renameConversation : null,
-                      child: Text(
-                        _conversationTitle,
-                        style: glassTextStyle(
-                          ResponsiveTypography.title2(context).copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                          color: Theme.of(context).colorScheme.onSurface,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                  ),
-                  PopupMenuButton(
-                    itemBuilder: (context) => [
-                      const PopupMenuItem(
-                        value: 'history',
-                        child: Text('Chat History'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'export',
-                        child: Text('Export Chat'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'support',
-                        child: Text('Contact Support'),
-                      ),
-                      const PopupMenuItem(
-                        value: 'delete',
-                        child: Text('Delete Chat'),
-                      ),
-                    ],
-                    onSelected: (value) {
-                      switch (value) {
-                        case 'history':
-                          _navigateToHistory();
-                          break;
-                        case 'export':
-                          _exportChat();
-                          break;
-                        case 'support':
-                          _contactSupport();
-                          break;
-                        case 'delete':
-                          _showDeleteDialog();
-                          break;
-                      }
-                    },
-                  ),
-                ],
-              ),
-            ),
+            const SizedBox(height: 70), // AppBar height
 
             // Chat messages
             Expanded(
@@ -421,26 +641,65 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(
-                            Icons.smart_toy,
-                            size: 64,
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primary
-                                .withValues(alpha: 0.7),
+                          Container(
+                            padding: const EdgeInsets.all(24),
+                            decoration: BoxDecoration(
+                              gradient: AppTheme.primaryGradient,
+                              shape: BoxShape.circle,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: AppTheme.primaryColor
+                                      .withValues(alpha: 0.4),
+                                  blurRadius: 30,
+                                  spreadRadius: 10,
+                                ),
+                              ],
+                            ),
+                            child: const Icon(
+                              Icons.auto_awesome,
+                              size: 64,
+                              color: Colors.white,
+                            ),
                           )
                               .animate()
                               .scale(duration: 600.ms, curve: Curves.elasticOut)
-                              .fadeIn(duration: 400.ms),
-                          const SizedBox(height: 16),
-                          Text(
-                            'Hi! I\'m your AI Tutor',
-                            style: Theme.of(context)
-                                .textTheme
-                                .headlineSmall
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
+                              .fadeIn(duration: 400.ms)
+                              .then()
+                              .shimmer(
+                                  duration: 2000.ms,
+                                  color: Colors.white.withValues(alpha: 0.3)),
+                          const SizedBox(height: 24),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 24, vertical: 12),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.white.withValues(alpha: 0.2),
+                                  Colors.white.withValues(alpha: 0.1),
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(20),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                width: 1.5,
+                              ),
+                            ),
+                            child: Text(
+                              'Hi! I\'m your AI Tutor ✨',
+                              style:
+                                  ResponsiveTypography.title1(context).copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                                shadows: [
+                                  Shadow(
+                                    color: Colors.black.withValues(alpha: 0.3),
+                                    blurRadius: 8,
+                                    offset: const Offset(0, 2),
+                                  ),
+                                ],
+                              ),
+                            ),
                           )
                               .animate()
                               .fadeIn(duration: 600.ms, delay: 200.ms)
@@ -449,16 +708,20 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                                   end: 0,
                                   duration: 600.ms,
                                   delay: 200.ms),
-                          const SizedBox(height: 8),
+                          const SizedBox(height: 12),
                           Text(
                             'Ask me anything about your studies',
-                            style:
-                                Theme.of(context).textTheme.bodyLarge?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onSurface
-                                          .withValues(alpha: 0.7),
-                                    ),
+                            style: ResponsiveTypography.body1(context).copyWith(
+                              color: Colors.white.withValues(alpha: 0.9),
+                              fontWeight: FontWeight.w500,
+                              shadows: [
+                                Shadow(
+                                  color: Colors.black.withValues(alpha: 0.2),
+                                  blurRadius: 4,
+                                  offset: const Offset(0, 1),
+                                ),
+                              ],
+                            ),
                           )
                               .animate()
                               .fadeIn(duration: 600.ms, delay: 400.ms)
@@ -488,19 +751,31 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
               ),
             ),
 
-            // Input area
+            // Input area - Glassmorphic
             Container(
+              margin: const EdgeInsets.all(16),
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                border: Border(
-                  top: BorderSide(
-                    color: Theme.of(context)
-                        .colorScheme
-                        .outline
-                        .withValues(alpha: 0.2),
-                  ),
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.2),
+                    Colors.white.withValues(alpha: 0.1),
+                  ],
                 ),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 20,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
               ),
               child: Column(
                 children: [
@@ -517,17 +792,20 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                     },
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
 
-                  // Quick action buttons
+                  // Quick action buttons - Enhanced glassmorphic design
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                     children: [
                       _buildQuickActionButton(
-                        icon: Icons.mic,
+                        icon: Icons.mic_rounded,
                         label: 'Voice',
                         isActive: _isListening,
                         onTap: _sendVoiceMessage,
+                        gradient: LinearGradient(
+                          colors: [Colors.purple, Colors.purpleAccent],
+                        ),
                       )
                           .animate()
                           .fadeIn(duration: 400.ms, delay: 100.ms)
@@ -537,9 +815,12 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                               duration: 400.ms,
                               delay: 100.ms),
                       _buildQuickActionButton(
-                        icon: Icons.camera_alt,
+                        icon: Icons.photo_camera_rounded,
                         label: 'Image',
                         onTap: _uploadImage,
+                        gradient: LinearGradient(
+                          colors: [Colors.blue, Colors.blueAccent],
+                        ),
                       )
                           .animate()
                           .fadeIn(duration: 400.ms, delay: 200.ms)
@@ -549,10 +830,13 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                               duration: 400.ms,
                               delay: 200.ms),
                       _buildQuickActionButton(
-                        icon: Icons.mic_none,
+                        icon: Icons.radio_button_checked,
                         label: 'Live Chat',
                         isActive: _isLiveVoiceMode,
                         onTap: _startLiveVoiceChat,
+                        gradient: LinearGradient(
+                          colors: [Colors.orange, Colors.deepOrange],
+                        ),
                       )
                           .animate()
                           .fadeIn(duration: 400.ms, delay: 300.ms)
@@ -564,28 +848,60 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                     ],
                   ),
 
-                  const SizedBox(height: 12),
+                  const SizedBox(height: 16),
 
-                  // Text input
+                  // Text input - Enhanced glassmorphic design
                   Row(
                     children: [
                       Expanded(
-                        child: TextField(
-                          controller: _messageController,
-                          decoration: const InputDecoration(
-                            hintText: 'Type a message...',
-                            border: OutlineInputBorder(
-                              borderRadius:
-                                  BorderRadius.all(Radius.circular(24)),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topLeft,
+                              end: Alignment.bottomRight,
+                              colors: [
+                                Colors.white.withValues(alpha: 0.15),
+                                Colors.white.withValues(alpha: 0.05),
+                              ],
                             ),
-                            contentPadding: EdgeInsets.symmetric(
-                              horizontal: 16,
-                              vertical: 12,
+                            borderRadius: BorderRadius.circular(24),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.3),
+                              width: 1.5,
                             ),
                           ),
-                          maxLines: null,
-                          textCapitalization: TextCapitalization.sentences,
-                          onSubmitted: (_) => _sendMessage(),
+                          child: TextField(
+                            controller: _messageController,
+                            style: const TextStyle(color: Colors.white),
+                            decoration: InputDecoration(
+                              hintText: 'Type a message...',
+                              hintStyle: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.6),
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 20,
+                                vertical: 14,
+                              ),
+                              suffixIcon: _messageController.text.isNotEmpty
+                                  ? IconButton(
+                                      icon: const Icon(
+                                        Icons.clear,
+                                        color: Colors.white70,
+                                      ),
+                                      onPressed: () {
+                                        setState(() {
+                                          _messageController.clear();
+                                        });
+                                      },
+                                    )
+                                  : null,
+                            ),
+                            maxLines: null,
+                            textCapitalization: TextCapitalization.sentences,
+                            onSubmitted: (_) => _sendMessage(),
+                            onChanged: (_) => setState(() {}),
+                          ),
                         ),
                       )
                           .animate()
@@ -595,41 +911,72 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                               end: 0,
                               duration: 400.ms,
                               delay: 400.ms),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 12),
                       Consumer<AITutorProvider>(
                         builder: (context, provider, child) {
-                          return IconButton(
-                            onPressed: provider.isLoading ? null : _sendMessage,
-                            icon: provider.isLoading
-                                ? const SizedBox(
-                                    width: 20,
-                                    height: 20,
-                                    child: CircularProgressIndicator(
-                                        strokeWidth: 2),
-                                  )
-                                : const Icon(Icons.send),
-                            style: IconButton.styleFrom(
-                              backgroundColor:
-                                  Theme.of(context).colorScheme.primary,
-                              foregroundColor:
-                                  Theme.of(context).colorScheme.onPrimary,
-                              shape: const CircleBorder(),
+                          return Container(
+                            decoration: BoxDecoration(
+                              gradient: provider.isLoading
+                                  ? LinearGradient(
+                                      colors: [
+                                        Colors.grey.withValues(alpha: 0.5),
+                                        Colors.grey.withValues(alpha: 0.3),
+                                      ],
+                                    )
+                                  : AppTheme.primaryGradient,
+                              shape: BoxShape.circle,
+                              boxShadow: provider.isLoading
+                                  ? []
+                                  : [
+                                      BoxShadow(
+                                        color: AppTheme.primaryColor
+                                            .withValues(alpha: 0.5),
+                                        blurRadius: 12,
+                                        spreadRadius: 2,
+                                      ),
+                                    ],
+                            ),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: provider.isLoading ? null : _sendMessage,
+                                borderRadius: BorderRadius.circular(28),
+                                child: Container(
+                                  width: 56,
+                                  height: 56,
+                                  alignment: Alignment.center,
+                                  child: provider.isLoading
+                                      ? const SizedBox(
+                                          width: 24,
+                                          height: 24,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2.5,
+                                            valueColor:
+                                                AlwaysStoppedAnimation<Color>(
+                                              Colors.white,
+                                            ),
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.send_rounded,
+                                          color: Colors.white,
+                                          size: 24,
+                                        ),
+                                ),
+                              ),
                             ),
                           );
                         },
-                      )
-                          .animate()
-                          .fadeIn(duration: 400.ms, delay: 500.ms)
-                          .slideX(
-                              begin: 0.3,
-                              end: 0,
-                              duration: 400.ms,
-                              delay: 500.ms),
+                      ).animate().fadeIn(duration: 400.ms, delay: 500.ms).scale(
+                          begin: const Offset(0.5, 0.5),
+                          end: const Offset(1, 1),
+                          duration: 400.ms,
+                          delay: 500.ms),
                     ],
                   ),
                 ],
               ),
-            ),
+            ).animate().fadeIn(duration: 400.ms).slideY(begin: 0.3, end: 0),
           ],
         ),
       ),
@@ -640,39 +987,76 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
     final bool isUser = message.sender == MessageSender.user;
 
     return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.only(bottom: 20),
       child: Row(
         mainAxisAlignment:
             isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser) ...[
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              child: const Icon(
-                Icons.smart_toy,
-                size: 16,
-                color: Colors.white,
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: AppTheme.primaryGradient,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.4),
+                    blurRadius: 8,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.1),
+                ),
+                child: const Icon(
+                  Icons.auto_awesome,
+                  size: 18,
+                  color: Colors.white,
+                ),
               ),
             ),
-            const SizedBox(width: 8),
+            const SizedBox(width: 10),
           ],
           Flexible(
             child: Container(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: isUser
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(16).copyWith(
+                gradient: isUser
+                    ? AppTheme.primaryGradient
+                    : LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          Colors.white.withValues(alpha: 0.2),
+                          Colors.white.withValues(alpha: 0.1),
+                        ],
+                      ),
+                borderRadius: BorderRadius.circular(20).copyWith(
                   bottomLeft: isUser
-                      ? const Radius.circular(16)
+                      ? const Radius.circular(20)
                       : const Radius.circular(4),
                   bottomRight: isUser
                       ? const Radius.circular(4)
-                      : const Radius.circular(16),
+                      : const Radius.circular(20),
                 ),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: isUser
+                        ? AppTheme.primaryColor.withValues(alpha: 0.3)
+                        : Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -682,90 +1066,81 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                       height: 200,
                       width: double.infinity,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(8),
-                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(12),
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.white.withValues(alpha: 0.1),
+                            Colors.white.withValues(alpha: 0.05),
+                          ],
+                        ),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
                       ),
                       child: const Icon(
-                        Icons.image,
+                        Icons.image_rounded,
                         size: 48,
-                        color: Colors.grey,
+                        color: Colors.white70,
                       ),
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 12),
                   ],
                   Text(
                     message.content,
-                    style: TextStyle(
-                      color: isUser
-                          ? Theme.of(context).colorScheme.onPrimary
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                      height: 1.5,
                     ),
                   ),
-                  const SizedBox(height: 4),
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Text(
-                        _formatTime(message.timestamp),
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: (isUser
-                                  ? Theme.of(context).colorScheme.onPrimary
-                                  : Theme.of(context)
-                                      .colorScheme
-                                      .onSurfaceVariant)
-                              .withValues(alpha: 0.7),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.15),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Text(
+                          _formatTime(message.timestamp),
+                          style:
+                              ResponsiveTypography.caption1(context).copyWith(
+                            color: Colors.white.withValues(alpha: 0.9),
+                            fontWeight: FontWeight.w500,
+                          ),
                         ),
                       ),
                       if (!isUser) ...[
-                        const SizedBox(width: 8),
-                        IconButton(
-                          icon: Icon(
-                            _isSpeaking ? Icons.stop : Icons.volume_up,
-                            size: 16,
-                          ),
-                          onPressed: () => _readAloud(message.content),
-                          style: IconButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(24, 24),
-                          ),
+                        _buildMessageAction(
+                          icon: _isSpeaking
+                              ? Icons.stop_circle
+                              : Icons.volume_up_rounded,
+                          onTap: () => _readAloud(message.content),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.copy, size: 16),
-                          onPressed: () => _copyMessage(message.content),
-                          style: IconButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(24, 24),
-                          ),
+                        _buildMessageAction(
+                          icon: Icons.content_copy_rounded,
+                          onTap: () => _copyMessage(message.content),
                         ),
-                        IconButton(
-                          icon: const Icon(Icons.refresh, size: 16),
-                          onPressed: () => _regenerateResponse(message.id),
-                          style: IconButton.styleFrom(
-                            padding: EdgeInsets.zero,
-                            minimumSize: const Size(24, 24),
-                          ),
+                        _buildMessageAction(
+                          icon: Icons.refresh_rounded,
+                          onTap: () => _regenerateResponse(message.id),
                         ),
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            IconButton(
-                              icon: const Icon(Icons.thumb_up, size: 16),
-                              onPressed: () => _sendFeedback(message.id, true),
-                              style: IconButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(24, 24),
-                              ),
-                            ),
-                            IconButton(
-                              icon: const Icon(Icons.thumb_down, size: 16),
-                              onPressed: () => _sendFeedback(message.id, false),
-                              style: IconButton.styleFrom(
-                                padding: EdgeInsets.zero,
-                                minimumSize: const Size(24, 24),
-                              ),
-                            ),
-                          ],
+                        _buildMessageAction(
+                          icon: Icons.thumb_up_rounded,
+                          onTap: () => _sendFeedback(message.id, true),
+                        ),
+                        _buildMessageAction(
+                          icon: Icons.thumb_down_rounded,
+                          onTap: () => _sendFeedback(message.id, false),
                         ),
                       ],
                     ],
@@ -775,18 +1150,67 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
             ),
           ),
           if (isUser) ...[
-            const SizedBox(width: 8),
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: Theme.of(context).colorScheme.secondary,
-              child: const Icon(
-                Icons.person,
-                size: 16,
-                color: Colors.white,
+            const SizedBox(width: 10),
+            Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [Colors.blue, Colors.blueAccent],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.blue.withValues(alpha: 0.4),
+                    blurRadius: 8,
+                    spreadRadius: 1,
+                  ),
+                ],
+              ),
+              child: Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Colors.white.withValues(alpha: 0.1),
+                ),
+                child: const Icon(
+                  Icons.person_rounded,
+                  size: 18,
+                  color: Colors.white,
+                ),
               ),
             ),
           ],
         ],
+      ),
+    ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.2, end: 0);
+  }
+
+  Widget _buildMessageAction({
+    required IconData icon,
+    required VoidCallback onTap,
+  }) {
+    return Container(
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(10),
+          child: Padding(
+            padding: const EdgeInsets.all(8),
+            child: Icon(
+              icon,
+              size: 16,
+              color: Colors.white.withValues(alpha: 0.9),
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -796,6 +1220,7 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
     required String label,
     required VoidCallback onTap,
     bool isActive = false,
+    Gradient? gradient,
   }) {
     return GestureDetector(
       onTap: onTap,
@@ -805,39 +1230,56 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
           return Transform.scale(
             scale: isActive ? _voiceAnimation.value : 1.0,
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
               decoration: BoxDecoration(
-                color: isActive
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.surfaceContainerHighest,
+                gradient: isActive
+                    ? (gradient ?? AppTheme.primaryGradient)
+                    : LinearGradient(
+                        colors: [
+                          Colors.white.withValues(alpha: 0.15),
+                          Colors.white.withValues(alpha: 0.08),
+                        ],
+                      ),
                 borderRadius: BorderRadius.circular(20),
                 border: Border.all(
                   color: isActive
-                      ? Theme.of(context).colorScheme.primary
-                      : Theme.of(context)
-                          .colorScheme
-                          .outline
-                          .withValues(alpha: 0.3),
+                      ? Colors.white.withValues(alpha: 0.5)
+                      : Colors.white.withValues(alpha: 0.25),
+                  width: 1.5,
                 ),
+                boxShadow: isActive
+                    ? [
+                        BoxShadow(
+                          color: (gradient != null
+                                  ? gradient.colors.first
+                                  : AppTheme.primaryColor)
+                              .withValues(alpha: 0.4),
+                          blurRadius: 12,
+                          spreadRadius: 2,
+                        ),
+                      ]
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Icon(
                     icon,
-                    size: 16,
-                    color: isActive
-                        ? Theme.of(context).colorScheme.onPrimary
-                        : Theme.of(context).colorScheme.onSurfaceVariant,
+                    size: 18,
+                    color: Colors.white,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
                   Text(
                     label,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isActive
-                          ? Theme.of(context).colorScheme.onPrimary
-                          : Theme.of(context).colorScheme.onSurfaceVariant,
+                    style: ResponsiveTypography.caption1(context).copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.white,
                     ),
                   ),
                 ],
@@ -1171,54 +1613,89 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
   }
 
   Widget _buildContextSelector() {
-    return GlassCard(
-      child: InkWell(
-        onTap: _showContextSelectionDialog,
-        borderRadius: BorderRadius.circular(AppTheme.radiusM),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusS),
-                ),
-                child: Icon(
-                  _getContextIcon(),
-                  size: 20,
-                  color: Colors.white,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Context',
-                      style: ResponsiveTypography.caption1(context).copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.15),
+            Colors.white.withValues(alpha: 0.08),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.3),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: _showContextSelectionDialog,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.primaryGradient,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryColor.withValues(alpha: 0.4),
+                        blurRadius: 8,
+                        spreadRadius: 1,
                       ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _selectedContextName,
-                      style: ResponsiveTypography.body1(context).copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                    ],
+                  ),
+                  child: Icon(
+                    _getContextIcon(),
+                    size: 20,
+                    color: Colors.white,
+                  ),
                 ),
-              ),
-              Icon(
-                Icons.arrow_drop_down,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Context',
+                        style: ResponsiveTypography.caption1(context).copyWith(
+                          color: Colors.white.withValues(alpha: 0.8),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        _selectedContextName,
+                        style: ResponsiveTypography.body1(context).copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_drop_down_rounded,
+                  color: Colors.white.withValues(alpha: 0.9),
+                  size: 28,
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1338,49 +1815,82 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
     required String subtitle,
     required VoidCallback onTap,
   }) {
-    return GlassCard(
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(AppTheme.radiusM),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  gradient: AppTheme.primaryGradient,
-                  borderRadius: BorderRadius.circular(AppTheme.radiusS),
-                ),
-                child: Icon(icon, color: Colors.white, size: 24),
-              ),
-              const SizedBox(width: 16),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: ResponsiveTypography.body1(context).copyWith(
-                        fontWeight: FontWeight.w600,
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            Colors.white.withValues(alpha: 0.15),
+            Colors.white.withValues(alpha: 0.08),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.3),
+          width: 1.5,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.1),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    gradient: AppTheme.primaryGradient,
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryColor.withValues(alpha: 0.4),
+                        blurRadius: 8,
+                        spreadRadius: 1,
                       ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      subtitle,
-                      style: ResponsiveTypography.caption1(context).copyWith(
-                        color: Theme.of(context).colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
+                  child: Icon(icon, color: Colors.white, size: 24),
                 ),
-              ),
-              Icon(
-                Icons.arrow_forward_ios,
-                size: 16,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-            ],
+                const SizedBox(width: 16),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: ResponsiveTypography.body1(context).copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        subtitle,
+                        style: ResponsiveTypography.caption1(context).copyWith(
+                          color: Colors.white.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Icon(
+                  Icons.arrow_forward_ios_rounded,
+                  size: 18,
+                  color: Colors.white.withValues(alpha: 0.8),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -1522,21 +2032,28 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: Text(
-            'Suggested prompts',
-            style: ResponsiveTypography.caption1(context).copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-              fontWeight: FontWeight.w600,
+            '💡 Suggested prompts',
+            style: ResponsiveTypography.body1(context).copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.w700,
+              shadows: [
+                Shadow(
+                  color: Colors.black.withValues(alpha: 0.2),
+                  blurRadius: 4,
+                  offset: const Offset(0, 1),
+                ),
+              ],
             ),
           ),
         ),
         SizedBox(
-          height: 36,
+          height: 40,
           child: ListView.separated(
             scrollDirection: Axis.horizontal,
             itemCount: prompts.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 8),
+            separatorBuilder: (context, index) => const SizedBox(width: 10),
             itemBuilder: (context, index) {
-              return _buildPromptChip(prompts[index]);
+              return _buildPromptChip(prompts[index], index);
             },
           ),
         ),
@@ -1544,34 +2061,64 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
     ).animate().fadeIn(duration: 400.ms, delay: 100.ms);
   }
 
-  Widget _buildPromptChip(String prompt) {
-    return GlassCard(
-      child: InkWell(
-        onTap: () {
-          _messageController.text = prompt;
-          _sendMessage();
-        },
-        borderRadius: BorderRadius.circular(AppTheme.radiusL),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(
-                Icons.lightbulb_outline,
-                size: 16,
-                color: Theme.of(context).colorScheme.primary,
-              ),
-              const SizedBox(width: 8),
-              Text(
-                prompt,
-                style: ResponsiveTypography.caption1(context),
-              ),
-            ],
+  Widget _buildPromptChip(String prompt, int index) {
+    final gradients = [
+      LinearGradient(colors: [Colors.purple, Colors.purpleAccent]),
+      LinearGradient(colors: [Colors.blue, Colors.blueAccent]),
+      LinearGradient(colors: [Colors.pink, Colors.pinkAccent]),
+      LinearGradient(colors: [Colors.orange, Colors.deepOrange]),
+    ];
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: gradients[index % gradients.length],
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: gradients[index % gradients.length]
+                .colors
+                .first
+                .withValues(alpha: 0.3),
+            blurRadius: 8,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () {
+            _messageController.text = prompt;
+            _sendMessage();
+          },
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.auto_fix_high_rounded,
+                  size: 16,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  prompt,
+                  style: ResponsiveTypography.caption1(context).copyWith(
+                    fontWeight: FontWeight.w600,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),
-    );
+    )
+        .animate()
+        .fadeIn(duration: 300.ms, delay: Duration(milliseconds: 50 * index))
+        .scale(delay: Duration(milliseconds: 50 * index));
   }
 
   List<String> _getSuggestedPromptsForContext() {
