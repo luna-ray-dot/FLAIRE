@@ -288,49 +288,52 @@ class GradientThemeProvider extends ChangeNotifier {
   }
 
   LinearGradient _afternoonGradient(bool isDark) {
+    // Changed to blue/cyan to match login screen aesthetic
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: isDark
           ? [
-              const Color(0xFF2563EB), // Blue-600
-              const Color(0xFFD97706), // Amber-600
+              const Color(0xFF1E40AF), // Blue-800
+              const Color(0xFF0891B2), // Cyan-600
             ]
           : [
-              const Color(0xFF3B82F6), // Blue-500
-              const Color(0xFFF59E0B), // Amber-500
+              const Color(0xFF2563EB), // Blue-600
+              const Color(0xFF06B6D4), // Cyan-500
             ],
     );
   }
 
   LinearGradient _eveningGradient(bool isDark) {
+    // Changed to blue/teal to match login screen aesthetic
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: isDark
           ? [
-              const Color(0xFF7C3AED), // Violet-600
-              const Color(0xFFDB2777), // Pink-600
+              const Color(0xFF1E3A8A), // Blue-900
+              const Color(0xFF0891B2), // Cyan-600
             ]
           : [
-              const Color(0xFF8B5CF6), // Violet-500
-              const Color(0xFFEC4899), // Pink-500
+              const Color(0xFF3B82F6), // Blue-500
+              const Color(0xFF06B6D4), // Cyan-500
             ],
     );
   }
 
   LinearGradient _nightGradient(bool isDark) {
+    // Changed to deep blue/indigo to match login screen aesthetic
     return LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: isDark
           ? [
               const Color(0xFF1E293B), // Slate-800
-              const Color(0xFF312E81), // Indigo-900
+              const Color(0xFF1E3A8A), // Blue-900
             ]
           : [
               const Color(0xFF334155), // Slate-700
-              const Color(0xFF4338CA), // Indigo-700
+              const Color(0xFF1E40AF), // Blue-800
             ],
     );
   }
@@ -410,12 +413,7 @@ class GradientThemeProvider extends ChangeNotifier {
     Alignment end = Alignment.bottomRight,
     List<double>? stops,
   }) {
-    return LinearGradient(
-      begin: begin,
-      end: end,
-      colors: colors,
-      stops: stops,
-    );
+    return LinearGradient(begin: begin, end: end, colors: colors, stops: stops);
   }
 
   /// Create a radial gradient
