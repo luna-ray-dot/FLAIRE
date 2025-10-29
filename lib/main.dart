@@ -31,7 +31,13 @@ Future<void> main() async {
       // Initialize global error handler
       GlobalErrorHandler().initialize();
 
-      // Set up Crashlytics
+      // Validate environment configuration
+      EnvironmentConfig.validate(); // can read from dotenv inside
+
+      // Initialize Firebase FIRST - before using any Firebase services
+      await FirebaseConfig.initialize();
+
+      // Set up Crashlytics AFTER Firebase initialization
       await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
 
       // Pass all uncaught "fatal" errors from the framework to Crashlytics
@@ -44,12 +50,6 @@ Future<void> main() async {
         FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
         return true;
       };
-
-      // Validate environment configuration
-      EnvironmentConfig.validate(); // can read from dotenv inside
-
-      // Initialize Firebase using your config
-      await FirebaseConfig.initialize();
 
       // Initialize Hive for local storage
       await Hive.initFlutter();
