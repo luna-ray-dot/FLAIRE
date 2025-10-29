@@ -15,7 +15,8 @@ class EmailVerificationScreen extends StatefulWidget {
   const EmailVerificationScreen({super.key});
 
   @override
-  State<EmailVerificationScreen> createState() => _EmailVerificationScreenState();
+  State<EmailVerificationScreen> createState() =>
+      _EmailVerificationScreenState();
 }
 
 class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
@@ -97,9 +98,11 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     if (_lastResendTime != null) {
       final timeSinceLastResend = DateTime.now().difference(_lastResendTime!);
       if (timeSinceLastResend < _resendCooldown) {
-        final remainingSeconds = _resendCooldown.inSeconds - timeSinceLastResend.inSeconds;
+        final remainingSeconds =
+            _resendCooldown.inSeconds - timeSinceLastResend.inSeconds;
         setState(() {
-          _statusMessage = '⏳ Please wait $remainingSeconds seconds before resending';
+          _statusMessage =
+              '⏳ Please wait $remainingSeconds seconds before resending';
         });
         return;
       }
@@ -154,7 +157,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       if (!isVerified) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: const Text('Email not verified yet. Please check your inbox.'),
+            content:
+                const Text('Email not verified yet. Please check your inbox.'),
             backgroundColor: Colors.orange,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -183,14 +187,16 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient, // Match login screen gradient
+          gradient:
+              gradientProvider.currentGradient, // Match login screen gradient
         ),
         child: SafeArea(
           child: Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(AppTheme.spacingL),
               child: GlassCard(
-                margin: const EdgeInsets.symmetric(vertical: AppTheme.spacingXL),
+                margin:
+                    const EdgeInsets.symmetric(vertical: AppTheme.spacingXL),
                 padding: const EdgeInsets.all(AppTheme.spacingXL),
                 borderRadius: 28,
                 child: Column(
@@ -203,7 +209,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                     Column(
                       children: [
                         ClipRRect(
-                          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+                          borderRadius:
+                              BorderRadius.circular(AppTheme.radiusXL),
                           child: BackdropFilter(
                             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                             child: Container(
@@ -216,7 +223,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                                     Colors.white.withValues(alpha: 0.1),
                                   ],
                                 ),
-                                borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.radiusXL),
                                 border: Border.all(
                                   color: Colors.white.withValues(alpha: 0.3),
                                   width: 2,
@@ -231,14 +239,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                           ),
                         ),
                         const SizedBox(height: AppTheme.spacingL),
-                        
+
                         // Title with gradient text
                         AppTheme.gradientText(
                           'Verify Your Email',
                           style: ResponsiveTypography.headline1(context),
                         ),
                         const SizedBox(height: AppTheme.spacingS),
-                        
+
                         // Subtitle
                         Text(
                           'We\'ve sent a verification link to:',
@@ -249,11 +257,12 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                           textAlign: TextAlign.center,
                         ),
                         const SizedBox(height: AppTheme.spacingS),
-                        
+
                         // Email address with gradient
                         AppTheme.gradientText(
                           email,
-                          style: ResponsiveTypography.headline3(context).copyWith(
+                          style:
+                              ResponsiveTypography.headline3(context).copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -288,7 +297,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                     if (_statusMessage != null)
                       Container(
                         padding: const EdgeInsets.all(AppTheme.spacingL),
-                        margin: const EdgeInsets.only(bottom: AppTheme.spacingL),
+                        margin:
+                            const EdgeInsets.only(bottom: AppTheme.spacingL),
                         decoration: BoxDecoration(
                           color: _statusMessage!.startsWith('✅')
                               ? Colors.green.withValues(alpha: 0.2)
@@ -320,7 +330,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                     if (_isCheckingVerification)
                       Container(
                         padding: const EdgeInsets.all(AppTheme.spacingM),
-                        margin: const EdgeInsets.only(bottom: AppTheme.spacingL),
+                        margin:
+                            const EdgeInsets.only(bottom: AppTheme.spacingL),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.1),
                           borderRadius: BorderRadius.circular(AppTheme.radiusL),
@@ -352,7 +363,9 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
                     // Manual check button (glass style)
                     GestureDetector(
-                      onTap: _isCheckingVerification ? null : _manualCheckVerification,
+                      onTap: _isCheckingVerification
+                          ? null
+                          : _manualCheckVerification,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppTheme.spacingXL,
@@ -395,7 +408,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
                     // Resend email button (primary glass button)
                     GestureDetector(
-                      onTap: _isResendingEmail ? null : _resendVerificationEmail,
+                      onTap:
+                          _isResendingEmail ? null : _resendVerificationEmail,
                       child: Container(
                         padding: const EdgeInsets.symmetric(
                           horizontal: AppTheme.spacingXL,
@@ -442,7 +456,9 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                               ),
                             const SizedBox(width: AppTheme.spacingS),
                             Text(
-                              _isResendingEmail ? 'Sending...' : 'Resend Verification Email',
+                              _isResendingEmail
+                                  ? 'Sending...'
+                                  : 'Resend Verification Email',
                               style: glassTextStyle(
                                 ResponsiveTypography.label1(context),
                                 color: Colors.white,
