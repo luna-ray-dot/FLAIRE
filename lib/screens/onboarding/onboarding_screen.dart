@@ -939,11 +939,19 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
 
       // Show success message
       print('✅ ONBOARDING: Success! Showing success message and navigating...');
+
+      if (!mounted) return;
+
       context.showSuccessSnackbar(
         useDefaults
             ? 'Welcome! You can update preferences anytime in settings.'
             : 'Great! Your personalized study plan is ready! 🎉',
       );
+
+      // Small delay to show success message
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      if (!mounted) return;
 
       // Navigate to dashboard
       AppRouter.pushNamedAndRemoveUntil(

@@ -6,6 +6,7 @@ import '../services/chatgpt_service_v2.dart';
 import 'ai/ai_router.dart';
 import '../services/database_service.dart';
 import '../services/pdf_processing_service.dart';
+import '../services/subscription_management_service.dart';
 import '../models/student_profile.dart';
 import '../models/course.dart';
 import '../models/flashcard_session.dart';
@@ -40,6 +41,8 @@ class IntegrationService {
   final AnalyticsService _analytics = AnalyticsService();
   final QuestIntegrationService _questIntegration = QuestIntegrationService();
   final XPIntegrationService _xpIntegration = XPIntegrationService();
+  final SubscriptionManagementService _subscriptionService =
+      SubscriptionManagementService();
 
   // Onboarding
   Future<Result<StudentProfile>> completeOnboarding({
@@ -164,6 +167,23 @@ class IntegrationService {
             'Failed to save student profile: ${save.errorMessage}');
       }
       print('✅ Student profile saved successfully');
+
+      // 🎁 Start free trial for new user
+      print('🎁 Starting free trial for new user...');
+      try {
+        final isEligible =
+            await _subscriptionService.isEligibleForTrial(userId);
+        if (isEligible) {
+          final trial = await _subscriptionService.startFreeTrial(userId);
+          print('✅ Free trial started: ${trial.id}, ends: ${trial.endDate}');
+        } else {
+          print('ℹ️ User not eligible for trial (already had one)');
+        }
+      } catch (trialError) {
+        print(
+            '⚠️ Failed to start trial, but continuing onboarding: $trialError');
+        // Don't fail onboarding if trial creation fails
+      }
 
       // Mark onboarding as completed in user document
       print('🎯 Marking onboarding as completed...');
