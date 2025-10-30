@@ -893,6 +893,7 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
   }
 
   Future<void> _submitOnboarding({bool useDefaults = false}) async {
+    print('🚀 ONBOARDING: _submitOnboarding called, useDefaults: $useDefaults');
     setState(() => _isSubmitting = true);
 
     try {
@@ -900,34 +901,83 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
       final integrationService = context.read<IntegrationService>();
 
       final userId = authProvider.user?.id ?? '';
+      print('🔑 ONBOARDING: userId = $userId');
+
+      if (userId.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              behavior: SnackBarBehavior.fixed,
+              content: Text('User not authenticated. Please sign in again.'),
+            ),
+          );
+        }
+        return;
+      }
 
       // Use default answers if skipped
       final finalAnswers = useDefaults ? _getDefaultAnswers() : _answers;
+      print('📝 ONBOARDING: Final answers = $finalAnswers');
 
-      // Save onboarding answers
-      await integrationService.saveOnboardingAnswers(
+      // Save onboarding answers and check result
+      print(
+          '💾 ONBOARDING: Calling integrationService.saveOnboardingAnswers...');
+      final result = await integrationService.saveOnboardingAnswers(
         userId: userId,
         answers: finalAnswers,
       );
+      print('📊 ONBOARDING: Result received - isError: ${result.isError}');
+
+      if (!mounted) return;
+
+      if (result.isError) {
+        // Show error message with details
+        print('❌ ONBOARDING: Error message = ${result.errorMessage}');
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.fixed,
+            content: Text(result.errorMessage ??
+                'Failed to save preferences. Please try again.'),
+          ),
+        );
+        return;
+      }
 
       // Show success message
-      if (mounted) {
-        context.showSuccessSnackbar(
-          useDefaults
-              ? 'Welcome! You can update preferences anytime in settings.'
-              : 'Great! Your personalized study plan is ready! 🎉',
-        );
+      print('✅ ONBOARDING: Success! Showing success message and navigating...');
 
-        // Navigate to dashboard
-        AppRouter.pushNamedAndRemoveUntil(
-          context,
-          AppRouter.dashboardRoute,
-        );
-      }
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.fixed,
+          content: Text(
+            useDefaults
+                ? 'Welcome! You can update preferences anytime in settings.'
+                : 'Great! Your personalized study plan is ready! 🎉',
+          ),
+        ),
+      );
+
+      // Small delay to show success message
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      if (!mounted) return;
+
+      // Navigate to dashboard
+      AppRouter.pushNamedAndRemoveUntil(
+        context,
+        AppRouter.dashboardRoute,
+      );
     } catch (e) {
+      print('🔥 ONBOARDING: EXCEPTION CAUGHT: $e');
+      print('📚 Stack trace: ${StackTrace.current}');
       if (mounted) {
-        context.showErrorSnackbar(
-          'Failed to save preferences. Please try again.',
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            behavior: SnackBarBehavior.fixed,
+            content: Text('Failed to save preferences: ${e.toString()}'),
+          ),
         );
       }
     } finally {

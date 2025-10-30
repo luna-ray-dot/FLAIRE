@@ -105,9 +105,34 @@ class ServiceRegistry {
 
     final dependencies = _dependencies[T] ?? [];
     final resolvedDependencies =
-        dependencies.map((dep) => get<dynamic>()).toList();
+        dependencies.map((dep) => _getByType(dep)).toList();
 
     return factory(resolvedDependencies);
+  }
+
+  /// Helper method to get service by Type (not generic)
+  dynamic _getByType(Type type) {
+    if (!_services.containsKey(type) && !_factories.containsKey(type)) {
+      throw ServiceNotRegisteredException(type);
+    }
+
+    if (_services.containsKey(type)) {
+      return _services[type];
+    }
+
+    // Create instance
+    final factory = _factories[type];
+    if (factory == null) {
+      throw ServiceNotRegisteredException(type);
+    }
+
+    final dependencies = _dependencies[type] ?? [];
+    final resolvedDependencies =
+        dependencies.map((dep) => _getByType(dep)).toList();
+
+    final instance = factory(resolvedDependencies);
+    _services[type] = instance;
+    return instance;
   }
 
   /// Preload critical services for faster initial access
@@ -161,6 +186,7 @@ class ServiceRegistry {
         chatGPTService: get<ChatGPTServiceV2>(),
         databaseService: get<DatabaseService>(),
         pdfService: get<PDFProcessingService>(),
+        aiRouter: null, // AIRouter is lazy-loaded, pass null for now
       ),
       dependencies: [ChatGPTServiceV2, DatabaseService, PDFProcessingService],
     );

@@ -88,6 +88,10 @@ class IntegrationService {
     required Map<String, String> answers,
   }) async {
     try {
+      if (userId.trim().isEmpty) {
+        print('❌ saveOnboardingAnswers: missing userId');
+        return Result.error('No authenticated user. Please sign in again.');
+      }
       // Debug logging
       print('🔍 saveOnboardingAnswers called for userId: $userId');
       print('📝 Answers received: $answers');
