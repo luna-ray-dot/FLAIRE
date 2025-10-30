@@ -3,7 +3,8 @@ import 'package:flutter/services.dart';
 import '../models/subscription_enums.dart';
 import '../models/subscription_models.dart';
 import '../services/subscription_management_service.dart';
-import '../services/flutterwave_payment_service.dart';
+// TODO: Re-enable for production
+// import '../services/flutterwave_payment_service.dart';
 
 /// Beautiful pricing page with all subscription plans
 class PricingPage extends StatefulWidget {
@@ -744,13 +745,18 @@ class _PricingPageState extends State<PricingPage>
         );
       }
 
+      // TODO: BACKEND COMMENTED OUT FOR DEVELOPMENT - Re-enable before production
       // Create Stripe subscription
-      final subscription = await _subscriptionService.createStripeSubscription(
-        userId: widget.userId,
-        email: widget.userEmail,
-        customerName: widget.userName,
-        duration: plan.duration,
-      );
+      // final subscription = await _subscriptionService.createStripeSubscription(
+      //   userId: widget.userId,
+      //   email: widget.userEmail,
+      //   customerName: widget.userName,
+      //   duration: plan.duration,
+      // );
+
+      // FOR NOW: Simulate successful subscription for free trial
+      await Future.delayed(const Duration(seconds: 2));
+      final subscription = null; // Comment out backend call
 
       // Close loading dialog
       if (mounted) Navigator.pop(context);
@@ -772,14 +778,14 @@ class _PricingPageState extends State<PricingPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Your subscription has been activated!',
+                  'Your free trial has been activated!',
                   style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
                 ),
                 SizedBox(height: 12),
                 Text('Plan: ${plan.duration.displayName}'),
                 Text('Amount: \$${plan.totalPrice.toStringAsFixed(2)}'),
                 Text(
-                  'Expires: ${DateTime.now().add(Duration(days: 30 * plan.duration.months)).toString().split(' ')[0]}',
+                  'Trial ends: ${DateTime.now().add(Duration(days: 7)).toString().split(' ')[0]}',
                 ),
                 SizedBox(height: 12),
                 Text(
@@ -858,8 +864,9 @@ class _PricingPageState extends State<PricingPage>
   Future<void> _handleFlutterwaveSubscription(
       SubscriptionPlanConfig plan) async {
     try {
-      final flutterwaveService = FlutterwavePaymentService();
-      await flutterwaveService.initialize();
+      // TODO: BACKEND COMMENTED OUT FOR DEVELOPMENT - Re-enable before production
+      // final flutterwaveService = FlutterwavePaymentService();
+      // await flutterwaveService.initialize();
 
       // Show loading dialog
       if (mounted) {
@@ -875,7 +882,7 @@ class _PricingPageState extends State<PricingPage>
                   children: [
                     CircularProgressIndicator(),
                     SizedBox(height: 16),
-                    Text('Initializing Flutterwave payment...'),
+                    Text('Activating free trial...'),
                   ],
                 ),
               ),
@@ -884,32 +891,86 @@ class _PricingPageState extends State<PricingPage>
         );
       }
 
+      // FOR NOW: Simulate successful subscription for free trial
+      await Future.delayed(const Duration(seconds: 2));
+
       // Convert USD to NGN (approximate rate: 1 USD = 750 NGN)
       final amountInNGN = plan.totalPrice * 750;
 
+      // TODO: BACKEND COMMENTED OUT FOR DEVELOPMENT
       // Initialize payment and get payment data
-      final paymentData = await flutterwaveService.initializePayment(
-        amount: amountInNGN,
-        currency: 'NGN',
-        email: widget.userEmail,
-        customerName: widget.userName,
-        phoneNumber: '', // Optional: collect from user
-        redirectUrl: 'flaire://payment-callback',
-        metadata: {
-          'userId': widget.userId,
-          'plan': plan.duration.name,
-          'originalAmount': plan.totalPrice.toString(),
-          'originalCurrency': 'USD',
-        },
-      );
+      // final paymentData = await flutterwaveService.initializePayment(
+      //   amount: amountInNGN,
+      //   currency: 'NGN',
+      //   email: widget.userEmail,
+      //   customerName: widget.userName,
+      //   phoneNumber: '', // Optional: collect from user
+      //   redirectUrl: 'flaire://payment-callback',
+      //   metadata: {
+      //     'userId': widget.userId,
+      //     'plan': plan.duration.name,
+      //     'originalAmount': plan.totalPrice.toString(),
+      //     'originalCurrency': 'USD',
+      //   },
+      // );
 
       // Close loading dialog
       if (mounted) Navigator.pop(context);
 
+      // TODO: BACKEND COMMENTED OUT
       // Get payment link
-      final paymentLink = paymentData['link'] as String;
-      final transactionRef = paymentData['tx_ref'] as String;
+      // final paymentLink = paymentData['link'] as String;
+      // final transactionRef = paymentData['tx_ref'] as String;
 
+      // Show success message for free trial
+      if (mounted) {
+        await showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.green, size: 32),
+                SizedBox(width: 12),
+                Text('Success!'),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Your free trial has been activated!',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 12),
+                Text('Plan: ${plan.duration.displayName}'),
+                Text('Amount: ₦${amountInNGN.toStringAsFixed(2)}'),
+                Text('(~ \$${plan.totalPrice.toStringAsFixed(2)} USD)'),
+                SizedBox(height: 12),
+                Text(
+                  'Trial ends: ${DateTime.now().add(Duration(days: 7)).toString().split(' ')[0]}',
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'You now have full access to all premium features!',
+                  style: TextStyle(color: Colors.grey[600]),
+                ),
+              ],
+            ),
+            actions: [
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.pop(context);
+                  Navigator.pop(context, null);
+                },
+                child: Text('Get Started'),
+              ),
+            ],
+          ),
+        );
+      }
+
+      /* COMMENTED OUT FOR DEVELOPMENT
       // Show payment options dialog
       if (mounted) {
         final shouldProceed = await showDialog<bool>(
@@ -980,6 +1041,7 @@ class _PricingPageState extends State<PricingPage>
           );
         }
       }
+      */ // END COMMENTED OUT SECTION
     } catch (e) {
       // Close loading dialog if open
       if (mounted && Navigator.canPop(context)) {
@@ -1035,6 +1097,7 @@ class _PricingPageState extends State<PricingPage>
     }
   }
 
+  /* COMMENTED OUT FOR DEVELOPMENT - Re-enable for production
   Future<void> _launchFlutterwavePayment({
     required String paymentLink,
     required String transactionRef,
@@ -1155,7 +1218,9 @@ class _PricingPageState extends State<PricingPage>
       );
     }
   }
+  */ // END COMMENTED OUT _launchFlutterwavePayment
 
+  /* COMMENTED OUT FOR DEVELOPMENT - Re-enable for production
   Future<void> _verifyFlutterwavePayment({
     required String transactionRef,
     required SubscriptionPlanConfig plan,
@@ -1304,4 +1369,5 @@ class _PricingPageState extends State<PricingPage>
       }
     }
   }
+  */ // END COMMENTED OUT _verifyFlutterwavePayment
 }

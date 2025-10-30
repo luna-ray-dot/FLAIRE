@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/result/result.dart';
 import '../core/error/error_handler.dart';
 import '../services/chatgpt_service_v2.dart';
@@ -76,19 +77,46 @@ class IntegrationService {
     }
   }
 
-  /// Save onboarding answers directly without AI analysis
+  /// Save onboarding answers WITH AI analysis and direct profile mapping
   /// Used by optimized onboarding screen
+  /// Sends answers to AI for intelligent analysis AND saves direct mappings
   Future<Result<void>> saveOnboardingAnswers({
     required String userId,
     required Map<String, String> answers,
   }) async {
     try {
-      // Convert answers to student profile format
+      // 1. Send answers to AI for intelligent analysis (runs in background)
+      // ignore: unawaited_futures
+      _chatGPTService.analyzeOnboardingAnswers(answers).then((analysis) {
+        if (analysis.isSuccess) {
+          final aiData = analysis.data!;
+          // Save AI insights to Firestore for future use
+          FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .collection('ai_insights')
+              .doc('onboarding_analysis')
+              .set({
+            'analyzed_at': DateTime.now().toIso8601String(),
+            'learning_style_ai': aiData['learningStyle'],
+            'learning_speed_ai': aiData['learningSpeed'],
+            'study_goal_ai': aiData['studyGoal'],
+            'weakest_subjects_ai': aiData['weakestSubjects'],
+            'strengths_ai': aiData['strengths'],
+            'motivation_type_ai': aiData['motivationType'],
+            'difficulty_preference_ai': aiData['difficultyPreference'],
+            'ai_recommendations': aiData['recommendations'] ?? {},
+            'raw_answers': answers,
+          });
+        }
+      });
+
+      // 2. Also create immediate profile from direct mapping (for instant use)
       final profile = StudentProfile(
         id: _generateId(),
         userId: userId,
         learningStyle: answers['learning_style'] ?? 'visual',
-        learningSpeed: 'medium', // Default
+        learningSpeed: 'medium', // Default (AI can refine this)
         studyGoal: answers['primary_goal'] ?? 'exams',
         availableHours:
             _parseAvailableTime(answers['available_time'] ?? '5-10'),
@@ -97,7 +125,7 @@ class IntegrationService {
             _parseFocusDuration(answers['focus_duration'] ?? '30-45'),
         breakDuration: 5, // Default 5 minutes
         weakestSubjects: [answers['primary_subject'] ?? 'math'],
-        strengths: [], // To be filled later
+        strengths: [], // To be filled by AI analysis
         motivationType: answers['motivation_type'] ?? 'understanding',
         difficultyPreference: answers['difficulty_preference'] ?? 'easy_first',
         studyHabits: {
@@ -111,6 +139,12 @@ class IntegrationService {
       final save = await _databaseService.saveStudentProfile(profile);
       if (save.isError) return Result.error(save.errorMessage!);
 
+      // Mark onboarding as completed in user document
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .update({'onboardingCompleted': true});
+
       // Log analytics
       // ignore: unawaited_futures
       _analytics.logEvent(
@@ -119,6 +153,7 @@ class IntegrationService {
           'user_id': userId,
           'learning_style': profile.learningStyle,
           'study_goal': profile.studyGoal,
+          'ai_analysis_enabled': true,
         },
       );
 
@@ -1295,14 +1330,14 @@ class IntegrationService {
       'totalSessions': completed.length,
       'averageAccuracy': completed.isEmpty
           ? 0.0
-          : completed.fold<double>(0, (sum, s) => sum + s.accuracy) /
+          : completed.fold<double>(0, (acc, s) => acc + s.accuracy) /
               completed.length,
-      'totalStudyTime': completed.fold<int>(0, (sum, s) => sum + s.timeSpent),
-      'totalCards': completed.fold<int>(0, (sum, s) => sum + s.totalCards),
+      'totalStudyTime': completed.fold<int>(0, (acc, s) => acc + s.timeSpent),
+      'totalCards': completed.fold<int>(0, (acc, s) => acc + s.totalCards),
       'totalCorrect':
-          completed.fold<int>(0, (sum, s) => sum + s.correctAnswers),
+          completed.fold<int>(0, (acc, s) => acc + s.correctAnswers),
       'totalIncorrect':
-          completed.fold<int>(0, (sum, s) => sum + s.incorrectAnswers),
+          completed.fold<int>(0, (acc, s) => acc + s.incorrectAnswers),
     };
   }
 

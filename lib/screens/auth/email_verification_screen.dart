@@ -191,19 +191,19 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
               gradientProvider.currentGradient, // Match login screen gradient
         ),
         child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
+          child: SingleChildScrollView(
+            physics: const BouncingScrollPhysics(),
+            child: Padding(
               padding: const EdgeInsets.all(AppTheme.spacingL),
               child: GlassCard(
-                margin:
-                    const EdgeInsets.symmetric(vertical: AppTheme.spacingXL),
-                padding: const EdgeInsets.all(AppTheme.spacingXL),
+                margin: const EdgeInsets.symmetric(vertical: AppTheme.spacingL),
+                padding: const EdgeInsets.all(AppTheme.spacingL),
                 borderRadius: 28,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const SizedBox(height: AppTheme.spacingL),
+                    const SizedBox(height: AppTheme.spacingM),
 
                     // Email Icon with Glass Effect (matching login screen style)
                     Column(
@@ -214,8 +214,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                           child: BackdropFilter(
                             filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
                             child: Container(
-                              width: 100,
-                              height: 100,
+                              width: 80,
+                              height: 80,
                               decoration: BoxDecoration(
                                 gradient: LinearGradient(
                                   colors: [
@@ -232,13 +232,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                               ),
                               child: const Icon(
                                 Icons.email_outlined,
-                                size: 50,
+                                size: 40,
                                 color: Colors.white,
                               ),
                             ),
                           ),
                         ),
-                        const SizedBox(height: AppTheme.spacingL),
+                        const SizedBox(height: AppTheme.spacingM),
 
                         // Title with gradient text
                         AppTheme.gradientText(
@@ -269,7 +269,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ],
                     ),
 
-                    const SizedBox(height: AppTheme.spacingXL),
+                    const SizedBox(height: AppTheme.spacingL),
 
                     // Instructions
                     Container(
@@ -291,7 +291,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: AppTheme.spacingXL),
+                    const SizedBox(height: AppTheme.spacingL),
 
                     // Status message
                     if (_statusMessage != null)
@@ -469,7 +469,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: AppTheme.spacingXXL),
+                    const SizedBox(height: AppTheme.spacingL),
 
                     // Help text
                     Container(
@@ -504,7 +504,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: AppTheme.spacingXL),
+                    const SizedBox(height: AppTheme.spacingM),
 
                     // Sign out button
                     TextButton.icon(
@@ -522,7 +522,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       ),
                     ),
 
-                    const SizedBox(height: AppTheme.spacingL),
+                    const SizedBox(height: AppTheme.spacingM),
                   ],
                 ),
               ),
