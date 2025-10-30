@@ -85,11 +85,16 @@ class IntegrationService {
     required Map<String, String> answers,
   }) async {
     try {
+      // Debug logging
+      print('🔍 saveOnboardingAnswers called for userId: $userId');
+      print('📝 Answers received: $answers');
+
       // 1. Send answers to AI for intelligent analysis (runs in background)
       // ignore: unawaited_futures
       _chatGPTService.analyzeOnboardingAnswers(answers).then((analysis) {
         if (analysis.isSuccess) {
           final aiData = analysis.data!;
+          print('✅ AI analysis completed successfully');
           // Save AI insights to Firestore for future use
           FirebaseFirestore.instance
               .collection('users')
@@ -107,11 +112,20 @@ class IntegrationService {
             'difficulty_preference_ai': aiData['difficultyPreference'],
             'ai_recommendations': aiData['recommendations'] ?? {},
             'raw_answers': answers,
+          }).then((_) {
+            print('✅ AI insights saved to Firestore');
+          }).catchError((e) {
+            print('⚠️ Failed to save AI insights: $e');
           });
+        } else {
+          print('⚠️ AI analysis failed: ${analysis.errorMessage}');
         }
+      }).catchError((e) {
+        print('⚠️ AI analysis error: $e');
       });
 
       // 2. Also create immediate profile from direct mapping (for instant use)
+      print('📋 Creating student profile from answers...');
       final profile = StudentProfile(
         id: _generateId(),
         userId: userId,
@@ -135,17 +149,55 @@ class IntegrationService {
         createdAt: DateTime.now(),
         updatedAt: DateTime.now(),
       );
+      print('✅ Student profile created with ID: ${profile.id}');
 
+      // Save student profile
+      print('💾 Saving student profile to Firestore...');
       final save = await _databaseService.saveStudentProfile(profile);
-      if (save.isError) return Result.error(save.errorMessage!);
+      if (save.isError) {
+        print('❌ Failed to save student profile: ${save.errorMessage}');
+        _errorHandler.handleError(
+          save.errorMessage!,
+          context: 'saveOnboardingAnswers - saveStudentProfile',
+        );
+        return Result.error(
+            'Failed to save student profile: ${save.errorMessage}');
+      }
+      print('✅ Student profile saved successfully');
 
       // Mark onboarding as completed in user document
-      await FirebaseFirestore.instance
-          .collection('users')
-          .doc(userId)
-          .update({'onboardingCompleted': true});
+      print('🎯 Marking onboarding as completed...');
+      try {
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userId)
+            .update({'onboardingCompleted': true});
+        print('✅ Onboarding marked as completed (update)');
+      } catch (e) {
+        // If update fails, try setting the field instead (document might not exist)
+        print('⚠️ Update failed, trying set with merge: $e');
+        _errorHandler.handleError(
+          e,
+          context: 'saveOnboardingAnswers - update onboardingCompleted',
+        );
+        try {
+          await FirebaseFirestore.instance
+              .collection('users')
+              .doc(userId)
+              .set({'onboardingCompleted': true}, SetOptions(merge: true));
+          print('✅ Onboarding marked as completed (set with merge)');
+        } catch (setError) {
+          print('⚠️ Set with merge also failed: $setError');
+          _errorHandler.handleError(
+            setError,
+            context: 'saveOnboardingAnswers - set onboardingCompleted',
+          );
+          // Don't fail the whole operation if this fails
+        }
+      }
 
       // Log analytics
+      print('📊 Logging analytics event...');
       // ignore: unawaited_futures
       _analytics.logEvent(
         eventName: AnalyticsEvents.onboardingComplete,
@@ -157,8 +209,11 @@ class IntegrationService {
         },
       );
 
+      print('🎉 Onboarding completed successfully!');
       return Result.success(null);
     } catch (e) {
+      print('❌ Onboarding failed with exception: $e');
+      print('📚 Stack trace: ${StackTrace.current}');
       _errorHandler.handleError(e, context: 'saveOnboardingAnswers');
       return Result.error('Failed to save onboarding answers: $e');
     }

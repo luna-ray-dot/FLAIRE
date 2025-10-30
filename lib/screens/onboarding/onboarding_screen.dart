@@ -901,33 +901,51 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
 
       final userId = authProvider.user?.id ?? '';
 
+      if (userId.isEmpty) {
+        if (mounted) {
+          context.showErrorSnackbar(
+            'User not authenticated. Please sign in again.',
+          );
+        }
+        return;
+      }
+
       // Use default answers if skipped
       final finalAnswers = useDefaults ? _getDefaultAnswers() : _answers;
 
-      // Save onboarding answers
-      await integrationService.saveOnboardingAnswers(
+      // Save onboarding answers and check result
+      final result = await integrationService.saveOnboardingAnswers(
         userId: userId,
         answers: finalAnswers,
       );
 
-      // Show success message
-      if (mounted) {
-        context.showSuccessSnackbar(
-          useDefaults
-              ? 'Welcome! You can update preferences anytime in settings.'
-              : 'Great! Your personalized study plan is ready! 🎉',
-        );
+      if (!mounted) return;
 
-        // Navigate to dashboard
-        AppRouter.pushNamedAndRemoveUntil(
-          context,
-          AppRouter.dashboardRoute,
+      if (result.isError) {
+        // Show error message with details
+        context.showErrorSnackbar(
+          result.errorMessage ??
+              'Failed to save preferences. Please try again.',
         );
+        return;
       }
+
+      // Show success message
+      context.showSuccessSnackbar(
+        useDefaults
+            ? 'Welcome! You can update preferences anytime in settings.'
+            : 'Great! Your personalized study plan is ready! 🎉',
+      );
+
+      // Navigate to dashboard
+      AppRouter.pushNamedAndRemoveUntil(
+        context,
+        AppRouter.dashboardRoute,
+      );
     } catch (e) {
       if (mounted) {
         context.showErrorSnackbar(
-          'Failed to save preferences. Please try again.',
+          'Failed to save preferences: ${e.toString()}',
         );
       }
     } finally {
