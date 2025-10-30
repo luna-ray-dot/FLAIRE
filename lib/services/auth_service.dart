@@ -6,6 +6,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:crypto/crypto.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import '../models/user.dart';
 import '../core/result/result.dart';
 import '../core/error/error_handler.dart';
@@ -39,6 +40,17 @@ class AuthService {
   // Auth state changes stream
   Stream<firebase_auth.User?> get authStateChanges => _auth.authStateChanges();
 
+  // Check internet connectivity
+  Future<bool> _hasInternetConnection() async {
+    try {
+      final connectivityResult = await Connectivity().checkConnectivity();
+      return connectivityResult != ConnectivityResult.none;
+    } catch (e) {
+      // If connectivity check fails, assume no connection
+      return false;
+    }
+  }
+
   // Sign up with email and password - ENHANCED with email verification
   Future<Result<firebase_auth.User>> signUpWithEmailAndPassword({
     required String email,
@@ -46,6 +58,14 @@ class AuthService {
     required String displayName,
   }) async {
     try {
+      // Check internet connectivity first
+      final hasInternet = await _hasInternetConnection();
+      if (!hasInternet) {
+        return Result.error(
+          'Poor internet connection. Please check your network and try again.',
+        );
+      }
+
       // Validate inputs
       final emailError = Validators.email(email);
       if (emailError != null) {
@@ -139,6 +159,14 @@ class AuthService {
     required String password,
   }) async {
     try {
+      // Check internet connectivity first
+      final hasInternet = await _hasInternetConnection();
+      if (!hasInternet) {
+        return Result.error(
+          'Poor internet connection. Please check your network and try again.',
+        );
+      }
+
       // 🔐 SECURITY: Check if account is locked due to failed attempts
       if (_isAccountLocked(email)) {
         final lockTime = _lockedAccounts[email];

@@ -755,8 +755,10 @@ class _PricingPageState extends State<PricingPage>
       // );
 
       // FOR NOW: Simulate successful subscription for free trial
-      await Future.delayed(const Duration(seconds: 2));
-      final subscription = null; // Comment out backend call
+      // Actually start the free trial in Firestore
+      final subscription =
+          await _subscriptionService.startFreeTrial(widget.userId);
+      debugPrint('✅ Free trial started: ${subscription.id}');
 
       // Close loading dialog
       if (mounted) Navigator.pop(context);
@@ -798,7 +800,8 @@ class _PricingPageState extends State<PricingPage>
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(context);
-                  Navigator.pop(context, subscription);
+                  Navigator.pop(
+                      context, subscription); // Return the subscription
                 },
                 child: Text('Get Started'),
               ),
@@ -892,7 +895,10 @@ class _PricingPageState extends State<PricingPage>
       }
 
       // FOR NOW: Simulate successful subscription for free trial
-      await Future.delayed(const Duration(seconds: 2));
+      // Actually start the free trial in Firestore
+      final subscription =
+          await _subscriptionService.startFreeTrial(widget.userId);
+      debugPrint('✅ Free trial started: ${subscription.id}');
 
       // Convert USD to NGN (approximate rate: 1 USD = 750 NGN)
       final amountInNGN = plan.totalPrice * 750;
@@ -961,7 +967,8 @@ class _PricingPageState extends State<PricingPage>
               ElevatedButton(
                 onPressed: () {
                   Navigator.pop(context);
-                  Navigator.pop(context, null);
+                  Navigator.pop(
+                      context, subscription); // Return the subscription
                 },
                 child: Text('Get Started'),
               ),
