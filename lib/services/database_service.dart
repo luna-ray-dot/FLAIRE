@@ -20,14 +20,28 @@ class DatabaseService {
   /// Save student profile
   Future<Result<void>> saveStudentProfile(StudentProfile profile) async {
     try {
+      print(
+          '🗄️ DATABASE: saveStudentProfile called for profileId: ${profile.id}');
+      print('🗄️ DATABASE: userId: ${profile.userId}');
+      print('🗄️ DATABASE: Converting profile to Firestore format...');
+
+      final firestoreData = profile.toFirestore();
+      print(
+          '🗄️ DATABASE: Firestore data prepared: ${firestoreData.keys.toList()}');
+
+      print(
+          '🗄️ DATABASE: Writing to Firestore collection: student_profiles, doc: ${profile.id}');
       await _firestore
           .collection('student_profiles')
           .doc(profile.id)
-          .set(profile.toFirestore());
+          .set(firestoreData);
 
+      print('✅ DATABASE: Student profile saved successfully: ${profile.id}');
       _errorHandler.logInfo('Student profile saved: ${profile.id}');
       return Result.success(null);
     } catch (e) {
+      print('❌ DATABASE: Failed to save student profile: $e');
+      print('📚 DATABASE: Stack trace: ${StackTrace.current}');
       _errorHandler.handleError(e, context: 'Save student profile');
       return Result.error('Failed to save student profile: $e');
     }

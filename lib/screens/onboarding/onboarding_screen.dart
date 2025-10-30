@@ -893,6 +893,7 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
   }
 
   Future<void> _submitOnboarding({bool useDefaults = false}) async {
+    print('🚀 ONBOARDING: _submitOnboarding called, useDefaults: $useDefaults');
     setState(() => _isSubmitting = true);
 
     try {
@@ -900,6 +901,7 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
       final integrationService = context.read<IntegrationService>();
 
       final userId = authProvider.user?.id ?? '';
+      print('🔑 ONBOARDING: userId = $userId');
 
       if (userId.isEmpty) {
         if (mounted) {
@@ -912,17 +914,22 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
 
       // Use default answers if skipped
       final finalAnswers = useDefaults ? _getDefaultAnswers() : _answers;
+      print('📝 ONBOARDING: Final answers = $finalAnswers');
 
       // Save onboarding answers and check result
+      print(
+          '💾 ONBOARDING: Calling integrationService.saveOnboardingAnswers...');
       final result = await integrationService.saveOnboardingAnswers(
         userId: userId,
         answers: finalAnswers,
       );
+      print('📊 ONBOARDING: Result received - isError: ${result.isError}');
 
       if (!mounted) return;
 
       if (result.isError) {
         // Show error message with details
+        print('❌ ONBOARDING: Error message = ${result.errorMessage}');
         context.showErrorSnackbar(
           result.errorMessage ??
               'Failed to save preferences. Please try again.',
@@ -931,6 +938,7 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
       }
 
       // Show success message
+      print('✅ ONBOARDING: Success! Showing success message and navigating...');
       context.showSuccessSnackbar(
         useDefaults
             ? 'Welcome! You can update preferences anytime in settings.'
@@ -943,6 +951,8 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
         AppRouter.dashboardRoute,
       );
     } catch (e) {
+      print('🔥 ONBOARDING: EXCEPTION CAUGHT: $e');
+      print('📚 Stack trace: ${StackTrace.current}');
       if (mounted) {
         context.showErrorSnackbar(
           'Failed to save preferences: ${e.toString()}',
