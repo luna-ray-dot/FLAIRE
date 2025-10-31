@@ -213,7 +213,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
             )
           else
             DropdownButtonFormField<String>(
-              value: _selectedSubjectId,
+              initialValue: _selectedSubjectId,
               decoration: InputDecoration(
                 filled: true,
                 fillColor: AppTheme.backgroundColor,
