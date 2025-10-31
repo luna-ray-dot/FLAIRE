@@ -33,7 +33,10 @@ class _EmotionTrackingScreenState extends State<EmotionTrackingScreen> {
   @override
   void initState() {
     super.initState();
-    _loadEmotionData();
+    // Defer loading to avoid issues with provider context
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadEmotionData();
+    });
   }
 
   Future<void> _loadEmotionData() async {

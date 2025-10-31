@@ -34,7 +34,10 @@ class _MotivationProfileScreenState extends State<MotivationProfileScreen> {
   @override
   void initState() {
     super.initState();
-    _loadMotivationProfile();
+    // Defer loading to avoid issues with provider context
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadMotivationProfile();
+    });
   }
 
   Future<void> _loadMotivationProfile() async {
@@ -909,11 +912,13 @@ class _MotivationProfileScreenState extends State<MotivationProfileScreen> {
                   color: Theme.of(context).colorScheme.primary,
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'Personalized Recommendations',
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                Expanded(
+                  child: Text(
+                    'Personalized Recommendations',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
                 ),
               ],
             ),

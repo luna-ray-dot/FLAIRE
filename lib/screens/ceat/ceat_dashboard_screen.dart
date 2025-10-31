@@ -44,7 +44,10 @@ class _CEATDashboardScreenState extends State<CEATDashboardScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _loadUserData();
+    // Defer loading to avoid issues with context/providers
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadUserData();
+    });
   }
 
   @override

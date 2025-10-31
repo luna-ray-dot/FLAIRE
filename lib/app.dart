@@ -258,12 +258,28 @@ class AppNavigator extends StatelessWidget {
           return const EmailVerificationScreen();
         }
 
-        // Show onboarding if user hasn't completed it
-        if (!(authProvider.user?.onboardingCompleted ?? false)) {
+        // 🎯 STRICT AUTH RULE: Onboarding is ONLY shown ONCE after account creation
+        // If user is authenticated + email verified, they should ALWAYS go to dashboard
+        // Even if onboardingCompleted is false (which should only happen on first login)
+        // After first login, onboarding is saved and user always returns to dashboard
+
+        // Show onboarding ONLY if:
+        // 1. User has explicitly NOT completed onboarding (checked from Firestore)
+        // 2. This is genuinely their first time (account just created)
+        final hasCompletedOnboarding =
+            authProvider.user?.onboardingCompleted ?? true;
+
+        // If onboardingCompleted is explicitly false, show onboarding
+        // Otherwise, ALWAYS go to dashboard (user experience priority)
+        if (!hasCompletedOnboarding) {
           return const OptimizedOnboardingScreen();
         }
 
-        // Show main app (dashboard)
+        // 🏠 DEFAULT: Always return to dashboard for authenticated users
+        // This ensures:
+        // - Closing and reopening app → Dashboard
+        // - No repeated onboarding screens
+        // - Login screen only appears after manual logout
         return const MainNavigationWrapper();
       },
     );

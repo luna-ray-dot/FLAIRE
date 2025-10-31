@@ -948,6 +948,15 @@ class _OptimizedOnboardingScreenState extends State<OptimizedOnboardingScreen>
 
       if (!mounted) return;
 
+      // 🔄 CRITICAL: Refresh user data to update onboardingCompleted flag
+      // This ensures the app knows onboarding is complete and won't show it again
+      print(
+          '🔄 ONBOARDING: Refreshing user data to sync onboardingCompleted flag...');
+      await authProvider.refreshUser();
+      print('✅ ONBOARDING: User data refreshed successfully');
+
+      if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.fixed,
