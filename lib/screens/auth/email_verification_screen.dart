@@ -174,7 +174,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Future<void> _signOut() async {
     final authProvider = context.read<AuthProvider>();
     await authProvider.signOut();
-    // AuthProvider will automatically navigate to login screen
+
+    // Navigate to login screen
+    if (mounted) {
+      Navigator.of(context).pushNamedAndRemoveUntil(
+        '/login',
+        (route) => false,
+      );
+    }
   }
 
   @override

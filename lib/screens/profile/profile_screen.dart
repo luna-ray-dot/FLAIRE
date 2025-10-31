@@ -477,6 +477,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             onPressed: () {
               Navigator.pop(context);
               context.read<AuthProvider>().signOut();
+              AppRouter.pushNamedAndRemoveUntil(context, AppRouter.loginRoute);
             },
             style: TextButton.styleFrom(
               foregroundColor: AppTheme.errorColor,
