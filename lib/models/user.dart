@@ -7,7 +7,6 @@ enum UserRole {
 }
 
 class User {
-
   User({
     required this.id,
     required this.email,
@@ -30,33 +29,19 @@ class User {
     this.updatedAt,
   });
 
+  // Getter for type-safe access to statistics
+  UserStats get stats => UserStats(statistics);
+
+  // Factory constructor to create User from Firestore document
   factory User.fromFirestore(DocumentSnapshot doc) {
-    final Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-    
-    return User(
-      id: doc.id,
-      email: data['email'] ?? '',
-      displayName: data['displayName'] ?? '',
-      profilePhoto: data['profilePhoto'],
-      phoneNumber: data['phoneNumber'],
-      createdAt: (data['createdAt'] as Timestamp).toDate(),
-      lastLoginAt: data['lastLoginAt'] != null ? (data['lastLoginAt'] as Timestamp).toDate() : null,
-      isEmailVerified: data['isEmailVerified'] ?? false,
-      provider: data['provider'] ?? 'email',
-      onboardingCompleted: data['onboardingCompleted'] ?? false,
-      onboardingAnswers: Map<String, dynamic>.from(data['onboardingAnswers'] ?? {}),
-      preferences: Map<String, dynamic>.from(data['preferences'] ?? {}),
-      statistics: Map<String, dynamic>.from(data['statistics'] ?? {}),
-      securitySettings: Map<String, dynamic>.from(data['securitySettings'] ?? {}),
-      additionalData: Map<String, dynamic>.from(data['additionalData'] ?? {}),
-      isActive: data['isActive'] ?? true,
-      role: UserRole.values.firstWhere(
-        (role) => role.toString().split('.').last == data['role'],
-        orElse: () => UserRole.student,
-      ),
-      permissions: List<String>.from(data['permissions'] ?? []),
-      updatedAt: data['updatedAt'] != null ? (data['updatedAt'] as Timestamp).toDate() : null,
-    );
+    final data = doc.data() as Map<String, dynamic>?;
+    if (data == null) {
+      throw Exception('Document data is null');
+    }
+    // Add the document ID to the data
+    final dataWithId = Map<String, dynamic>.from(data);
+    dataWithId['id'] = doc.id;
+    return User.fromMap(dataWithId);
   }
 
   /// Create from Map
@@ -67,23 +52,25 @@ class User {
       displayName: data['displayName'] ?? '',
       profilePhoto: data['profilePhoto'],
       phoneNumber: data['phoneNumber'],
-      createdAt: data['createdAt'] is Timestamp 
+      createdAt: data['createdAt'] is Timestamp
           ? (data['createdAt'] as Timestamp).toDate()
           : data['createdAt'] is String
               ? DateTime.parse(data['createdAt'])
               : DateTime.now(),
-      lastLoginAt: data['lastLoginAt'] != null 
-          ? (data['lastLoginAt'] is Timestamp 
+      lastLoginAt: data['lastLoginAt'] != null
+          ? (data['lastLoginAt'] is Timestamp
               ? (data['lastLoginAt'] as Timestamp).toDate()
               : DateTime.parse(data['lastLoginAt']))
           : null,
       isEmailVerified: data['isEmailVerified'] ?? false,
       provider: data['provider'] ?? 'email',
       onboardingCompleted: data['onboardingCompleted'] ?? false,
-      onboardingAnswers: Map<String, dynamic>.from(data['onboardingAnswers'] ?? {}),
+      onboardingAnswers:
+          Map<String, dynamic>.from(data['onboardingAnswers'] ?? {}),
       preferences: Map<String, dynamic>.from(data['preferences'] ?? {}),
       statistics: Map<String, dynamic>.from(data['statistics'] ?? {}),
-      securitySettings: Map<String, dynamic>.from(data['securitySettings'] ?? {}),
+      securitySettings:
+          Map<String, dynamic>.from(data['securitySettings'] ?? {}),
       additionalData: Map<String, dynamic>.from(data['additionalData'] ?? {}),
       isActive: data['isActive'] ?? true,
       role: UserRole.values.firstWhere(
@@ -91,8 +78,8 @@ class User {
         orElse: () => UserRole.student,
       ),
       permissions: List<String>.from(data['permissions'] ?? []),
-      updatedAt: data['updatedAt'] != null 
-          ? (data['updatedAt'] is Timestamp 
+      updatedAt: data['updatedAt'] != null
+          ? (data['updatedAt'] is Timestamp
               ? (data['updatedAt'] as Timestamp).toDate()
               : DateTime.parse(data['updatedAt']))
           : null,
@@ -150,7 +137,8 @@ class User {
       'profilePhoto': profilePhoto,
       'phoneNumber': phoneNumber,
       'createdAt': Timestamp.fromDate(createdAt),
-      'lastLoginAt': lastLoginAt != null ? Timestamp.fromDate(lastLoginAt!) : null,
+      'lastLoginAt':
+          lastLoginAt != null ? Timestamp.fromDate(lastLoginAt!) : null,
       'isEmailVerified': isEmailVerified,
       'provider': provider,
       'onboardingCompleted': onboardingCompleted,
@@ -208,5 +196,32 @@ class User {
       permissions: permissions ?? this.permissions,
       updatedAt: updatedAt ?? this.updatedAt,
     );
+  }
+}
+
+/// Helper class to provide type-safe access to user statistics
+class UserStats {
+  final Map<String, dynamic> _data;
+
+  UserStats(this._data);
+
+  int get totalSessions => _data['totalSessions'] as int? ?? 0;
+  int get totalStudyTime => _data['totalStudyTime'] as int? ?? 0;
+  int get totalStudySessions =>
+      _data['totalSessions'] as int? ?? 0; // Alias for compatibility
+  double get averageAccuracy =>
+      (_data['averageAccuracy'] as num?)?.toDouble() ?? 0.0;
+  int get totalCards => _data['totalCards'] as int? ?? 0;
+  int get totalCorrect => _data['totalCorrect'] as int? ?? 0;
+  int get totalFailed => _data['totalFailed'] as int? ?? 0;
+  int get uniqueFailedTopics => _data['uniqueFailedTopics'] as int? ?? 0;
+  int get currentStreak => _data['studyStreak'] as int? ?? 0;
+  int get longestStreak => _data['longestStreak'] as int? ?? 0;
+  DateTime? get lastStudyDate {
+    final date = _data['lastStudyDate'];
+    if (date == null) return null;
+    if (date is Timestamp) return date.toDate();
+    if (date is DateTime) return date;
+    return null;
   }
 }
