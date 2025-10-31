@@ -179,8 +179,10 @@ class _NotificationSettingsScreenState
                                       'Get notified when it\'s time to study based on your AI-generated timetable',
                                       style: glassTextStyle(
                                         Theme.of(context).textTheme.bodyMedium,
-                                        color:
-                                            Colors.white.withValues(alpha: 0.9),
+                                        color: Colors.white,
+                                      ).copyWith(
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 14,
                                       ),
                                     ),
                                   ],
@@ -300,8 +302,10 @@ class _NotificationSettingsScreenState
                                       'How many minutes before study time to send reminder',
                                       style: glassTextStyle(
                                         Theme.of(context).textTheme.bodySmall,
-                                        color:
-                                            Colors.white.withValues(alpha: 0.9),
+                                        color: Colors.white,
+                                      ).copyWith(
+                                        fontWeight: FontWeight.w500,
+                                        fontSize: 13,
                                       ),
                                     ),
                                   ],
@@ -375,65 +379,85 @@ class _NotificationSettingsScreenState
 
                   const SizedBox(height: 24),
 
-                  // Actions
-                  Row(
-                    children: [
-                      Expanded(
-                        child: GlassButton(
-                          onPressed: _showTestNotification,
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.notifications,
-                                  color: Colors.white),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Test Notification',
-                                style: glassTextStyle(
-                                  Theme.of(context).textTheme.bodyMedium,
-                                  color: Colors.white,
+                  // Actions - FIXED OVERFLOW
+                  AnimatedListCard(
+                    index: 6,
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: GlassButton(
+                            onPressed: _showTestNotification,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.notifications,
+                                    color: Colors.white, size: 20),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Test Notification',
+                                    style: glassTextStyle(
+                                      Theme.of(context).textTheme.bodyMedium,
+                                      color: Colors.white,
+                                    ).copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      )
-                          .animate()
-                          .fadeIn(duration: 600.ms, delay: 700.ms)
-                          .slideX(
-                              begin: -0.3,
-                              end: 0,
-                              duration: 600.ms,
-                              delay: 700.ms),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: GlassButton(
-                          onPressed: () => _clearAllNotifications(provider),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              const Icon(Icons.clear_all, color: Colors.white),
-                              const SizedBox(width: 8),
-                              Text(
-                                'Clear All',
-                                style: glassTextStyle(
-                                  Theme.of(context).textTheme.bodyMedium,
-                                  color: Colors.white,
+                        )
+                            .animate()
+                            .fadeIn(duration: 600.ms, delay: 700.ms)
+                            .slideX(
+                                begin: -0.3,
+                                end: 0,
+                                duration: 600.ms,
+                                delay: 700.ms),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: GlassButton(
+                            onPressed: () => _clearAllNotifications(provider),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(Icons.clear_all,
+                                    color: Colors.white, size: 20),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    'Clear All',
+                                    style: glassTextStyle(
+                                      Theme.of(context).textTheme.bodyMedium,
+                                      color: Colors.white,
+                                    ).copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      )
-                          .animate()
-                          .fadeIn(duration: 600.ms, delay: 800.ms)
-                          .slideX(
-                              begin: 0.3,
-                              end: 0,
-                              duration: 600.ms,
-                              delay: 800.ms),
-                    ],
+                        )
+                            .animate()
+                            .fadeIn(duration: 600.ms, delay: 800.ms)
+                            .slideX(
+                                begin: 0.3,
+                                end: 0,
+                                duration: 600.ms,
+                                delay: 800.ms),
+                      ],
+                    ),
                   ),
+
+                  const SizedBox(height: 32), // Extra space at bottom
                 ],
               ),
             );
@@ -476,7 +500,10 @@ class _NotificationSettingsScreenState
                     description,
                     style: glassTextStyle(
                       Theme.of(context).textTheme.bodySmall,
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: Colors.white,
+                    ).copyWith(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 13,
                     ),
                   ).animate().fadeIn(duration: 400.ms, delay: 200.ms).slideX(
                       begin: -0.2, end: 0, duration: 400.ms, delay: 200.ms),
@@ -526,26 +553,35 @@ class _NotificationSettingsScreenState
                 textAlign: TextAlign.center,
                 style: glassTextStyle(
                   Theme.of(context).textTheme.bodyMedium,
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: Colors.white,
+                ).copyWith(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 14,
                 ),
               ),
             )
           else
             ...provider.notifications.take(5).map((notification) => ListTile(
                   leading: Icon(_getNotificationIcon(notification['payload']),
-                      color: Colors.white),
+                      color: Colors.white, size: 24),
                   title: Text(
                     notification['title'] ?? 'Untitled',
                     style: glassTextStyle(
                       Theme.of(context).textTheme.bodyMedium,
                       color: Colors.white,
+                    ).copyWith(
+                      fontWeight: FontWeight.w600,
+                      fontSize: 15,
                     ),
                   ),
                   subtitle: Text(
                     notification['body'] ?? '',
                     style: glassTextStyle(
                       Theme.of(context).textTheme.bodySmall,
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: Colors.white,
+                    ).copyWith(
+                      fontWeight: FontWeight.w500,
+                      fontSize: 13,
                     ),
                   ),
                   trailing: null,
@@ -558,7 +594,10 @@ class _NotificationSettingsScreenState
                 textAlign: TextAlign.center,
                 style: glassTextStyle(
                   Theme.of(context).textTheme.bodySmall,
-                  color: Colors.white.withValues(alpha: 0.9),
+                  color: Colors.white,
+                ).copyWith(
+                  fontWeight: FontWeight.w500,
+                  fontSize: 13,
                 ),
               ),
             ),
@@ -577,12 +616,36 @@ class _NotificationSettingsScreenState
     return Icons.notifications;
   }
 
-  void _showTestNotification() {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-          content: Text('Test notification sent!'),
-          backgroundColor: Colors.green),
-    );
+  Future<void> _showTestNotification() async {
+    final provider = Provider.of<NotificationProvider>(context, listen: false);
+
+    try {
+      // Send a real test notification
+      await provider.showTestNotification(
+        title: 'Test Notification',
+        body:
+            'This is a test notification from FLAIRE! Your notifications are working correctly. 🎉',
+      );
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Test notification sent successfully!'),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to send test notification: $e'),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _clearAllNotifications(NotificationProvider provider) async {

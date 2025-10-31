@@ -410,7 +410,8 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
 
   Widget _buildChatInput() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      margin: const EdgeInsets.only(bottom: 60), // Lift higher above navbar
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -434,9 +435,7 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
           ),
         ],
       ),
-      child: SafeArea(
-        top: false,
-        child: Row(
+      child: Row(
           children: [
             // Voice Chat Button
             _buildVoiceChatButton(),
@@ -945,7 +944,8 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
 
   Widget _buildCreateInput() {
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
+      margin: const EdgeInsets.only(bottom: 60), // Lift higher above navbar
       decoration: BoxDecoration(
         gradient: LinearGradient(
           begin: Alignment.topCenter,
@@ -968,9 +968,7 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
           ),
         ],
       ),
-      child: SafeArea(
-        top: false,
-        child: Row(
+      child: Row(
           children: [
             Expanded(
               child: Container(
