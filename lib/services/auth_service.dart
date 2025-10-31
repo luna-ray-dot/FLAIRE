@@ -408,11 +408,16 @@ class AuthService {
       // Initialize Google Sign-In first
       await _initializeGoogleSignIn();
 
-      // First, try to sign out any existing cached account
+      // First, disconnect any existing cached account (more aggressive than signOut)
       try {
-        await _googleSignIn.signOut();
+        await _googleSignIn.disconnect();
       } catch (_) {
-        // Ignore sign-out errors
+        // Ignore disconnect errors, try signOut as fallback
+        try {
+          await _googleSignIn.signOut();
+        } catch (_) {
+          // Ignore sign-out errors too
+        }
       }
 
       // Authenticate with Google (shows sign-in UI)
@@ -524,9 +529,9 @@ class AuthService {
         throw Exception('Google Sign-In was canceled. Please try again.');
       } else if (e.toString().contains('Account reauth failed') ||
           e.toString().contains('[16]')) {
-        // Account reauth failed - clear cached credentials and suggest retry
+        // Account reauth failed - clear cached credentials aggressively
         try {
-          await _googleSignIn.signOut();
+          await _googleSignIn.disconnect();
         } catch (_) {}
         throw Exception(
             'Google account authentication failed. Please try again or use a different account.');
