@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import '../core/services/service_registry.dart';
 import 'integration_service.dart';
 import 'service_notifications.dart';
@@ -33,6 +35,38 @@ class StudySession {
     this.totalPausedTime = 0,
     required this.status,
   });
+
+  // Serialization for offline storage
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'topicId': topicId,
+        'materialId': materialId,
+        'userId': userId,
+        'startTime': startTime.toIso8601String(),
+        'endTime': endTime?.toIso8601String(),
+        'pausedAt': pausedAt?.toIso8601String(),
+        'totalPausedTime': totalPausedTime,
+        'status': status.toString().split('.').last,
+      };
+
+  factory StudySession.fromJson(Map<String, dynamic> json) => StudySession(
+        id: json['id'] as String,
+        topicId: json['topicId'] as String,
+        materialId: json['materialId'] as String?,
+        userId: json['userId'] as String,
+        startTime: DateTime.parse(json['startTime'] as String),
+        endTime: json['endTime'] != null
+            ? DateTime.parse(json['endTime'] as String)
+            : null,
+        pausedAt: json['pausedAt'] != null
+            ? DateTime.parse(json['pausedAt'] as String)
+            : null,
+        totalPausedTime: json['totalPausedTime'] as int? ?? 0,
+        status: SessionStatus.values.firstWhere(
+          (e) => e.toString().split('.').last == json['status'],
+          orElse: () => SessionStatus.active,
+        ),
+      );
 }
 
 /// Study progress data model
@@ -52,6 +86,26 @@ class StudyProgress {
     required this.sessionsCompleted,
     required this.lastStudied,
   });
+
+  // Serialization for offline storage
+  Map<String, dynamic> toJson() => {
+        'topicId': topicId,
+        'userId': userId,
+        'completionPercentage': completionPercentage,
+        'timeSpent': timeSpent,
+        'sessionsCompleted': sessionsCompleted,
+        'lastStudied': lastStudied.toIso8601String(),
+      };
+
+  factory StudyProgress.fromJson(Map<String, dynamic> json) => StudyProgress(
+        topicId: json['topicId'] as String,
+        userId: json['userId'] as String,
+        completionPercentage:
+            (json['completionPercentage'] as num?)?.toDouble() ?? 0.0,
+        timeSpent: json['timeSpent'] as int? ?? 0,
+        sessionsCompleted: json['sessionsCompleted'] as int? ?? 0,
+        lastStudied: DateTime.parse(json['lastStudied'] as String),
+      );
 }
 
 /// Study material data model
@@ -73,6 +127,27 @@ class StudyMaterial {
     required this.difficulty,
     required this.estimatedTime,
   });
+
+  // Serialization for offline storage
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'userId': userId,
+        'topicId': topicId,
+        'title': title,
+        'type': type,
+        'difficulty': difficulty,
+        'estimatedTime': estimatedTime,
+      };
+
+  factory StudyMaterial.fromJson(Map<String, dynamic> json) => StudyMaterial(
+        id: json['id'] as String,
+        userId: json['userId'] as String,
+        topicId: json['topicId'] as String,
+        title: json['title'] as String,
+        type: json['type'] as String,
+        difficulty: json['difficulty'] as String? ?? 'medium',
+        estimatedTime: json['estimatedTime'] as int? ?? 1800,
+      );
 }
 
 /// Study Service - Manages study sessions and materials
@@ -82,7 +157,19 @@ class StudyService implements Disposable {
   final Map<String, StudyProgress> _topicProgress = {};
   final Map<String, List<StudyMaterial>> _userMaterials = {};
 
-  StudyService({IntegrationService? integrationService});
+  // Completed sessions history (for offline access)
+  final List<StudySession> _completedSessions = [];
+
+  // Offline storage keys
+  static const String _sessionsOfflineKey = 'offline_study_sessions';
+  static const String _progressOfflineKey = 'offline_study_progress';
+  static const String _materialsOfflineKey = 'offline_study_materials';
+  static const String _lastSyncKey = 'study_last_sync';
+  static const int _maxOfflineSessions = 30; // Last 30 days worth
+
+  StudyService({IntegrationService? integrationService}) {
+    _loadFromLocalCache();
+  }
 
   /// Start a study session
   Future<String> startStudySession({
@@ -191,8 +278,18 @@ class StudyService implements Disposable {
           (progress.timeSpent / targetTimePerTopic * 100).clamp(0.0, 100.0);
     }
 
+    // Add to completed sessions history
+    _completedSessions.add(session);
+
+    // Keep only last 30 sessions for offline storage
+    if (_completedSessions.length > _maxOfflineSessions) {
+      _completedSessions.removeAt(0);
+    }
+
     // Remove from active sessions
     _activeSessions.remove(sessionId);
+
+    await _saveToLocalCache(); // Save to offline storage
 
     debugPrint(
         'StudyService: Session completed. Time studied: ${actualStudyTime}s');
@@ -283,6 +380,17 @@ class StudyService implements Disposable {
     );
   }
 
+  /// Get completed sessions history
+  List<StudySession> getCompletedSessions({int? limit}) {
+    final sessions = List<StudySession>.from(_completedSessions);
+    sessions.sort(
+        (a, b) => b.startTime.compareTo(a.startTime)); // Most recent first
+    if (limit != null && sessions.length > limit) {
+      return sessions.take(limit).toList();
+    }
+    return sessions;
+  }
+
   List<StudyMaterial> _generateSampleMaterials(String userId) {
     return [
       StudyMaterial(
@@ -315,11 +423,145 @@ class StudyService implements Disposable {
     ];
   }
 
+  // ============================================================================
+  // OFFLINE STORAGE METHODS
+  // ============================================================================
+
+  /// Save study sessions, progress, and materials to local cache
+  Future<void> _saveToLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Save completed sessions (last 30)
+      final sessionsJson =
+          _completedSessions.map((session) => session.toJson()).toList();
+      await prefs.setString(_sessionsOfflineKey, jsonEncode(sessionsJson));
+
+      // Save topic progress
+      final progressJson =
+          _topicProgress.values.map((progress) => progress.toJson()).toList();
+      await prefs.setString(_progressOfflineKey, jsonEncode(progressJson));
+
+      // Save user materials
+      final materialsJson = <String, dynamic>{};
+      _userMaterials.forEach((userId, materials) {
+        materialsJson[userId] =
+            materials.map((material) => material.toJson()).toList();
+      });
+      await prefs.setString(_materialsOfflineKey, jsonEncode(materialsJson));
+
+      // Save last sync time
+      await prefs.setString(_lastSyncKey, DateTime.now().toIso8601String());
+
+      debugPrint(
+          'StudyService: Saved ${_completedSessions.length} sessions to offline cache');
+    } catch (e) {
+      debugPrint('StudyService: Error saving to cache: $e');
+    }
+  }
+
+  /// Load study data from local cache
+  Future<void> _loadFromLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Load completed sessions
+      final sessionsJson = prefs.getString(_sessionsOfflineKey);
+      if (sessionsJson != null) {
+        final List<dynamic> sessionsList = jsonDecode(sessionsJson);
+        _completedSessions.clear();
+        for (final sessionJson in sessionsList) {
+          final session =
+              StudySession.fromJson(sessionJson as Map<String, dynamic>);
+          _completedSessions.add(session);
+        }
+      }
+
+      // Load topic progress
+      final progressJson = prefs.getString(_progressOfflineKey);
+      if (progressJson != null) {
+        final List<dynamic> progressList = jsonDecode(progressJson);
+        _topicProgress.clear();
+        for (final progressJson in progressList) {
+          final progress =
+              StudyProgress.fromJson(progressJson as Map<String, dynamic>);
+          _topicProgress[progress.topicId] = progress;
+        }
+      }
+
+      // Load user materials
+      final materialsJson = prefs.getString(_materialsOfflineKey);
+      if (materialsJson != null) {
+        final Map<String, dynamic> allMaterials = jsonDecode(materialsJson);
+        _userMaterials.clear();
+        allMaterials.forEach((userId, materialsList) {
+          final materials = (materialsList as List<dynamic>)
+              .map((materialJson) =>
+                  StudyMaterial.fromJson(materialJson as Map<String, dynamic>))
+              .toList();
+          _userMaterials[userId] = materials;
+        });
+      }
+
+      final lastSync = prefs.getString(_lastSyncKey);
+      debugPrint(
+          'StudyService: Loaded ${_completedSessions.length} sessions from offline cache (last sync: $lastSync)');
+    } catch (e) {
+      debugPrint('StudyService: Error loading from cache: $e');
+    }
+  }
+
+  /// Get last sync time
+  Future<DateTime?> getLastSyncTime() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastSyncStr = prefs.getString(_lastSyncKey);
+      if (lastSyncStr != null) {
+        return DateTime.parse(lastSyncStr);
+      }
+    } catch (e) {
+      debugPrint('StudyService: Error getting last sync time: $e');
+    }
+    return null;
+  }
+
+  /// Check if offline cache exists
+  Future<bool> hasOfflineCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.containsKey(_sessionsOfflineKey);
+    } catch (e) {
+      debugPrint('StudyService: Error checking cache: $e');
+      return false;
+    }
+  }
+
+  /// Clear offline cache
+  Future<void> clearOfflineCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_sessionsOfflineKey);
+      await prefs.remove(_progressOfflineKey);
+      await prefs.remove(_materialsOfflineKey);
+      await prefs.remove(_lastSyncKey);
+      debugPrint('StudyService: Cleared offline cache');
+    } catch (e) {
+      debugPrint('StudyService: Error clearing cache: $e');
+    }
+  }
+
+  /// Sync study data
+  Future<void> syncStudyData() async {
+    await _saveToLocalCache();
+    debugPrint('StudyService: Synced study data to offline storage');
+  }
+
   @override
   void dispose() {
     _activeSessions.clear();
     _topicProgress.clear();
     _userMaterials.clear();
+    _completedSessions.clear();
     debugPrint('StudyService: Disposed');
   }
 }

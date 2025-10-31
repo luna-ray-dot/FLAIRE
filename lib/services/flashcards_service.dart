@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:convert';
 import '../core/services/service_registry.dart';
 
 /// Flashcard data model
@@ -28,6 +30,37 @@ class Flashcard {
     this.nextReview,
     this.lastReviewed,
   });
+
+  // Serialization for offline storage
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'deckId': deckId,
+        'front': front,
+        'back': back,
+        'metadata': metadata,
+        'easeFactor': easeFactor,
+        'repetitions': repetitions,
+        'interval': interval,
+        'nextReview': nextReview?.toIso8601String(),
+        'lastReviewed': lastReviewed?.toIso8601String(),
+      };
+
+  factory Flashcard.fromJson(Map<String, dynamic> json) => Flashcard(
+        id: json['id'] as String,
+        deckId: json['deckId'] as String,
+        front: json['front'] as String,
+        back: json['back'] as String,
+        metadata: json['metadata'] as Map<String, dynamic>?,
+        easeFactor: (json['easeFactor'] as num?)?.toDouble() ?? 2.5,
+        repetitions: json['repetitions'] as int? ?? 0,
+        interval: json['interval'] as int? ?? 0,
+        nextReview: json['nextReview'] != null
+            ? DateTime.parse(json['nextReview'] as String)
+            : null,
+        lastReviewed: json['lastReviewed'] != null
+            ? DateTime.parse(json['lastReviewed'] as String)
+            : null,
+      );
 }
 
 /// Flashcard deck data model
@@ -47,6 +80,27 @@ class FlashcardDeck {
     required this.created,
     this.lastStudied,
   });
+
+  // Serialization for offline storage
+  Map<String, dynamic> toJson() => {
+        'id': id,
+        'title': title,
+        'description': description,
+        'tags': tags,
+        'created': created.toIso8601String(),
+        'lastStudied': lastStudied?.toIso8601String(),
+      };
+
+  factory FlashcardDeck.fromJson(Map<String, dynamic> json) => FlashcardDeck(
+        id: json['id'] as String,
+        title: json['title'] as String,
+        description: json['description'] as String?,
+        tags: (json['tags'] as List<dynamic>?)?.cast<String>(),
+        created: DateTime.parse(json['created'] as String),
+        lastStudied: json['lastStudied'] != null
+            ? DateTime.parse(json['lastStudied'] as String)
+            : null,
+      );
 }
 
 /// Flashcards Service - Manages flashcard decks and spaced repetition
@@ -55,7 +109,14 @@ class FlashcardsService implements Disposable {
   final Map<String, FlashcardDeck> _decks = {};
   final Map<String, List<Flashcard>> _deckCards = {};
 
-  FlashcardsService();
+  // Offline storage keys
+  static const String _decksOfflineKey = 'offline_flashcard_decks';
+  static const String _cardsOfflineKey = 'offline_flashcard_cards';
+  static const String _lastSyncKey = 'flashcards_last_sync';
+
+  FlashcardsService() {
+    _loadFromLocalCache();
+  }
 
   /// Create a new flashcard deck
   Future<String> createDeck({
@@ -76,6 +137,8 @@ class FlashcardsService implements Disposable {
 
     _decks[deckId] = deck;
     _deckCards[deckId] = [];
+
+    await _saveToLocalCache(); // Save to offline storage
 
     return deckId;
   }
@@ -104,6 +167,8 @@ class FlashcardsService implements Disposable {
     );
 
     _deckCards[deckId]!.add(card);
+
+    await _saveToLocalCache(); // Save to offline storage
 
     return cardId;
   }
@@ -188,6 +253,8 @@ class FlashcardsService implements Disposable {
     if (deck != null) {
       deck.lastStudied = DateTime.now();
     }
+
+    await _saveToLocalCache(); // Save to offline storage
   }
 
   /// Apply SM-2 spaced repetition algorithm
@@ -285,7 +352,124 @@ class FlashcardsService implements Disposable {
   Future<void> deleteDeck(String deckId) async {
     _decks.remove(deckId);
     _deckCards.remove(deckId);
+    await _saveToLocalCache(); // Save after deletion
     debugPrint('FlashcardsService: Deleted deck: $deckId');
+  }
+
+  // ============================================================================
+  // OFFLINE STORAGE METHODS
+  // ============================================================================
+
+  /// Save all flashcards and decks to local cache (SharedPreferences)
+  Future<void> _saveToLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Save decks
+      final decksJson = _decks.values.map((deck) => deck.toJson()).toList();
+      await prefs.setString(_decksOfflineKey, jsonEncode(decksJson));
+
+      // Save cards (flatten all deck cards into one structure)
+      final allCardsJson = <String, dynamic>{};
+      _deckCards.forEach((deckId, cards) {
+        allCardsJson[deckId] = cards.map((card) => card.toJson()).toList();
+      });
+      await prefs.setString(_cardsOfflineKey, jsonEncode(allCardsJson));
+
+      // Save last sync time
+      await prefs.setString(
+        _lastSyncKey,
+        DateTime.now().toIso8601String(),
+      );
+
+      debugPrint(
+          'FlashcardsService: Saved ${_decks.length} decks to offline cache');
+    } catch (e) {
+      debugPrint('FlashcardsService: Error saving to cache: $e');
+    }
+  }
+
+  /// Load flashcards and decks from local cache
+  Future<void> _loadFromLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Load decks
+      final decksJson = prefs.getString(_decksOfflineKey);
+      if (decksJson != null) {
+        final List<dynamic> decksList = jsonDecode(decksJson);
+        _decks.clear();
+        for (final deckJson in decksList) {
+          final deck = FlashcardDeck.fromJson(deckJson as Map<String, dynamic>);
+          _decks[deck.id] = deck;
+        }
+      }
+
+      // Load cards
+      final cardsJson = prefs.getString(_cardsOfflineKey);
+      if (cardsJson != null) {
+        final Map<String, dynamic> allCards = jsonDecode(cardsJson);
+        _deckCards.clear();
+        allCards.forEach((deckId, cardsList) {
+          final cards = (cardsList as List<dynamic>)
+              .map((cardJson) =>
+                  Flashcard.fromJson(cardJson as Map<String, dynamic>))
+              .toList();
+          _deckCards[deckId] = cards;
+        });
+      }
+
+      final lastSync = prefs.getString(_lastSyncKey);
+      debugPrint(
+          'FlashcardsService: Loaded ${_decks.length} decks from offline cache (last sync: $lastSync)');
+    } catch (e) {
+      debugPrint('FlashcardsService: Error loading from cache: $e');
+    }
+  }
+
+  /// Get last sync time
+  Future<DateTime?> getLastSyncTime() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastSyncStr = prefs.getString(_lastSyncKey);
+      if (lastSyncStr != null) {
+        return DateTime.parse(lastSyncStr);
+      }
+    } catch (e) {
+      debugPrint('FlashcardsService: Error getting last sync time: $e');
+    }
+    return null;
+  }
+
+  /// Check if offline cache exists
+  Future<bool> hasOfflineCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.containsKey(_decksOfflineKey);
+    } catch (e) {
+      debugPrint('FlashcardsService: Error checking cache: $e');
+      return false;
+    }
+  }
+
+  /// Clear offline cache
+  Future<void> clearOfflineCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_decksOfflineKey);
+      await prefs.remove(_cardsOfflineKey);
+      await prefs.remove(_lastSyncKey);
+      debugPrint('FlashcardsService: Cleared offline cache');
+    } catch (e) {
+      debugPrint('FlashcardsService: Error clearing cache: $e');
+    }
+  }
+
+  /// Sync flashcards - in a real app, this would sync with Firestore
+  /// For now, it just saves to local cache
+  Future<void> syncFlashcards() async {
+    await _saveToLocalCache();
+    debugPrint('FlashcardsService: Synced flashcards to offline storage');
   }
 
   @override
