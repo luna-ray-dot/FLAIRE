@@ -5,7 +5,7 @@ import '../screens/study/add_subject_screen.dart';
 import '../screens/groups/create_group_screen.dart';
 import '../screens/battle/create_enhanced_battle_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
-import '../screens/ai/organized_ai_chat_screen.dart';
+import '../screens/ai/ai_tutoring_screen.dart';
 import '../models/enhanced_battle.dart';
 // Removed quick flashcard creator bottom sheet in favor of timed session quick action
 
@@ -143,7 +143,7 @@ class _QuickActionsFABState extends State<QuickActionsFAB>
           icon: Icons.smart_toy,
           label: 'AI Assistant',
           color: Colors.deepPurple,
-          onTap: () => _navigateToScreen(const OrganizedAIChatScreen()),
+          onTap: () => _navigateToScreen(const AITutoringScreen()),
           delay: 0,
         ),
 

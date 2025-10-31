@@ -49,7 +49,7 @@ import '../screens/search/global_search_screen.dart';
 import '../screens/upload/upload_screen.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/legal/privacy_policy_screen.dart';
-import '../screens/ai/organized_ai_chat_screen.dart';
+import '../screens/ai/ai_tutoring_screen.dart';
 import '../screens/legal/terms_of_service_screen.dart';
 import '../screens/onboarding/upload_screen.dart' as onboarding_upload;
 import '../screens/study/add_subject_screen.dart';
@@ -102,7 +102,6 @@ import '../screens/gamification/skill_tree_detail_screen.dart';
 import '../screens/gamification/guild_system_screen.dart';
 import '../screens/gamification/guild_detail_screen.dart';
 import '../screens/gamification/virtual_economy_screen.dart';
-import '../screens/ai/ai_tutoring_screen.dart';
 import '../screens/ai/smart_study_scheduling_screen.dart';
 import '../screens/ai/personalized_learning_paths_screen.dart';
 import '../screens/mobile/voice_commands_screen.dart';
@@ -728,7 +727,7 @@ class AppRouter {
 
       case organizedAIChatRoute:
         return MaterialPageRoute(
-          builder: (_) => const OrganizedAIChatScreen(),
+          builder: (_) => const AITutoringScreen(),
           settings: settings,
         );
 

@@ -126,6 +126,7 @@ dependencies:
   csv: ^6.0.0
   add_2_calendar: ^2.2.5  # Calendar integration (using older stable version)
   table_calendar: ^3.1.0
+  photo_view: ^0.14.0  # Image zoom viewer
 
   # UI Components
   cupertino_icons: ^1.0.2

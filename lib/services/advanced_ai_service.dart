@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../config/environment_config.dart';
 import '../models/ai_insights.dart';
 import '../models/ai_tutoring.dart';
@@ -33,6 +34,20 @@ class AdvancedAIService extends ChangeNotifier {
 
   // AI Service Configuration
   static const String _openaiBaseUrl = 'https://api.openai.com/v1';
+
+  // ✅ SOLUTION 2: Image generation rate limiting (3 per day)
+  static const int _maxImagesPerDay = 3;
+  static const String _imageCountKey = 'ai_image_generation_count';
+  static const String _imageDateKey = 'ai_image_generation_date';
+
+  // ✅ SOLUTION 3: Rate limit persistence keys
+  static const String _questionCountKey = 'ai_question_count';
+  static const String _questionHourStartKey = 'ai_question_hour_start';
+  static const String _lastQuestionTimeKey = 'ai_last_question_time';
+
+  // ✅ OFFLINE STORAGE: Local cache persistence key
+  static const String _offlineCacheKey = 'ai_tutoring_offline_cache';
+  static const String _lastSyncTimeKey = 'ai_tutoring_last_sync';
 
   // Get API key from environment configuration
   String? get _apiKey {
@@ -126,18 +141,146 @@ class AdvancedAIService extends ChangeNotifier {
       errorMessage = null;
       notifyListeners();
 
-      // Very simple local answer fallback
-      final response =
-          'Here\'s an explanation for "$question" in $subject at $difficulty level. This is a placeholder response.';
+      // Call OpenAI API for actual AI response
+      String response;
+      String explanation;
+      List<String> examples;
+
+      if (_apiKey != null &&
+          _apiKey!.isNotEmpty &&
+          _apiKey != 'your-api-key-here') {
+        // Make actual API call to OpenAI
+        final apiResponse = await http.post(
+          Uri.parse('$_openaiBaseUrl/chat/completions'),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $_apiKey',
+          },
+          body: jsonEncode({
+            'model': 'gpt-4-turbo-preview', // Using GPT-4 for better tutoring
+            'messages': [
+              {
+                'role': 'system',
+                'content':
+                    '''You are FLAIRE AI Tutor, an expert educational assistant. 
+Provide clear, structured explanations for student questions.
+
+Your response should include:
+1. Direct answer to the question
+2. Step-by-step explanation
+3. 2-3 practical examples
+
+Tailor your response to:
+- Subject: $subject
+- Difficulty Level: $difficulty
+
+Be encouraging, patient, and educational. Use simple language for beginner level, 
+technical terms for advanced level.'''
+              },
+              {
+                'role': 'user',
+                'content': question,
+              }
+            ],
+            'max_tokens': 1500,
+            'temperature': 0.7,
+          }),
+        );
+
+        if (apiResponse.statusCode == 200) {
+          final data = jsonDecode(apiResponse.body);
+          final aiContent = data['choices'][0]['message']['content'] as String;
+
+          // Parse AI response (expecting structured format)
+          final lines = aiContent.split('\n');
+          final contentBuffer = StringBuffer();
+          final explanationBuffer = StringBuffer();
+          final examplesList = <String>[];
+
+          bool inExplanation = false;
+          bool inExamples = false;
+
+          for (final line in lines) {
+            final trimmed = line.trim();
+            if (trimmed.toLowerCase().contains('explanation') ||
+                trimmed.toLowerCase().contains('step')) {
+              inExplanation = true;
+              inExamples = false;
+              continue;
+            } else if (trimmed.toLowerCase().contains('example')) {
+              inExamples = true;
+              inExplanation = false;
+              continue;
+            }
+
+            if (inExplanation && trimmed.isNotEmpty) {
+              explanationBuffer.writeln(trimmed);
+            } else if (inExamples && trimmed.isNotEmpty) {
+              examplesList.add(trimmed);
+            } else if (!inExplanation && !inExamples && trimmed.isNotEmpty) {
+              contentBuffer.writeln(trimmed);
+            }
+          }
+
+          response = contentBuffer.toString().trim().isNotEmpty
+              ? contentBuffer.toString().trim()
+              : aiContent.substring(
+                  0, aiContent.length > 500 ? 500 : aiContent.length);
+
+          explanation = explanationBuffer.toString().trim().isNotEmpty
+              ? explanationBuffer.toString().trim()
+              : 'Review the answer above and practice similar problems to reinforce your understanding.';
+
+          examples = examplesList.isNotEmpty
+              ? examplesList.take(3).toList()
+              : [
+                  'Try solving a similar problem on your own',
+                  'Explain this concept to someone else',
+                  'Look for real-world applications'
+                ];
+        } else {
+          Logger.warning(
+              'OpenAI API error: ${apiResponse.statusCode}, falling back to placeholder');
+          // Fallback to placeholder response
+          response =
+              'Here\'s an explanation for "$question" in $subject at $difficulty level. This is a placeholder response because the API is unavailable.';
+          explanation =
+              'Break the problem down into smaller steps and verify each part.';
+          examples = [
+            'Example 1: Try a simpler version first',
+            'Example 2: Practice with variations',
+          ];
+        }
+      } else {
+        // No API key configured - use educational placeholder
+        response =
+            'Hello! I\'m FLAIRE AI Tutor. I noticed the API key isn\'t configured yet.\n\n'
+            'For your question about "$question" in $subject:\n\n'
+            'Once the OpenAI API is connected, I\'ll provide:\n'
+            '✓ Detailed explanations\n'
+            '✓ Step-by-step guidance\n'
+            '✓ Practical examples\n'
+            '✓ Visual aids (when helpful)\n\n'
+            'This is running in demo mode. Please configure OPENAI_API_KEY in your .env file.';
+
+        explanation =
+            'The AI tutoring system is ready but needs an API key to provide real responses. '
+            'All features (pin, share, TTS, etc.) work perfectly!';
+
+        examples = [
+          'Feature Demo: Try the "Read Aloud" button below',
+          'Feature Demo: Click "Share" to export this session',
+          'Feature Demo: Use the pin button to save important questions',
+        ];
+      }
 
       final session = TutoringSession(
         id: 'ts_${DateTime.now().millisecondsSinceEpoch}',
         userId: _auth.currentUser?.uid ?? 'anonymous',
         question: question,
         response: response,
-        explanation:
-            'Break the problem down into smaller steps and verify each part.',
-        examples: const ['Example 1', 'Example 2'],
+        explanation: explanation,
+        examples: examples,
         subject: subject,
         difficulty: difficulty,
         isHelpful: null,
@@ -145,9 +288,15 @@ class AdvancedAIService extends ChangeNotifier {
       );
 
       tutoringHistory.add(session);
+
+      // ✅ SOLUTION 1: Save to Firestore for persistence
+      await _saveTutoringSessionToFirestore(session);
+
+      // ✅ OFFLINE STORAGE: Save to local cache
+      await _saveToLocalCache();
     } catch (e) {
       hasError = true;
-      errorMessage = 'Failed to ask question';
+      errorMessage = 'Failed to ask question: ${e.toString()}';
       Logger.error('askTutoringQuestion error: $e');
     } finally {
       isLoading = false;
@@ -155,17 +304,444 @@ class AdvancedAIService extends ChangeNotifier {
     }
   }
 
+  /// Save tutoring session to Firestore for persistence
+  Future<void> _saveTutoringSessionToFirestore(TutoringSession session) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        Logger.warning('Cannot save session: User not authenticated');
+        return;
+      }
+
+      await _firestore
+          .collection('tutoring_sessions')
+          .doc(session.id)
+          .set(session.toMap());
+
+      Logger.info('Tutoring session saved to Firestore: ${session.id}');
+    } catch (e) {
+      Logger.error('Failed to save tutoring session to Firestore: $e');
+      // Don't throw - allow app to continue even if save fails
+    }
+  }
+
+  /// Load tutoring sessions from Firestore on app start
+  Future<void> loadTutoringHistory() async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        Logger.warning('Cannot load sessions: User not authenticated');
+        return;
+      }
+
+      isLoading = true;
+      notifyListeners();
+
+      final snapshot = await _firestore
+          .collection('tutoring_sessions')
+          .where('userId', isEqualTo: user.uid)
+          .orderBy('timestamp', descending: true)
+          .limit(100) // Load last 100 sessions
+          .get();
+
+      tutoringHistory.clear();
+      for (final doc in snapshot.docs) {
+        try {
+          final session = TutoringSession.fromMap(doc.data());
+          tutoringHistory.add(session);
+        } catch (e) {
+          Logger.error('Failed to parse session ${doc.id}: $e');
+        }
+      }
+
+      Logger.info(
+          'Loaded ${tutoringHistory.length} tutoring sessions from Firestore');
+
+      // ✅ OFFLINE STORAGE: Also save to local cache for offline access
+      await _saveToLocalCache();
+    } catch (e) {
+      Logger.error('Failed to load tutoring history: $e');
+
+      // ✅ OFFLINE FALLBACK: Load from local cache if Firestore fails
+      await _loadFromLocalCache();
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Update session in Firestore when edited, pinned, or rated
+  Future<void> updateTutoringSession(TutoringSession session) async {
+    try {
+      await _firestore
+          .collection('tutoring_sessions')
+          .doc(session.id)
+          .update(session.toMap());
+
+      // ✅ OFFLINE STORAGE: Update local cache
+      await _saveToLocalCache();
+
+      Logger.info('Tutoring session updated in Firestore: ${session.id}');
+    } catch (e) {
+      Logger.error('Failed to update tutoring session: $e');
+    }
+  }
+
+  /// Delete session from Firestore
+  Future<void> deleteTutoringSession(String sessionId) async {
+    try {
+      await _firestore.collection('tutoring_sessions').doc(sessionId).delete();
+
+      // Remove from local cache
+      tutoringHistory.removeWhere((s) => s.id == sessionId);
+
+      // ✅ OFFLINE STORAGE: Update local cache
+      await _saveToLocalCache();
+
+      notifyListeners();
+
+      Logger.info('Tutoring session deleted from Firestore: $sessionId');
+    } catch (e) {
+      Logger.error('Failed to delete tutoring session: $e');
+    }
+  }
+
   Future<void> rateTutoringResponse(String sessionId, bool isHelpful) async {
     try {
       final idx = tutoringHistory.indexWhere((s) => s.id == sessionId);
       if (idx != -1) {
-        tutoringHistory[idx] =
+        final updatedSession =
             tutoringHistory[idx].copyWith(isHelpful: isHelpful);
+        tutoringHistory[idx] = updatedSession;
+
+        // ✅ SOLUTION 1: Persist rating to Firestore
+        await updateTutoringSession(updatedSession);
+
         notifyListeners();
       }
-      // Persist rating optionally
     } catch (e) {
       Logger.error('rateTutoringResponse error: $e');
+    }
+  }
+
+  // ✅ SOLUTION 2: Image Generation with DALL-E (3 per day limit)
+  /// Generate educational image using DALL-E 3
+  /// Returns image URL or null if rate limit exceeded or generation fails
+  Future<String?> generateEducationalImage({
+    required String question,
+    required String subject,
+  }) async {
+    try {
+      // Check rate limit
+      final canGenerate = await _checkImageGenerationLimit();
+      if (!canGenerate) {
+        Logger.warning('Image generation rate limit exceeded (3 per day)');
+        return null;
+      }
+
+      if (_apiKey == null ||
+          _apiKey!.isEmpty ||
+          _apiKey == 'your-api-key-here') {
+        Logger.warning('OpenAI API key not configured for image generation');
+        return null;
+      }
+
+      // Generate image prompt
+      final prompt = 'Create an educational illustration for: $question. '
+          'Subject: $subject. Style: clean, simple, educational diagram. '
+          'Use clear labels and visual hierarchy.';
+
+      final response = await http.post(
+        Uri.parse('$_openaiBaseUrl/images/generations'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $_apiKey',
+        },
+        body: jsonEncode({
+          'model': 'dall-e-3',
+          'prompt': prompt,
+          'n': 1,
+          'size': '1024x1024',
+          'quality': 'standard', // Use 'standard' instead of 'hd' to save costs
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        final imageUrl = data['data'][0]['url'] as String;
+
+        // Increment usage counter
+        await _incrementImageGenerationCount();
+
+        Logger.info('Successfully generated educational image');
+        return imageUrl;
+      } else {
+        Logger.error(
+            'Image generation failed: ${response.statusCode} - ${response.body}');
+        return null;
+      }
+    } catch (e) {
+      Logger.error('Image generation error: $e');
+      return null;
+    }
+  }
+
+  /// Check if user can generate more images today (3 per day limit)
+  Future<bool> _checkImageGenerationLimit() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final today = DateTime.now().toString().substring(0, 10); // YYYY-MM-DD
+      final storedDate = prefs.getString(_imageDateKey);
+
+      // If date changed, reset counter
+      if (storedDate != today) {
+        await prefs.setString(_imageDateKey, today);
+        await prefs.setInt(_imageCountKey, 0);
+        return true;
+      }
+
+      final count = prefs.getInt(_imageCountKey) ?? 0;
+      return count < _maxImagesPerDay;
+    } catch (e) {
+      Logger.error('Failed to check image generation limit: $e');
+      return true; // Allow on error
+    }
+  }
+
+  /// Increment image generation counter
+  Future<void> _incrementImageGenerationCount() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final count = prefs.getInt(_imageCountKey) ?? 0;
+      await prefs.setInt(_imageCountKey, count + 1);
+      Logger.info('Image generation count: ${count + 1}/$_maxImagesPerDay');
+    } catch (e) {
+      Logger.error('Failed to increment image generation count: $e');
+    }
+  }
+
+  /// Get remaining image generations for today
+  Future<int> getRemainingImageGenerations() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final today = DateTime.now().toString().substring(0, 10);
+      final storedDate = prefs.getString(_imageDateKey);
+
+      // If date changed, reset
+      if (storedDate != today) {
+        return _maxImagesPerDay;
+      }
+
+      final count = prefs.getInt(_imageCountKey) ?? 0;
+      return _maxImagesPerDay - count;
+    } catch (e) {
+      Logger.error('Failed to get remaining image generations: $e');
+      return 0;
+    }
+  }
+
+  // ✅ SOLUTION 3: Rate Limit Persistence with SharedPreferences
+  /// Save rate limit data to SharedPreferences
+  Future<void> saveRateLimitData({
+    required int questionCount,
+    required DateTime? hourStart,
+    required DateTime? lastQuestionTime,
+  }) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setInt(_questionCountKey, questionCount);
+
+      if (hourStart != null) {
+        await prefs.setString(
+            _questionHourStartKey, hourStart.toIso8601String());
+      } else {
+        await prefs.remove(_questionHourStartKey);
+      }
+
+      if (lastQuestionTime != null) {
+        await prefs.setString(
+            _lastQuestionTimeKey, lastQuestionTime.toIso8601String());
+      } else {
+        await prefs.remove(_lastQuestionTimeKey);
+      }
+
+      Logger.info('Rate limit data saved to SharedPreferences');
+    } catch (e) {
+      Logger.error('Failed to save rate limit data: $e');
+    }
+  }
+
+  /// Load rate limit data from SharedPreferences
+  Future<Map<String, dynamic>> loadRateLimitData() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      final questionCount = prefs.getInt(_questionCountKey) ?? 0;
+      final hourStartStr = prefs.getString(_questionHourStartKey);
+      final lastQuestionTimeStr = prefs.getString(_lastQuestionTimeKey);
+
+      DateTime? hourStart;
+      if (hourStartStr != null) {
+        try {
+          hourStart = DateTime.parse(hourStartStr);
+        } catch (e) {
+          Logger.warning('Failed to parse hour start time: $e');
+        }
+      }
+
+      DateTime? lastQuestionTime;
+      if (lastQuestionTimeStr != null) {
+        try {
+          lastQuestionTime = DateTime.parse(lastQuestionTimeStr);
+        } catch (e) {
+          Logger.warning('Failed to parse last question time: $e');
+        }
+      }
+
+      Logger.info('Rate limit data loaded: count=$questionCount');
+
+      return {
+        'questionCount': questionCount,
+        'hourStart': hourStart,
+        'lastQuestionTime': lastQuestionTime,
+      };
+    } catch (e) {
+      Logger.error('Failed to load rate limit data: $e');
+      return {
+        'questionCount': 0,
+        'hourStart': null,
+        'lastQuestionTime': null,
+      };
+    }
+  }
+
+  // ✅ SOLUTION 4: Offline Mode with Cached Responses
+  /// Get cached tutoring sessions for offline mode
+  List<TutoringSession> getCachedSessions() {
+    return tutoringHistory.toList();
+  }
+
+  /// Check if offline mode is available (has cached sessions)
+  bool get hasOfflineContent => tutoringHistory.isNotEmpty;
+
+  /// Get offline message
+  String get offlineMessage {
+    if (tutoringHistory.isEmpty) {
+      return 'No cached sessions available. Please connect to the internet to ask questions.';
+    }
+    return 'You\'re offline. Showing ${tutoringHistory.length} cached sessions. '
+        'Connect to the internet to ask new questions.';
+  }
+
+  // ✅ OFFLINE STORAGE: Local cache methods for fully offline access
+  /// Save all tutoring sessions to local SharedPreferences cache
+  Future<void> _saveToLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+
+      // Convert sessions to JSON
+      final sessionsJson = tutoringHistory.map((session) {
+        final map = session.toMap();
+        // Convert Timestamp to ISO string for JSON serialization
+        if (map['timestamp'] is Timestamp) {
+          map['timestamp'] =
+              (map['timestamp'] as Timestamp).toDate().toIso8601String();
+        }
+        return map;
+      }).toList();
+
+      // Save to SharedPreferences
+      await prefs.setString(_offlineCacheKey, jsonEncode(sessionsJson));
+      await prefs.setString(_lastSyncTimeKey, DateTime.now().toIso8601String());
+
+      Logger.info('Saved ${tutoringHistory.length} sessions to offline cache');
+    } catch (e) {
+      Logger.error('Failed to save to local cache: $e');
+    }
+  }
+
+  /// Load tutoring sessions from local SharedPreferences cache
+  Future<void> _loadFromLocalCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cachedData = prefs.getString(_offlineCacheKey);
+
+      if (cachedData == null) {
+        Logger.info('No offline cache available');
+        return;
+      }
+
+      final List<dynamic> sessionsJson = jsonDecode(cachedData);
+      tutoringHistory.clear();
+
+      for (final sessionMap in sessionsJson) {
+        try {
+          // Convert ISO string back to DateTime
+          if (sessionMap['timestamp'] is String) {
+            sessionMap['timestamp'] = DateTime.parse(sessionMap['timestamp']);
+          }
+          final session = TutoringSession.fromMap(sessionMap);
+          tutoringHistory.add(session);
+        } catch (e) {
+          Logger.error('Failed to parse cached session: $e');
+        }
+      }
+
+      final lastSync = prefs.getString(_lastSyncTimeKey);
+      Logger.info(
+          'Loaded ${tutoringHistory.length} sessions from offline cache (last sync: $lastSync)');
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Failed to load from local cache: $e');
+    }
+  }
+
+  /// Get last sync time for offline cache
+  Future<DateTime?> getLastSyncTime() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastSyncStr = prefs.getString(_lastSyncTimeKey);
+      if (lastSyncStr != null) {
+        return DateTime.parse(lastSyncStr);
+      }
+    } catch (e) {
+      Logger.error('Failed to get last sync time: $e');
+    }
+    return null;
+  }
+
+  /// Check if offline cache exists
+  Future<bool> hasOfflineCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      return prefs.containsKey(_offlineCacheKey);
+    } catch (e) {
+      Logger.error('Failed to check offline cache: $e');
+      return false;
+    }
+  }
+
+  /// Clear offline cache
+  Future<void> clearOfflineCache() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove(_offlineCacheKey);
+      await prefs.remove(_lastSyncTimeKey);
+      Logger.info('Offline cache cleared');
+    } catch (e) {
+      Logger.error('Failed to clear offline cache: $e');
+    }
+  }
+
+  /// Force sync: Load from Firestore and update local cache
+  Future<void> syncTutoringHistory() async {
+    try {
+      await loadTutoringHistory(); // This will load from Firestore and auto-save to cache
+      Logger.info('Tutoring history synced successfully');
+    } catch (e) {
+      Logger.error('Failed to sync tutoring history: $e');
+      throw Exception('Failed to sync: ${e.toString()}');
     }
   }
 

@@ -12,6 +12,10 @@ class TutoringSession {
     required this.difficulty,
     required this.timestamp,
     this.isHelpful,
+    this.isPinned = false,
+    this.imageUrl,
+    this.isEdited = false,
+    this.originalQuestion,
   });
 
   factory TutoringSession.fromMap(Map<String, dynamic> map) {
@@ -29,6 +33,10 @@ class TutoringSession {
           : DateTime.tryParse(map['timestamp']?.toString() ?? '') ??
               DateTime.now(),
       isHelpful: map['isHelpful'],
+      isPinned: map['isPinned'] ?? false,
+      imageUrl: map['imageUrl'],
+      isEdited: map['isEdited'] ?? false,
+      originalQuestion: map['originalQuestion'],
     );
   }
 
@@ -43,6 +51,10 @@ class TutoringSession {
     String? difficulty,
     DateTime? timestamp,
     bool? isHelpful,
+    bool? isPinned,
+    String? imageUrl,
+    bool? isEdited,
+    String? originalQuestion,
   }) {
     return TutoringSession(
       id: id ?? this.id,
@@ -55,6 +67,10 @@ class TutoringSession {
       difficulty: difficulty ?? this.difficulty,
       timestamp: timestamp ?? this.timestamp,
       isHelpful: isHelpful ?? this.isHelpful,
+      isPinned: isPinned ?? this.isPinned,
+      imageUrl: imageUrl ?? this.imageUrl,
+      isEdited: isEdited ?? this.isEdited,
+      originalQuestion: originalQuestion ?? this.originalQuestion,
     );
   }
 
@@ -70,6 +86,10 @@ class TutoringSession {
       'difficulty': difficulty,
       'timestamp': Timestamp.fromDate(timestamp),
       'isHelpful': isHelpful,
+      'isPinned': isPinned,
+      'imageUrl': imageUrl,
+      'isEdited': isEdited,
+      'originalQuestion': originalQuestion,
     };
   }
 
@@ -83,4 +103,8 @@ class TutoringSession {
   final String difficulty;
   final DateTime timestamp;
   final bool? isHelpful;
+  final bool isPinned;
+  final String? imageUrl;
+  final bool isEdited;
+  final String? originalQuestion;
 }

@@ -295,6 +295,31 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // AI TUTORING SESSIONS
+    // ============================================================================
+    
+    // Tutoring Sessions - users can only access their own
+    match /tutoring_sessions/{sessionId} {
+      allow read: if isOwner(resource.data.userId);
+      allow update, delete: if isOwner(resource.data.userId);
+      allow create: if isCreatingOwnResource() && hasValidUserData();
+    }
+    
+    // Session Reviews (for tutoring feedback)
+    match /session_reviews/{reviewId} {
+      allow read: if isOwner(resource.data.userId);
+      allow update, delete: if isOwner(resource.data.userId);
+      allow create: if isCreatingOwnResource();
+    }
+    
+    // Path Reviews (for learning path feedback)
+    match /path_reviews/{reviewId} {
+      allow read: if isOwner(resource.data.userId);
+      allow update, delete: if isOwner(resource.data.userId);
+      allow create: if isCreatingOwnResource();
+    }
+    
+    // ============================================================================
     // CEAT (Cognitive-Emotional Adaptive Tutoring)
     // ============================================================================
     
