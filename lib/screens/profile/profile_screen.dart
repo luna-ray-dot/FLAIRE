@@ -45,7 +45,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     return Stack(
       children: [
         Scaffold(
-          backgroundColor: AppTheme.backgroundColor,
+          backgroundColor: Colors.transparent,
           body: AnimatedContainer(
             duration: const Duration(milliseconds: 500),
             decoration: BoxDecoration(

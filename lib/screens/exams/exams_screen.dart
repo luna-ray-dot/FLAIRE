@@ -66,7 +66,7 @@ class _ExamsScreenState extends State<ExamsScreen>
               slivers: [
                 // App Bar
                 SliverAppBar(
-                  expandedHeight: 120,
+                  expandedHeight: 80,
                   floating: false,
                   pinned: true,
                   backgroundColor: Colors.transparent,

@@ -48,7 +48,7 @@ class ProgressOverviewCard extends StatelessWidget {
                 crossAxisCount: 2,
                 crossAxisSpacing: AppTheme.spacingM,
                 mainAxisSpacing: AppTheme.spacingM,
-                childAspectRatio: 1.5,
+                childAspectRatio: 1.6,
                 children: [
                   _ProgressStatCard(
                     title: 'Study Sessions',

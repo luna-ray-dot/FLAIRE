@@ -166,8 +166,26 @@ class _PerformanceChartsCardState extends State<PerformanceChartsCard> {
   }
 
   Widget _buildStudyTimeChart() {
-    // Mock data for last 7 days (in reality, fetch from analytics)
-    final studyData = _generateWeeklyStudyData();
+    final weeklyStudyTime =
+        _performanceData?['weeklyStudyTime'] as Map<String, dynamic>?;
+
+    // If no real data, show empty state
+    if (weeklyStudyTime == null || weeklyStudyTime.isEmpty) {
+      return _buildEmptyState('Start studying to see your weekly progress');
+    }
+
+    final studyData = <String, double>{};
+    weeklyStudyTime.forEach((day, minutes) {
+      studyData[day] = (minutes as num).toDouble();
+    });
+
+    // Ensure we have data for all 7 days
+    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    for (var day in days) {
+      if (!studyData.containsKey(day)) {
+        studyData[day] = 0.0;
+      }
+    }
 
     return SizedBox(
       height: 200,
@@ -425,8 +443,29 @@ class _PerformanceChartsCardState extends State<PerformanceChartsCard> {
   }
 
   Widget _buildXPProgressChart() {
-    // Generate mock XP progress data (last 7 days)
-    final xpData = _generateXPProgressData();
+    final weeklyXP = _performanceData?['weeklyXP'] as Map<String, dynamic>?;
+
+    // If no real data, show empty state
+    if (weeklyXP == null || weeklyXP.isEmpty) {
+      return _buildEmptyState('Start earning XP to see your progress');
+    }
+
+    final xpData = <String, double>{};
+    weeklyXP.forEach((day, xp) {
+      xpData[day] = (xp as num).toDouble();
+    });
+
+    // Ensure we have data for all 7 days
+    final days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    for (var day in days) {
+      if (!xpData.containsKey(day)) {
+        xpData[day] = 0.0;
+      }
+    }
+
+    final maxXP = xpData.values.isNotEmpty
+        ? xpData.values.reduce((a, b) => a > b ? a : b)
+        : 100.0;
 
     return SizedBox(
       height: 200,
@@ -495,7 +534,7 @@ class _PerformanceChartsCardState extends State<PerformanceChartsCard> {
                 minX: 0,
                 maxX: 6,
                 minY: 0,
-                maxY: xpData.values.reduce((a, b) => a > b ? a : b) * 1.2,
+                maxY: maxXP * 1.2,
                 lineBarsData: [
                   LineChartBarData(
                     spots: xpData.entries.map((entry) {
@@ -623,30 +662,5 @@ class _PerformanceChartsCardState extends State<PerformanceChartsCard> {
         ),
       ),
     );
-  }
-
-  // Mock data generators (replace with real data from analytics service)
-  Map<String, double> _generateWeeklyStudyData() {
-    return {
-      'Mon': 45.0,
-      'Tue': 60.0,
-      'Wed': 30.0,
-      'Thu': 75.0,
-      'Fri': 50.0,
-      'Sat': 90.0,
-      'Sun': 40.0,
-    };
-  }
-
-  Map<String, double> _generateXPProgressData() {
-    return {
-      'Mon': 120.0,
-      'Tue': 180.0,
-      'Wed': 150.0,
-      'Thu': 220.0,
-      'Fri': 200.0,
-      'Sat': 280.0,
-      'Sun': 250.0,
-    };
   }
 }

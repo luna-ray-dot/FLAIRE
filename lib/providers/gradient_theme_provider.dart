@@ -195,12 +195,12 @@ class GradientThemeProvider extends ChangeNotifier {
       end: Alignment.bottomRight,
       colors: isDark
           ? [
-              const Color(0xFFB45309), // Amber-700
-              const Color(0xFFB91C1C), // Red-700
+              const Color(0xFF1E40AF), // Blue-800
+              const Color(0xFF0891B2), // Cyan-600
             ]
           : [
-              const Color(0xFFF59E0B), // Amber-500
-              const Color(0xFFEF4444), // Red-500
+              const Color(0xFF2563EB), // Blue-600
+              const Color(0xFF14B8A6), // Teal-500
             ],
     );
   }
