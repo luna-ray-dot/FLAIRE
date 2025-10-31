@@ -66,11 +66,12 @@ class _ExamsScreenState extends State<ExamsScreen>
               slivers: [
                 // App Bar
                 SliverAppBar(
-                  expandedHeight: 80,
+                  expandedHeight: 100,
                   floating: false,
                   pinned: true,
                   backgroundColor: Colors.transparent,
                   flexibleSpace: FlexibleSpaceBar(
+                    titlePadding: const EdgeInsets.only(left: 16, bottom: 56),
                     title: Text(
                       'Exams',
                       style: glassTextStyle(

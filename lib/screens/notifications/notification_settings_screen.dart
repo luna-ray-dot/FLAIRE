@@ -150,7 +150,7 @@ class _NotificationSettingsScreenState
                             children: [
                               Icon(
                                 Icons.notifications_active,
-                                color: Colors.white,
+                                color: Colors.black87,
                                 size: 32,
                               )
                                   .animate()
@@ -167,7 +167,7 @@ class _NotificationSettingsScreenState
                                       'Smart Study Reminders',
                                       style: glassTextStyle(
                                         Theme.of(context).textTheme.titleLarge,
-                                        color: Colors.white,
+                                        color: Colors.black87,
                                       ).copyWith(fontWeight: FontWeight.bold),
                                     )
                                         .animate()
@@ -182,7 +182,7 @@ class _NotificationSettingsScreenState
                                       'Get notified when it\'s time to study based on your AI-generated timetable',
                                       style: glassTextStyle(
                                         Theme.of(context).textTheme.bodyMedium,
-                                        color: Colors.white,
+                                        color: Colors.black87,
                                       ).copyWith(
                                         fontWeight: FontWeight.w500,
                                         fontSize: 14,
@@ -205,7 +205,7 @@ class _NotificationSettingsScreenState
                     'Notification Types',
                     style: glassTextStyle(
                       Theme.of(context).textTheme.titleLarge,
-                      color: Colors.white,
+                      color: Colors.black87,
                     ).copyWith(fontWeight: FontWeight.bold),
                   ).animate().fadeIn(duration: 600.ms, delay: 300.ms).slideY(
                       begin: 0.3, end: 0, duration: 600.ms, delay: 300.ms),
@@ -272,7 +272,7 @@ class _NotificationSettingsScreenState
                     'Advanced Settings',
                     style: glassTextStyle(
                       Theme.of(context).textTheme.titleLarge,
-                      color: Colors.white,
+                      color: Colors.black87,
                     ).copyWith(fontWeight: FontWeight.bold),
                   ).animate().fadeIn(duration: 600.ms, delay: 500.ms).slideY(
                       begin: 0.3, end: 0, duration: 600.ms, delay: 500.ms),
@@ -288,7 +288,7 @@ class _NotificationSettingsScreenState
                         children: [
                           Row(
                             children: [
-                              Icon(Icons.timer, color: Colors.white),
+                              Icon(Icons.timer, color: Colors.black87),
                               const SizedBox(width: 12),
                               Expanded(
                                 child: Column(
@@ -298,14 +298,14 @@ class _NotificationSettingsScreenState
                                       'Reminder Time',
                                       style: glassTextStyle(
                                         Theme.of(context).textTheme.titleMedium,
-                                        color: Colors.white,
+                                        color: Colors.black87,
                                       ).copyWith(fontWeight: FontWeight.w600),
                                     ),
                                     Text(
                                       'How many minutes before study time to send reminder',
                                       style: glassTextStyle(
                                         Theme.of(context).textTheme.bodySmall,
-                                        color: Colors.white,
+                                        color: Colors.black87,
                                       ).copyWith(
                                         fontWeight: FontWeight.w500,
                                         fontSize: 13,
@@ -353,7 +353,7 @@ class _NotificationSettingsScreenState
                                   textAlign: TextAlign.center,
                                   style: glassTextStyle(
                                     Theme.of(context).textTheme.bodyMedium,
-                                    color: Colors.white,
+                                    color: Colors.black87,
                                   ).copyWith(fontWeight: FontWeight.w600),
                                 ),
                               ),
@@ -372,7 +372,7 @@ class _NotificationSettingsScreenState
                       'Scheduled Notifications',
                       style: glassTextStyle(
                         Theme.of(context).textTheme.titleLarge,
-                        color: Colors.white,
+                        color: Colors.black87,
                       ).copyWith(fontWeight: FontWeight.bold),
                     ).animate().fadeIn(duration: 600.ms, delay: 600.ms).slideY(
                         begin: 0.3, end: 0, duration: 600.ms, delay: 600.ms),
@@ -395,14 +395,14 @@ class _NotificationSettingsScreenState
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const Icon(Icons.notifications,
-                                    color: Colors.white, size: 20),
+                                    color: Colors.black87, size: 20),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
                                     'Test Notification',
                                     style: glassTextStyle(
                                       Theme.of(context).textTheme.bodyMedium,
-                                      color: Colors.white,
+                                      color: Colors.black87,
                                     ).copyWith(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,
@@ -430,14 +430,14 @@ class _NotificationSettingsScreenState
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const Icon(Icons.clear_all,
-                                    color: Colors.white, size: 20),
+                                    color: Colors.black87, size: 20),
                                 const SizedBox(width: 8),
                                 Flexible(
                                   child: Text(
                                     'Clear All',
                                     style: glassTextStyle(
                                       Theme.of(context).textTheme.bodyMedium,
-                                      color: Colors.white,
+                                      color: Colors.black87,
                                     ).copyWith(
                                       fontWeight: FontWeight.w600,
                                       fontSize: 14,
@@ -482,7 +482,7 @@ class _NotificationSettingsScreenState
       child: SwitchListTile(
         title: Row(
           children: [
-            Icon(icon, color: Colors.white)
+            Icon(icon, color: Colors.black87)
                 .animate()
                 .scale(duration: 300.ms, curve: Curves.elasticOut)
                 .fadeIn(duration: 200.ms),
@@ -495,7 +495,7 @@ class _NotificationSettingsScreenState
                     title,
                     style: glassTextStyle(
                       Theme.of(context).textTheme.titleMedium,
-                      color: Colors.white,
+                      color: Colors.black87,
                     ).copyWith(fontWeight: FontWeight.w600),
                   ).animate().fadeIn(duration: 400.ms, delay: 100.ms).slideX(
                       begin: -0.2, end: 0, duration: 400.ms, delay: 100.ms),
@@ -503,7 +503,7 @@ class _NotificationSettingsScreenState
                     description,
                     style: glassTextStyle(
                       Theme.of(context).textTheme.bodySmall,
-                      color: Colors.white,
+                      color: Colors.black87,
                     ).copyWith(
                       fontWeight: FontWeight.w500,
                       fontSize: 13,
@@ -535,14 +535,14 @@ class _NotificationSettingsScreenState
                   'Upcoming Notifications',
                   style: glassTextStyle(
                     Theme.of(context).textTheme.titleMedium,
-                    color: Colors.white,
+                    color: Colors.black87,
                   ).copyWith(fontWeight: FontWeight.w600),
                 ),
                 Text(
                   '${provider.notifications.length} scheduled',
                   style: glassTextStyle(
                     Theme.of(context).textTheme.bodySmall,
-                    color: Colors.white,
+                    color: Colors.black87,
                   ).copyWith(fontWeight: FontWeight.w600),
                 ),
               ],
@@ -556,7 +556,7 @@ class _NotificationSettingsScreenState
                 textAlign: TextAlign.center,
                 style: glassTextStyle(
                   Theme.of(context).textTheme.bodyMedium,
-                  color: Colors.white,
+                  color: Colors.black87,
                 ).copyWith(
                   fontWeight: FontWeight.w500,
                   fontSize: 14,
@@ -566,12 +566,12 @@ class _NotificationSettingsScreenState
           else
             ...provider.notifications.take(5).map((notification) => ListTile(
                   leading: Icon(_getNotificationIcon(notification['payload']),
-                      color: Colors.white, size: 24),
+                      color: Colors.black87, size: 24),
                   title: Text(
                     notification['title'] ?? 'Untitled',
                     style: glassTextStyle(
                       Theme.of(context).textTheme.bodyMedium,
-                      color: Colors.white,
+                      color: Colors.black87,
                     ).copyWith(
                       fontWeight: FontWeight.w600,
                       fontSize: 15,
@@ -581,7 +581,7 @@ class _NotificationSettingsScreenState
                     notification['body'] ?? '',
                     style: glassTextStyle(
                       Theme.of(context).textTheme.bodySmall,
-                      color: Colors.white,
+                      color: Colors.black87,
                     ).copyWith(
                       fontWeight: FontWeight.w500,
                       fontSize: 13,
@@ -597,7 +597,7 @@ class _NotificationSettingsScreenState
                 textAlign: TextAlign.center,
                 style: glassTextStyle(
                   Theme.of(context).textTheme.bodySmall,
-                  color: Colors.white,
+                  color: Colors.black87,
                 ).copyWith(
                   fontWeight: FontWeight.w500,
                   fontSize: 13,

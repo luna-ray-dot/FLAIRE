@@ -19,6 +19,7 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
 import 'ai_tutor_history_screen.dart';
+import '../../navigation/app_router.dart';
 
 class AITutorChatScreen extends StatefulWidget {
   const AITutorChatScreen({super.key});
@@ -378,7 +379,13 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                     child: Material(
                       color: Colors.transparent,
                       child: InkWell(
-                        onTap: () => Navigator.pop(context),
+                        onTap: () {
+                          // Navigate to dashboard
+                          Navigator.of(context).pushNamedAndRemoveUntil(
+                            AppRouter.dashboardRoute,
+                            (route) => false,
+                          );
+                        },
                         borderRadius: BorderRadius.circular(12),
                         child: const Padding(
                           padding: EdgeInsets.all(8),
@@ -781,16 +788,6 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                 children: [
                   // Context selection
                   _buildContextSelector(),
-
-                  // Suggested prompts (only show when messages are empty)
-                  Consumer<AITutorProvider>(
-                    builder: (context, provider, child) {
-                      if (provider.messages.isEmpty) {
-                        return _buildSuggestedPrompts();
-                      }
-                      return const SizedBox.shrink();
-                    },
-                  ),
 
                   const SizedBox(height: 16),
 
@@ -2020,137 +2017,5 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
         ],
       ),
     );
-  }
-
-  Widget _buildSuggestedPrompts() {
-    final prompts = _getSuggestedPromptsForContext();
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 16),
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(
-            '💡 Suggested prompts',
-            style: ResponsiveTypography.body1(context).copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.w700,
-              shadows: [
-                Shadow(
-                  color: Colors.black.withValues(alpha: 0.2),
-                  blurRadius: 4,
-                  offset: const Offset(0, 1),
-                ),
-              ],
-            ),
-          ),
-        ),
-        SizedBox(
-          height: 40,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: prompts.length,
-            separatorBuilder: (context, index) => const SizedBox(width: 10),
-            itemBuilder: (context, index) {
-              return _buildPromptChip(prompts[index], index);
-            },
-          ),
-        ),
-      ],
-    ).animate().fadeIn(duration: 400.ms, delay: 100.ms);
-  }
-
-  Widget _buildPromptChip(String prompt, int index) {
-    final gradients = [
-      LinearGradient(colors: [Colors.purple, Colors.purpleAccent]),
-      LinearGradient(colors: [Colors.blue, Colors.blueAccent]),
-      LinearGradient(colors: [Colors.pink, Colors.pinkAccent]),
-      LinearGradient(colors: [Colors.orange, Colors.deepOrange]),
-    ];
-
-    return Container(
-      decoration: BoxDecoration(
-        gradient: gradients[index % gradients.length],
-        borderRadius: BorderRadius.circular(20),
-        boxShadow: [
-          BoxShadow(
-            color: gradients[index % gradients.length]
-                .colors
-                .first
-                .withValues(alpha: 0.3),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: () {
-            _messageController.text = prompt;
-            _sendMessage();
-          },
-          borderRadius: BorderRadius.circular(20),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const Icon(
-                  Icons.auto_fix_high_rounded,
-                  size: 16,
-                  color: Colors.white,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  prompt,
-                  style: ResponsiveTypography.caption1(context).copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: Colors.white,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    )
-        .animate()
-        .fadeIn(duration: 300.ms, delay: Duration(milliseconds: 50 * index))
-        .scale(delay: Duration(milliseconds: 50 * index));
-  }
-
-  List<String> _getSuggestedPromptsForContext() {
-    switch (_selectedContextType) {
-      case 'subject':
-        return [
-          'Explain the key concepts',
-          'Create a study plan',
-          'Quiz me on this topic',
-          'What should I focus on?',
-        ];
-      case 'deck':
-        return [
-          'Review difficult cards',
-          'Create more flashcards',
-          'Explain this concept',
-          'Test my knowledge',
-        ];
-      case 'document':
-        return [
-          'Summarize this document',
-          'Create flashcards from this',
-          'What are the main points?',
-          'Quiz me on this content',
-        ];
-      default:
-        return [
-          'Help me study better',
-          'Create a study plan',
-          'Explain a concept',
-          'How can you help me?',
-        ];
-    }
   }
 }

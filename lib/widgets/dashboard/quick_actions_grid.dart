@@ -24,18 +24,18 @@ class QuickActionsGrid extends StatelessWidget {
         'route': AppRouter.examsRoute,
       },
       {
-        'title': 'Review Mistakes',
-        'subtitle': 'Learn from errors',
-        'icon': Icons.refresh,
-        'color': AppTheme.warningColor,
-        'route': AppRouter.reviewRoute,
+        'title': 'Battle Arena',
+        'subtitle': 'Compete with peers',
+        'icon': Icons.sports_esports,
+        'color': const Color(0xFFFF5722),
+        'route': AppRouter.battleMainRoute,
       },
       {
-        'title': 'Upload Document',
-        'subtitle': 'Add study material',
-        'icon': Icons.upload_file,
-        'color': AppTheme.infoColor,
-        'route': AppRouter.documentUploadRoute,
+        'title': 'Social',
+        'subtitle': 'Friends & groups',
+        'icon': Icons.people,
+        'color': const Color(0xFF9C27B0),
+        'route': AppRouter.socialRoute,
       },
       {
         'title': 'AI Tutor',
@@ -45,11 +45,18 @@ class QuickActionsGrid extends StatelessWidget {
         'route': AppRouter.chatRoute,
       },
       {
-        'title': 'View Analytics',
+        'title': 'Analytics',
         'subtitle': 'Track progress',
         'icon': Icons.analytics,
         'color': AppTheme.primaryVariant,
         'route': AppRouter.analyticsRoute,
+      },
+      {
+        'title': 'All Features',
+        'subtitle': 'Explore everything',
+        'icon': Icons.apps,
+        'color': const Color(0xFF00BCD4),
+        'route': AppRouter.allFeaturesRoute,
       },
     ];
 
@@ -70,7 +77,7 @@ class QuickActionsGrid extends StatelessWidget {
             crossAxisCount: 2,
             crossAxisSpacing: AppTheme.spacingM,
             mainAxisSpacing: AppTheme.spacingM,
-            childAspectRatio: 1.2,
+            childAspectRatio: 1.15,
           ),
           itemCount: actions.length,
           itemBuilder: (context, index) {

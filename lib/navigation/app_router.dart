@@ -123,11 +123,13 @@ import '../screens/ceat/motivation_profile_screen.dart';
 import '../screens/ceat/ceat_dashboard_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
+import '../screens/features/all_features_menu_screen.dart';
 
 /// Main app router for navigation management
 class AppRouter {
   static const String initialRoute = '/';
   static const String loginRoute = '/login';
+  static const String allFeaturesRoute = '/all-features';
   static const String signupRoute = '/signup';
   static const String forgotPasswordRoute = '/forgot-password';
   static const String emailVerificationRoute = '/email-verification';
@@ -317,6 +319,12 @@ class AppRouter {
       case dashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const DashboardScreen(),
+          settings: settings,
+        );
+
+      case allFeaturesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AllFeaturesMenuScreen(),
           settings: settings,
         );
 

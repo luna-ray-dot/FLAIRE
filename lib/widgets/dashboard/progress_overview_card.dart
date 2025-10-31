@@ -145,6 +145,7 @@ class _ProgressStatCard extends StatelessWidget {
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
         children: [
           Row(
             children: [
@@ -154,27 +155,38 @@ class _ProgressStatCard extends StatelessWidget {
                 size: 20,
               ),
               const Spacer(),
-              Text(
-                value,
-                style: AppTheme.headline4.copyWith(
-                  color: color,
-                  fontWeight: FontWeight.bold,
+              Flexible(
+                child: Text(
+                  value,
+                  style: AppTheme.headline4.copyWith(
+                    color: color,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 20,
+                  ),
+                  overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: AppTheme.spacingS),
+          const SizedBox(height: 4),
           Text(
             title,
             style: AppTheme.labelMedium.copyWith(
               fontWeight: FontWeight.w600,
+              fontSize: 12,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
+          const SizedBox(height: 2),
           Text(
             subtitle,
             style: AppTheme.bodySmall.copyWith(
               color: AppTheme.textSecondary,
+              fontSize: 10,
             ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
           ),
         ],
       ),
