@@ -32,6 +32,40 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   bool _isUploading = false;
   double _uploadProgress = 0.0;
   String _uploadStatus = '';
+  String? _selectedSubjectId;
+  List<Map<String, dynamic>> _availableSubjects = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedSubjectId = widget.initialSubjectId;
+    _loadSubjects();
+  }
+
+  Future<void> _loadSubjects() async {
+    try {
+      final documentProvider = context.read<DocumentProvider>();
+      await documentProvider.loadCourses();
+
+      if (mounted) {
+        setState(() {
+          _availableSubjects = documentProvider.courses
+              .map((course) => {
+                    'id': course.id,
+                    'name': course.title,
+                  })
+              .toList();
+
+          // If no initial subject and we have subjects, select the first one
+          if (_selectedSubjectId == null && _availableSubjects.isNotEmpty) {
+            _selectedSubjectId = _availableSubjects.first['id'] as String;
+          }
+        });
+      }
+    } catch (e) {
+      debugPrint('Error loading subjects: $e');
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +120,11 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
             const SizedBox(height: AppTheme.spacingL),
 
+            // Subject Selector
+            _buildSubjectSelector(),
+
+            const SizedBox(height: AppTheme.spacingL),
+
             // File Picker
             if (_selectedFile == null) ...[
               FilePickerWidget(
@@ -125,6 +164,93 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
             _buildUploadTips(),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _buildSubjectSelector() {
+    return Container(
+      padding: const EdgeInsets.all(AppTheme.spacingL),
+      decoration: AppTheme.cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.folder_outlined,
+                color: AppTheme.primaryColor,
+                size: 20,
+              ),
+              const SizedBox(width: AppTheme.spacingS),
+              const Text(
+                'Select Subject',
+                style: AppTheme.headline6,
+              ),
+            ],
+          ),
+          const SizedBox(height: AppTheme.spacingM),
+          if (_availableSubjects.isEmpty)
+            Column(
+              children: [
+                Text(
+                  'No subjects found. Create a subject first.',
+                  style: AppTheme.bodyMedium.copyWith(
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: AppTheme.spacingM),
+                ElevatedButton.icon(
+                  onPressed: _loadSubjects,
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Refresh'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryColor,
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
+            )
+          else
+            DropdownButtonFormField<String>(
+              value: _selectedSubjectId,
+              decoration: InputDecoration(
+                filled: true,
+                fillColor: AppTheme.backgroundColor,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                  borderSide: BorderSide(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                  borderSide: BorderSide(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                  borderSide: const BorderSide(
+                    color: AppTheme.primaryColor,
+                    width: 2,
+                  ),
+                ),
+              ),
+              items: _availableSubjects.map((subject) {
+                return DropdownMenuItem<String>(
+                  value: subject['id'] as String,
+                  child: Text(subject['name'] as String),
+                );
+              }).toList(),
+              onChanged: (value) {
+                setState(() {
+                  _selectedSubjectId = value;
+                });
+              },
+              hint: const Text('Select a subject for this document'),
+            ),
+        ],
       ),
     );
   }
@@ -310,6 +436,17 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   Future<void> _startUpload() async {
     if (_selectedFile == null) return;
 
+    // Validate subject selection
+    if (_selectedSubjectId == null || _selectedSubjectId!.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please select a subject for this document'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+      return;
+    }
+
     setState(() {
       _isUploading = true;
       _uploadProgress = 0.0;
@@ -327,23 +464,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
         throw Exception('User not logged in');
       }
 
-      // Get subject ID from widget parameter or use default
-      final String? subjectId = widget.initialSubjectId;
-
-      if (subjectId == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Error: No subject selected for document upload'),
-            backgroundColor: Colors.red,
-          ),
-        );
-        setState(() {
-          _isUploading = false;
-          _uploadProgress = 0.0;
-          _uploadStatus = '';
-        });
-        return;
-      }
+      // Use the selected subject ID
+      final String subjectId = _selectedSubjectId!;
 
       // Upload progress simulation
       setState(() {

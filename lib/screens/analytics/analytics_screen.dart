@@ -60,7 +60,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
               slivers: [
                 // App Bar
                 SliverAppBar(
-                  expandedHeight: 120,
+                  expandedHeight: 80,
                   floating: false,
                   pinned: true,
                   backgroundColor: AppTheme.primaryColor,

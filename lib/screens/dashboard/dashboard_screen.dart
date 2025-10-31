@@ -353,7 +353,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         icon: const Icon(Icons.notifications_outlined,
                             color: Colors.white),
                         onPressed: () {
-                          // Navigate to notifications
+                          AppRouter.pushNamed(
+                              context, AppRouter.notificationsRoute);
                         },
                       ),
                       IconButton(

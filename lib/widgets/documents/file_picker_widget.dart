@@ -1,10 +1,11 @@
 import 'package:flutter/material.dart';
 import 'dart:io';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../theme/app_theme.dart';
 
 /// File picker widget
 class FilePickerWidget extends StatelessWidget {
-
   const FilePickerWidget({
     super.key,
     required this.onFileSelected,
@@ -32,17 +33,17 @@ class FilePickerWidget extends StatelessWidget {
               size: 40,
             ),
           ),
-          
+
           const SizedBox(height: AppTheme.spacingL),
-          
+
           // Upload Text
           const Text(
             'Choose a file to upload',
             style: AppTheme.headline6,
           ),
-          
+
           const SizedBox(height: AppTheme.spacingS),
-          
+
           Text(
             'Select a document from your device',
             style: AppTheme.bodyMedium.copyWith(
@@ -50,9 +51,9 @@ class FilePickerWidget extends StatelessWidget {
             ),
             textAlign: TextAlign.center,
           ),
-          
+
           const SizedBox(height: AppTheme.spacingL),
-          
+
           // Upload Buttons
           Row(
             children: [
@@ -64,7 +65,8 @@ class FilePickerWidget extends StatelessWidget {
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryColor,
                     foregroundColor: Colors.white,
-                    padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppTheme.radiusL),
                     ),
@@ -80,7 +82,8 @@ class FilePickerWidget extends StatelessWidget {
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppTheme.primaryColor,
                     side: const BorderSide(color: AppTheme.primaryColor),
-                    padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
+                    padding:
+                        const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppTheme.radiusL),
                     ),
@@ -94,27 +97,57 @@ class FilePickerWidget extends StatelessWidget {
     );
   }
 
-  void _pickFile(BuildContext context) {
-    // In a real app, you would use file_picker package
-    // For now, we'll simulate file selection
-    _simulateFileSelection();
+  Future<void> _pickFile(BuildContext context) async {
+    try {
+      FilePickerResult? result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'txt', 'md'],
+        allowMultiple: false,
+      );
+
+      if (result != null && result.files.single.path != null) {
+        final file = File(result.files.single.path!);
+        final fileName = result.files.single.name;
+        final fileExtension = fileName.split('.').last.toLowerCase();
+
+        onFileSelected(file, fileName, fileExtension);
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error picking file: $e'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
   }
 
-  void _takePhoto(BuildContext context) {
-    // In a real app, you would use camera package
-    // For now, we'll simulate photo capture
-    _simulatePhotoCapture();
-  }
+  Future<void> _takePhoto(BuildContext context) async {
+    try {
+      final ImagePicker picker = ImagePicker();
+      final XFile? photo = await picker.pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+      );
 
-  void _simulateFileSelection() {
-    // Simulate file selection with a mock file
-    final mockFile = File('/path/to/mock/document.pdf');
-    onFileSelected(mockFile, 'Sample Document.pdf', 'pdf');
-  }
+      if (photo != null) {
+        final file = File(photo.path);
+        final fileName = photo.name;
+        final fileExtension = fileName.split('.').last.toLowerCase();
 
-  void _simulatePhotoCapture() {
-    // Simulate photo capture with a mock file
-    final mockFile = File('/path/to/mock/photo.jpg');
-    onFileSelected(mockFile, 'Captured Photo.jpg', 'jpg');
+        onFileSelected(file, fileName, fileExtension);
+      }
+    } catch (e) {
+      if (!context.mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error capturing photo: $e'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+    }
   }
 }

@@ -3,7 +3,6 @@ import '../../theme/app_theme.dart';
 
 /// Performance overview card widget
 class PerformanceOverviewCard extends StatelessWidget {
-
   const PerformanceOverviewCard({
     super.key,
     required this.analytics,
@@ -17,7 +16,7 @@ class PerformanceOverviewCard extends StatelessWidget {
     final examsTaken = analytics['examsTaken'] as int? ?? 0;
     final flashcardsReviewed = analytics['flashcardsReviewed'] as int? ?? 0;
     final streak = analytics['streak'] as int? ?? 0;
-    
+
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -47,9 +46,9 @@ class PerformanceOverviewCard extends StatelessWidget {
               ),
             ],
           ),
-          
+
           const SizedBox(height: AppTheme.spacingL),
-          
+
           // Overall Score
           Center(
             child: Column(
@@ -78,9 +77,9 @@ class PerformanceOverviewCard extends StatelessWidget {
               ],
             ),
           ),
-          
+
           const SizedBox(height: AppTheme.spacingL),
-          
+
           // Stats Grid
           GridView.count(
             shrinkWrap: true,
@@ -88,7 +87,7 @@ class PerformanceOverviewCard extends StatelessWidget {
             crossAxisCount: 2,
             crossAxisSpacing: AppTheme.spacingM,
             mainAxisSpacing: AppTheme.spacingM,
-            childAspectRatio: 1.5,
+            childAspectRatio: 1.7,
             children: [
               _buildStatCard(
                 'Study Time',
@@ -121,7 +120,8 @@ class PerformanceOverviewCard extends StatelessWidget {
     );
   }
 
-  Widget _buildStatCard(String label, String value, IconData icon, Color color) {
+  Widget _buildStatCard(
+      String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingM),
       decoration: BoxDecoration(

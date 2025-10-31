@@ -75,7 +75,9 @@ class AITutorProvider extends ChangeNotifier {
     _responseLength = prefs.getDouble('responseLength') ?? 0.7;
     _imageAnalysisEnabled = prefs.getBool('imageAnalysisEnabled') ?? true;
     _dataCollectionEnabled = prefs.getBool('dataCollectionEnabled') ?? false;
-    notifyListeners();
+
+    // Defer notification to avoid setState during build
+    Future.microtask(() => notifyListeners());
   }
 
   Future<void> _saveSettings() async {
