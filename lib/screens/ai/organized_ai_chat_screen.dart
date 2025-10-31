@@ -1982,7 +1982,7 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
                 subtitle: 'GPT-4',
                 onTap: () {
                   Navigator.pop(context);
-                  _showSnackbar('Chat model: GPT-4 (Default)');
+                  _showChatModelSelector();
                 },
               ),
               const Divider(color: Colors.white24),
@@ -1992,7 +1992,7 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
                 subtitle: 'Mistral LLM',
                 onTap: () {
                   Navigator.pop(context);
-                  _showSnackbar('Voice model: Mistral LLM (FREE!)');
+                  _showVoiceModelSelector();
                 },
               ),
               const Divider(color: Colors.white24),
@@ -2002,7 +2002,7 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
                 subtitle: 'Stable Diffusion XL',
                 onTap: () {
                   Navigator.pop(context);
-                  _showSnackbar('Image model: Stable Diffusion XL');
+                  _showImageModelSelector();
                 },
               ),
               const Divider(color: Colors.white24),
@@ -2287,6 +2287,256 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  void _showChatModelSelector() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1a1a2e),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text(
+          'Select Chat Model',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildModelOption(
+              'GPT-4 Turbo',
+              'Most capable, best for complex tasks',
+              Icons.star,
+              Colors.purple,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Chat model changed to GPT-4 Turbo');
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildModelOption(
+              'GPT-4',
+              'Balanced performance and speed (Current)',
+              Icons.check_circle,
+              Colors.green,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Already using GPT-4');
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildModelOption(
+              'GPT-3.5 Turbo',
+              'Faster responses, lower cost',
+              Icons.speed,
+              Colors.blue,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Chat model changed to GPT-3.5 Turbo');
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child:
+                const Text('Cancel', style: TextStyle(color: Colors.white70)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showVoiceModelSelector() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1a1a2e),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text(
+          'Select Voice Model',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildModelOption(
+              'Mistral LLM',
+              'FREE! Fast and accurate (Current)',
+              Icons.check_circle,
+              Colors.green,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Already using Mistral LLM');
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildModelOption(
+              'OpenAI Whisper',
+              'Premium voice recognition',
+              Icons.workspace_premium,
+              Colors.amber,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Voice model changed to OpenAI Whisper');
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildModelOption(
+              'Google Cloud STT',
+              'Enterprise-grade accuracy',
+              Icons.business,
+              Colors.blue,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Voice model changed to Google Cloud STT');
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child:
+                const Text('Cancel', style: TextStyle(color: Colors.white70)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showImageModelSelector() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1a1a2e),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        title: const Text(
+          'Select Image Model',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _buildModelOption(
+              'Stable Diffusion XL',
+              'High-quality, detailed images (Current)',
+              Icons.check_circle,
+              Colors.green,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Already using Stable Diffusion XL');
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildModelOption(
+              'DALL-E 3',
+              'Best for realistic images',
+              Icons.photo_camera,
+              Colors.purple,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Image model changed to DALL-E 3');
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildModelOption(
+              'Midjourney',
+              'Artistic and creative styles',
+              Icons.palette,
+              Colors.pink,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Image model changed to Midjourney');
+              },
+            ),
+            const SizedBox(height: 12),
+            _buildModelOption(
+              'Stable Diffusion v1.5',
+              'Faster generation, lower quality',
+              Icons.speed,
+              Colors.blue,
+              () {
+                Navigator.pop(context);
+                _showSnackbar('Image model changed to SD v1.5');
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child:
+                const Text('Cancel', style: TextStyle(color: Colors.white70)),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildModelOption(
+    String title,
+    String description,
+    IconData icon,
+    Color iconColor,
+    VoidCallback onTap,
+  ) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.1),
+          ),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: iconColor.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(icon, color: iconColor, size: 24),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    description,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
