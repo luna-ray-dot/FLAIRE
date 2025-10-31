@@ -4,7 +4,7 @@ import '../services/auth_service.dart';
 
 class UserProvider extends ChangeNotifier {
   final AuthService _authService = AuthService();
-  
+
   User? _user;
   bool _isLoading = false;
 
@@ -12,12 +12,15 @@ class UserProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
 
   Future<void> loadUser(String uid) async {
+    // Don't notify immediately to avoid setState during build
     _isLoading = true;
-    notifyListeners();
+
+    // Use a microtask to defer the first notification
+    Future.microtask(() => notifyListeners());
 
     try {
-        final result = await _authService.getUserData(uid);
-        _user = result.isSuccess ? result.data : null;
+      final result = await _authService.getUserData(uid);
+      _user = result.isSuccess ? result.data : null;
     } catch (e) {
       // Handle error
     } finally {
@@ -31,8 +34,8 @@ class UserProvider extends ChangeNotifier {
 
     try {
       await _authService.updateUserData(_user!.id, data);
-        final result = await _authService.getUserData(_user!.id);
-        _user = result.isSuccess ? result.data : _user;
+      final result = await _authService.getUserData(_user!.id);
+      _user = result.isSuccess ? result.data : _user;
       notifyListeners();
     } catch (e) {
       // Handle error
@@ -49,4 +52,3 @@ class UserProvider extends ChangeNotifier {
     await loadUser(uid);
   }
 }
-
