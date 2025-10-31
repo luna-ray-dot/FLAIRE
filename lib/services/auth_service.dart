@@ -408,6 +408,13 @@ class AuthService {
       // Initialize Google Sign-In first
       await _initializeGoogleSignIn();
 
+      // First, try to sign out any existing cached account
+      try {
+        await _googleSignIn.signOut();
+      } catch (_) {
+        // Ignore sign-out errors
+      }
+
       // Authenticate with Google (shows sign-in UI)
       final googleUser = await _googleSignIn.authenticate(
         scopeHint: [
@@ -511,6 +518,20 @@ class AuthService {
       return user;
     } on GoogleSignInException catch (e) {
       _errorHandler.handleAuthError(e, authMethod: 'google_signin');
+
+      // Provide user-friendly error messages
+      if (e.code == GoogleSignInExceptionCode.canceled) {
+        throw Exception('Google Sign-In was canceled. Please try again.');
+      } else if (e.toString().contains('Account reauth failed') ||
+          e.toString().contains('[16]')) {
+        // Account reauth failed - clear cached credentials and suggest retry
+        try {
+          await _googleSignIn.signOut();
+        } catch (_) {}
+        throw Exception(
+            'Google account authentication failed. Please try again or use a different account.');
+      }
+
       throw Exception('Google Sign-In failed: ${e.code}');
     } catch (e) {
       _errorHandler.handleAuthError(e, authMethod: 'google_signin');

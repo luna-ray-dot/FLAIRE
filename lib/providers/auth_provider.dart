@@ -214,7 +214,12 @@ class AuthProvider extends ChangeNotifier {
       }
       return 'Google Sign-In cancelled';
     } catch (e) {
-      return e.toString();
+      // Extract the error message from Exception
+      final errorString = e.toString();
+      if (errorString.startsWith('Exception: ')) {
+        return errorString.substring('Exception: '.length);
+      }
+      return errorString;
     }
   }
 
