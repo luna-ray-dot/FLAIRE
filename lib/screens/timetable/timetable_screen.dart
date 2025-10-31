@@ -9,6 +9,8 @@ import '../../providers/auth_provider.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/app_loading_screen.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 
 class TimetableScreen extends StatefulWidget {
   const TimetableScreen({super.key});
@@ -42,48 +44,61 @@ class _TimetableScreenState extends State<TimetableScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          'Timetable',
-          style: ResponsiveTypography.headline1(context),
-        ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: _showAddEventDialog,
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
-          tabs: const [
-            Tab(text: 'Week View'),
-            Tab(text: 'List View'),
-          ],
-        ),
-      ),
-      body: Consumer<TimetableProvider>(
-        builder: (context, timetableProvider, child) {
-          if (timetableProvider.isLoading) {
-            return const AppLoadingScreen(message: 'Loading timetable...');
-          }
-
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              _buildWeekView(timetableProvider),
-              _buildListView(timetableProvider),
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          appBar: AppBar(
+            title: AppTheme.gradientText(
+              'Timetable',
+              style: ResponsiveTypography.headline1(context),
+            ),
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            backgroundColor: AppTheme.primaryColor,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.add),
+                onPressed: _showAddEventDialog,
+              ),
             ],
-          );
-        },
-      ),
+            bottom: TabBar(
+              controller: _tabController,
+              indicatorColor: Colors.white,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
+              tabs: const [
+                Tab(text: 'Week View'),
+                Tab(text: 'List View'),
+              ],
+            ),
+          ),
+          body: Consumer<TimetableProvider>(
+            builder: (context, timetableProvider, child) {
+              if (timetableProvider.isLoading) {
+                return const AppLoadingScreen(message: 'Loading timetable...');
+              }
+
+              return TabBarView(
+                controller: _tabController,
+                children: [
+                  _buildWeekView(timetableProvider),
+                  _buildListView(timetableProvider),
+                ],
+              );
+            },
+          ),
+        ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.timetableRoute,
+          ),
+        ),
+      ],
     );
   }
 

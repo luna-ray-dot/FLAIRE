@@ -27,6 +27,7 @@ import '../../widgets/dashboard/ceat_quick_access_card.dart';
 import '../../services/subscription_management_service.dart';
 import '../../models/subscription_models.dart';
 import '../pricing_page.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 /// Main Dashboard Screen with Subscription Integration
 class DashboardScreen extends StatefulWidget {
@@ -60,6 +61,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
+    // ==========================================
+    // 🔓 SUBSCRIPTION CHECKING DISABLED FOR DEVELOPMENT
+    // ==========================================
+    // Skip all subscription checks - allow free access
+    if (mounted) {
+      setState(() {
+        _isCheckingSubscription = false;
+      });
+    }
+    return;
+    // ==========================================
+
+    /* COMMENTED OUT - SUBSCRIPTION CHECKING
     try {
       // Initialize subscription service
       await _subscriptionService.initialize();
@@ -127,6 +141,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         setState(() => _isCheckingSubscription = false);
       }
     }
+    */ // END COMMENTED OUT SUBSCRIPTION CHECKING
   }
 
   Future<void> _loadDashboardData() async {
@@ -292,198 +307,213 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: RefreshIndicator(
-          onRefresh: () async {
-            await _initializeSubscription();
-            await _loadDashboardData();
-          },
-          child: CustomScrollView(
-            slivers: [
-              // App Bar
-              SliverAppBar(
-                expandedHeight: 120,
-                floating: false,
-                pinned: true,
-                backgroundColor: Colors.transparent,
-                flexibleSpace: FlexibleSpaceBar(
-                  title: AppTheme.gradientText(
-                    'Dashboard',
-                    style: const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient: gradientProvider.currentGradient,
+            ),
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await _initializeSubscription();
+                await _loadDashboardData();
+              },
+              child: CustomScrollView(
+                slivers: [
+                  // App Bar
+                  SliverAppBar(
+                    expandedHeight: 120,
+                    floating: false,
+                    pinned: true,
+                    backgroundColor: Colors.transparent,
+                    flexibleSpace: FlexibleSpaceBar(
+                      title: AppTheme.gradientText(
+                        'Dashboard',
+                        style: const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      background: Container(
+                        decoration: BoxDecoration(
+                          gradient: gradientProvider.currentGradient,
+                        ),
+                      ),
                     ),
+                    actions: [
+                      IconButton(
+                        icon: const Icon(Icons.notifications_outlined,
+                            color: Colors.white),
+                        onPressed: () {
+                          // Navigate to notifications
+                        },
+                      ),
+                      IconButton(
+                        icon: const Icon(Icons.settings_outlined,
+                            color: Colors.white),
+                        onPressed: () {
+                          AppRouter.pushNamed(context, AppRouter.settingsRoute);
+                        },
+                      ),
+                    ],
                   ),
-                  background: Container(
-                    decoration: BoxDecoration(
-                      gradient: gradientProvider.currentGradient,
+
+                  // Dashboard Content
+                  SliverPadding(
+                    padding: const EdgeInsets.all(AppTheme.spacingM),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        // Trial Warning Banner (if applicable)
+                        if (_showTrialBanner)
+                          Container(
+                            margin: const EdgeInsets.only(
+                                bottom: AppTheme.spacingM),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.orange.shade700,
+                                  Colors.red.shade700
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.orange.withValues(alpha: 0.3),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.warning_amber_rounded,
+                                    color: Colors.white, size: 32),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        _trialDaysRemaining == 0
+                                            ? 'Trial ends today!'
+                                            : 'Trial ends in $_trialDaysRemaining day${_trialDaysRemaining > 1 ? 's' : ''}',
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      const Text(
+                                        'Subscribe now to keep access',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                ElevatedButton(
+                                  onPressed: _showPricingPage,
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: Colors.orange.shade700,
+                                  ),
+                                  child: const Text('Upgrade'),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                        // Header with Greeting
+                        const DashboardHeader(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Quick Actions
+                        const QuickActionsGrid(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // CEAT Quick Access
+                        const CEATQuickAccessCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Smart Alerts (Interventions)
+                        const InterventionsAlertCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // XP and Level Progress
+                        const XPLevelCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Progress Overview
+                        const ProgressOverviewCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Performance Charts
+                        const PerformanceChartsCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Study Streak
+                        const StudyStreakCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Upcoming Battles
+                        const UpcomingBattlesCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // AI Study Plan
+                        const AIStudyPlanCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // AI Recommendations
+                        const AIRecommendationsCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Upcoming Exams
+                        const UpcomingExamsCard(),
+
+                        const SizedBox(height: AppTheme.spacingL),
+
+                        // Recent Activity
+                        const RecentActivityCard(),
+
+                        // Bottom padding for glassmorphic nav bar
+                        const SizedBox(height: 100),
+                      ]),
                     ),
-                  ),
-                ),
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.notifications_outlined,
-                        color: Colors.white),
-                    onPressed: () {
-                      // Navigate to notifications
-                    },
-                  ),
-                  IconButton(
-                    icon: const Icon(Icons.settings_outlined,
-                        color: Colors.white),
-                    onPressed: () {
-                      AppRouter.pushNamed(context, AppRouter.settingsRoute);
-                    },
                   ),
                 ],
               ),
-
-              // Dashboard Content
-              SliverPadding(
-                padding: const EdgeInsets.all(AppTheme.spacingM),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    // Trial Warning Banner (if applicable)
-                    if (_showTrialBanner)
-                      Container(
-                        margin:
-                            const EdgeInsets.only(bottom: AppTheme.spacingM),
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            colors: [
-                              Colors.orange.shade700,
-                              Colors.red.shade700
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.orange.withValues(alpha: 0.3),
-                              blurRadius: 8,
-                              offset: const Offset(0, 4),
-                            ),
-                          ],
-                        ),
-                        child: Row(
-                          children: [
-                            const Icon(Icons.warning_amber_rounded,
-                                color: Colors.white, size: 32),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _trialDaysRemaining == 0
-                                        ? 'Trial ends today!'
-                                        : 'Trial ends in $_trialDaysRemaining day${_trialDaysRemaining > 1 ? 's' : ''}',
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 16,
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 4),
-                                  const Text(
-                                    'Subscribe now to keep access',
-                                    style: TextStyle(
-                                      color: Colors.white70,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            ElevatedButton(
-                              onPressed: _showPricingPage,
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: Colors.white,
-                                foregroundColor: Colors.orange.shade700,
-                              ),
-                              child: const Text('Upgrade'),
-                            ),
-                          ],
-                        ),
-                      ),
-
-                    // Header with Greeting
-                    const DashboardHeader(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Quick Actions
-                    const QuickActionsGrid(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // CEAT Quick Access
-                    const CEATQuickAccessCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Smart Alerts (Interventions)
-                    const InterventionsAlertCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // XP and Level Progress
-                    const XPLevelCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Progress Overview
-                    const ProgressOverviewCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Performance Charts
-                    const PerformanceChartsCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Study Streak
-                    const StudyStreakCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Upcoming Battles
-                    const UpcomingBattlesCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // AI Study Plan
-                    const AIStudyPlanCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // AI Recommendations
-                    const AIRecommendationsCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Upcoming Exams
-                    const UpcomingExamsCard(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Recent Activity
-                    const RecentActivityCard(),
-
-                    const SizedBox(height: AppTheme.spacingXL),
-                  ]),
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.dashboardRoute,
+          ),
+        ),
+      ],
     );
   }
 }

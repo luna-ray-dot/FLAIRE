@@ -8,6 +8,8 @@ import '../../theme/app_theme.dart';
 import '../../models/group.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 import 'group_chat_screen.dart';
 import 'create_group_screen.dart';
 
@@ -41,54 +43,67 @@ class _GroupsScreenState extends State<GroupsScreen>
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          'Study Groups',
-          style: ResponsiveTypography.headline1(context),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.search, color: Colors.white),
-            onPressed: () {
-              _showSearchDialog(context);
-            },
+    return Stack(
+      children: [
+        Scaffold(
+          appBar: AppBar(
+            title: AppTheme.gradientText(
+              'Study Groups',
+              style: ResponsiveTypography.headline1(context),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.search, color: Colors.white),
+                onPressed: () {
+                  _showSearchDialog(context);
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.add, color: Colors.white),
+                onPressed: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute(
+                      builder: (context) => const CreateGroupScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+            bottom: TabBar(
+              controller: _tabController,
+              tabs: const [
+                Tab(text: 'My Groups'),
+                Tab(text: 'Discover'),
+              ],
+            ),
           ),
-          IconButton(
-            icon: const Icon(Icons.add, color: Colors.white),
-            onPressed: () {
-              Navigator.of(context).push(
-                MaterialPageRoute(
-                  builder: (context) => const CreateGroupScreen(),
-                ),
-              );
-            },
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient: gradientProvider.currentGradient,
+            ),
+            child: TabBarView(
+              controller: _tabController,
+              children: [
+                _buildMyGroupsTab(),
+                _buildDiscoverTab(),
+              ],
+            ),
           ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(text: 'My Groups'),
-            Tab(text: 'Discover'),
-          ],
         ),
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.groupsRoute,
+          ),
         ),
-        child: TabBarView(
-          controller: _tabController,
-          children: [
-            _buildMyGroupsTab(),
-            _buildDiscoverTab(),
-          ],
-        ),
-      ),
+      ],
     );
   }
 
@@ -143,7 +158,7 @@ class _GroupsScreenState extends State<GroupsScreen>
         }
 
         return ListView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
           itemCount: provider.userGroups.length,
           itemBuilder: (context, index) {
             final group = provider.userGroups[index];
@@ -208,7 +223,7 @@ class _GroupsScreenState extends State<GroupsScreen>
         }
 
         return ListView.builder(
-          padding: const EdgeInsets.all(16),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
           itemCount: provider.publicGroups.length,
           itemBuilder: (context, index) {
             final group = provider.publicGroups[index];

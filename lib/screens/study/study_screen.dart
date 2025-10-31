@@ -13,6 +13,7 @@ import '../../widgets/study/study_session_card.dart';
 import '../../widgets/study/recent_sessions_list.dart';
 import '../../widgets/common/loading_button.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 /// Study Screen for flashcard sessions
 class StudyScreen extends StatefulWidget {
@@ -38,57 +39,71 @@ class _StudyScreenState extends State<StudyScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return GradientScaffold(
-      body: CustomScrollView(
-        slivers: [
-          // App Bar
-          SliverAppBar(
-            expandedHeight: 120,
-            floating: false,
-            pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: FlexibleSpaceBar(
-              title: Text(
-                'Study',
-                style: glassTextStyle(
-                  ResponsiveTypography.headline2(context),
-                  color: Colors.white,
+    return Stack(
+      children: [
+        GradientScaffold(
+          body: CustomScrollView(
+            slivers: [
+              // App Bar
+              SliverAppBar(
+                expandedHeight: 120,
+                floating: false,
+                pinned: true,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: FlexibleSpaceBar(
+                  title: Text(
+                    'Study',
+                    style: glassTextStyle(
+                      ResponsiveTypography.headline2(context),
+                      color: Colors.white,
+                    ),
+                  ),
+                  background: const SizedBox.shrink(),
                 ),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                    onPressed: _loadData,
+                  ),
+                ],
               ),
-              background: const SizedBox.shrink(),
-            ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.refresh, color: Colors.white),
-                onPressed: _loadData,
+
+              // Content
+              SliverPadding(
+                padding: const EdgeInsets.all(AppTheme.spacingM),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    // Quick Start Section
+                    _buildQuickStartSection(),
+
+                    const SizedBox(height: AppTheme.spacingL),
+
+                    // Subject Selection
+                    _buildSubjectSelection(),
+
+                    const SizedBox(height: AppTheme.spacingL),
+
+                    // Recent Sessions
+                    _buildRecentSessions(),
+
+                    // Bottom padding for glassmorphic nav bar
+                    const SizedBox(height: 100),
+                  ]),
+                ),
               ),
             ],
           ),
-
-          // Content
-          SliverPadding(
-            padding: const EdgeInsets.all(AppTheme.spacingM),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                // Quick Start Section
-                _buildQuickStartSection(),
-
-                const SizedBox(height: AppTheme.spacingL),
-
-                // Subject Selection
-                _buildSubjectSelection(),
-
-                const SizedBox(height: AppTheme.spacingL),
-
-                // Recent Sessions
-                _buildRecentSessions(),
-
-                const SizedBox(height: AppTheme.spacingXL),
-              ]),
-            ),
+        ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.studyRoute,
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 

@@ -8,6 +8,8 @@ import '../../widgets/ui/glass_card.dart';
 import 'support_screen.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 
 class HelpScreen extends StatefulWidget {
   const HelpScreen({super.key});
@@ -33,38 +35,52 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text(
-          'Help & Support',
-          style: glassTextStyle(
-            ResponsiveTypography.headline1(context),
-            color: Colors.white,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          appBar: AppBar(
+            title: Text(
+              'Help & Support',
+              style: glassTextStyle(
+                ResponsiveTypography.headline1(context),
+                color: Colors.white,
+              ),
+            ),
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            backgroundColor: AppTheme.primaryColor,
+            bottom: TabBar(
+              controller: _tabController,
+              indicatorColor: Colors.white,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
+              tabs: const [
+                Tab(text: 'FAQ'),
+                Tab(text: 'Guides'),
+                Tab(text: 'Contact'),
+              ],
+            ),
+          ),
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildFAQTab(),
+              _buildGuidesTab(),
+              _buildContactTab(),
+            ],
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        bottom: TabBar(controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
-          tabs: const [
-            Tab(text: 'FAQ'),
-            Tab(text: 'Guides'),
-            Tab(text: 'Contact'),
-          ],
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.helpRoute,
+          ),
         ),
-      ),
-      body: TabBarView(
-        controller: _tabController,
-        children: [
-          _buildFAQTab(),
-          _buildGuidesTab(),
-          _buildContactTab(),
-        ],
-      ),
+      ],
     );
   }
 
@@ -72,32 +88,38 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
     final faqs = [
       {
         'question': 'How do I create flashcards?',
-        'answer': 'You can create flashcards by uploading documents or using the quick flashcard creator. The AI will automatically generate flashcards from your content.',
+        'answer':
+            'You can create flashcards by uploading documents or using the quick flashcard creator. The AI will automatically generate flashcards from your content.',
       },
       {
         'question': 'How does the spaced repetition work?',
-        'answer': 'Our app uses the SM-2 algorithm to schedule your review sessions. Cards you find difficult will appear more frequently until you master them.',
+        'answer':
+            'Our app uses the SM-2 algorithm to schedule your review sessions. Cards you find difficult will appear more frequently until you master them.',
       },
       {
         'question': 'Can I study offline?',
-        'answer': 'Yes! Flaire supports offline study. Your progress will sync when you\'re back online.',
+        'answer':
+            'Yes! Flaire supports offline study. Your progress will sync when you\'re back online.',
       },
       {
         'question': 'How do battles work?',
-        'answer': 'Battles are 1v1 competitive study sessions. You and another player answer questions in real-time to see who scores higher.',
+        'answer':
+            'Battles are 1v1 competitive study sessions. You and another player answer questions in real-time to see who scores higher.',
       },
       {
         'question': 'How do I join study groups?',
-        'answer': 'Go to the Groups section and either join existing groups or create your own. You can invite friends and collaborate on study materials.',
+        'answer':
+            'Go to the Groups section and either join existing groups or create your own. You can invite friends and collaborate on study materials.',
       },
       {
         'question': 'What subjects are supported?',
-        'answer': 'Flaire supports all academic subjects including Mathematics, Science, Languages, History, and more. The AI adapts to any subject matter.',
+        'answer':
+            'Flaire supports all academic subjects including Mathematics, Science, Languages, History, and more. The AI adapts to any subject matter.',
       },
     ];
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
       itemCount: faqs.length,
       itemBuilder: (context, index) {
         final faq = faqs[index];
@@ -120,8 +142,8 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
           title: Text(
             faq['question']!,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+                  fontWeight: FontWeight.bold,
+                ),
           ),
           children: [
             Padding(
@@ -129,8 +151,11 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
               child: Text(
                 faq['answer']!,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                ),
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.7),
+                    ),
               ),
             ),
           ],
@@ -180,7 +205,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
     ];
 
     return ListView.builder(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
       itemCount: guides.length,
       itemBuilder: (context, index) {
         final guide = guides[index];
@@ -216,14 +241,17 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
           title: Text(
             guide['title'],
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-            ),
+                  fontWeight: FontWeight.bold,
+                ),
           ),
           subtitle: Text(
             guide['description'],
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
+                ),
           ),
           trailing: const Icon(Icons.chevron_right),
           onTap: () => _showGuideDetails(guide),
@@ -234,7 +262,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
 
   Widget _buildContactTab() {
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
       child: Column(
         children: [
           // Contact Options
@@ -244,7 +272,10 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Get in Touch', style: ResponsiveTypography.headline2(context).copyWith(fontWeight: FontWeight.bold),
+                  Text(
+                    'Get in Touch',
+                    style: ResponsiveTypography.headline2(context)
+                        .copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 16),
                   _buildContactOption(
@@ -277,9 +308,9 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
               ),
             ),
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // Quick Actions
           AnimatedCard(
             child: Padding(
@@ -287,7 +318,10 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text('Quick Actions', style: ResponsiveTypography.headline2(context).copyWith(fontWeight: FontWeight.bold),
+                  Text(
+                    'Quick Actions',
+                    style: ResponsiveTypography.headline2(context)
+                        .copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 16),
                   SizedBox(
@@ -326,9 +360,9 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
               ),
             ),
           ),
-          
+
           const SizedBox(height: 16),
-          
+
           // App Info
           AnimatedCard(
             child: Padding(
@@ -339,8 +373,8 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                   Text(
                     'App Information',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                          fontWeight: FontWeight.bold,
+                        ),
                   ),
                   const SizedBox(height: 16),
                   _buildInfoRow('Version', '1.0.0'),
@@ -392,28 +426,34 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                   Text(
                     title,
                     style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
+                          fontWeight: FontWeight.bold,
+                        ),
                   ),
                   Text(
                     subtitle,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: color,
-                      fontWeight: FontWeight.w600,
-                    ),
+                          color: color,
+                          fontWeight: FontWeight.w600,
+                        ),
                   ),
                   Text(
                     description,
                     style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                    ),
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.7),
+                        ),
                   ),
                 ],
               ),
             ),
             Icon(
               Icons.chevron_right,
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.5),
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.5),
             ),
           ],
         ),
@@ -430,14 +470,17 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
           Text(
             label,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-            ),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
+                ),
           ),
           Text(
             value,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              fontWeight: FontWeight.w600,
-            ),
+                  fontWeight: FontWeight.w600,
+                ),
           ),
         ],
       ),
@@ -469,7 +512,8 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Live Chat'),
-        content: const Text('Live chat feature will be available soon. For now, please use email support.'),
+        content: const Text(
+            'Live chat feature will be available soon. For now, please use email support.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -486,7 +530,8 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Community Forum'),
-        content: const Text('Join our community forum at forum.flaire.com to get help from other users and share your experiences.'),
+        content: const Text(
+            'Join our community forum at forum.flaire.com to get help from other users and share your experiences.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -503,7 +548,8 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Rate Flaire'),
-        content: const Text('We would love to hear your feedback! Please rate us on the app store.'),
+        content: const Text(
+            'We would love to hear your feedback! Please rate us on the app store.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
@@ -525,7 +571,6 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
 }
 
 class _GuideDetailScreen extends StatelessWidget {
-
   const _GuideDetailScreen({required this.guide});
   final Map<String, dynamic> guide;
 
@@ -534,17 +579,16 @@ class _GuideDetailScreen extends StatelessWidget {
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
-        title: Text(
-          guide['title'],
-          style: glassTextStyle(
-            Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+          title: Text(
+            guide['title'],
+            style: glassTextStyle(
+              Theme.of(context).textTheme.titleLarge!,
+              color: Colors.white,
+            ),
           ),
-        ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor
-      ),
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
+          backgroundColor: AppTheme.primaryColor),
       body: SingleChildScrollView(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -580,46 +624,51 @@ class _GuideDetailScreen extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-            // Frosted info banner (uses dart:ui ImageFilter.blur)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
-                  ),
-                  child: Text(
-                    'Track your progress and explore features.',
-                    style: glassTextStyle(
-                      ResponsiveTypography.body1(context),
-                      color: Colors.white,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-            const SizedBox(height: 16),
+                        // Frosted info banner (uses dart:ui ImageFilter.blur)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                            child: Container(
+                              width: double.infinity,
+                              padding: const EdgeInsets.all(12),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.12),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.24),
+                                ),
+                              ),
+                              child: Text(
+                                'Track your progress and explore features.',
+                                style: glassTextStyle(
+                                  ResponsiveTypography.body1(context),
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(height: 16),
 
                         Text(
                           guide['title'],
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                            color: guide['color'],
-                          ),
+                          style:
+                              Theme.of(context).textTheme.titleLarge?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                    color: guide['color'],
+                                  ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           guide['description'],
-                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                          ),
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurface
+                                        .withValues(alpha: 0.7),
+                                  ),
                         ),
                       ],
                     ),
@@ -627,9 +676,9 @@ class _GuideDetailScreen extends StatelessWidget {
                 ],
               ),
             ),
-            
+
             const SizedBox(height: 24),
-            
+
             // Guide Content
             _buildGuideContent(context),
           ],
@@ -662,19 +711,25 @@ class _GuideDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, 'Welcome to Flaire!'),
-        _buildSectionText(context, 'Flaire is your AI-powered study companion designed to make learning more effective and engaging.'),
-        
+        _buildSectionText(context,
+            'Flaire is your AI-powered study companion designed to make learning more effective and engaging.'),
         _buildSectionTitle(context, 'First Steps'),
-        _buildStepItem(context, '1', 'Create your account and complete the setup'),
-        _buildStepItem(context, '2', 'Upload your first study material (PDF, image, or text)'),
-        _buildStepItem(context, '3', 'Let AI generate flashcards from your content'),
+        _buildStepItem(
+            context, '1', 'Create your account and complete the setup'),
+        _buildStepItem(context, '2',
+            'Upload your first study material (PDF, image, or text)'),
+        _buildStepItem(
+            context, '3', 'Let AI generate flashcards from your content'),
         _buildStepItem(context, '4', 'Start your first study session'),
-        
         _buildSectionTitle(context, 'Key Features'),
-        _buildFeatureItem(context, 'AI-Powered Flashcards', 'Automatically generated from your materials'),
-        _buildFeatureItem(context, 'Spaced Repetition', 'Optimized review schedule for better retention'),
-        _buildFeatureItem(context, 'Study Battles', 'Compete with friends in real-time'),
-        _buildFeatureItem(context, 'AI Tutor', 'Get instant help and explanations'),
+        _buildFeatureItem(context, 'AI-Powered Flashcards',
+            'Automatically generated from your materials'),
+        _buildFeatureItem(context, 'Spaced Repetition',
+            'Optimized review schedule for better retention'),
+        _buildFeatureItem(
+            context, 'Study Battles', 'Compete with friends in real-time'),
+        _buildFeatureItem(
+            context, 'AI Tutor', 'Get instant help and explanations'),
       ],
     );
   }
@@ -684,20 +739,24 @@ class _GuideDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, 'Supported Formats'),
-        _buildSectionText(context, 'Flaire supports various file formats for creating study materials:'),
-        _buildFeatureItem(context, 'PDF Documents', 'Upload PDFs for text extraction'),
-        _buildFeatureItem(context, 'Images', 'Photos of notes, textbooks, or whiteboards'),
-        _buildFeatureItem(context, 'Text Files', 'Direct text input or file upload'),
-        
+        _buildSectionText(context,
+            'Flaire supports various file formats for creating study materials:'),
+        _buildFeatureItem(
+            context, 'PDF Documents', 'Upload PDFs for text extraction'),
+        _buildFeatureItem(
+            context, 'Images', 'Photos of notes, textbooks, or whiteboards'),
+        _buildFeatureItem(
+            context, 'Text Files', 'Direct text input or file upload'),
         _buildSectionTitle(context, 'Upload Process'),
         _buildStepItem(context, '1', 'Go to the Study Materials section'),
         _buildStepItem(context, '2', 'Tap the + button to add new material'),
         _buildStepItem(context, '3', 'Select your file or take a photo'),
-        _buildStepItem(context, '4', 'Wait for AI processing (usually 10-30 seconds)'),
+        _buildStepItem(
+            context, '4', 'Wait for AI processing (usually 10-30 seconds)'),
         _buildStepItem(context, '5', 'Review and edit generated flashcards'),
-        
         _buildSectionTitle(context, 'Tips for Best Results'),
-        _buildSectionText(context, '• Ensure good lighting when taking photos\n• Use clear, readable text\n• Organize materials by subject or topic\n• Review AI-generated content for accuracy'),
+        _buildSectionText(context,
+            '• Ensure good lighting when taking photos\n• Use clear, readable text\n• Organize materials by subject or topic\n• Review AI-generated content for accuracy'),
       ],
     );
   }
@@ -707,18 +766,24 @@ class _GuideDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, 'How Spaced Repetition Works'),
-        _buildSectionText(context, 'Flaire uses the scientifically-proven spaced repetition algorithm to optimize your learning:'),
-        _buildFeatureItem(context, 'Easy Cards', 'Reviewed less frequently (1-7 days)'),
-        _buildFeatureItem(context, 'Medium Cards', 'Reviewed moderately (1-3 days)'),
-        _buildFeatureItem(context, 'Hard Cards', 'Reviewed more frequently (same day)'),
-        
+        _buildSectionText(context,
+            'Flaire uses the scientifically-proven spaced repetition algorithm to optimize your learning:'),
+        _buildFeatureItem(
+            context, 'Easy Cards', 'Reviewed less frequently (1-7 days)'),
+        _buildFeatureItem(
+            context, 'Medium Cards', 'Reviewed moderately (1-3 days)'),
+        _buildFeatureItem(
+            context, 'Hard Cards', 'Reviewed more frequently (same day)'),
         _buildSectionTitle(context, 'Study Session Types'),
-        _buildFeatureItem(context, 'Quick Review', '5-10 minutes, perfect for breaks'),
-        _buildFeatureItem(context, 'Focused Study', '20-30 minutes, deep learning'),
-        _buildFeatureItem(context, 'Marathon', '45+ minutes, comprehensive review'),
-        
+        _buildFeatureItem(
+            context, 'Quick Review', '5-10 minutes, perfect for breaks'),
+        _buildFeatureItem(
+            context, 'Focused Study', '20-30 minutes, deep learning'),
+        _buildFeatureItem(
+            context, 'Marathon', '45+ minutes, comprehensive review'),
         _buildSectionTitle(context, 'Study Tips'),
-        _buildSectionText(context, '• Study in a quiet environment\n• Take breaks every 25-30 minutes\n• Review difficult cards multiple times\n• Use hints when stuck, but try to remember first'),
+        _buildSectionText(context,
+            '• Study in a quiet environment\n• Take breaks every 25-30 minutes\n• Review difficult cards multiple times\n• Use hints when stuck, but try to remember first'),
       ],
     );
   }
@@ -728,24 +793,30 @@ class _GuideDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, 'What are Study Battles?'),
-        _buildSectionText(context, 'Study battles are competitive learning sessions where you face off against other students in real-time.'),
-        
+        _buildSectionText(context,
+            'Study battles are competitive learning sessions where you face off against other students in real-time.'),
         _buildSectionTitle(context, 'Battle Types'),
-        _buildFeatureItem(context, 'Quick Battle', 'Upload new material for one-time use'),
-        _buildFeatureItem(context, 'Library Battle', 'Use your covered study materials'),
-        _buildFeatureItem(context, 'Tournament', 'Multi-round competitions with brackets'),
-        
+        _buildFeatureItem(
+            context, 'Quick Battle', 'Upload new material for one-time use'),
+        _buildFeatureItem(
+            context, 'Library Battle', 'Use your covered study materials'),
+        _buildFeatureItem(
+            context, 'Tournament', 'Multi-round competitions with brackets'),
         _buildSectionTitle(context, 'How to Join a Battle'),
         _buildStepItem(context, '1', 'Go to the Battle section'),
         _buildStepItem(context, '2', 'Choose "Join Battle" or "Create Battle"'),
-        _buildStepItem(context, '3', 'Enter battle code or browse public battles'),
+        _buildStepItem(
+            context, '3', 'Enter battle code or browse public battles'),
         _buildStepItem(context, '4', 'Wait in the lobby for other players'),
-        _buildStepItem(context, '5', 'Answer questions as fast and accurately as possible'),
-        
+        _buildStepItem(context, '5',
+            'Answer questions as fast and accurately as possible'),
         _buildSectionTitle(context, 'Battle Features'),
-        _buildFeatureItem(context, 'Real-time Leaderboard', 'See rankings during the battle'),
-        _buildFeatureItem(context, 'Lifelines', 'Use hints and skips strategically'),
-        _buildFeatureItem(context, 'XP Rewards', 'Earn experience points for performance'),
+        _buildFeatureItem(
+            context, 'Real-time Leaderboard', 'See rankings during the battle'),
+        _buildFeatureItem(
+            context, 'Lifelines', 'Use hints and skips strategically'),
+        _buildFeatureItem(
+            context, 'XP Rewards', 'Earn experience points for performance'),
       ],
     );
   }
@@ -755,23 +826,28 @@ class _GuideDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, 'Creating Study Groups'),
-        _buildSectionText(context, 'Study groups allow you to collaborate with classmates and friends on shared materials.'),
-        
+        _buildSectionText(context,
+            'Study groups allow you to collaborate with classmates and friends on shared materials.'),
         _buildSectionTitle(context, 'Group Features'),
-        _buildFeatureItem(context, 'Shared Materials', 'Upload and share study resources'),
-        _buildFeatureItem(context, 'Group Chat', 'Discuss topics and ask questions'),
-        _buildFeatureItem(context, 'Group Battles', 'Compete within your group'),
-        _buildFeatureItem(context, 'Progress Tracking', 'See group study statistics'),
-        
+        _buildFeatureItem(
+            context, 'Shared Materials', 'Upload and share study resources'),
+        _buildFeatureItem(
+            context, 'Group Chat', 'Discuss topics and ask questions'),
+        _buildFeatureItem(
+            context, 'Group Battles', 'Compete within your group'),
+        _buildFeatureItem(
+            context, 'Progress Tracking', 'See group study statistics'),
         _buildSectionTitle(context, 'How to Create a Group'),
         _buildStepItem(context, '1', 'Go to the Groups section'),
         _buildStepItem(context, '2', 'Tap "Create Group"'),
-        _buildStepItem(context, '3', 'Set group name, description, and privacy'),
+        _buildStepItem(
+            context, '3', 'Set group name, description, and privacy'),
         _buildStepItem(context, '4', 'Invite friends via code or email'),
-        _buildStepItem(context, '5', 'Start sharing materials and studying together'),
-        
+        _buildStepItem(
+            context, '5', 'Start sharing materials and studying together'),
         _buildSectionTitle(context, 'Group Management'),
-        _buildSectionText(context, '• Set group rules and guidelines\n• Assign moderators for large groups\n• Use polls for group decisions\n• Archive old materials to keep things organized'),
+        _buildSectionText(context,
+            '• Set group rules and guidelines\n• Assign moderators for large groups\n• Use polls for group decisions\n• Archive old materials to keep things organized'),
       ],
     );
   }
@@ -781,23 +857,26 @@ class _GuideDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, 'Your AI Study Assistant'),
-        _buildSectionText(context, 'The AI Tutor is your personal study companion, available 24/7 to help with any subject.'),
-        
+        _buildSectionText(context,
+            'The AI Tutor is your personal study companion, available 24/7 to help with any subject.'),
         _buildSectionTitle(context, 'AI Tutor Features'),
-        _buildFeatureItem(context, 'Question Generation', 'Create practice questions from your materials'),
-        _buildFeatureItem(context, 'Explanations', 'Get detailed explanations for complex topics'),
-        _buildFeatureItem(context, 'Problem Solving', 'Step-by-step solutions to problems'),
-        _buildFeatureItem(context, 'Image Analysis', 'Upload images for content analysis'),
-        
+        _buildFeatureItem(context, 'Question Generation',
+            'Create practice questions from your materials'),
+        _buildFeatureItem(context, 'Explanations',
+            'Get detailed explanations for complex topics'),
+        _buildFeatureItem(
+            context, 'Problem Solving', 'Step-by-step solutions to problems'),
+        _buildFeatureItem(
+            context, 'Image Analysis', 'Upload images for content analysis'),
         _buildSectionTitle(context, 'How to Use AI Tutor'),
         _buildStepItem(context, '1', 'Go to the AI Tutor section'),
         _buildStepItem(context, '2', 'Choose your interaction type'),
         _buildStepItem(context, '3', 'Upload content or ask questions'),
         _buildStepItem(context, '4', 'Review AI responses and explanations'),
         _buildStepItem(context, '5', 'Save helpful responses for later review'),
-        
         _buildSectionTitle(context, 'Tips for Better AI Help'),
-        _buildSectionText(context, '• Be specific with your questions\n• Provide context and background\n• Ask for step-by-step explanations\n• Use the feedback system to improve responses'),
+        _buildSectionText(context,
+            '• Be specific with your questions\n• Provide context and background\n• Ask for step-by-step explanations\n• Use the feedback system to improve responses'),
       ],
     );
   }
@@ -807,8 +886,10 @@ class _GuideDetailScreen extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _buildSectionTitle(context, 'Guide Content'),
-        _buildSectionText(context, 'Detailed guide content for ${guide['title']} will be available soon.'),
-        _buildSectionText(context, 'For now, you can explore the app features and contact support if you need specific help.'),
+        _buildSectionText(context,
+            'Detailed guide content for ${guide['title']} will be available soon.'),
+        _buildSectionText(context,
+            'For now, you can explore the app features and contact support if you need specific help.'),
       ],
     );
   }
@@ -819,9 +900,9 @@ class _GuideDetailScreen extends StatelessWidget {
       child: Text(
         title,
         style: Theme.of(context).textTheme.titleMedium?.copyWith(
-          fontWeight: FontWeight.bold,
-          color: guide['color'],
-        ),
+              fontWeight: FontWeight.bold,
+              color: guide['color'],
+            ),
       ),
     );
   }
@@ -832,8 +913,8 @@ class _GuideDetailScreen extends StatelessWidget {
       child: Text(
         text,
         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-          height: 1.5,
-        ),
+              height: 1.5,
+            ),
       ),
     );
   }
@@ -867,8 +948,8 @@ class _GuideDetailScreen extends StatelessWidget {
             child: Text(
               text,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                height: 1.4,
-              ),
+                    height: 1.4,
+                  ),
             ),
           ),
         ],
@@ -876,7 +957,8 @@ class _GuideDetailScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildFeatureItem(BuildContext context, String title, String description) {
+  Widget _buildFeatureItem(
+      BuildContext context, String title, String description) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -895,14 +977,17 @@ class _GuideDetailScreen extends StatelessWidget {
                 Text(
                   title,
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
                 Text(
                   description,
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-                  ),
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
                 ),
               ],
             ),

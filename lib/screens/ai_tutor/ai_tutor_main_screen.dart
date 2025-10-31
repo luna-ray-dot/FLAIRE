@@ -6,6 +6,8 @@ import 'ai_tutor_settings_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 // glass_card already imported above; duplicate removed
 
 class AITutorMainScreen extends StatefulWidget {
@@ -35,46 +37,59 @@ class _AITutorMainScreenState extends State<AITutorMainScreen>
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          'AI Assistant',
-          style: ResponsiveTypography.headline2(context),
-        ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        bottom: TabBar(
-          controller: _tabController,
-          tabs: const [
-            Tab(
-              icon: Icon(Icons.chat),
-              text: 'Chat',
+    return Stack(
+      children: [
+        Scaffold(
+          appBar: AppBar(
+            title: AppTheme.gradientText(
+              'AI Assistant',
+              style: ResponsiveTypography.headline2(context),
             ),
-            Tab(
-              icon: Icon(Icons.history),
-              text: 'History',
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            bottom: TabBar(
+              controller: _tabController,
+              tabs: const [
+                Tab(
+                  icon: Icon(Icons.chat),
+                  text: 'Chat',
+                ),
+                Tab(
+                  icon: Icon(Icons.history),
+                  text: 'History',
+                ),
+                Tab(
+                  icon: Icon(Icons.settings),
+                  text: 'Settings',
+                ),
+              ],
             ),
-            Tab(
-              icon: Icon(Icons.settings),
-              text: 'Settings',
+          ),
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient: gradientProvider.currentGradient,
             ),
-          ],
+            child: TabBarView(
+              controller: _tabController,
+              children: const [
+                AITutorChatScreen(),
+                AITutorHistoryScreen(),
+                AITutorSettingsScreen(),
+              ],
+            ),
+          ),
         ),
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.aiTutorMainRoute,
+          ),
         ),
-        child: TabBarView(
-          controller: _tabController,
-          children: const [
-            AITutorChatScreen(),
-            AITutorHistoryScreen(),
-            AITutorSettingsScreen(),
-          ],
-        ),
-      ),
+      ],
     );
   }
 }

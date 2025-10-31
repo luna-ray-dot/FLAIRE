@@ -21,6 +21,8 @@ import 'chat_settings_screen.dart';
 import '../../widgets/chat/chat_header_widget.dart';
 import '../../widgets/chat/typing_indicator_widget.dart';
 import '../../widgets/chat/chat_suggestions_widget.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 
 /// AI Tutor Chat Screen
 class ChatScreen extends StatefulWidget {
@@ -55,82 +57,97 @@ class _ChatScreenState extends State<ChatScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: Column(
-          children: [
-            // Chat Header
-            ChatHeaderWidget(
-              onClearChat: _clearChat,
-              onExportChat: _exportChat,
-              onSettings: _openSettings,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient: gradientProvider.currentGradient,
             ),
+            child: Column(
+              children: [
+                // Chat Header
+                ChatHeaderWidget(
+                  onClearChat: _clearChat,
+                  onExportChat: _exportChat,
+                  onSettings: _openSettings,
+                ),
 
-            // Chat Messages
-            Expanded(
-              child: Consumer<ChatProvider>(
-                builder: (context, chatProvider, child) {
-                  if (chatProvider.isLoading && chatProvider.messages.isEmpty) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
+                // Chat Messages
+                Expanded(
+                  child: Consumer<ChatProvider>(
+                    builder: (context, chatProvider, child) {
+                      if (chatProvider.isLoading &&
+                          chatProvider.messages.isEmpty) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
 
-                  return Column(
-                    children: [
-                      // Chat Suggestions (if no messages)
-                      if (chatProvider.messages.isEmpty)
-                        Expanded(
-                          child: ChatSuggestionsWidget(
-                            onSuggestionTap: _sendMessage,
+                      return Column(
+                        children: [
+                          // Chat Suggestions (if no messages)
+                          if (chatProvider.messages.isEmpty)
+                            Expanded(
+                              child: ChatSuggestionsWidget(
+                                onSuggestionTap: _sendMessage,
+                              ),
+                            )
+                          else
+                            // Messages List
+                            Expanded(
+                              child: ListView.builder(
+                                controller: _scrollController,
+                                padding:
+                                    const EdgeInsets.all(AppTheme.spacingM),
+                                itemCount: chatProvider.messages.length +
+                                    (chatProvider.isTyping ? 1 : 0),
+                                itemBuilder: (context, index) {
+                                  if (index == chatProvider.messages.length &&
+                                      chatProvider.isTyping) {
+                                    return const TypingIndicatorWidget();
+                                  }
+
+                                  final message = chatProvider.messages[index];
+                                  return Padding(
+                                    padding: const EdgeInsets.only(
+                                        bottom: AppTheme.spacingM),
+                                    child: ChatMessageWidget(
+                                      message: message,
+                                      onRetry: () => _retryMessage(message),
+                                      onCopy: () => _copyMessage(message),
+                                    ),
+                                  );
+                                },
+                              ),
+                            ),
+
+                          // Chat Input
+                          ChatInputWidget(
+                            controller: _messageController,
+                            onSendMessage: _sendMessage,
+                            onAttachFile: _attachFile,
+                            isTyping: chatProvider.isTyping,
                           ),
-                        )
-                      else
-                        // Messages List
-                        Expanded(
-                          child: ListView.builder(
-                            controller: _scrollController,
-                            padding: const EdgeInsets.all(AppTheme.spacingM),
-                            itemCount: chatProvider.messages.length +
-                                (chatProvider.isTyping ? 1 : 0),
-                            itemBuilder: (context, index) {
-                              if (index == chatProvider.messages.length &&
-                                  chatProvider.isTyping) {
-                                return const TypingIndicatorWidget();
-                              }
-
-                              final message = chatProvider.messages[index];
-                              return Padding(
-                                padding: const EdgeInsets.only(
-                                    bottom: AppTheme.spacingM),
-                                child: ChatMessageWidget(
-                                  message: message,
-                                  onRetry: () => _retryMessage(message),
-                                  onCopy: () => _copyMessage(message),
-                                ),
-                              );
-                            },
-                          ),
-                        ),
-
-                      // Chat Input
-                      ChatInputWidget(
-                        controller: _messageController,
-                        onSendMessage: _sendMessage,
-                        onAttachFile: _attachFile,
-                        isTyping: chatProvider.isTyping,
-                      ),
-                    ],
-                  );
-                },
-              ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.chatRoute,
+          ),
+        ),
+      ],
     );
   }
 

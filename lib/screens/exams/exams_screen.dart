@@ -14,6 +14,7 @@ import '../../widgets/common/loading_button.dart';
 import '../../widgets/loading/skeleton_loader.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 /// Exams Screen for taking practice exams
 class ExamsScreen extends StatefulWidget {
@@ -52,72 +53,85 @@ class _ExamsScreenState extends State<ExamsScreen>
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.getGradientForType(GradientType.exam),
-        ),
-        child: CustomScrollView(
-          slivers: [
-            // App Bar
-            SliverAppBar(
-              expandedHeight: 120,
-              floating: false,
-              pinned: true,
-              backgroundColor: Colors.transparent,
-              flexibleSpace: FlexibleSpaceBar(
-                title: Text(
-                  'Exams',
-                  style: glassTextStyle(
-                    const TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient: gradientProvider.getGradientForType(GradientType.exam),
+            ),
+            child: CustomScrollView(
+              slivers: [
+                // App Bar
+                SliverAppBar(
+                  expandedHeight: 120,
+                  floating: false,
+                  pinned: true,
+                  backgroundColor: Colors.transparent,
+                  flexibleSpace: FlexibleSpaceBar(
+                    title: Text(
+                      'Exams',
+                      style: glassTextStyle(
+                        const TextStyle(
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        color: Colors.white,
+                      ),
                     ),
-                    color: Colors.white,
+                    background: Container(
+                      decoration: BoxDecoration(
+                        gradient: gradientProvider
+                            .getGradientForType(GradientType.exam),
+                      ),
+                    ),
+                  ),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.refresh, color: Colors.white),
+                      onPressed: _loadData,
+                    ),
+                  ],
+                  bottom: TabBar(
+                    controller: _tabController,
+                    indicatorColor: Colors.white,
+                    labelColor: Colors.white,
+                    unselectedLabelColor: Colors.white70,
+                    tabs: const [
+                      Tab(text: 'Practice'),
+                      Tab(text: 'Upcoming'),
+                      Tab(text: 'History'),
+                    ],
                   ),
                 ),
-                background: Container(
-                  decoration: BoxDecoration(
-                    gradient:
-                        gradientProvider.getGradientForType(GradientType.exam),
+
+                // Content
+                SliverFillRemaining(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildPracticeTab(),
+                      _buildUpcomingTab(),
+                      _buildHistoryTab(),
+                    ],
                   ),
-                ),
-              ),
-              actions: [
-                IconButton(
-                  icon: const Icon(Icons.refresh, color: Colors.white),
-                  onPressed: _loadData,
                 ),
               ],
-              bottom: TabBar(
-                controller: _tabController,
-                indicatorColor: Colors.white,
-                labelColor: Colors.white,
-                unselectedLabelColor: Colors.white70,
-                tabs: const [
-                  Tab(text: 'Practice'),
-                  Tab(text: 'Upcoming'),
-                  Tab(text: 'History'),
-                ],
-              ),
             ),
-
-            // Content
-            SliverFillRemaining(
-              child: TabBarView(
-                controller: _tabController,
-                children: [
-                  _buildPracticeTab(),
-                  _buildUpcomingTab(),
-                  _buildHistoryTab(),
-                ],
-              ),
-            ),
-          ],
+          ),
         ),
-      ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.examsRoute,
+          ),
+        ),
+      ],
     );
   }
 

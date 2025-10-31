@@ -16,6 +16,8 @@ import 'study_stats_screen.dart';
 import 'achievements_screen.dart';
 import 'privacy_settings_screen.dart';
 import 'help_support_screen.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -40,37 +42,52 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: Consumer2<UserProvider, AuthProvider>(
-          builder: (context, userProvider, authProvider, child) {
-            if (userProvider.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient: gradientProvider.currentGradient,
+            ),
+            child: Consumer2<UserProvider, AuthProvider>(
+              builder: (context, userProvider, authProvider, child) {
+                if (userProvider.isLoading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
 
-            final user = userProvider.user ?? authProvider.user;
-            if (user == null) {
-              return _buildErrorState();
-            }
+                final user = userProvider.user ?? authProvider.user;
+                if (user == null) {
+                  return _buildErrorState();
+                }
 
-            return CustomScrollView(
-              slivers: [
-                _buildProfileHeader(user),
-                _buildXPSection(user),
-                _buildAchievementsPreview(user),
-                _buildStatsSection(user),
-                _buildQuickActions(),
-                _buildSettingsSection(),
-              ],
-            );
-          },
+                return CustomScrollView(
+                  slivers: [
+                    _buildProfileHeader(user),
+                    _buildXPSection(user),
+                    _buildAchievementsPreview(user),
+                    _buildStatsSection(user),
+                    _buildQuickActions(),
+                    _buildSettingsSection(),
+                    // Bottom padding for glassmorphic nav bar
+                    SliverPadding(padding: const EdgeInsets.only(bottom: 100)),
+                  ],
+                );
+              },
+            ),
+          ),
         ),
-      ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.profileRoute,
+          ),
+        ),
+      ],
     );
   }
 

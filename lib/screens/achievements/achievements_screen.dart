@@ -11,6 +11,8 @@ import '../../widgets/ui/neumorphic_button.dart';
 // duplicate import removed
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 
 enum AchievementRarity {
   common,
@@ -58,89 +60,102 @@ class _AchievementsScreenState extends State<AchievementsScreen>
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text(
-          'Achievements',
-          style: glassTextStyle(
-            ResponsiveTypography.headline1(context),
-            color: Colors.white,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          appBar: AppBar(
+            title: Text(
+              'Achievements',
+              style: glassTextStyle(
+                ResponsiveTypography.headline1(context),
+                color: Colors.white,
+              ),
+            ),
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            backgroundColor: AppTheme.primaryColor,
+            bottom: TabBar(
+              controller: _tabController,
+              indicatorColor: Colors.white,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
+              tabs: const [
+                Tab(text: 'All'),
+                Tab(text: 'Unlocked'),
+                Tab(text: 'Locked'),
+              ],
+            ),
+          ),
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient:
+                  gradientProvider.getGradientForType(GradientType.achievement),
+            ),
+            child: Consumer<AchievementProvider>(
+              builder: (context, achievementProvider, child) {
+                if (achievementProvider.isLoading) {
+                  return const Center(child: CircularProgressIndicator());
+                }
+                // Frosted top banner leveraging dart:ui ImageFilter.blur
+                final banner = Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.24),
+                          ),
+                        ),
+                        child: Text(
+                          'Earn XP and milestones by studying. Unlock rarer badges over time.',
+                          style: glassTextStyle(
+                            ResponsiveTypography.body1(context),
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+
+                return Column(
+                  children: [
+                    banner,
+                    Expanded(
+                      child: TabBarView(
+                        controller: _tabController,
+                        children: [
+                          _buildAllAchievementsTab(achievementProvider),
+                          _buildUnlockedAchievementsTab(achievementProvider),
+                          _buildLockedAchievementsTab(achievementProvider),
+                        ],
+                      ),
+                    ),
+                  ],
+                );
+              },
+            ),
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
-          tabs: const [
-            Tab(text: 'All'),
-            Tab(text: 'Unlocked'),
-            Tab(text: 'Locked'),
-          ],
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.achievementsRoute,
+          ),
         ),
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient:
-              gradientProvider.getGradientForType(GradientType.achievement),
-        ),
-        child: Consumer<AchievementProvider>(
-          builder: (context, achievementProvider, child) {
-            if (achievementProvider.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-            // Frosted top banner leveraging dart:ui ImageFilter.blur
-            final banner = Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.24),
-                      ),
-                    ),
-                    child: Text(
-                      'Earn XP and milestones by studying. Unlock rarer badges over time.',
-                      style: glassTextStyle(
-                        ResponsiveTypography.body1(context),
-                        color: Colors.white,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            );
-
-            return Column(
-              children: [
-                banner,
-                Expanded(
-                  child: TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildAllAchievementsTab(achievementProvider),
-                      _buildUnlockedAchievementsTab(achievementProvider),
-                      _buildLockedAchievementsTab(achievementProvider),
-                    ],
-                  ),
-                ),
-              ],
-            );
-          },
-        ),
-      ),
+      ],
     );
   }
 
@@ -155,7 +170,7 @@ class _AchievementsScreenState extends State<AchievementsScreen>
     return RefreshIndicator(
       onRefresh: () => provider.loadAchievements(),
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
         itemCount: achievements.length,
         itemBuilder: (context, index) {
           final achievement = achievements[index];
@@ -180,7 +195,7 @@ class _AchievementsScreenState extends State<AchievementsScreen>
     return RefreshIndicator(
       onRefresh: () => provider.loadAchievements(),
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
         itemCount: unlockedAchievements.length,
         itemBuilder: (context, index) {
           final achievement = unlockedAchievements[index];
@@ -205,7 +220,7 @@ class _AchievementsScreenState extends State<AchievementsScreen>
     return RefreshIndicator(
       onRefresh: () => provider.loadAchievements(),
       child: ListView.builder(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
         itemCount: lockedAchievements.length,
         itemBuilder: (context, index) {
           final achievement = lockedAchievements[index];

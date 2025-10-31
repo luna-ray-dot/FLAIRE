@@ -9,6 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/documents/course_card.dart';
 import '../../widgets/documents/upload_fab.dart';
 import '../../widgets/documents/recent_uploads_list.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 /// Documents Screen for managing uploaded documents and courses
 class DocumentsScreen extends StatefulWidget {
@@ -31,67 +32,82 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: CustomScrollView(
-        slivers: [
-          // App Bar
-          SliverAppBar(
-            expandedHeight: 120,
-            floating: false,
-            pinned: true,
-            backgroundColor: Colors.transparent,
-            flexibleSpace: FlexibleSpaceBar(
-              title: AppTheme.gradientText(
-                'Documents',
-                style: const TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 20,
-                ),
-              ),
-              background: Consumer<GradientThemeProvider>(
-                builder: (context, provider, child) {
-                  return Container(
-                    decoration: BoxDecoration(
-                      gradient: provider.currentGradient,
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          body: CustomScrollView(
+            slivers: [
+              // App Bar
+              SliverAppBar(
+                expandedHeight: 120,
+                floating: false,
+                pinned: true,
+                backgroundColor: Colors.transparent,
+                flexibleSpace: FlexibleSpaceBar(
+                  title: AppTheme.gradientText(
+                    'Documents',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 20,
                     ),
-                  );
-                },
+                  ),
+                  background: Consumer<GradientThemeProvider>(
+                    builder: (context, provider, child) {
+                      return Container(
+                        decoration: BoxDecoration(
+                          gradient: provider.currentGradient,
+                        ),
+                      );
+                    },
+                  ),
+                ),
+                actions: [
+                  IconButton(
+                    icon: const Icon(Icons.refresh, color: Colors.white),
+                    onPressed: _loadDocuments,
+                  ),
+                ],
               ),
-            ),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.refresh, color: Colors.white),
-                onPressed: _loadDocuments,
+
+              // Content
+              SliverPadding(
+                padding: const EdgeInsets.all(AppTheme.spacingM),
+                sliver: SliverList(
+                  delegate: SliverChildListDelegate([
+                    // Quick Upload Section
+                    _buildQuickUploadSection(),
+
+                    const SizedBox(height: AppTheme.spacingL),
+
+                    // Recent Uploads
+                    _buildRecentUploads(),
+
+                    const SizedBox(height: AppTheme.spacingL),
+
+                    // Courses Section
+                    _buildCoursesSection(),
+
+                    const SizedBox(height: AppTheme.spacingXL),
+                    // Bottom padding for glassmorphic nav bar
+                    const SizedBox(height: 100),
+                  ]),
+                ),
               ),
             ],
           ),
-
-          // Content
-          SliverPadding(
-            padding: const EdgeInsets.all(AppTheme.spacingM),
-            sliver: SliverList(
-              delegate: SliverChildListDelegate([
-                // Quick Upload Section
-                _buildQuickUploadSection(),
-
-                const SizedBox(height: AppTheme.spacingL),
-
-                // Recent Uploads
-                _buildRecentUploads(),
-
-                const SizedBox(height: AppTheme.spacingL),
-
-                // Courses Section
-                _buildCoursesSection(),
-
-                const SizedBox(height: AppTheme.spacingXL),
-              ]),
-            ),
+          floatingActionButton: const UploadFAB(),
+        ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.documentsRoute,
           ),
-        ],
-      ),
-      floatingActionButton: const UploadFAB(),
+        ),
+      ],
     );
   }
 
