@@ -412,45 +412,81 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.3),
+            Colors.black.withValues(alpha: 0.5),
+          ],
+        ),
         border: Border(
           top: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: Colors.white.withValues(alpha: 0.2),
             width: 1,
           ),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, -5),
+          ),
+        ],
       ),
-      child: Row(
-        children: [
-          // Voice Chat Button
-          _buildVoiceChatButton(),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              controller: _chatController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'Ask me anything...',
-                hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
-                ),
-                filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.1),
-                border: OutlineInputBorder(
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            // Voice Chat Button
+            _buildVoiceChatButton(),
+            const SizedBox(width: 12),
+            // Text Input Field - MORE VISIBLE
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(25),
-                  borderSide: BorderSide.none,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.3),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.purple.withValues(alpha: 0.2),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
+                child: TextField(
+                  controller: _chatController,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Type your message here...',
+                    hintStyle: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 15,
+                    ),
+                    filled: false,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                  ),
+                  onSubmitted: (_) => _sendChatMessage(),
+                  textInputAction: TextInputAction.send,
                 ),
               ),
-              onSubmitted: (_) => _sendChatMessage(),
             ),
-          ),
-          const SizedBox(width: 12),
-          _buildSendButton(onPressed: _sendChatMessage),
-        ],
+            const SizedBox(width: 12),
+            _buildSendButton(onPressed: _sendChatMessage),
+          ],
+        ),
       ),
     );
   }
@@ -911,41 +947,76 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.3),
+            Colors.black.withValues(alpha: 0.5),
+          ],
+        ),
         border: Border(
           top: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: Colors.white.withValues(alpha: 0.2),
           ),
         ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.3),
+            blurRadius: 10,
+            offset: const Offset(0, -5),
+          ),
+        ],
       ),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _createController,
-              style: const TextStyle(color: Colors.white),
-              decoration: InputDecoration(
-                hintText: 'Describe what you want to create...',
-                hintStyle: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.5),
-                ),
-                filled: true,
-                fillColor: Colors.white.withValues(alpha: 0.1),
-                border: OutlineInputBorder(
+      child: SafeArea(
+        top: false,
+        child: Row(
+          children: [
+            Expanded(
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.15),
                   borderRadius: BorderRadius.circular(25),
-                  borderSide: BorderSide.none,
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.3),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.purple.withValues(alpha: 0.2),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
                 ),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 12,
+                child: TextField(
+                  controller: _createController,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                  ),
+                  decoration: InputDecoration(
+                    hintText: 'Describe what you want to create...',
+                    hintStyle: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 15,
+                    ),
+                    filled: false,
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 14,
+                    ),
+                  ),
+                  onSubmitted: (_) => _generateContent(),
+                  textInputAction: TextInputAction.send,
                 ),
               ),
-              onSubmitted: (_) => _generateContent(),
             ),
-          ),
-          const SizedBox(width: 12),
-          _buildSendButton(onPressed: _generateContent),
-        ],
+            const SizedBox(width: 12),
+            _buildSendButton(onPressed: _generateContent),
+          ],
+        ),
       ),
     );
   }
@@ -955,30 +1026,73 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
   Widget _buildYouTubeTab() {
     return Column(
       children: [
-        // Search bar
+        // Search bar - IMPROVED VISIBILITY
         Container(
           padding: const EdgeInsets.all(16),
-          child: TextField(
-            controller: _youtubeController,
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              hintText: 'Search YouTube videos...',
-              hintStyle: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
-              ),
-              prefixIcon: const Icon(Icons.search, color: Colors.white),
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.1),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(25),
-                borderSide: BorderSide.none,
-              ),
-              suffixIcon: IconButton(
-                icon: const Icon(Icons.send, color: Colors.white),
-                onPressed: _searchYouTube,
-              ),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.black.withValues(alpha: 0.2),
+                Colors.black.withValues(alpha: 0.1),
+              ],
             ),
-            onSubmitted: (_) => _searchYouTube(),
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(25),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.3),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.red.withValues(alpha: 0.2),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: TextField(
+              controller: _youtubeController,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Search YouTube videos...',
+                hintStyle: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 15,
+                ),
+                prefixIcon:
+                    const Icon(Icons.search, color: Colors.white, size: 22),
+                filled: false,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 14,
+                ),
+                suffixIcon: Container(
+                  margin: const EdgeInsets.all(6),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        const Color(0xFFFF0000),
+                        const Color(0xFFCC0000)
+                      ],
+                    ),
+                    shape: BoxShape.circle,
+                  ),
+                  child: IconButton(
+                    icon: const Icon(Icons.send, color: Colors.white, size: 20),
+                    onPressed: _searchYouTube,
+                  ),
+                ),
+              ),
+              onSubmitted: (_) => _searchYouTube(),
+              textInputAction: TextInputAction.search,
+            ),
           ),
         ),
         // Results
@@ -1303,25 +1417,56 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
   Widget _buildMapsContent() {
     return Column(
       children: [
-        // Search bar
+        // Search bar - IMPROVED VISIBILITY
         Container(
           padding: const EdgeInsets.all(16),
-          child: TextField(
-            style: const TextStyle(color: Colors.white),
-            decoration: InputDecoration(
-              hintText: 'Search places...',
-              hintStyle: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
-              ),
-              prefixIcon: const Icon(Icons.search, color: Colors.white),
-              filled: true,
-              fillColor: Colors.white.withValues(alpha: 0.1),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(25),
-                borderSide: BorderSide.none,
-              ),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.black.withValues(alpha: 0.2),
+                Colors.black.withValues(alpha: 0.1),
+              ],
             ),
-            onSubmitted: _searchPlaces,
+          ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(25),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.3),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.green.withValues(alpha: 0.2),
+                  blurRadius: 8,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+            child: TextField(
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 15,
+              ),
+              decoration: InputDecoration(
+                hintText: 'Search places, restaurants, hotels...',
+                hintStyle: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 15,
+                ),
+                prefixIcon:
+                    const Icon(Icons.search, color: Colors.white, size: 22),
+                filled: false,
+                border: InputBorder.none,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 20,
+                  vertical: 14,
+                ),
+              ),
+              onSubmitted: _searchPlaces,
+              textInputAction: TextInputAction.search,
+            ),
           ),
         ),
         Expanded(
