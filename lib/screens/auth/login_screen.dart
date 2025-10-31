@@ -74,6 +74,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _handleGoogleLogin() async {
+    if (_isAuthenticating) return; // Prevent multiple clicks
+
     setState(() => _isAuthenticating = true);
 
     try {
@@ -81,22 +83,47 @@ class _LoginScreenState extends State<LoginScreen> {
 
       final result = await authProvider.signInWithGoogle();
 
+      if (!mounted) return;
+
       if (result == null) {
-        if (mounted) {
+        // Success - check if user needs onboarding
+        await authProvider.refreshUser();
+
+        if (!mounted) return;
+
+        final user = authProvider.user;
+        if (user != null && !user.onboardingCompleted) {
+          // New user - go to onboarding
+          AppRouter.pushNamedAndRemoveUntil(
+            context,
+            AppRouter.onboardingRoute,
+          );
+        } else {
+          // Existing user - go to dashboard
           AppRouter.pushNamedAndRemoveUntil(
             context,
             AppRouter.dashboardRoute,
           );
         }
       } else {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(result),
-              backgroundColor: AppTheme.errorColor,
-            ),
-          );
-        }
+        // Error occurred
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(result),
+            backgroundColor: AppTheme.errorColor,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Google Sign-In failed: ${e.toString()}'),
+            backgroundColor: AppTheme.errorColor,
+            duration: const Duration(seconds: 4),
+          ),
+        );
       }
     } finally {
       if (mounted) {
