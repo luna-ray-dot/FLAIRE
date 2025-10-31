@@ -2,7 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 import '../services/service_registry.dart';
-import 'lazy_provider.dart';
 
 // Provider imports
 import '../../providers/auth_provider.dart';
@@ -102,61 +101,67 @@ class OptimizedProviders {
   static List<SingleChildWidget> _createFeatureProviders() {
     return [
       // Study & Learning
-      LazyChangeNotifierProvider<StudyProvider>(
-        factory: (_) => StudyProvider(
+      ChangeNotifierProvider<StudyProvider>(
+        create: (_) => StudyProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<FlashcardsProvider>(
-        factory: (_) => FlashcardsProvider(),
+      ChangeNotifierProvider<FlashcardsProvider>(
+        create: (_) => FlashcardsProvider(),
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<ExamProvider>(
-        factory: (_) => ExamProvider(
+      ChangeNotifierProvider<ExamProvider>(
+        create: (_) => ExamProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<ReviewProvider>(
-        factory: (_) => ReviewProvider(
+      ChangeNotifierProvider<ReviewProvider>(
+        create: (_) => ReviewProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
 
       // Battle System
-      LazyChangeNotifierProvider<BattleProvider>(
-        factory: (_) => BattleProvider(),
+      ChangeNotifierProvider<BattleProvider>(
+        create: (_) => BattleProvider(),
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<EnhancedBattleProvider>(
-        factory: (_) => EnhancedBattleProvider(),
+      ChangeNotifierProvider<EnhancedBattleProvider>(
+        create: (_) => EnhancedBattleProvider(),
+        lazy: true,
       ),
 
       // Social Features
-      LazyChangeNotifierProvider<AdvancedGroupProvider>(
-        factory: (_) => AdvancedGroupProvider(),
+      ChangeNotifierProvider<AdvancedGroupProvider>(
+        create: (_) => AdvancedGroupProvider(),
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<SocialProvider>(
-        factory: (_) => SocialProvider(),
+      ChangeNotifierProvider<SocialProvider>(
+        create: (_) => SocialProvider(),
+        lazy: true,
       ),
 
       // Analytics & Performance
-      LazyChangeNotifierProvider<AnalyticsProvider>(
-        factory: (_) => AnalyticsProvider(
+      ChangeNotifierProvider<AnalyticsProvider>(
+        create: (_) => AnalyticsProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<AchievementProvider>(
-        factory: (_) => AchievementProvider(
+      ChangeNotifierProvider<AchievementProvider>(
+        create: (_) => AchievementProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
 
       // Study Rooms
-      LazyChangeNotifierProvider<StudyRoomsProvider>(
-        factory: (_) => StudyRoomsProvider(),
+      ChangeNotifierProvider<StudyRoomsProvider>(
+        create: (_) => StudyRoomsProvider(),
+        lazy: true,
       ),
     ];
   }
@@ -164,19 +169,23 @@ class OptimizedProviders {
   /// AI providers with lazy loading
   static List<SingleChildWidget> _createAIProviders() {
     return [
-      LazyProvider<AIService>(
-          factory: (_) => ServiceRegistry().get<AIService>()),
-      LazyProvider<AdvancedAIService>(
-        factory: (_) => ServiceRegistry().get<AdvancedAIService>(),
+      Provider<AIService>(
+        create: (_) => ServiceRegistry().get<AIService>(),
+        lazy: true,
       ),
-      LazyProvider<AIRouter>(
-        factory: (_) => ServiceRegistry().get<AIRouter>(),
+      Provider<AdvancedAIService>(
+        create: (_) => ServiceRegistry().get<AdvancedAIService>(),
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<AITutorProvider>(
-        factory: (_) => AITutorProvider(
+      Provider<AIRouter>(
+        create: (_) => ServiceRegistry().get<AIRouter>(),
+        lazy: true,
+      ),
+      ChangeNotifierProvider<AITutorProvider>(
+        create: (_) => AITutorProvider(
           chatGPTService: ServiceRegistry().get<ChatGPTService>(),
         ),
-        dependencies: const [ChatGPTService],
+        lazy: true,
       ),
     ];
   }
@@ -194,29 +203,29 @@ class OptimizedProviders {
   /// UI providers with lazy loading
   static List<SingleChildWidget> _createUIProviders() {
     return [
-      LazyChangeNotifierProvider<NotificationProvider>(
-        factory: (_) => NotificationProvider(
+      ChangeNotifierProvider<NotificationProvider>(
+        create: (_) => NotificationProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<ChatProvider>(
-        factory: (_) => ChatProvider(
+      ChangeNotifierProvider<ChatProvider>(
+        create: (_) => ChatProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<DocumentProvider>(
-        factory: (_) => DocumentProvider(
+      ChangeNotifierProvider<DocumentProvider>(
+        create: (_) => DocumentProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
-      LazyChangeNotifierProvider<TimetableProvider>(
-        factory: (_) => TimetableProvider(
+      ChangeNotifierProvider<TimetableProvider>(
+        create: (_) => TimetableProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
         ),
-        dependencies: const [IntegrationService],
+        lazy: true,
       ),
     ];
   }
@@ -258,33 +267,39 @@ class OptimizedProviders {
     switch (feature.toLowerCase()) {
       case 'study':
         return [
-          LazyChangeNotifierProvider<StudyProvider>(
-            factory: (_) => StudyProvider(
+          ChangeNotifierProvider<StudyProvider>(
+            create: (_) => StudyProvider(
               integrationService: ServiceRegistry().get<IntegrationService>(),
             ),
+            lazy: true,
           ),
-          LazyChangeNotifierProvider<FlashcardsProvider>(
-            factory: (_) => FlashcardsProvider(),
+          ChangeNotifierProvider<FlashcardsProvider>(
+            create: (_) => FlashcardsProvider(),
+            lazy: true,
           ),
         ];
       case 'battle':
         return [
-          LazyChangeNotifierProvider<BattleProvider>(
-            factory: (_) => BattleProvider(),
+          ChangeNotifierProvider<BattleProvider>(
+            create: (_) => BattleProvider(),
+            lazy: true,
           ),
-          LazyChangeNotifierProvider<EnhancedBattleProvider>(
-            factory: (_) => EnhancedBattleProvider(),
+          ChangeNotifierProvider<EnhancedBattleProvider>(
+            create: (_) => EnhancedBattleProvider(),
+            lazy: true,
           ),
         ];
       case 'ai':
         return _createAIProviders();
       case 'social':
         return [
-          LazyChangeNotifierProvider<AdvancedGroupProvider>(
-            factory: (_) => AdvancedGroupProvider(),
+          ChangeNotifierProvider<AdvancedGroupProvider>(
+            create: (_) => AdvancedGroupProvider(),
+            lazy: true,
           ),
-          LazyChangeNotifierProvider<SocialProvider>(
-            factory: (_) => SocialProvider(),
+          ChangeNotifierProvider<SocialProvider>(
+            create: (_) => SocialProvider(),
+            lazy: true,
           ),
         ];
       default:
