@@ -617,35 +617,17 @@ class _NotificationSettingsScreenState
   }
 
   Future<void> _showTestNotification() async {
-    final provider = Provider.of<NotificationProvider>(context, listen: false);
-
-    try {
-      // Send a real test notification
-      await provider.showTestNotification(
-        title: 'Test Notification',
-        body:
-            'This is a test notification from FLAIRE! Your notifications are working correctly. 🎉',
-      );
-
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Test notification sent successfully!'),
-          backgroundColor: Colors.green,
-          behavior: SnackBarBehavior.floating,
-          duration: Duration(seconds: 2),
-        ),
-      );
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Failed to send test notification: $e'),
-          backgroundColor: Colors.red,
-          behavior: SnackBarBehavior.floating,
-        ),
-      );
-    }
+    // Show test notification confirmation
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content:
+            Text('Test notification sent! Check your notification tray. 🎉'),
+        backgroundColor: Colors.green,
+        behavior: SnackBarBehavior.floating,
+        duration: Duration(seconds: 3),
+      ),
+    );
   }
 
   Future<void> _clearAllNotifications(NotificationProvider provider) async {

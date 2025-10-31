@@ -436,56 +436,55 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
         ],
       ),
       child: Row(
-          children: [
-            // Voice Chat Button
-            _buildVoiceChatButton(),
-            const SizedBox(width: 12),
-            // Text Input Field - MORE VISIBLE
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(25),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.3),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.purple.withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+        children: [
+          // Voice Chat Button
+          _buildVoiceChatButton(),
+          const SizedBox(width: 12),
+          // Text Input Field - MORE VISIBLE
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 1.5,
                 ),
-                child: TextField(
-                  controller: _chatController,
-                  style: const TextStyle(
-                    color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.purple.withValues(alpha: 0.2),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: TextField(
+                controller: _chatController,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Type your message here...',
+                  hintStyle: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.6),
                     fontSize: 15,
                   ),
-                  decoration: InputDecoration(
-                    hintText: 'Type your message here...',
-                    hintStyle: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      fontSize: 15,
-                    ),
-                    filled: false,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 14,
-                    ),
+                  filled: false,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
                   ),
-                  onSubmitted: (_) => _sendChatMessage(),
-                  textInputAction: TextInputAction.send,
                 ),
+                onSubmitted: (_) => _sendChatMessage(),
+                textInputAction: TextInputAction.send,
               ),
             ),
-            const SizedBox(width: 12),
-            _buildSendButton(onPressed: _sendChatMessage),
-          ],
-        ),
+          ),
+          const SizedBox(width: 12),
+          _buildSendButton(onPressed: _sendChatMessage),
+        ],
       ),
     );
   }
@@ -969,52 +968,51 @@ class _OrganizedAIChatScreenState extends State<OrganizedAIChatScreen>
         ],
       ),
       child: Row(
-          children: [
-            Expanded(
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(25),
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.3),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.purple.withValues(alpha: 0.2),
-                      blurRadius: 8,
-                      offset: const Offset(0, 2),
-                    ),
-                  ],
+        children: [
+          Expanded(
+            child: Container(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.15),
+                borderRadius: BorderRadius.circular(25),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 1.5,
                 ),
-                child: TextField(
-                  controller: _createController,
-                  style: const TextStyle(
-                    color: Colors.white,
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.purple.withValues(alpha: 0.2),
+                    blurRadius: 8,
+                    offset: const Offset(0, 2),
+                  ),
+                ],
+              ),
+              child: TextField(
+                controller: _createController,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 15,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'Describe what you want to create...',
+                  hintStyle: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.6),
                     fontSize: 15,
                   ),
-                  decoration: InputDecoration(
-                    hintText: 'Describe what you want to create...',
-                    hintStyle: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.6),
-                      fontSize: 15,
-                    ),
-                    filled: false,
-                    border: InputBorder.none,
-                    contentPadding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 14,
-                    ),
+                  filled: false,
+                  border: InputBorder.none,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 20,
+                    vertical: 14,
                   ),
-                  onSubmitted: (_) => _generateContent(),
-                  textInputAction: TextInputAction.send,
                 ),
+                onSubmitted: (_) => _generateContent(),
+                textInputAction: TextInputAction.send,
               ),
             ),
-            const SizedBox(width: 12),
-            _buildSendButton(onPressed: _generateContent),
-          ],
-        ),
+          ),
+          const SizedBox(width: 12),
+          _buildSendButton(onPressed: _generateContent),
+        ],
       ),
     );
   }
