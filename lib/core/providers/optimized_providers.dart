@@ -29,7 +29,6 @@ import '../../providers/timetable_provider.dart';
 // Service imports
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
-import '../../services/chatgpt_service.dart';
 import '../../services/chatgpt_service_v2.dart';
 import '../../services/pdf_processing_service.dart';
 import '../../services/integration_service.dart';
@@ -183,7 +182,7 @@ class OptimizedProviders {
       ),
       ChangeNotifierProvider<AITutorProvider>(
         create: (_) => AITutorProvider(
-          chatGPTService: ServiceRegistry().get<ChatGPTService>(),
+          chatGPTService: ServiceRegistry().get<ChatGPTServiceV2>(),
         ),
         lazy: true,
       ),

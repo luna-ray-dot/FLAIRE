@@ -4,15 +4,15 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
 import '../models/group_message.dart';
-import '../services/chatgpt_service.dart';
+import '../services/chatgpt_service_v2.dart';
 import '../utils/logger.dart';
 
 class AITutorProvider extends ChangeNotifier {
-  AITutorProvider({required ChatGPTService chatGPTService})
+  AITutorProvider({required ChatGPTServiceV2 chatGPTService})
       : _chatGPTService = chatGPTService {
     _loadSettings();
   }
-  final ChatGPTService _chatGPTService;
+  final ChatGPTServiceV2 _chatGPTService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
   List<ChatMessage> _messages = [];
@@ -132,17 +132,22 @@ class AITutorProvider extends ChangeNotifier {
       // Generate AI response
       final aiResponse = await _chatGPTService.chatWithTutor(
         question: content,
-        subjectContext: 'General',
-        relevantNotes: [],
-        studentProfile: {},
+        context: 'General conversation with AI tutor',
+        recentMistakes: [],
+        notes: null,
       );
+
+      // Check if response is successful
+      if (!aiResponse.isSuccess) {
+        throw Exception(aiResponse.error ?? 'Failed to get AI response');
+      }
 
       // Add AI message
       final aiMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: conversationId,
         sender: MessageSender.ai,
-        content: aiResponse,
+        content: aiResponse.data!,
         type: MessageType.text,
         timestamp: DateTime.now(),
       );
@@ -188,14 +193,19 @@ class AITutorProvider extends ChangeNotifier {
       // Generate new response
       final newResponse = await _chatGPTService.chatWithTutor(
         question: message.content,
-        subjectContext: 'General',
-        relevantNotes: [],
-        studentProfile: {},
+        context: 'General conversation with AI tutor',
+        recentMistakes: [],
+        notes: null,
       );
+
+      // Check if response is successful
+      if (!newResponse.isSuccess) {
+        throw Exception(newResponse.error ?? 'Failed to get AI response');
+      }
 
       // Update message
       _messages[messageIndex] = message.copyWith(
-        content: newResponse,
+        content: newResponse.data!,
         timestamp: DateTime.now(),
       );
 
