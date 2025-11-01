@@ -6,7 +6,6 @@ enum MessageSender {
 }
 
 class ChatMessage {
-
   ChatMessage({
     required this.id,
     required this.content,
@@ -16,6 +15,7 @@ class ChatMessage {
     this.conversationId,
     this.type,
     this.imagePath,
+    this.feedback,
   });
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
@@ -29,11 +29,14 @@ class ChatMessage {
       timestamp: DateTime.parse(map['timestamp']),
       context: map['context'],
       conversationId: map['conversationId'],
-      type: map['type'] != null ? MessageType.values.firstWhere(
-        (type) => type.toString().split('.').last == map['type'],
-        orElse: () => MessageType.text,
-      ) : null,
+      type: map['type'] != null
+          ? MessageType.values.firstWhere(
+              (type) => type.toString().split('.').last == map['type'],
+              orElse: () => MessageType.text,
+            )
+          : null,
       imagePath: map['imagePath'],
+      feedback: map['feedback'] as bool?,
     );
   }
   final String id;
@@ -44,6 +47,7 @@ class ChatMessage {
   final String? conversationId;
   final MessageType? type;
   final String? imagePath;
+  final bool? feedback; // true = positive, false = negative, null = no feedback
 
   // Getters for UI compatibility
   bool get isUser => sender == MessageSender.user;
@@ -60,6 +64,7 @@ class ChatMessage {
       'conversationId': conversationId,
       'type': type?.toString().split('.').last,
       'imagePath': imagePath,
+      'feedback': feedback,
     };
   }
 
@@ -72,6 +77,7 @@ class ChatMessage {
     String? conversationId,
     MessageType? type,
     String? imagePath,
+    bool? feedback,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -82,6 +88,7 @@ class ChatMessage {
       conversationId: conversationId ?? this.conversationId,
       type: type ?? this.type,
       imagePath: imagePath ?? this.imagePath,
+      feedback: feedback ?? this.feedback,
     );
   }
 }

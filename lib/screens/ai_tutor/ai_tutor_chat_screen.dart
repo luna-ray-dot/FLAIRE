@@ -9,11 +9,13 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/ai_tutor_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
 import '../../models/chat_message.dart';
 import '../../models/group_message.dart';
+import '../../utils/logger.dart';
 import '../profile/live_chat_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
@@ -89,26 +91,152 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
         .startNewConversation(_currentConversationId);
   }
 
-  void _sendMessage() {
+  Future<void> _sendMessage() async {
     final String message = _messageController.text.trim();
     if (message.isEmpty) return;
 
     _messageController.clear();
 
-    // Include context information in message if selected
+    // Build contextual message with actual content from Firestore
     String contextualMessage = message;
+    String? contextContent;
+
     if (_selectedContextId != null && _selectedContextType != 'none') {
-      contextualMessage =
-          '[Context: $_selectedContextType - $_selectedContextName]\n$message';
+      // Fetch actual context content from Firestore
+      contextContent = await _fetchContextContent();
+
+      if (contextContent != null && contextContent.isNotEmpty) {
+        contextualMessage = '''
+Context Type: $_selectedContextType
+Context Name: $_selectedContextName
+Context Content: $contextContent
+
+User Question: $message
+''';
+      } else {
+        contextualMessage =
+            '[Context: $_selectedContextType - $_selectedContextName]\n$message';
+      }
     }
 
-    context.read<AITutorProvider>().sendMessage(
+    await context.read<AITutorProvider>().sendMessageWithContext(
           _currentConversationId,
+          message,
           contextualMessage,
           MessageType.text,
+          contextType: _selectedContextType,
+          contextId: _selectedContextId,
         );
 
     _scrollToBottom();
+  }
+
+  /// Fetch actual context content from Firestore
+  Future<String?> _fetchContextContent() async {
+    if (_selectedContextId == null) return null;
+
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      if (authProvider.user == null) return null;
+
+      final firestore = FirebaseFirestore.instance;
+
+      switch (_selectedContextType) {
+        case 'subject':
+          // Fetch subject details and flashcards
+          final subjectDoc = await firestore
+              .collection('subjects')
+              .doc(_selectedContextId)
+              .get();
+
+          if (subjectDoc.exists) {
+            final subjectData = subjectDoc.data();
+            final flashcardsSnapshot = await firestore
+                .collection('flashcards')
+                .where('subjectId', isEqualTo: _selectedContextId)
+                .limit(20)
+                .get();
+
+            String flashcardsContent = '';
+            for (var doc in flashcardsSnapshot.docs) {
+              final card = doc.data();
+              flashcardsContent +=
+                  'Q: ${card['front']}\nA: ${card['back']}\n\n';
+            }
+
+            return '''
+Subject: ${subjectData?['name'] ?? 'Unknown'}
+Description: ${subjectData?['description'] ?? 'No description'}
+Total Cards: ${subjectData?['totalCards'] ?? 0}
+
+Sample Flashcards:
+$flashcardsContent
+''';
+          }
+          break;
+
+        case 'deck':
+          // Similar to subject - fetch flashcards from specific deck
+          final deckDoc = await firestore
+              .collection('subjects')
+              .doc(_selectedContextId)
+              .get();
+
+          if (deckDoc.exists) {
+            final deckData = deckDoc.data();
+            final flashcardsSnapshot = await firestore
+                .collection('flashcards')
+                .where('subjectId', isEqualTo: _selectedContextId)
+                .limit(30)
+                .get();
+
+            String flashcardsContent = '';
+            for (var doc in flashcardsSnapshot.docs) {
+              final card = doc.data();
+              flashcardsContent +=
+                  'Q: ${card['front']}\nA: ${card['back']}\n\n';
+            }
+
+            return '''
+Deck: ${deckData?['name'] ?? 'Unknown'}
+Card Count: ${flashcardsSnapshot.docs.length}
+
+Flashcards in this deck:
+$flashcardsContent
+''';
+          }
+          break;
+
+        case 'document':
+          // Fetch document content and AI analysis
+          final documentDoc = await firestore
+              .collection('documents')
+              .doc(_selectedContextId)
+              .get();
+
+          if (documentDoc.exists) {
+            final docData = documentDoc.data();
+            final aiAnalysis = docData?['aiAnalysis'] as Map<String, dynamic>?;
+
+            return '''
+Document: ${docData?['fileName'] ?? 'Unknown'}
+Pages: ${docData?['totalPages'] ?? 0}
+Topics: ${(docData?['extractedTopics'] as List?)?.join(', ') ?? 'None'}
+
+AI Analysis:
+${aiAnalysis?['summary'] ?? 'No analysis available'}
+
+Key Points:
+${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
+''';
+          }
+          break;
+      }
+    } catch (e) {
+      Logger.error('Error fetching context content: $e');
+    }
+
+    return null;
   }
 
   void _sendVoiceMessage() async {
@@ -191,18 +319,68 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
 
     if (_isLiveVoiceMode) {
       _startContinuousVoiceChat();
+      // Show live voice mode indicator
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(6),
+                decoration: BoxDecoration(
+                  color: Colors.red,
+                  shape: BoxShape.circle,
+                ),
+                child: const Icon(Icons.mic, color: Colors.white, size: 16),
+              ),
+              const SizedBox(width: 12),
+              const Text('Live Voice Mode Active'),
+            ],
+          ),
+          duration: const Duration(seconds: 2),
+          backgroundColor: Colors.deepOrange,
+        ),
+      );
     } else {
       _stopContinuousVoiceChat();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Live Voice Mode Stopped'),
+          duration: Duration(seconds: 1),
+        ),
+      );
     }
   }
 
-  void _startContinuousVoiceChat() {
-    // Start continuous voice chat mode
-    _startListening();
+  void _startContinuousVoiceChat() async {
+    // Start continuous voice chat mode with auto-send
+    await _startListening();
+
+    // Set up auto-send after speech ends
+    _speechToText.listen(
+      onResult: (result) async {
+        if (result.finalResult && result.recognizedWords.isNotEmpty) {
+          _messageController.text = result.recognizedWords;
+
+          // Auto-send in live voice mode
+          if (_isLiveVoiceMode) {
+            await _sendMessage();
+
+            // Wait a bit for AI response, then start listening again
+            Future.delayed(const Duration(milliseconds: 500), () {
+              if (_isLiveVoiceMode && mounted) {
+                _startListening();
+              }
+            });
+          }
+        }
+      },
+      listenFor: const Duration(seconds: 30),
+      pauseFor: const Duration(seconds: 2), // Shorter pause for live mode
+    );
   }
 
-  void _stopContinuousVoiceChat() {
-    _stopListening();
+  void _stopContinuousVoiceChat() async {
+    await _stopListening();
   }
 
   void _uploadImage() async {
@@ -262,18 +440,36 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
     }
   }
 
-  // Unused - kept for potential future features
-  // void _regenerateResponse(String messageId) {
-  //   context
-  //       .read<AITutorProvider>()
-  //       .regenerateResponse(_currentConversationId, messageId);
-  // }
+  void _regenerateResponse(String messageId) {
+    context
+        .read<AITutorProvider>()
+        .regenerateResponse(_currentConversationId, messageId);
 
-  // void _sendFeedback(String messageId, bool isPositive) {
-  //   context
-  //       .read<AITutorProvider>()
-  //       .sendFeedback(_currentConversationId, messageId, isPositive);
-  // }
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Regenerating response...'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  void _sendFeedback(String messageId, bool isPositive) {
+    context
+        .read<AITutorProvider>()
+        .sendFeedback(_currentConversationId, messageId, isPositive);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          isPositive
+              ? '👍 Thanks for your feedback!'
+              : '👎 Feedback recorded. We\'ll improve!',
+        ),
+        duration: const Duration(seconds: 2),
+        backgroundColor: isPositive ? Colors.green : Colors.orange,
+      ),
+    );
+  }
 
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -838,6 +1034,41 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                             color: Colors.white.withValues(alpha: 0.6),
                           ),
                         ),
+                        const SizedBox(width: 12),
+                        InkWell(
+                          onTap: () => _regenerateResponse(message.id),
+                          child: Icon(
+                            Icons.refresh,
+                            size: 14,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        InkWell(
+                          onTap: () => _sendFeedback(message.id, true),
+                          child: Icon(
+                            message.feedback == true
+                                ? Icons.thumb_up
+                                : Icons.thumb_up_outlined,
+                            size: 14,
+                            color: message.feedback == true
+                                ? Colors.green
+                                : Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => _sendFeedback(message.id, false),
+                          child: Icon(
+                            message.feedback == false
+                                ? Icons.thumb_down
+                                : Icons.thumb_down_outlined,
+                            size: 14,
+                            color: message.feedback == false
+                                ? Colors.orange
+                                : Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
                       ],
                     ],
                   ),
@@ -912,6 +1143,7 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
     try {
       final aiTutorProvider =
           Provider.of<AITutorProvider>(context, listen: false);
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final messages = aiTutorProvider.messages;
 
       if (messages.isEmpty) {
@@ -925,6 +1157,64 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
         return;
       }
 
+      // Show export options dialog
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Export Chat'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.file_download),
+                title: const Text('Export to Local File'),
+                subtitle: const Text('Save as JSON file'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _exportToLocalFile(messages);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.cloud_upload),
+                title: const Text('Save to Cloud'),
+                subtitle: const Text('Backup to Firestore'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _exportToCloud(messages, authProvider.user?.id);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.share),
+                title: const Text('Export & Share'),
+                subtitle: const Text('Save and share link'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _exportAndShare(messages, authProvider.user?.id);
+                },
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error exporting chat: ${e.toString()}'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _exportToLocalFile(List<ChatMessage> messages) async {
+    try {
       // Create export data
       final exportData = {
         'conversationTitle': _conversationTitle,
@@ -940,11 +1230,9 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
                   'messageType': message.messageType.toString(),
                   'attachments': message.attachments
                       .map((att) => {
-                            'type': 'file', // Default type
-                            'url': att, // Use the string directly as URL
-                            'name': att
-                                .split('/')
-                                .last, // Extract filename from path
+                            'type': 'file',
+                            'url': att,
+                            'name': att.split('/').last,
                           })
                       .toList(),
                 })
@@ -972,11 +1260,10 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
           SnackBar(
             content: Text('Chat exported to: $filename'),
             action: SnackBarAction(
-              label: 'Open',
-              onPressed: () {
-                // Could open file manager or show file location
-              },
+              label: 'OK',
+              onPressed: () {},
             ),
+            duration: const Duration(seconds: 4),
           ),
         );
       }
@@ -984,7 +1271,115 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error exporting chat: ${e.toString()}'),
+            content: Text('Error exporting to file: ${e.toString()}'),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _exportToCloud(
+      List<ChatMessage> messages, String? userId) async {
+    if (userId == null) return;
+
+    try {
+      final firestore = FirebaseFirestore.instance;
+
+      // Create export document in Firestore
+      final exportDoc = await firestore.collection('chat_exports').add({
+        'userId': userId,
+        'conversationId': _currentConversationId,
+        'conversationTitle': _conversationTitle,
+        'exportedAt': FieldValue.serverTimestamp(),
+        'messageCount': messages.length,
+        'messages': messages
+            .map((msg) => {
+                  'id': msg.id,
+                  'content': msg.content,
+                  'isUser': msg.isUser,
+                  'timestamp': Timestamp.fromDate(msg.timestamp),
+                  'type': msg.type.toString(),
+                })
+            .toList(),
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Chat backed up to cloud successfully!'),
+            backgroundColor: Colors.green,
+            action: SnackBarAction(
+              label: 'View',
+              textColor: Colors.white,
+              onPressed: () {
+                Logger.info('Export ID: ${exportDoc.id}');
+              },
+            ),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error backing up to cloud: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _exportAndShare(
+      List<ChatMessage> messages, String? userId) async {
+    if (userId == null) return;
+
+    try {
+      final firestore = FirebaseFirestore.instance;
+
+      // Create shareable export with public access
+      final exportDoc = await firestore.collection('shared_chat_exports').add({
+        'userId': userId,
+        'conversationTitle': _conversationTitle,
+        'exportedAt': FieldValue.serverTimestamp(),
+        'messageCount': messages.length,
+        'isPublic': true,
+        'messages': messages
+            .map((msg) => {
+                  'content': msg.content,
+                  'isUser': msg.isUser,
+                  'timestamp': Timestamp.fromDate(msg.timestamp),
+                })
+            .toList(),
+      });
+
+      final shareLink =
+          'https://flaire.app/shared-chat/${exportDoc.id}'; // Update with actual domain
+
+      if (mounted) {
+        // Copy link to clipboard
+        await Clipboard.setData(ClipboardData(text: shareLink));
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Share link copied to clipboard!'),
+            backgroundColor: Colors.green,
+            action: SnackBarAction(
+              label: 'OK',
+              textColor: Colors.white,
+              onPressed: () {},
+            ),
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error creating share link: ${e.toString()}'),
+            backgroundColor: Colors.red,
           ),
         );
       }
@@ -1204,8 +1599,6 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
       ),
     );
   }
-
-
 
   void _showContextSelectionDialog() {
     showModalBottomSheet(
@@ -1490,27 +1883,136 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
 
     if (authProvider.user == null) return;
 
-    // Fetch user's documents from Firestore (simplified: just show placeholder for now with stub)
-    // Real implementation would query 'documents' collection by userId
+    // Fetch user's documents from Firestore
+    try {
+      final firestore = FirebaseFirestore.instance;
+      final documentsSnapshot = await firestore
+          .collection('documents')
+          .where('userId', isEqualTo: authProvider.user!.id)
+          .orderBy('uploadedAt', descending: true)
+          .limit(50)
+          .get();
 
-    if (!mounted) return;
+      if (!mounted) return;
 
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Select Document'),
-        content: const SizedBox(
-          width: double.maxFinite,
-          child: Text(
-              'Upload documents via the Upload screen first, then they will appear here for AI analysis.'),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('OK'),
+      final documents = documentsSnapshot.docs;
+
+      showDialog(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Select Document'),
+          content: SizedBox(
+            width: double.maxFinite,
+            child: documents.isEmpty
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.description_outlined,
+                        size: 64,
+                        color: Colors.grey[400],
+                      ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'No documents found.',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Upload documents via the Upload screen first, then they will appear here for AI analysis.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ],
+                  )
+                : ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: documents.length,
+                    itemBuilder: (context, index) {
+                      final doc = documents[index];
+                      final data = doc.data();
+                      final fileName = data['fileName'] ?? 'Unknown';
+                      final totalPages = data['totalPages'] ?? 0;
+                      final status = data['processingStatus'] ?? 'pending';
+                      final topics =
+                          (data['extractedTopics'] as List?)?.join(', ') ??
+                              'No topics';
+
+                      return ListTile(
+                        leading: Container(
+                          padding: const EdgeInsets.all(8),
+                          decoration: BoxDecoration(
+                            color: status == 'completed'
+                                ? Colors.green.withValues(alpha: 0.2)
+                                : Colors.orange.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            status == 'completed'
+                                ? Icons.check_circle
+                                : Icons.pending,
+                            color: status == 'completed'
+                                ? Colors.green
+                                : Colors.orange,
+                          ),
+                        ),
+                        title: Text(
+                          fileName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        subtitle: Text(
+                          '$totalPages pages • $topics',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                        trailing: status == 'completed'
+                            ? const Icon(Icons.arrow_forward_ios, size: 16)
+                            : const Text(
+                                'Processing...',
+                                style: TextStyle(fontSize: 12),
+                              ),
+                        enabled: status == 'completed',
+                        onTap: status == 'completed'
+                            ? () {
+                                Navigator.pop(context);
+                                setState(() {
+                                  _selectedContextType = 'document';
+                                  _selectedContextName = fileName;
+                                  _selectedContextId = doc.id;
+                                });
+                                _messageController.text =
+                                    'Please help me understand the content of "$fileName".';
+                                _sendMessage();
+                              }
+                            : null,
+                      );
+                    },
+                  ),
           ),
-        ],
-      ),
-    );
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Cancel'),
+            ),
+          ],
+        ),
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error loading documents: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }

@@ -132,6 +132,91 @@ class AITutorProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Send message with context
+  Future<void> sendMessageWithContext(
+    String conversationId,
+    String originalMessage,
+    String contextualMessage,
+    MessageType type, {
+    String? imagePath,
+    String? contextType,
+    String? contextId,
+  }) async {
+    if (_currentUserId == null) return;
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      // Add user message (save original message, not contextual)
+      final userMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.user,
+        content: originalMessage,
+        type: type,
+        timestamp: DateTime.now(),
+        imagePath: imagePath,
+      );
+
+      _messages.add(userMessage);
+      notifyListeners();
+
+      // Generate AI response using contextual message for better responses
+      final aiResponseText = await _chatGPTService.sendChatMessage(
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'You are an expert AI tutor for the FLAIRE learning platform. You have access to the student\'s learning materials including flashcards, subjects, and documents. Provide clear, helpful, and encouraging responses based on the provided context. Adapt your teaching style based on student needs.'
+          },
+          {'role': 'user', 'content': contextualMessage}
+        ],
+        model: 'gpt-4o', // Use better model for contextual understanding
+        temperature: 0.7,
+        maxTokens: 800, // Allow longer responses for contextual answers
+      );
+
+      // Add AI message
+      final aiMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: aiResponseText,
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+
+      _messages.add(aiMessage);
+
+      // Save to Firestore if enabled with context metadata
+      if (_saveChatHistory) {
+        await _saveMessageWithContext(userMessage, contextType, contextId);
+        await _saveMessage(aiMessage);
+      }
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error sending message with context: $e');
+
+      // Add error message to chat so user knows what happened
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content:
+            'Sorry, I encountered an error: ${e.toString()}\n\nPlease try again.',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(errorMessage);
+      notifyListeners();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
   // Send message
   Future<void> sendMessage(
     String conversationId,
@@ -283,6 +368,15 @@ class AITutorProvider extends ChangeNotifier {
   Future<void> sendFeedback(
       String conversationId, String messageId, bool isPositive) async {
     try {
+      // Find the message and update its feedback state
+      final messageIndex = _messages.indexWhere((msg) => msg.id == messageId);
+      if (messageIndex != -1) {
+        _messages[messageIndex] = _messages[messageIndex].copyWith(
+          feedback: isPositive,
+        );
+        notifyListeners();
+      }
+
       // Save feedback to Firestore
       await _firestore.collection('feedback').add({
         'conversationId': conversationId,
@@ -291,6 +385,11 @@ class AITutorProvider extends ChangeNotifier {
         'timestamp': DateTime.now(),
         'userId': _currentUserId,
       });
+
+      // Update the message in Firestore with feedback
+      if (_saveChatHistory && messageIndex != -1) {
+        await _saveMessage(_messages[messageIndex]);
+      }
 
       Logger.info('Feedback sent: ${isPositive ? 'positive' : 'negative'}');
     } catch (e) {
@@ -406,6 +505,36 @@ class AITutorProvider extends ChangeNotifier {
           .set(message.toMap());
     } catch (e) {
       Logger.error('Error saving message: $e');
+    }
+  }
+
+  // Save message with context metadata
+  Future<void> _saveMessageWithContext(
+    ChatMessage message,
+    String? contextType,
+    String? contextId,
+  ) async {
+    if (_currentUserId == null) return;
+
+    try {
+      final messageData = message.toMap();
+
+      // Add context metadata
+      if (contextType != null) {
+        messageData['contextType'] = contextType;
+      }
+      if (contextId != null) {
+        messageData['contextId'] = contextId;
+      }
+
+      await _firestore
+          .collection('users')
+          .doc(_currentUserId!)
+          .collection('chat_history')
+          .doc(message.id)
+          .set(messageData);
+    } catch (e) {
+      Logger.error('Error saving message with context: $e');
     }
   }
 
