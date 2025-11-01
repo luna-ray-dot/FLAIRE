@@ -6,6 +6,7 @@ import '../premium_ai_service.dart';
 
 /// Service for detecting learner's emotional state through multiple channels
 class EmotionDetectionService {
+  // Use singleton instance to prevent circular dependency
   final PremiumAIService _aiService = PremiumAIService();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 

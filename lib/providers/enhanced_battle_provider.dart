@@ -33,6 +33,7 @@ class EnhancedBattleProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   String? _currentUserId;
+  bool _isInitialized = false;
 
   // Getters
   List<EnhancedBattle> get publicBattles => _publicBattles;
@@ -52,9 +53,12 @@ class EnhancedBattleProvider extends ChangeNotifier {
 
   // Initialize provider
   void initialize() {
+    if (_isInitialized) return; // Prevent multiple initializations
+
     final user = FirebaseAuth.instance.currentUser;
     if (user != null) {
       _currentUserId = user.uid;
+      _isInitialized = true;
       _loadInitialData();
     }
   }

@@ -31,11 +31,11 @@ class QuickActionsGrid extends StatelessWidget {
         'route': AppRouter.battleMainRoute,
       },
       {
-        'title': 'Social',
-        'subtitle': 'Friends & groups',
-        'icon': Icons.people,
+        'title': 'Groups',
+        'subtitle': 'Study together',
+        'icon': Icons.groups,
         'color': const Color(0xFF9C27B0),
-        'route': AppRouter.socialRoute,
+        'route': AppRouter.groupsRoute,
       },
       {
         'title': 'AI Tutor',
@@ -50,6 +50,13 @@ class QuickActionsGrid extends StatelessWidget {
         'icon': Icons.analytics,
         'color': AppTheme.primaryVariant,
         'route': AppRouter.analyticsRoute,
+      },
+      {
+        'title': 'Friends',
+        'subtitle': 'Connect & compete',
+        'icon': Icons.people,
+        'color': const Color(0xFFE91E63),
+        'route': AppRouter.socialRoute,
       },
       {
         'title': 'All Features',

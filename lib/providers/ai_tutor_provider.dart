@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
@@ -11,9 +12,11 @@ class AITutorProvider extends ChangeNotifier {
   AITutorProvider({required ChatGPTServiceV2 chatGPTService})
       : _chatGPTService = chatGPTService {
     _loadSettings();
+    _initializeUser();
   }
   final ChatGPTServiceV2 _chatGPTService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
   List<ChatMessage> _messages = [];
   final List<ChatConversation> _conversations = [];
@@ -58,6 +61,31 @@ class AITutorProvider extends ChangeNotifier {
 
   set userId(String userId) {
     _currentUserId = userId;
+  }
+
+  /// Initialize user from Firebase Auth
+  void _initializeUser() {
+    final user = _auth.currentUser;
+    if (user != null) {
+      _currentUserId = user.uid;
+      Logger.info('AITutorProvider: User initialized - ${user.uid}');
+    } else {
+      Logger.warning('AITutorProvider: No user logged in');
+    }
+
+    // Listen for auth state changes
+    _auth.authStateChanges().listen((User? user) {
+      if (user != null) {
+        _currentUserId = user.uid;
+        Logger.info('AITutorProvider: User changed - ${user.uid}');
+        notifyListeners();
+      } else {
+        _currentUserId = null;
+        _messages = [];
+        Logger.info('AITutorProvider: User logged out');
+        notifyListeners();
+      }
+    });
   }
 
   Future<void> _loadSettings() async {
@@ -131,25 +159,27 @@ class AITutorProvider extends ChangeNotifier {
       _messages.add(userMessage);
       notifyListeners();
 
-      // Generate AI response
-      final aiResponse = await _chatGPTService.chatWithTutor(
-        question: content,
-        context: 'General conversation with AI tutor',
-        recentMistakes: [],
-        notes: null,
+      // Generate AI response using the correct method
+      final aiResponseText = await _chatGPTService.sendChatMessage(
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.'
+          },
+          {'role': 'user', 'content': content}
+        ],
+        model: 'gpt-4o-mini', // Use cost-effective model for chat
+        temperature: 0.7,
+        maxTokens: 500,
       );
-
-      // Check if response is successful
-      if (!aiResponse.isSuccess) {
-        throw Exception(aiResponse.error ?? 'Failed to get AI response');
-      }
 
       // Add AI message
       final aiMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: conversationId,
         sender: MessageSender.ai,
-        content: aiResponse.data!,
+        content: aiResponseText,
         type: MessageType.text,
         timestamp: DateTime.now(),
       );
@@ -165,6 +195,19 @@ class AITutorProvider extends ChangeNotifier {
       notifyListeners();
     } catch (e) {
       Logger.error('Error sending message: $e');
+
+      // Add error message to chat so user knows what happened
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content:
+            'Sorry, I encountered an error: ${e.toString()}\n\nPlease try again.',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(errorMessage);
+      notifyListeners();
     } finally {
       _isLoading = false;
       notifyListeners();
@@ -192,22 +235,33 @@ class AITutorProvider extends ChangeNotifier {
       _isLoading = true;
       notifyListeners();
 
-      // Generate new response
-      final newResponse = await _chatGPTService.chatWithTutor(
-        question: message.content,
-        context: 'General conversation with AI tutor',
-        recentMistakes: [],
-        notes: null,
-      );
-
-      // Check if response is successful
-      if (!newResponse.isSuccess) {
-        throw Exception(newResponse.error ?? 'Failed to get AI response');
+      // Get the previous user message for context
+      String userPrompt = message.content;
+      if (messageIndex > 0) {
+        final prevMessage = _messages[messageIndex - 1];
+        if (prevMessage.sender == MessageSender.user) {
+          userPrompt = prevMessage.content;
+        }
       }
+
+      // Generate new response using the correct method
+      final newResponseText = await _chatGPTService.sendChatMessage(
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.'
+          },
+          {'role': 'user', 'content': userPrompt}
+        ],
+        model: 'gpt-4o-mini',
+        temperature: 0.8, // Higher temperature for variety
+        maxTokens: 500,
+      );
 
       // Update message
       _messages[messageIndex] = message.copyWith(
-        content: newResponse.data!,
+        content: newResponseText,
         timestamp: DateTime.now(),
       );
 

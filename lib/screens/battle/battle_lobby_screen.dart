@@ -19,13 +19,17 @@ class BattleLobbyScreen extends StatefulWidget {
 class _BattleLobbyScreenState extends State<BattleLobbyScreen>
     with TickerProviderStateMixin {
   late TabController _tabController;
+  bool _hasInitialized = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<EnhancedBattleProvider>().initialize();
+      if (!_hasInitialized && mounted) {
+        _hasInitialized = true;
+        context.read<EnhancedBattleProvider>().initialize();
+      }
     });
   }
 

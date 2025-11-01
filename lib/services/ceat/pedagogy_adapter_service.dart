@@ -9,6 +9,7 @@ import 'cognitive_monitor_service.dart';
 
 /// Service for adaptive pedagogy - dynamically adjusts teaching style
 class PedagogyAdapterService {
+  // Use singleton instance to prevent circular dependency
   final PremiumAIService _aiService = PremiumAIService();
   final EmotionDetectionService _emotionService = EmotionDetectionService();
   final CognitiveMonitorService _cognitiveService = CognitiveMonitorService();

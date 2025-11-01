@@ -10,13 +10,23 @@ import '../models/ceat/emotional_state.dart';
 import '../models/ceat/pedagogy_style.dart';
 
 class PremiumAIService {
+  // Singleton pattern to prevent circular dependency
+  static final PremiumAIService _instance = PremiumAIService._internal();
+  factory PremiumAIService() => _instance;
+
   late final Dio _dio;
   late final Dio _huggingFaceDio;
   late final Dio _youtubeDio;
   late final Dio _geminiDio;
-  final CEATEngineService _ceatEngine = CEATEngineService();
 
-  PremiumAIService() {
+  // Lazy initialization to break circular dependency
+  CEATEngineService? _ceatEngine;
+  CEATEngineService get ceatEngine {
+    _ceatEngine ??= CEATEngineService();
+    return _ceatEngine!;
+  }
+
+  PremiumAIService._internal() {
     _dio = Dio(BaseOptions(
       baseUrl: AIConfig.openAIBaseUrl,
       headers: {
@@ -109,7 +119,7 @@ class PremiumAIService {
       Logger.info('Starting adaptive ChatGPT conversation for user: $userId');
 
       // Step 1: Run CEAT adaptation pipeline
-      final adaptiveResponse = await _ceatEngine.adapt(
+      final adaptiveResponse = await ceatEngine.adapt(
         userId: userId,
         sessionId: sessionId,
         userMessage: message,

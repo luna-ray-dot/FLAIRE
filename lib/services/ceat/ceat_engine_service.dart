@@ -62,6 +62,10 @@ class AdaptiveResponse {
 /// adaptive learning experiences that respond to the learner's emotional,
 /// cognitive, and motivational state.
 class CEATEngineService {
+  // Singleton pattern to prevent circular dependency
+  static final CEATEngineService _instance = CEATEngineService._internal();
+  factory CEATEngineService() => _instance;
+
   final EmotionDetectionService _emotionService = EmotionDetectionService();
   final CognitiveMonitorService _cognitiveService = CognitiveMonitorService();
   final PedagogyAdapterService _pedagogyService = PedagogyAdapterService();
@@ -75,6 +79,8 @@ class CEATEngineService {
   final Map<String, CognitiveMetrics> _cognitiveCache = {};
   final Map<String, MotivationProfile> _motivationCache = {};
   static const Duration _cacheExpiration = Duration(minutes: 5);
+
+  CEATEngineService._internal();
 
   /// Main adaptation pipeline
   ///
