@@ -1,13 +1,11 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'package:flutter_animate/flutter_animate.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/enhanced_battle_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../models/enhanced_battle.dart' as eb;
-import '../../widgets/animations/animated_card.dart';
 import 'battle_screen.dart';
 import '../battle/create_enhanced_battle_screen.dart';
 
@@ -119,9 +117,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         itemCount: availableBattles.length,
         itemBuilder: (context, index) {
           final battle = availableBattles[index];
-          return AnimatedCard(
-            child: _buildBattleCard(battle, index, isAvailable: true),
-          ).animate().fadeIn(delay: Duration(milliseconds: index * 100));
+          return _buildBattleCard(battle, index, isAvailable: true);
         },
       ),
     );
@@ -145,9 +141,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         itemCount: myBattles.length,
         itemBuilder: (context, index) {
           final battle = myBattles[index];
-          return AnimatedCard(
-            child: _buildBattleCard(battle, index, isAvailable: false),
-          ).animate().fadeIn(delay: Duration(milliseconds: index * 100));
+          return _buildBattleCard(battle, index, isAvailable: false);
         },
       ),
     );
@@ -171,9 +165,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         itemCount: battleHistory.length,
         itemBuilder: (context, index) {
           final battle = battleHistory[index];
-          return AnimatedCard(
-            child: _buildBattleHistoryCard(battle, index),
-          ).animate().fadeIn(delay: Duration(milliseconds: index * 100));
+          return _buildBattleHistoryCard(battle, index);
         },
       ),
     );
@@ -183,14 +175,12 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
       {required bool isAvailable}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        elevation: 4,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+      decoration: AppTheme.cardDecoration,
+      child: Material(
+        color: Colors.transparent,
         child: InkWell(
           onTap: () => _joinBattle(battle),
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           child: Padding(
             padding: const EdgeInsets.all(16),
             child: Column(
@@ -349,11 +339,9 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
+      decoration: AppTheme.cardDecoration,
+      child: Material(
+        color: Colors.transparent,
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(

@@ -8,6 +8,7 @@ import '../../models/enhanced_battle.dart';
 import '../../models/study_material.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../services/study_materials_service.dart';
+import '../../services/document_text_extraction_service.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
@@ -24,6 +25,8 @@ class _CreateEnhancedBattleScreenState
     extends State<CreateEnhancedBattleScreen> {
   final EnhancedBattleService _battleService = EnhancedBattleService();
   final StudyMaterialsService _materialsService = StudyMaterialsService();
+  final DocumentTextExtractionService _extractionService =
+      DocumentTextExtractionService();
   final _formKey = GlobalKey<FormState>();
   final _nameController = TextEditingController();
 
@@ -1082,9 +1085,38 @@ class _CreateEnhancedBattleScreenState
   }
 
   Future<String> _doExtractTextFromFile(File file) async {
-    // This would use the StudyMaterialsService to extract text
-    // For now, return a placeholder
-    await Future.delayed(const Duration(seconds: 2)); // Simulate processing
-    return 'Extracted text from file: ${file.path}';
+    try {
+      // Use the real document text extraction service
+      final extractionResult =
+          await _extractionService.extractTextWithMetadata(file);
+
+      // Show extraction summary to user
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Extracted ${extractionResult.wordCount} words from ${extractionResult.fileName}',
+            ),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+
+      return extractionResult.text;
+    } catch (e) {
+      // Handle errors gracefully
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error extracting text: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+
+      // Return error message for display
+      return 'Error: Could not extract text from this file. Please try a different file or format.';
+    }
   }
 }

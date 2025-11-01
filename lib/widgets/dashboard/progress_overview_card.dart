@@ -152,7 +152,7 @@ class _ProgressStatCard extends StatelessWidget {
               Icon(
                 icon,
                 color: color,
-                size: 20,
+                size: 18,
               ),
               const Spacer(),
               Flexible(
@@ -161,29 +161,29 @@ class _ProgressStatCard extends StatelessWidget {
                   style: AppTheme.headline4.copyWith(
                     color: color,
                     fontWeight: FontWeight.bold,
-                    fontSize: 20,
+                    fontSize: 18,
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ],
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             title,
             style: AppTheme.labelMedium.copyWith(
               fontWeight: FontWeight.w600,
-              fontSize: 12,
+              fontSize: 11,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
           ),
-          const SizedBox(height: 2),
+          const SizedBox(height: 1),
           Text(
             subtitle,
             style: AppTheme.bodySmall.copyWith(
               color: AppTheme.textSecondary,
-              fontSize: 10,
+              fontSize: 9,
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
