@@ -229,7 +229,8 @@ class IntegrationService {
           'user_id': userId,
           'learning_style': profile.learningStyle,
           'study_goal': profile.studyGoal,
-          'ai_analysis_enabled': true,
+          'ai_analysis_enabled':
+              'true', // Firebase Analytics requires string or number, not boolean
         },
       );
 

@@ -78,7 +78,8 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model':
+            'gpt-4o', // Fixed: Using gpt-4o instead of non-existent gpt-4-turbo
         'messages': [
           {
             'role': 'system',
@@ -97,7 +98,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to generate flashcards: $e');
     }
   }
@@ -163,7 +164,8 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model':
+            'gpt-4o', // Fixed: Using gpt-4o instead of non-existent gpt-4-turbo
         'messages': [
           {
             'role': 'system',
@@ -182,7 +184,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to generate exam: $e');
     }
   }
@@ -258,7 +260,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -277,7 +279,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to analyze exam results: $e');
     }
   }
@@ -335,7 +337,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -354,7 +356,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to generate review session: $e');
     }
   }
@@ -411,7 +413,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -430,7 +432,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to prioritize questions: $e');
     }
   }
@@ -499,7 +501,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -518,7 +520,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to generate remediation plan: $e');
     }
   }
@@ -582,7 +584,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -601,7 +603,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to generate battle questions: $e');
     }
   }
@@ -642,7 +644,7 @@ Keep the response conversational and supportive, but educational.
 ''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -663,7 +665,7 @@ Keep the response conversational and supportive, but educational.
           requestResult.data!['choices'][0]['message']['content'] as String;
       return Result.success(content);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to get tutor response: $e');
     }
   }
@@ -729,7 +731,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -748,7 +750,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to analyze performance: $e');
     }
   }
