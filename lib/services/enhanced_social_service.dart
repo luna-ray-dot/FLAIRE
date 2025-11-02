@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import '../models/social_learning.dart';
 import '../utils/logger.dart';
 
@@ -440,7 +441,9 @@ class EnhancedSocialService extends ChangeNotifier {
       isLoading = true;
       hasError = false;
       errorMessage = null;
-      notifyListeners();
+      // Schedule notifyListeners for after build phase
+      SchedulerBinding.instance.addPostFrameCallback((_) => notifyListeners());
+
       final snapshot = await _firestore.collection('collaborative_notes').get();
       collaborativeNotes =
           snapshot.docs.map((d) => CollaborativeNote.fromFirestore(d)).toList();
@@ -450,7 +453,8 @@ class EnhancedSocialService extends ChangeNotifier {
       Logger.error('${errorMessage!}: $e');
     } finally {
       isLoading = false;
-      notifyListeners();
+      // Schedule notifyListeners for after build phase
+      SchedulerBinding.instance.addPostFrameCallback((_) => notifyListeners());
     }
   }
 
@@ -459,7 +463,9 @@ class EnhancedSocialService extends ChangeNotifier {
       isLoading = true;
       hasError = false;
       errorMessage = null;
-      notifyListeners();
+      // Schedule notifyListeners for after build phase
+      SchedulerBinding.instance.addPostFrameCallback((_) => notifyListeners());
+
       final snapshot = await _firestore.collection('virtual_study_rooms').get();
       studyRooms =
           snapshot.docs.map((d) => VirtualStudyRoom.fromFirestore(d)).toList();
@@ -469,7 +475,8 @@ class EnhancedSocialService extends ChangeNotifier {
       Logger.error('${errorMessage!}: $e');
     } finally {
       isLoading = false;
-      notifyListeners();
+      // Schedule notifyListeners for after build phase
+      SchedulerBinding.instance.addPostFrameCallback((_) => notifyListeners());
     }
   }
 

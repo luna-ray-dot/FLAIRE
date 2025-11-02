@@ -1300,7 +1300,7 @@ class IntegrationService {
       // Prefer router if available
       if (_aiRouter != null) {
         final req = {
-          'model': 'gpt-4-turbo',
+          'model': 'gpt-4o', // Using gpt-4o instead of non-existent gpt-4-turbo
           'messages': [
             {
               'role': 'system',

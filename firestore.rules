@@ -569,6 +569,63 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // ADVANCED SOCIAL FEATURES
+    // ============================================================================
+    
+    // Virtual Study Rooms
+    match /virtual_study_rooms/{roomId} {
+      // Public rooms can be read by anyone
+      allow read: if isAuthenticated() && 
+                     (resource.data.isPublic == true ||
+                      request.auth.uid in resource.data.participants ||
+                      resource.data.hostId == request.auth.uid);
+      
+      // Creator can update/delete their room
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.hostId == request.auth.uid;
+      
+      // Anyone can create a room
+      allow create: if isAuthenticated() && 
+                       request.resource.data.hostId == request.auth.uid;
+    }
+    
+    // Collaborative Notes
+    match /collaborative_notes/{noteId} {
+      // Anyone authenticated can read
+      allow read: if isAuthenticated();
+      
+      // Creator can update/delete
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.creatorId == request.auth.uid;
+      
+      // Anyone can create
+      allow create: if isAuthenticated() && 
+                       request.resource.data.creatorId == request.auth.uid;
+    }
+    
+    // Study Buddy Relationships
+    match /study_buddy_relationships/{relationshipId} {
+      // Users involved can read
+      allow read: if isAuthenticated() && 
+                     (resource.data.userId1 == request.auth.uid ||
+                      resource.data.userId2 == request.auth.uid);
+      
+      // Users involved can update
+      allow update: if isAuthenticated() && 
+                       (resource.data.userId1 == request.auth.uid ||
+                        resource.data.userId2 == request.auth.uid);
+      
+      // User can create if they're userId1
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId1 == request.auth.uid;
+      
+      // User can delete if they're involved
+      allow delete: if isAuthenticated() && 
+                       (resource.data.userId1 == request.auth.uid ||
+                        resource.data.userId2 == request.auth.uid);
+    }
+    
+    // ============================================================================
     // CATCH-ALL DENY
     // ============================================================================
     

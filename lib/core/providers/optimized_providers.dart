@@ -176,7 +176,8 @@ class OptimizedProviders {
         create: (_) => ServiceRegistry().get<AIService>(),
         lazy: true,
       ),
-      Provider<AdvancedAIService>(
+      // AdvancedAIService extends ChangeNotifier, so use ChangeNotifierProvider
+      ChangeNotifierProvider<AdvancedAIService>(
         create: (_) => ServiceRegistry().get<AdvancedAIService>(),
         lazy: true,
       ),

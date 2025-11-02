@@ -10,7 +10,12 @@ import '../../config/responsive_typography.dart';
 // glass_card already imported above; duplicate removed
 
 class ImageAnalysisScreen extends StatefulWidget {
-  const ImageAnalysisScreen({super.key});
+  final File? initialImage;
+
+  const ImageAnalysisScreen({
+    super.key,
+    this.initialImage,
+  });
 
   @override
   State<ImageAnalysisScreen> createState() => _ImageAnalysisScreenState();
@@ -25,51 +30,125 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
   Map<String, dynamic> _imageMetadata = {};
 
   @override
+  void initState() {
+    super.initState();
+    // Initialize with the passed image if available
+    if (widget.initialImage != null) {
+      _selectedImage = widget.initialImage;
+      // Auto-analyze if image was provided
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _selectedImage != null) {
+          _analyzeImage();
+        }
+      });
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text(
-          'Image Analysis',
-          style: glassTextStyle(
-            ResponsiveTypography.headline2(context),
-            color: Colors.white,
+    // ✅ FIX: Add WillPopScope to handle back button properly
+    return WillPopScope(
+      onWillPop: () async {
+        // If analysis is in progress, show confirmation dialog
+        if (_isAnalyzing) {
+          final shouldPop = await showDialog<bool>(
+            context: context,
+            builder: (context) => AlertDialog(
+              title: const Text('Analysis in Progress'),
+              content: const Text(
+                'Image analysis is currently running. Are you sure you want to go back?',
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: const Text('Stay'),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(true),
+                  child: const Text('Leave'),
+                ),
+              ],
+            ),
+          );
+          return shouldPop ?? false;
+        }
+        return true; // Allow back navigation
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.backgroundColor,
+        appBar: AppBar(
+          title: Text(
+            'Image Analysis',
+            style: glassTextStyle(
+              ResponsiveTypography.headline2(context),
+              color: Colors.white,
+            ),
+          ),
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
+          backgroundColor: AppTheme.primaryColor,
+          // ✅ FIX: Ensure proper back button handling
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back),
+            onPressed: () async {
+              if (_isAnalyzing) {
+                final shouldPop = await showDialog<bool>(
+                  context: context,
+                  builder: (context) => AlertDialog(
+                    title: const Text('Analysis in Progress'),
+                    content: const Text(
+                      'Image analysis is currently running. Are you sure you want to go back?',
+                    ),
+                    actions: [
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(false),
+                        child: const Text('Stay'),
+                      ),
+                      TextButton(
+                        onPressed: () => Navigator.of(context).pop(true),
+                        child: const Text('Leave'),
+                      ),
+                    ],
+                  ),
+                );
+                if (shouldPop == true && mounted) {
+                  Navigator.of(context).pop();
+                }
+              } else {
+                if (mounted) {
+                  Navigator.of(context).pop();
+                }
+              }
+            },
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppTheme.spacingL),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: AppTheme.spacingXL),
-              _buildImageSelectionSection(),
-              const SizedBox(height: AppTheme.spacingXL),
-              if (_selectedImage != null) ...[
-                _buildImagePreview(),
+        body: AnimatedContainer(
+          duration: const Duration(milliseconds: 500),
+          decoration: BoxDecoration(
+            gradient: gradientProvider.currentGradient,
+          ),
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppTheme.spacingL),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(),
                 const SizedBox(height: AppTheme.spacingXL),
-                _buildAnalysisSection(),
-              ],
-              if (_analysisResult.isNotEmpty) ...[
+                _buildImageSelectionSection(),
                 const SizedBox(height: AppTheme.spacingXL),
-                _buildResultsSection(),
+                if (_selectedImage != null) ...[
+                  _buildImagePreview(),
+                  const SizedBox(height: AppTheme.spacingXL),
+                  _buildAnalysisSection(),
+                ],
+                if (_analysisResult.isNotEmpty) ...[
+                  const SizedBox(height: AppTheme.spacingXL),
+                  _buildResultsSection(),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -406,6 +485,9 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
         imageQuality: 85,
       );
 
+      // Check if widget is still mounted after async operation
+      if (!mounted) return;
+
       if (image != null) {
         setState(() {
           _selectedImage = File(image.path);
@@ -415,7 +497,8 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
         });
       }
     } catch (e) {
-      _showErrorSnackBar('Error picking image from camera: $e');
+      if (!mounted) return;
+      _showErrorSnackBar('Error accessing camera: ${e.toString()}');
     }
   }
 
@@ -428,6 +511,9 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
         imageQuality: 85,
       );
 
+      // Check if widget is still mounted after async operation
+      if (!mounted) return;
+
       if (image != null) {
         setState(() {
           _selectedImage = File(image.path);
@@ -437,12 +523,13 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
         });
       }
     } catch (e) {
-      _showErrorSnackBar('Error picking image from gallery: $e');
+      if (!mounted) return;
+      _showErrorSnackBar('Error accessing gallery: ${e.toString()}');
     }
   }
 
   Future<void> _analyzeImage() async {
-    if (_selectedImage == null) return;
+    if (_selectedImage == null || !mounted) return;
 
     setState(() {
       _isAnalyzing = true;
@@ -451,6 +538,8 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
     try {
       // Simulate AI analysis
       await Future.delayed(const Duration(seconds: 2));
+
+      if (!mounted) return;
 
       setState(() {
         _analysisResult =
@@ -463,16 +552,19 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
         };
       });
     } catch (e) {
-      _showErrorSnackBar('Error analyzing image: $e');
+      if (!mounted) return;
+      _showErrorSnackBar('Error analyzing image: ${e.toString()}');
     } finally {
-      setState(() {
-        _isAnalyzing = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+        });
+      }
     }
   }
 
   Future<void> _extractText() async {
-    if (_selectedImage == null) return;
+    if (_selectedImage == null || !mounted) return;
 
     setState(() {
       _isAnalyzing = true;
@@ -481,6 +573,8 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
     try {
       // Simulate OCR text extraction
       await Future.delayed(const Duration(seconds: 1));
+
+      if (!mounted) return;
 
       setState(() {
         _extractedText = [
@@ -491,16 +585,19 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
         ];
       });
     } catch (e) {
-      _showErrorSnackBar('Error extracting text: $e');
+      if (!mounted) return;
+      _showErrorSnackBar('Error extracting text: ${e.toString()}');
     } finally {
-      setState(() {
-        _isAnalyzing = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+        });
+      }
     }
   }
 
   Future<void> _analyzeContent() async {
-    if (_selectedImage == null) return;
+    if (_selectedImage == null || !mounted) return;
 
     setState(() {
       _isAnalyzing = true;
@@ -510,21 +607,26 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
       // Simulate content analysis
       await Future.delayed(const Duration(seconds: 1));
 
+      if (!mounted) return;
+
       setState(() {
         _analysisResult =
             'Content Analysis:\n\n• Mathematical equations detected\n• Graph/chart elements identified\n• Educational material classification: Mathematics\n• Difficulty level: Intermediate to Advanced\n• Recommended study topics: Calculus, Algebra';
       });
     } catch (e) {
-      _showErrorSnackBar('Error analyzing content: $e');
+      if (!mounted) return;
+      _showErrorSnackBar('Error analyzing content: ${e.toString()}');
     } finally {
-      setState(() {
-        _isAnalyzing = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+        });
+      }
     }
   }
 
   Future<void> _detectStudyMaterial() async {
-    if (_selectedImage == null) return;
+    if (_selectedImage == null || !mounted) return;
 
     setState(() {
       _isAnalyzing = true;
@@ -534,16 +636,21 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
       // Simulate study material detection
       await Future.delayed(const Duration(seconds: 1));
 
+      if (!mounted) return;
+
       setState(() {
         _analysisResult =
             'Study Material Detection:\n\n✓ Educational content identified\n✓ Mathematical formulas present\n✓ Suitable for study session\n✓ Can be converted to flashcards\n✓ Recommended for practice questions generation';
       });
     } catch (e) {
-      _showErrorSnackBar('Error detecting study material: $e');
+      if (!mounted) return;
+      _showErrorSnackBar('Error detecting study material: ${e.toString()}');
     } finally {
-      setState(() {
-        _isAnalyzing = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isAnalyzing = false;
+        });
+      }
     }
   }
 

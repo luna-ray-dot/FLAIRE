@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
@@ -882,7 +883,7 @@ class _AITutorAdvancedScreenState extends State<AITutorAdvancedScreen>
     );
   }
 
-  void _pickImage(dynamic source) async {
+  Future<void> _pickImage(dynamic source) async {
     try {
       // Map the incoming source to ImageSource
       final ImageSource imageSource;
@@ -896,6 +897,7 @@ class _AITutorAdvancedScreenState extends State<AITutorAdvancedScreen>
         imageSource = ImageSource.gallery;
       }
 
+      // Await image picker to ensure modal is fully dismissed
       final XFile? image = await _imagePicker.pickImage(
         source: imageSource,
         imageQuality: 85,
@@ -903,27 +905,37 @@ class _AITutorAdvancedScreenState extends State<AITutorAdvancedScreen>
         maxHeight: 2048,
       );
 
+      // Check if widget is still mounted after async operation
       if (!mounted) return;
 
       if (image != null) {
-        // Navigate to ImageAnalysisScreen with the selected image
-        Navigator.push(
+        // ✅ FIX: Pass the selected image to ImageAnalysisScreen
+        await Navigator.push(
           context,
           MaterialPageRoute(
-            builder: (context) => const ImageAnalysisScreen(),
+            builder: (context) => ImageAnalysisScreen(
+              initialImage: File(image.path), // Pass the image!
+            ),
           ),
         );
       } else {
+        // User cancelled - show informative message
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('No image selected')),
+          const SnackBar(
+            content: Text('No image selected'),
+            duration: Duration(seconds: 2),
+          ),
         );
       }
     } catch (e) {
       Logger.error('Error picking image: $e');
       if (!mounted) return;
+
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error picking image: $e'),
+          content: Text('Error selecting image: ${e.toString()}'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 3),
         ),
       );
     }

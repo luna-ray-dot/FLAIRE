@@ -68,7 +68,7 @@ class ChatGPTServiceV2 {
       case 'complex_reasoning':
       case 'exam_generation':
       case 'adaptive_feedback':
-        return 'gpt-4-turbo';
+        return 'gpt-4o';
 
       // Default to ultra-cheap mini model
       default:
@@ -182,7 +182,7 @@ class ChatGPTServiceV2 {
         _errorHandler.handleAIError(
           Exception('Invalid API key'),
           service: 'ChatGPT',
-          model: 'gpt-4-turbo',
+          model: 'gpt-4o',
         );
         return Result.error(
             'Authentication failed. Please check your API configuration.');
@@ -190,7 +190,7 @@ class ChatGPTServiceV2 {
         _errorHandler.handleAIError(
           Exception('Rate limit exceeded'),
           service: 'ChatGPT',
-          model: 'gpt-4-turbo',
+          model: 'gpt-4o',
         );
         return Result.error(
             'Rate limit exceeded. Please try again in a few minutes.');
@@ -198,7 +198,7 @@ class ChatGPTServiceV2 {
         _errorHandler.handleAIError(
           Exception('OpenAI service error'),
           service: 'ChatGPT',
-          model: 'gpt-4-turbo',
+          model: 'gpt-4o',
         );
         return Result.error(
             'AI service is temporarily unavailable. Please try again later.');
@@ -209,7 +209,7 @@ class ChatGPTServiceV2 {
         _errorHandler.handleAIError(
           Exception('API request failed: $errorMessage'),
           service: 'ChatGPT',
-          model: 'gpt-4-turbo',
+          model: 'gpt-4o',
         );
         return Result.error('Request failed. Please try again.');
       }
@@ -217,14 +217,14 @@ class ChatGPTServiceV2 {
       _errorHandler.handleAIError(
         Exception('Request timeout'),
         service: 'ChatGPT',
-        model: 'gpt-4-turbo',
+        model: 'gpt-4o',
       );
       return Result.error('Request timed out. Please try again.');
     } on FormatException {
       _errorHandler.handleAIError(
         Exception('Invalid response format'),
         service: 'ChatGPT',
-        model: 'gpt-4-turbo',
+        model: 'gpt-4o',
       );
       return Result.error(
           'Invalid response from AI service. Please try again.');
@@ -300,7 +300,7 @@ class ChatGPTServiceV2 {
       _errorHandler.handleAIError(
         Exception('JSON parsing error: $e'),
         service: 'ChatGPT',
-        model: 'gpt-4-turbo',
+        model: 'gpt-4o',
       );
       return Result.error('Failed to parse AI response: $e');
     }
@@ -481,7 +481,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -500,7 +500,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to analyze onboarding answers: $e');
     }
   }
@@ -586,7 +586,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to analyze document: $e');
     }
   }
@@ -819,7 +819,7 @@ Return ONLY valid JSON with this structure:
 
       // Use GPT-4-turbo for complex course structure
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -839,7 +839,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to analyze document: $e');
     }
   }
@@ -910,7 +910,7 @@ Return ONLY valid JSON with this structure:
 }''';
 
       final requestResult = await _makeRequest({
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4o',
         'messages': [
           {
             'role': 'system',
@@ -929,7 +929,7 @@ Return ONLY valid JSON with this structure:
 
       return _extractJson(requestResult.data!);
     } catch (e) {
-      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4-turbo');
+      _errorHandler.handleAIError(e, service: 'ChatGPT', model: 'gpt-4o');
       return Result.error('Failed to generate timetable: $e');
     }
   }

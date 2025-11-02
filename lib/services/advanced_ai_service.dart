@@ -157,7 +157,7 @@ class AdvancedAIService extends ChangeNotifier {
             'Authorization': 'Bearer $_apiKey',
           },
           body: jsonEncode({
-            'model': 'gpt-4-turbo-preview', // Using GPT-4 for better tutoring
+            'model': 'gpt-4o', // Using GPT-4o for better tutoring
             'messages': [
               {
                 'role': 'system',

@@ -80,7 +80,7 @@ class PremiumAIService {
       final response = await _dio.post(
         '/chat/completions',
         data: {
-          'model': 'gpt-4-turbo-preview',
+          'model': 'gpt-4o',
           'messages': messages,
           'temperature': 0.7,
           'max_tokens': 1000,
@@ -142,7 +142,7 @@ class PremiumAIService {
       final gptResponse = await _dio.post(
         '/chat/completions',
         data: {
-          'model': 'gpt-4-turbo-preview',
+          'model': 'gpt-4o',
           'messages': messages,
           'temperature': _getAdaptiveTemperature(adaptiveResponse),
           'max_tokens': _getAdaptiveMaxTokens(adaptiveResponse),
@@ -171,7 +171,7 @@ class PremiumAIService {
         conceptsDueForReview: adaptiveResponse.conceptsDueForReview,
         metadata: {
           ...adaptiveResponse.metadata,
-          'gpt_model': 'gpt-4-turbo-preview',
+          'gpt_model': 'gpt-4o',
           'adaptive': true,
         },
       );
