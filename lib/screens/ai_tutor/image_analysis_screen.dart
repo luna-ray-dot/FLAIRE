@@ -48,33 +48,37 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    // ✅ FIX: Add WillPopScope to handle back button properly
-    return WillPopScope(
-      onWillPop: () async {
+    // ✅ FIX: Add PopScope to handle back button properly
+    return PopScope(
+      canPop: !_isAnalyzing,
+      onPopInvoked: (bool didPop) async {
+        // If already popped or not analyzing, do nothing
+        if (didPop || !_isAnalyzing) return;
+
         // If analysis is in progress, show confirmation dialog
-        if (_isAnalyzing) {
-          final shouldPop = await showDialog<bool>(
-            context: context,
-            builder: (context) => AlertDialog(
-              title: const Text('Analysis in Progress'),
-              content: const Text(
-                'Image analysis is currently running. Are you sure you want to go back?',
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(false),
-                  child: const Text('Stay'),
-                ),
-                TextButton(
-                  onPressed: () => Navigator.of(context).pop(true),
-                  child: const Text('Leave'),
-                ),
-              ],
+        final shouldPop = await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Text('Analysis in Progress'),
+            content: const Text(
+              'Image analysis is currently running. Are you sure you want to go back?',
             ),
-          );
-          return shouldPop ?? false;
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Stay'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Leave'),
+              ),
+            ],
+          ),
+        );
+
+        if (shouldPop == true && mounted) {
+          Navigator.of(context).pop();
         }
-        return true; // Allow back navigation
       },
       child: Scaffold(
         backgroundColor: AppTheme.backgroundColor,

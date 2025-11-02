@@ -25,6 +25,8 @@ import '../../providers/notification_provider.dart';
 import '../../providers/chat_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/timetable_provider.dart';
+import '../../providers/learning_paths_provider.dart';
+import '../../providers/gamification_provider.dart';
 
 // Service imports
 import '../../services/database_service.dart';
@@ -164,6 +166,18 @@ class OptimizedProviders {
       // Study Rooms
       ChangeNotifierProvider<StudyRoomsProvider>(
         create: (_) => StudyRoomsProvider(),
+        lazy: true,
+      ),
+
+      // Learning Paths
+      ChangeNotifierProvider<LearningPathsProvider>(
+        create: (_) => LearningPathsProvider(),
+        lazy: true,
+      ),
+
+      // Gamification
+      ChangeNotifierProvider<GamificationProvider>(
+        create: (_) => GamificationProvider(),
         lazy: true,
       ),
     ];

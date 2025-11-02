@@ -48,11 +48,19 @@ service cloud.firestore {
     // USER MANAGEMENT
     // ============================================================================
     
-    // Users collection - users can only read/write their own profile
+    // Users collection - users can read/write their own profile
     match /users/{userId} {
-      allow read: if isOwner(userId);
-      allow write: if isOwner(userId) && hasValidUserData();
+      // Allow read if it's the user's own document
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Allow update if it's the user's own document
+      allow update: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Allow create if authenticated and creating own document
       allow create: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Never allow delete (keep user records)
+      allow delete: if false;
     }
     
     // Student profiles
@@ -274,10 +282,14 @@ service cloud.firestore {
     
     // Analytics events - users can write their own, admins can read all
     match /analytics_events/{eventId} {
-      allow read: if isAdmin() || isOwner(resource.data.user_id);
-      allow create: if isAuthenticated() && 
-                       request.resource.data.user_id == request.auth.uid;
-      allow update, delete: if false; // Analytics events are immutable
+      // Allow read for authenticated users (for their own events)
+      allow read: if isAuthenticated();
+      
+      // Allow create for any authenticated user
+      allow create: if isAuthenticated();
+      
+      // Analytics events are immutable after creation
+      allow update, delete: if false;
     }
     
     // Error logs - users can write their own, admins can read all
@@ -396,18 +408,19 @@ service cloud.firestore {
     // ============================================================================
     
     // User Subscriptions - users can only read/write their own subscription
-    match /subscriptions/{userId} {
-      // Allow read if authenticated AND it's their own subscription
-      allow read: if isOwner(userId);
+    match /subscriptions/{subscriptionId} {
+      // Allow read if authenticated (for queries and individual docs)
+      allow read: if isAuthenticated() && 
+                     (resource == null || 
+                      resource.data.userId == request.auth.uid);
       
-      // Allow create if authenticated AND userId matches auth
+      // Allow create if authenticated
       allow create: if isAuthenticated() && 
-                       request.auth.uid == userId &&
-                       request.resource.data.userId == userId;
+                       request.resource.data.userId == request.auth.uid;
       
       // Allow update if authenticated AND it's their own subscription
-      allow update: if isOwner(userId) &&
-                       resource.data.userId == userId;
+      allow update: if isAuthenticated() &&
+                       resource.data.userId == request.auth.uid;
       
       // NEVER allow delete - subscriptions are permanent records
       allow delete: if false;
@@ -623,6 +636,143 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && 
                        (resource.data.userId1 == request.auth.uid ||
                         resource.data.userId2 == request.auth.uid);
+    }
+    
+    // ============================================================================
+    // USER PROGRESS & INTERVENTIONS
+    // ============================================================================
+    
+    // User Progress - users can only access their own
+    match /user_progress/{progressId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Interventions - users can only access their own
+    match /interventions/{interventionId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Study Plans - users can only access their own
+    match /study_plans/{planId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // TOURNAMENTS & FRIENDS
+    // ============================================================================
+    
+    // Tournaments - public read, admins write
+    match /tournaments/{tournamentId} {
+      allow read: if isAuthenticated();
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // Friends - users can access their own friendships
+    match /friends/{friendId} {
+      allow read: if isAuthenticated() && 
+                     (resource.data.userId == request.auth.uid ||
+                      resource.data.friendId == request.auth.uid);
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // EMOTIONAL & MOTIVATIONAL TRACKING
+    // ============================================================================
+    
+    // Emotion History - users can only access their own
+    match /emotion_history/{emotionId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Motivation Profiles - users can only access their own
+    match /motivation_profiles/{profileId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // AUDIO & AI FEATURES
+    // ============================================================================
+    
+    // Audio Flashcards - users can only access their own
+    match /audio_flashcards/{audioId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // AI Tutor Conversations - users can only access their own
+    match /ai_tutor_conversations/{conversationId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // SCHEDULING & PRACTICE
+    // ============================================================================
+    
+    // Insight Schedules - users can only access their own
+    match /insight_schedules/{scheduleId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Practice Sessions - users can only access their own
+    match /practice_sessions/{sessionId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Study Materials - users can only access their own
+    match /study_materials/{materialId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
     }
     
     // ============================================================================

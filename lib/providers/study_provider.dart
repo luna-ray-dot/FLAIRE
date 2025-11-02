@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../models/flashcard_session.dart';
 import '../services/integration_service.dart';
 import '../core/result/result.dart';
@@ -195,7 +196,10 @@ class StudyProvider extends ChangeNotifier {
 
   void _setLoading(bool loading) {
     _isLoading = loading;
-    notifyListeners();
+    // Use PostFrameCallback to prevent setState during build
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
   }
 
   /// Load subjects for user from Firestore
