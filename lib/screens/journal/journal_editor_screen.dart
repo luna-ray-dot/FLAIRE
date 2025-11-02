@@ -24,6 +24,10 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   String _selectedMood = 'neutral';
   List<String> _tags = [];
   bool _isSaving = false;
+  bool _hasUnsavedChanges = false;
+  String _lastSavedTitle = '';
+  String _lastSavedContent = '';
+  String _lastSavedMood = 'neutral';
 
   final List<Map<String, dynamic>> _moods = [
     {
@@ -49,13 +53,62 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         TextEditingController(text: widget.entry?.content ?? '');
     _selectedMood = widget.entry?.mood ?? 'neutral';
     _tags = List.from(widget.entry?.tags ?? []);
+
+    // Store initial values for change detection
+    _lastSavedTitle = widget.entry?.title ?? '';
+    _lastSavedContent = widget.entry?.content ?? '';
+    _lastSavedMood = widget.entry?.mood ?? 'neutral';
+
+    // Add listeners to detect changes
+    _titleController.addListener(_checkForChanges);
+    _contentController.addListener(_checkForChanges);
   }
 
   @override
   void dispose() {
+    _titleController.removeListener(_checkForChanges);
+    _contentController.removeListener(_checkForChanges);
     _titleController.dispose();
     _contentController.dispose();
     super.dispose();
+  }
+
+  void _checkForChanges() {
+    final hasChanges = _titleController.text.trim() != _lastSavedTitle ||
+        _contentController.text.trim() != _lastSavedContent ||
+        _selectedMood != _lastSavedMood;
+
+    if (hasChanges != _hasUnsavedChanges) {
+      setState(() => _hasUnsavedChanges = hasChanges);
+    }
+  }
+
+  Future<bool> _onWillPop() async {
+    if (!_hasUnsavedChanges) return true;
+
+    final shouldPop = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.white,
+        title: const Text('Unsaved Changes'),
+        content: const Text(
+          'You have unsaved changes. Do you want to discard them?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Keep Editing'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Discard'),
+          ),
+        ],
+      ),
+    );
+
+    return shouldPop ?? false;
   }
 
   Future<void> _saveEntry() async {
@@ -86,10 +139,20 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         );
 
         if (mounted) {
+          // Update last saved values
+          _lastSavedTitle = title.isEmpty ? 'Untitled Entry' : title;
+          _lastSavedContent = content;
+          _lastSavedMood = _selectedMood;
+          setState(() => _hasUnsavedChanges = false);
+
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Entry saved!')),
+            const SnackBar(
+              content: Text('✓ Entry saved successfully!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
           );
-          Navigator.pop(context);
+          // DON'T pop - stay in editor
         }
       } else {
         // Update existing entry
@@ -102,16 +165,29 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         );
 
         if (mounted) {
+          // Update last saved values
+          _lastSavedTitle = title;
+          _lastSavedContent = content;
+          _lastSavedMood = _selectedMood;
+          setState(() => _hasUnsavedChanges = false);
+
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Entry updated!')),
+            const SnackBar(
+              content: Text('✓ Entry updated successfully!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
           );
-          Navigator.pop(context);
+          // DON'T pop - stay in editor
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error saving entry: $e')),
+          SnackBar(
+            content: Text('Error saving entry: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {
@@ -188,45 +264,55 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Header
-              _buildHeader(),
+    return PopScope(
+      canPop: !_hasUnsavedChanges,
+      onPopInvokedWithResult: (didPop, result) async {
+        if (didPop) return;
+        final shouldPop = await _onWillPop();
+        if (shouldPop && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Scaffold(
+        backgroundColor: AppTheme.backgroundColor,
+        body: Container(
+          decoration: BoxDecoration(
+            gradient: gradientProvider.currentGradient,
+          ),
+          child: SafeArea(
+            child: Column(
+              children: [
+                // Header
+                _buildHeader(),
 
-              // Mood selector
-              _buildMoodSelector(),
+                // Mood selector
+                _buildMoodSelector(),
 
-              // Content
-              Expanded(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    children: [
-                      // Title input
-                      _buildTitleInput(),
-                      const SizedBox(height: 16),
+                // Content
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(20),
+                    child: Column(
+                      children: [
+                        // Title input
+                        _buildTitleInput(),
+                        const SizedBox(height: 16),
 
-                      // Content input
-                      _buildContentInput(),
-                      const SizedBox(height: 16),
+                        // Content input
+                        _buildContentInput(),
+                        const SizedBox(height: 16),
 
-                      // Metadata
-                      _buildMetadata(),
-                    ],
+                        // Metadata
+                        _buildMetadata(),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              // Save button
-              _buildSaveButton(),
-            ],
+                // Save button (only show if has changes)
+                if (_hasUnsavedChanges || _isSaving) _buildSaveButton(),
+              ],
+            ),
           ),
         ),
       ),
@@ -239,17 +325,41 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
       child: Row(
         children: [
           IconButton(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close, color: Colors.white),
+            onPressed: () async {
+              if (_hasUnsavedChanges) {
+                final shouldPop = await _onWillPop();
+                if (shouldPop && mounted) {
+                  Navigator.pop(context);
+                }
+              } else {
+                Navigator.pop(context);
+              }
+            },
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            tooltip: 'Back',
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: AppTheme.gradientText(
-              widget.entry == null ? 'New Entry' : 'Edit Entry',
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
-              ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                AppTheme.gradientText(
+                  widget.entry == null ? 'New Entry' : 'Edit Entry',
+                  style: const TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                if (_hasUnsavedChanges)
+                  Text(
+                    'Unsaved changes',
+                    style: TextStyle(
+                      color: Colors.amber.shade300,
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+              ],
             ),
           ),
           if (widget.entry != null) ...[
@@ -261,10 +371,12 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                     : Icons.push_pin_outlined,
                 color: widget.entry!.isPinned ? Colors.amber : Colors.white,
               ),
+              tooltip: widget.entry!.isPinned ? 'Unpin' : 'Pin',
             ),
             IconButton(
               onPressed: _deleteEntry,
               icon: const Icon(Icons.delete_outline, color: Colors.white),
+              tooltip: 'Delete',
             ),
           ],
         ],
@@ -286,6 +398,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
           return GestureDetector(
             onTap: () {
               setState(() => _selectedMood = mood['value'] as String);
+              _checkForChanges(); // Trigger change detection
             },
             child: Container(
               width: 70,
@@ -497,12 +610,14 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         child: ElevatedButton(
           onPressed: _isSaving ? null : _saveEntry,
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.white.withValues(alpha: 0.3),
+            backgroundColor: _hasUnsavedChanges
+                ? Colors.green.withValues(alpha: 0.8)
+                : Colors.white.withValues(alpha: 0.3),
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(15),
             ),
-            elevation: 0,
+            elevation: _hasUnsavedChanges ? 4 : 0,
           ),
           child: _isSaving
               ? const SizedBox(
@@ -516,10 +631,15 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
               : Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    Icon(widget.entry == null ? Icons.save : Icons.update),
+                    Icon(
+                        widget.entry == null ? Icons.save : Icons.check_circle),
                     const SizedBox(width: 8),
                     Text(
-                      widget.entry == null ? 'Save Entry' : 'Update Entry',
+                      _isSaving
+                          ? 'Saving...'
+                          : (widget.entry == null
+                              ? 'Save Entry'
+                              : 'Save Changes'),
                       style: const TextStyle(
                         fontSize: 18,
                         fontWeight: FontWeight.bold,
