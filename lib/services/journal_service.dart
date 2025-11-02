@@ -276,7 +276,7 @@ class JournalService extends ChangeNotifier {
       };
     }
 
-    final totalWords = entries.fold<int>(0, (sum, e) => sum + e.wordCount);
+    final totalWords = entries.fold<int>(0, (total, e) => total + e.wordCount);
     final now = DateTime.now();
     final weekAgo = now.subtract(const Duration(days: 7));
     final monthAgo = DateTime(now.year, now.month - 1, now.day);
