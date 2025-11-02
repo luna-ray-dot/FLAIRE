@@ -146,10 +146,10 @@ class _JournalListScreenState extends State<JournalListScreen>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -167,7 +167,7 @@ class _JournalListScreenState extends State<JournalListScreen>
               Text(
                 label,
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                   fontSize: 10,
                 ),
               ),
@@ -187,10 +187,10 @@ class _JournalListScreenState extends State<JournalListScreen>
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(15),
               border: Border.all(
-                color: Colors.white.withOpacity(0.3),
+                color: Colors.white.withValues(alpha: 0.3),
                 width: 1,
               ),
             ),
@@ -199,9 +199,10 @@ class _JournalListScreenState extends State<JournalListScreen>
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Search entries...',
-                hintStyle: TextStyle(color: Colors.white.withOpacity(0.6)),
-                prefixIcon:
-                    Icon(Icons.search, color: Colors.white.withOpacity(0.8)),
+                hintStyle:
+                    TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+                prefixIcon: Icon(Icons.search,
+                    color: Colors.white.withValues(alpha: 0.8)),
                 suffixIcon: _searchQuery.isNotEmpty
                     ? IconButton(
                         icon: const Icon(Icons.clear, color: Colors.white),
@@ -263,8 +264,8 @@ class _JournalListScreenState extends State<JournalListScreen>
                   ),
                 ],
               ),
-              backgroundColor: Colors.white.withOpacity(0.1),
-              selectedColor: Colors.white.withOpacity(0.3),
+              backgroundColor: Colors.white.withValues(alpha: 0.1),
+              selectedColor: Colors.white.withValues(alpha: 0.3),
               onSelected: (selected) {
                 setState(() => _selectedMood = selected ? mood : 'all');
               },
@@ -281,13 +282,13 @@ class _JournalListScreenState extends State<JournalListScreen>
       child: Container(
         margin: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           borderRadius: BorderRadius.circular(15),
         ),
         child: TabBar(
           controller: _tabController,
           indicator: BoxDecoration(
-            color: Colors.white.withOpacity(0.3),
+            color: Colors.white.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(12),
           ),
           labelColor: Colors.white,
@@ -360,7 +361,7 @@ class _JournalListScreenState extends State<JournalListScreen>
           return Center(
             child: Text(
               'Error loading statistics',
-              style: TextStyle(color: Colors.white.withOpacity(0.8)),
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.8)),
             ),
           );
         }
@@ -402,10 +403,10 @@ class _JournalListScreenState extends State<JournalListScreen>
         child: Container(
           padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -453,10 +454,10 @@ class _JournalListScreenState extends State<JournalListScreen>
             child: Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(15),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.3),
+                  color: Colors.white.withValues(alpha: 0.3),
                   width: 1,
                 ),
               ),
@@ -470,7 +471,7 @@ class _JournalListScreenState extends State<JournalListScreen>
                           margin: const EdgeInsets.only(right: 8),
                           padding: const EdgeInsets.all(6),
                           decoration: BoxDecoration(
-                            color: Colors.amber.withOpacity(0.3),
+                            color: Colors.amber.withValues(alpha: 0.3),
                             shape: BoxShape.circle,
                           ),
                           child: const Icon(Icons.push_pin,
@@ -499,7 +500,7 @@ class _JournalListScreenState extends State<JournalListScreen>
                   Text(
                     entry.content,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                       fontSize: 14,
                     ),
                     maxLines: 2,
@@ -509,34 +510,34 @@ class _JournalListScreenState extends State<JournalListScreen>
                   Row(
                     children: [
                       Icon(Icons.calendar_today,
-                          size: 12, color: Colors.white.withOpacity(0.6)),
+                          size: 12, color: Colors.white.withValues(alpha: 0.6)),
                       const SizedBox(width: 4),
                       Text(
                         DateFormat('MMM dd, yyyy').format(entry.createdAt),
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.6),
+                          color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 12,
                         ),
                       ),
                       const SizedBox(width: 16),
                       Icon(Icons.access_time,
-                          size: 12, color: Colors.white.withOpacity(0.6)),
+                          size: 12, color: Colors.white.withValues(alpha: 0.6)),
                       const SizedBox(width: 4),
                       Text(
                         DateFormat('HH:mm').format(entry.createdAt),
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.6),
+                          color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 12,
                         ),
                       ),
                       const SizedBox(width: 16),
                       Icon(Icons.text_fields,
-                          size: 12, color: Colors.white.withOpacity(0.6)),
+                          size: 12, color: Colors.white.withValues(alpha: 0.6)),
                       const SizedBox(width: 4),
                       Text(
                         '${entry.wordCount} words',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.6),
+                          color: Colors.white.withValues(alpha: 0.6),
                           fontSize: 12,
                         ),
                       ),
@@ -559,13 +560,13 @@ class _JournalListScreenState extends State<JournalListScreen>
           Icon(
             Icons.menu_book_outlined,
             size: 80,
-            color: Colors.white.withOpacity(0.5),
+            color: Colors.white.withValues(alpha: 0.5),
           ),
           const SizedBox(height: 16),
           Text(
             message,
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontSize: 18,
             ),
           ),
@@ -573,7 +574,7 @@ class _JournalListScreenState extends State<JournalListScreen>
           Text(
             'Start writing your study journal!',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
               fontSize: 14,
             ),
           ),
