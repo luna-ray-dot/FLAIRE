@@ -57,7 +57,11 @@ class _AITutorMainScreenState extends State<AITutorMainScreen>
               leading: IconButton(
                 icon: const Icon(Icons.arrow_back),
                 onPressed: () {
-                  Navigator.of(context).pop();
+                  // Navigate back to dashboard
+                  Navigator.of(context).pushNamedAndRemoveUntil(
+                    '/dashboard',
+                    (route) => false,
+                  );
                 },
               ),
               bottom: TabBar(

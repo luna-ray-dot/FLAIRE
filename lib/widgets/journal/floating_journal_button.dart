@@ -21,6 +21,9 @@ class _FloatingJournalButtonState extends State<FloatingJournalButton>
   late Animation<double> _rotationAnimation;
   bool _isExpanded = false;
 
+  // Draggable position
+  Offset _position = const Offset(16, -100); // Start at right: 16, bottom: 100
+
   @override
   void initState() {
     super.initState();
@@ -78,113 +81,129 @@ class _FloatingJournalButtonState extends State<FloatingJournalButton>
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
+    final screenSize = MediaQuery.of(context).size;
 
     return Positioned(
-      right: 16,
-      bottom: 100, // Above bottom navigation
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          // Quick actions (appear when expanded)
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeInOut,
-            height: _isExpanded ? null : 0,
-            child: _isExpanded
-                ? Column(
-                    children: [
-                      // View all entries button
-                      _buildQuickActionButton(
-                        icon: Icons.book_outlined,
-                        label: 'View Diary',
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.purple.shade400,
-                            Colors.blue.shade400,
-                          ],
-                        ),
-                        onTap: _openJournalList,
-                      ),
-                      const SizedBox(height: 12),
-                      // New entry button
-                      _buildQuickActionButton(
-                        icon: Icons.edit_note_outlined,
-                        label: 'New Entry',
-                        gradient: LinearGradient(
-                          colors: [
-                            Colors.orange.shade400,
-                            Colors.pink.shade400,
-                          ],
-                        ),
-                        onTap: _createNewEntry,
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                  )
-                : null,
-          ),
-
-          // Main floating button
-          AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) {
-              return Transform.scale(
-                scale: _scaleAnimation.value,
-                child: Transform.rotate(
-                  angle: _rotationAnimation.value * 2 * 3.14159,
-                  child: GestureDetector(
-                    onTap: _toggleMenu,
-                    child: Container(
-                      width: 60,
-                      height: 60,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        boxShadow: [
-                          BoxShadow(
-                            color: gradientProvider.currentGradient.colors.first
-                                .withOpacity(0.4),
-                            blurRadius: 20,
-                            offset: const Offset(0, 8),
+      left: _position.dx > screenSize.width / 2 ? null : _position.dx,
+      right: _position.dx > screenSize.width / 2
+          ? screenSize.width - _position.dx - 60
+          : null,
+      bottom: -_position.dy,
+      child: GestureDetector(
+        onPanUpdate: (details) {
+          setState(() {
+            _position = Offset(
+              (_position.dx + details.delta.dx).clamp(0, screenSize.width - 60),
+              (_position.dy - details.delta.dy)
+                  .clamp(-screenSize.height + 150, -80),
+            );
+          });
+        },
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            // Quick actions (appear when expanded)
+            AnimatedContainer(
+              duration: const Duration(milliseconds: 300),
+              curve: Curves.easeInOut,
+              height: _isExpanded ? null : 0,
+              child: _isExpanded
+                  ? Column(
+                      children: [
+                        // View all entries button
+                        _buildQuickActionButton(
+                          icon: Icons.book_outlined,
+                          label: 'View Diary',
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.purple.shade400,
+                              Colors.blue.shade400,
+                            ],
                           ),
-                        ],
-                      ),
-                      child: ClipOval(
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                          child: Container(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  Colors.white.withOpacity(0.3),
-                                  Colors.white.withOpacity(0.1),
-                                ],
-                              ),
-                              border: Border.all(
-                                color: Colors.white.withOpacity(0.4),
-                                width: 1.5,
-                              ),
-                              shape: BoxShape.circle,
+                          onTap: _openJournalList,
+                        ),
+                        const SizedBox(height: 12),
+                        // New entry button
+                        _buildQuickActionButton(
+                          icon: Icons.edit_note_outlined,
+                          label: 'New Entry',
+                          gradient: LinearGradient(
+                            colors: [
+                              Colors.orange.shade400,
+                              Colors.pink.shade400,
+                            ],
+                          ),
+                          onTap: _createNewEntry,
+                        ),
+                        const SizedBox(height: 16),
+                      ],
+                    )
+                  : null,
+            ),
+
+            // Main floating button
+            AnimatedBuilder(
+              animation: _controller,
+              builder: (context, child) {
+                return Transform.scale(
+                  scale: _scaleAnimation.value,
+                  child: Transform.rotate(
+                    angle: _rotationAnimation.value * 2 * 3.14159,
+                    child: GestureDetector(
+                      onTap: _toggleMenu,
+                      child: Container(
+                        width: 60,
+                        height: 60,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(
+                              color: gradientProvider
+                                  .currentGradient.colors.first
+                                  .withOpacity(0.4),
+                              blurRadius: 20,
+                              offset: const Offset(0, 8),
                             ),
-                            child: Icon(
-                              _isExpanded
-                                  ? Icons.close_rounded
-                                  : Icons.menu_book_rounded,
-                              color: Colors.white,
-                              size: 28,
+                          ],
+                        ),
+                        child: ClipOval(
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                            child: Container(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Colors.white.withOpacity(0.3),
+                                    Colors.white.withOpacity(0.1),
+                                  ],
+                                ),
+                                border: Border.all(
+                                  color: Colors.white.withOpacity(0.4),
+                                  width: 1.5,
+                                ),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Icon(
+                                _isExpanded
+                                    ? Icons.close_rounded
+                                    : Icons.menu_book_rounded,
+                                color: Colors.white,
+                                size: 28,
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
-          ),
-        ],
+                );
+              },
+            ),
+          ],
+        ),
       ),
     );
   }
