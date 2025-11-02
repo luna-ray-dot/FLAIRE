@@ -97,7 +97,7 @@ dependencies:
   speech_to_text: ^7.0.0
   flutter_tts: ^4.2.3
   record: ^5.2.1
-  flutter_webrtc: ^0.11.7  # WebRTC for voice/video chat
+  flutter_webrtc: ^0.12.3  # WebRTC for voice/video chat (updated for compatibility)
   
   # Translation
   translator: ^1.0.0  # Google Translate API
