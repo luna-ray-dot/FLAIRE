@@ -965,4 +965,57 @@ Return ONLY valid JSON with this structure:
 
     return buffer.toString();
   }
+
+  /// Analyze image using OpenAI Vision API (GPT-4o with vision)
+  /// Supports base64 encoded images
+  Future<String> analyzeImage({
+    required String base64Image,
+    required String prompt,
+    String model = 'gpt-4o',
+    double temperature = 0.7,
+    int maxTokens = 500,
+  }) async {
+    try {
+      final response = await _client.post(
+        Uri.parse('$_baseUrl/chat/completions'),
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $_apiKey',
+        },
+        body: jsonEncode({
+          'model': model,
+          'messages': [
+            {
+              'role': 'user',
+              'content': [
+                {
+                  'type': 'text',
+                  'text': prompt,
+                },
+                {
+                  'type': 'image_url',
+                  'image_url': {
+                    'url': 'data:image/jpeg;base64,$base64Image',
+                  },
+                },
+              ],
+            },
+          ],
+          'max_tokens': maxTokens,
+          'temperature': temperature,
+        }),
+      );
+
+      if (response.statusCode == 200) {
+        final data = jsonDecode(response.body);
+        return data['choices'][0]['message']['content'] as String;
+      } else {
+        throw Exception(
+          'Vision API error: ${response.statusCode} - ${response.body}',
+        );
+      }
+    } catch (e) {
+      throw Exception('Failed to analyze image: $e');
+    }
+  }
 }

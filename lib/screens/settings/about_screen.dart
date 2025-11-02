@@ -8,6 +8,7 @@ import 'package:provider/provider.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/animations/animated_button.dart';
 import '../../utils/logger.dart';
+import '../../utils/theme_helper.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
@@ -53,7 +54,7 @@ class _AboutScreenState extends State<AboutScreen> {
           style: ResponsiveTypography.headline1(context),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         centerTitle: true,
       ),
       body: AnimatedContainer(
@@ -146,9 +147,9 @@ class _AboutScreenState extends State<AboutScreen> {
                   ),
                 ],
               ),
-              child: const Icon(
+              child: Icon(
                 Icons.school,
-                color: Colors.white,
+                color: context.onPrimaryColor,
                 size: 50,
               ),
             )
@@ -661,9 +662,9 @@ class _AboutScreenState extends State<AboutScreen> {
           color: Theme.of(context).colorScheme.primary,
           borderRadius: BorderRadius.circular(8),
         ),
-        child: const Icon(
+        child: Icon(
           Icons.school,
-          color: Colors.white,
+          color: context.onPrimaryColor,
           size: 24,
         ),
       ),

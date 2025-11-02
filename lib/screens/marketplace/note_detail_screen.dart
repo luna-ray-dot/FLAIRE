@@ -7,6 +7,8 @@ import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 import 'pdf_viewer_screen.dart';
 
 /// Note Detail Screen
@@ -120,7 +122,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         SnackBar(
           content: Text(
               'Insufficient LP! Need ${widget.note.priceLP - wallet.balance} more LP'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppTheme.errorColor,
         ),
       );
       return;
@@ -146,9 +148,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Note unlocked successfully! 🎉'),
-            backgroundColor: Colors.green,
+          SnackBar(
+            content: const Text('Note unlocked successfully! 🎉'),
+            backgroundColor: AppTheme.successColor,
           ),
         );
         Navigator.of(context).pop(true); // Return true to indicate purchase
@@ -159,7 +161,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to unlock note: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }
@@ -216,10 +218,10 @@ ${widget.note.description}
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
+          SnackBar(
+            content: const Text(
                 'Report submitted. Thank you for keeping FLAIRE safe! 🛡️'),
-            backgroundColor: Colors.green,
+            backgroundColor: AppTheme.successColor,
           ),
         );
       }
@@ -229,7 +231,7 @@ ${widget.note.description}
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed to submit report: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }
@@ -239,22 +241,22 @@ ${widget.note.description}
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: Icon(Icons.arrow_back, color: context.overlayIconColor),
           onPressed: () => Navigator.of(context).pop(),
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.share, color: Colors.white),
+            icon: Icon(Icons.share, color: context.overlayIconColor),
             onPressed: _shareNote,
           ),
           IconButton(
-            icon: const Icon(Icons.flag_outlined, color: Colors.white),
+            icon: Icon(Icons.flag_outlined, color: context.overlayIconColor),
             onPressed: _reportNote,
           ),
         ],
@@ -268,9 +270,9 @@ ${widget.note.description}
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.deepPurple.withValues(alpha: 0.3),
-                  Colors.black,
-                  Colors.black,
+                  Theme.of(context).primaryColor.withValues(alpha: 0.3),
+                  Theme.of(context).scaffoldBackgroundColor,
+                  Theme.of(context).scaffoldBackgroundColor,
                 ],
               ),
             ),
@@ -292,16 +294,20 @@ ${widget.note.description}
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
                             colors: [
-                              Colors.deepPurple.withValues(alpha: 0.3),
-                              Colors.blue.withValues(alpha: 0.2),
-                              Colors.purple.withValues(alpha: 0.3),
+                              Theme.of(context)
+                                  .primaryColor
+                                  .withValues(alpha: 0.3),
+                              context.infoColor.withValues(alpha: 0.2),
+                              Theme.of(context)
+                                  .primaryColor
+                                  .withValues(alpha: 0.3),
                             ],
                           ),
                         ),
                         child: BackdropFilter(
                           filter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
                           child: Container(
-                            color: Colors.white.withValues(alpha: 0.05),
+                            color: context.surfaceColor.withValues(alpha: 0.05),
                             child: Center(
                               child: Column(
                                 mainAxisAlignment: MainAxisAlignment.center,
@@ -309,19 +315,19 @@ ${widget.note.description}
                                   Container(
                                     padding: const EdgeInsets.all(20),
                                     decoration: BoxDecoration(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.1),
+                                      color: context.surfaceColor
+                                          .withValues(alpha: 0.1),
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.3),
+                                        color: context.dividerColor
+                                            .withValues(alpha: 0.3),
                                         width: 2,
                                       ),
                                     ),
-                                    child: const Icon(
+                                    child: Icon(
                                       Icons.description,
                                       size: 60,
-                                      color: Colors.white70,
+                                      color: context.iconSecondary,
                                     ),
                                   ),
                                   const SizedBox(height: 20),
@@ -331,19 +337,19 @@ ${widget.note.description}
                                       vertical: 8,
                                     ),
                                     decoration: BoxDecoration(
-                                      color:
-                                          Colors.black.withValues(alpha: 0.3),
+                                      color: context.surfaceColor
+                                          .withValues(alpha: 0.3),
                                       borderRadius: BorderRadius.circular(20),
                                       border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.2),
+                                        color: context.dividerColor
+                                            .withValues(alpha: 0.2),
                                       ),
                                     ),
                                     child: Text(
                                       '${widget.note.pageCount} Pages • ${(widget.note.fileSize / 1024 / 1024).toStringAsFixed(1)} MB',
                                       style: TextStyle(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.9),
+                                        color: context.textPrimary
+                                            .withValues(alpha: 0.9),
                                         fontSize: 14,
                                         fontWeight: FontWeight.w500,
                                       ),
@@ -353,8 +359,8 @@ ${widget.note.description}
                                   Text(
                                     'PDF Document',
                                     style: TextStyle(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.6),
+                                      color: context.textSecondary
+                                          .withValues(alpha: 0.6),
                                       fontSize: 12,
                                     ),
                                   ),
@@ -385,8 +391,8 @@ ${widget.note.description}
                       // Title
                       Text(
                         widget.note.title,
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: context.textPrimary,
                           fontSize: 28,
                           fontWeight: FontWeight.bold,
                         ),
@@ -399,11 +405,11 @@ ${widget.note.description}
                           CircleAvatar(
                             radius: 20,
                             backgroundColor:
-                                Colors.white.withValues(alpha: 0.2),
+                                context.surfaceColor.withValues(alpha: 0.2),
                             child: Text(
                               widget.note.creatorName[0].toUpperCase(),
-                              style: const TextStyle(
-                                color: Colors.white,
+                              style: TextStyle(
+                                color: context.textPrimary,
                                 fontSize: 18,
                                 fontWeight: FontWeight.bold,
                               ),
@@ -416,8 +422,8 @@ ${widget.note.description}
                               children: [
                                 Text(
                                   widget.note.creatorName,
-                                  style: const TextStyle(
-                                    color: Colors.white,
+                                  style: TextStyle(
+                                    color: context.textPrimary,
                                     fontSize: 16,
                                     fontWeight: FontWeight.w600,
                                   ),
@@ -425,7 +431,8 @@ ${widget.note.description}
                                 Text(
                                   'Created ${_formatDate(widget.note.publishedAt)}',
                                   style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.6),
+                                    color: context.textSecondary
+                                        .withValues(alpha: 0.6),
                                     fontSize: 12,
                                   ),
                                 ),
@@ -443,21 +450,21 @@ ${widget.note.description}
                             Icons.star,
                             widget.note.avgRating.toStringAsFixed(1),
                             '${widget.note.ratingCount} ratings',
-                            Colors.amber,
+                            context.warningColor,
                           ),
                           const SizedBox(width: 12),
                           _buildStatChip(
                             Icons.lock_open_outlined,
                             '${widget.note.unlockCount}',
                             'unlocks',
-                            Colors.blue,
+                            context.infoColor,
                           ),
                           const SizedBox(width: 12),
                           _buildStatChip(
                             Icons.description_outlined,
                             '${widget.note.pageCount}',
                             'pages',
-                            Colors.green,
+                            AppTheme.successColor,
                           ),
                         ],
                       ),
@@ -468,18 +475,18 @@ ${widget.note.description}
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          _buildTag(widget.note.subject, Colors.blue),
-                          ...widget.note.tags
-                              .map((tag) => _buildTag(tag, Colors.purple)),
+                          _buildTag(widget.note.subject, context.infoColor),
+                          ...widget.note.tags.map((tag) =>
+                              _buildTag(tag, Theme.of(context).primaryColor)),
                         ],
                       ),
                       const SizedBox(height: 24),
 
                       // Description
-                      const Text(
+                      Text(
                         'Description',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: context.textPrimary,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -488,7 +495,7 @@ ${widget.note.description}
                       Text(
                         widget.note.description,
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.8),
+                          color: context.textPrimary.withValues(alpha: 0.8),
                           fontSize: 15,
                           height: 1.5,
                         ),
@@ -497,10 +504,10 @@ ${widget.note.description}
 
                       // Quality Metrics
                       if (widget.note.aiAnalysis.isNotEmpty) ...[
-                        const Text(
+                        Text(
                           'AI Quality Analysis',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: context.textPrimary,
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
@@ -514,10 +521,10 @@ ${widget.note.description}
                       Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          const Text(
+                          Text(
                             'Ratings & Reviews',
                             style: TextStyle(
-                              color: Colors.white,
+                              color: context.textPrimary,
                               fontSize: 18,
                               fontWeight: FontWeight.bold,
                             ),
@@ -525,7 +532,8 @@ ${widget.note.description}
                           Text(
                             '${widget.note.ratingCount} reviews',
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.6),
+                              color:
+                                  context.textSecondary.withValues(alpha: 0.6),
                               fontSize: 14,
                             ),
                           ),
@@ -555,7 +563,8 @@ ${widget.note.description}
                               'No reviews yet. Be the first to review!',
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.6),
+                                color: context.textSecondary
+                                    .withValues(alpha: 0.6),
                               ),
                             ),
                           ),
@@ -590,11 +599,11 @@ ${widget.note.description}
     Color color;
 
     if (score >= 80) {
-      color = Colors.green;
+      color = AppTheme.successColor;
     } else if (score >= 60) {
-      color = Colors.orange;
+      color = context.warningColor;
     } else {
-      color = Colors.red;
+      color = AppTheme.errorColor;
     }
 
     return ClipRRect(
@@ -648,7 +657,7 @@ ${widget.note.description}
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: context.surfaceColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(color: color.withValues(alpha: 0.3)),
           ),
@@ -672,7 +681,7 @@ ${widget.note.description}
               Text(
                 label,
                 style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6),
+                  color: context.textSecondary.withValues(alpha: 0.6),
                   fontSize: 11,
                 ),
               ),
@@ -723,11 +732,11 @@ ${widget.note.description}
     Color color;
 
     if (percentage >= 80) {
-      color = Colors.green;
+      color = AppTheme.successColor;
     } else if (percentage >= 60) {
-      color = Colors.orange;
+      color = context.warningColor;
     } else {
-      color = Colors.red;
+      color = AppTheme.errorColor;
     }
 
     return Column(
@@ -739,7 +748,7 @@ ${widget.note.description}
             Text(
               label,
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.8),
+                color: context.textPrimary.withValues(alpha: 0.8),
                 fontSize: 14,
               ),
             ),
@@ -758,7 +767,7 @@ ${widget.note.description}
           borderRadius: BorderRadius.circular(8),
           child: LinearProgressIndicator(
             value: value,
-            backgroundColor: Colors.white.withValues(alpha: 0.1),
+            backgroundColor: context.surfaceColor.withValues(alpha: 0.1),
             valueColor: AlwaysStoppedAnimation(color),
             minHeight: 8,
           ),
@@ -777,9 +786,10 @@ ${widget.note.description}
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
+              color: context.surfaceColor.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              border: Border.all(
+                  color: context.dividerColor.withValues(alpha: 0.1)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -788,11 +798,12 @@ ${widget.note.description}
                   children: [
                     CircleAvatar(
                       radius: 16,
-                      backgroundColor: Colors.white.withValues(alpha: 0.2),
+                      backgroundColor:
+                          context.surfaceColor.withValues(alpha: 0.2),
                       child: Text(
                         rating.userName[0].toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: context.textPrimary,
                           fontSize: 14,
                         ),
                       ),
@@ -804,8 +815,8 @@ ${widget.note.description}
                         children: [
                           Text(
                             rating.userName,
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: context.textPrimary,
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
                             ),
@@ -813,7 +824,8 @@ ${widget.note.description}
                           Text(
                             _formatDate(rating.createdAt),
                             style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.5),
+                              color:
+                                  context.textSecondary.withValues(alpha: 0.5),
                               fontSize: 11,
                             ),
                           ),
@@ -827,7 +839,7 @@ ${widget.note.description}
                               ? Icons.star
                               : Icons.star_border,
                           size: 16,
-                          color: Colors.amber,
+                          color: context.warningColor,
                         );
                       }),
                     ),
@@ -838,7 +850,7 @@ ${widget.note.description}
                   Text(
                     rating.review!,
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
+                      color: context.textPrimary.withValues(alpha: 0.8),
                       fontSize: 13,
                       height: 1.4,
                     ),
@@ -864,12 +876,13 @@ ${widget.note.description}
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                Colors.black.withValues(alpha: 0.7),
-                Colors.black.withValues(alpha: 0.9),
+                context.surfaceColor.withValues(alpha: 0.7),
+                context.surfaceColor.withValues(alpha: 0.9),
               ],
             ),
             border: Border(
-              top: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+              top: BorderSide(
+                  color: context.dividerColor.withValues(alpha: 0.2)),
             ),
           ),
           child: SafeArea(
@@ -886,16 +899,16 @@ ${widget.note.description}
     return ElevatedButton(
       onPressed: _viewPDF,
       style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.green,
+        backgroundColor: AppTheme.successColor,
         padding: const EdgeInsets.symmetric(vertical: 16),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
         ),
         elevation: 0,
       ),
-      child: Row(
+      child: const Row(
         mainAxisAlignment: MainAxisAlignment.center,
-        children: const [
+        children: [
           Icon(Icons.picture_as_pdf, size: 24),
           SizedBox(width: 12),
           Text(
@@ -923,18 +936,18 @@ ${widget.note.description}
             Text(
               'Price',
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.6),
+                color: context.textSecondary.withValues(alpha: 0.6),
                 fontSize: 12,
               ),
             ),
             Row(
               children: [
-                const Icon(Icons.stars, color: Colors.amber, size: 20),
+                Icon(Icons.stars, color: context.warningColor, size: 20),
                 const SizedBox(width: 6),
                 Text(
                   '${widget.note.priceLP} LP',
-                  style: const TextStyle(
-                    color: Colors.amber,
+                  style: TextStyle(
+                    color: context.warningColor,
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
                   ),
@@ -950,7 +963,7 @@ ${widget.note.description}
           child: ElevatedButton(
             onPressed: _isUnlocking ? null : _unlockNote,
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.blue,
+              backgroundColor: context.infoColor,
               padding: const EdgeInsets.symmetric(vertical: 16),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
@@ -958,17 +971,18 @@ ${widget.note.description}
               elevation: 0,
             ),
             child: _isUnlocking
-                ? const SizedBox(
+                ? SizedBox(
                     height: 20,
                     width: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation(Colors.white),
+                      valueColor:
+                          AlwaysStoppedAnimation(context.onPrimaryColor),
                     ),
                   )
-                : Row(
+                : const Row(
                     mainAxisAlignment: MainAxisAlignment.center,
-                    children: const [
+                    children: [
                       Icon(Icons.lock_open, size: 20),
                       SizedBox(width: 8),
                       Text(
@@ -988,11 +1002,11 @@ ${widget.note.description}
 
   Widget _buildPurchaseDialog(int currentBalance) {
     return AlertDialog(
-      backgroundColor: Colors.grey[900],
+      backgroundColor: context.surfaceColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      title: const Text(
+      title: Text(
         'Confirm Purchase',
-        style: TextStyle(color: Colors.white),
+        style: TextStyle(color: context.textPrimary),
       ),
       content: Column(
         mainAxisSize: MainAxisSize.min,
@@ -1000,23 +1014,25 @@ ${widget.note.description}
         children: [
           Text(
             'Note: ${widget.note.title}',
-            style: const TextStyle(
-                color: Colors.white, fontWeight: FontWeight.bold),
+            style: TextStyle(
+                color: context.textPrimary, fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Price:',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
+                  style: TextStyle(
+                      color: context.textSecondary.withValues(alpha: 0.7))),
               Row(
                 children: [
-                  const Icon(Icons.stars, color: Colors.amber, size: 16),
+                  Icon(Icons.stars, color: context.warningColor, size: 16),
                   const SizedBox(width: 4),
                   Text(
                     '${widget.note.priceLP} LP',
-                    style: const TextStyle(
-                        color: Colors.amber, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: context.warningColor,
+                        fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -1027,34 +1043,38 @@ ${widget.note.description}
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('Your Balance:',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
+                  style: TextStyle(
+                      color: context.textSecondary.withValues(alpha: 0.7))),
               Row(
                 children: [
-                  const Icon(Icons.stars, color: Colors.amber, size: 16),
+                  Icon(Icons.stars, color: context.warningColor, size: 16),
                   const SizedBox(width: 4),
                   Text(
                     '$currentBalance LP',
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: context.textPrimary,
+                        fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
             ],
           ),
-          const Divider(color: Colors.white24, height: 24),
+          Divider(color: context.dividerColor, height: 24),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text('After Purchase:',
-                  style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
+                  style: TextStyle(
+                      color: context.textSecondary.withValues(alpha: 0.7))),
               Row(
                 children: [
-                  const Icon(Icons.stars, color: Colors.green, size: 16),
+                  Icon(Icons.stars, color: AppTheme.successColor, size: 16),
                   const SizedBox(width: 4),
                   Text(
                     '${currentBalance - widget.note.priceLP} LP',
-                    style: const TextStyle(
-                        color: Colors.green, fontWeight: FontWeight.bold),
+                    style: TextStyle(
+                        color: AppTheme.successColor,
+                        fontWeight: FontWeight.bold),
                   ),
                 ],
               ),
@@ -1066,12 +1086,13 @@ ${widget.note.description}
         TextButton(
           onPressed: () => Navigator.of(context).pop(false),
           child: Text('Cancel',
-              style: TextStyle(color: Colors.white.withValues(alpha: 0.6))),
+              style: TextStyle(
+                  color: context.textSecondary.withValues(alpha: 0.6))),
         ),
         ElevatedButton(
           onPressed: () => Navigator.of(context).pop(true),
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.blue,
+            backgroundColor: context.infoColor,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
           ),
@@ -1096,12 +1117,12 @@ ${widget.note.description}
     return StatefulBuilder(
       builder: (context, setState) {
         return AlertDialog(
-          backgroundColor: Colors.grey[900],
+          backgroundColor: context.surfaceColor,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-          title: const Text(
+          title: Text(
             'Report Note',
-            style: TextStyle(color: Colors.white),
+            style: TextStyle(color: context.textPrimary),
           ),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1109,7 +1130,8 @@ ${widget.note.description}
             children: [
               Text(
                 'Why are you reporting this note?',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                style: TextStyle(
+                    color: context.textSecondary.withValues(alpha: 0.7)),
               ),
               const SizedBox(height: 16),
               ...reasons.map((reason) {
@@ -1124,12 +1146,12 @@ ${widget.note.description}
                     margin: const EdgeInsets.only(bottom: 8),
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? Colors.red.withValues(alpha: 0.2)
+                          ? AppTheme.errorColor.withValues(alpha: 0.2)
                           : Colors.transparent,
                       border: Border.all(
                         color: isSelected
-                            ? Colors.red
-                            : Colors.white.withValues(alpha: 0.2),
+                            ? AppTheme.errorColor
+                            : context.dividerColor.withValues(alpha: 0.2),
                         width: isSelected ? 2 : 1,
                       ),
                       borderRadius: BorderRadius.circular(8),
@@ -1143,8 +1165,8 @@ ${widget.note.description}
                             shape: BoxShape.circle,
                             border: Border.all(
                               color: isSelected
-                                  ? Colors.red
-                                  : Colors.white.withValues(alpha: 0.5),
+                                  ? AppTheme.errorColor
+                                  : context.dividerColor.withValues(alpha: 0.5),
                               width: 2,
                             ),
                           ),
@@ -1153,9 +1175,9 @@ ${widget.note.description}
                                   child: Container(
                                     width: 10,
                                     height: 10,
-                                    decoration: const BoxDecoration(
+                                    decoration: BoxDecoration(
                                       shape: BoxShape.circle,
-                                      color: Colors.red,
+                                      color: AppTheme.errorColor,
                                     ),
                                   ),
                                 )
@@ -1167,8 +1189,8 @@ ${widget.note.description}
                             reason,
                             style: TextStyle(
                               color: isSelected
-                                  ? Colors.white
-                                  : Colors.white.withValues(alpha: 0.9),
+                                  ? context.textPrimary
+                                  : context.textPrimary.withValues(alpha: 0.9),
                               fontWeight: isSelected
                                   ? FontWeight.bold
                                   : FontWeight.normal,
@@ -1187,7 +1209,8 @@ ${widget.note.description}
               onPressed: () => Navigator.of(context).pop(null),
               child: Text(
                 'Cancel',
-                style: TextStyle(color: Colors.white.withValues(alpha: 0.6)),
+                style: TextStyle(
+                    color: context.textSecondary.withValues(alpha: 0.6)),
               ),
             ),
             ElevatedButton(
@@ -1195,8 +1218,8 @@ ${widget.note.description}
                   ? null
                   : () => Navigator.of(context).pop(selectedReason),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.red,
-                disabledBackgroundColor: Colors.grey,
+                backgroundColor: AppTheme.errorColor,
+                disabledBackgroundColor: context.dividerColor,
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),

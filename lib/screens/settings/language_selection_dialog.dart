@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
 import '../../config/responsive_typography.dart';
 
@@ -197,7 +198,7 @@ class _LanguageSelectionDialogState extends State<LanguageSelectionDialog> {
           SnackBar(
             content:
                 Text('Language changed to ${_getLanguageName(languageCode)}'),
-            backgroundColor: Colors.green,
+            backgroundColor: AppTheme.successColor,
           ),
         );
       }
@@ -209,7 +210,7 @@ class _LanguageSelectionDialogState extends State<LanguageSelectionDialog> {
         messenger.showSnackBar(
           SnackBar(
             content: Text('Error saving language: ${e.toString()}'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }

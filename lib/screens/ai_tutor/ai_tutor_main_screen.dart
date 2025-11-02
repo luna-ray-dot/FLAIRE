@@ -4,6 +4,7 @@ import 'ai_tutor_chat_screen.dart';
 import 'ai_tutor_history_screen.dart';
 import 'ai_tutor_settings_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
 
@@ -41,7 +42,7 @@ class _AITutorMainScreenState extends State<AITutorMainScreen>
           style: ResponsiveTypography.headline2(context),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         bottom: TabBar(
           controller: _tabController,
           tabs: const [

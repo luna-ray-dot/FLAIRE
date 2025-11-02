@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flaire/services/free_voice_chat_service.dart';
 import 'package:flaire/widgets/animated_waveform.dart';
 import 'package:flaire/utils/logger.dart';
+import 'package:flaire/theme/app_theme.dart';
+import 'package:flaire/utils/theme_helper.dart';
 
 /// AI Voice Chat Screen with Animated Waveforms
 /// Uses FREE architecture:
@@ -98,13 +100,13 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.purple.withValues(alpha: 0.2),
-            Colors.blue.withValues(alpha: 0.1),
+            AppTheme.primaryColor.withValues(alpha: 0.2),
+            context.infoColor.withValues(alpha: 0.1),
           ],
         ),
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: context.dividerColor,
             width: 1,
           ),
         ),
@@ -112,7 +114,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            icon: Icon(Icons.arrow_back, color: context.overlayIconColor),
             onPressed: () => Navigator.pop(context),
           ),
           const SizedBox(width: 12),
@@ -120,28 +122,28 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               gradient: LinearGradient(
-                colors: [Colors.purple, Colors.blue],
+                colors: [AppTheme.primaryColor, context.infoColor],
               ),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.purple.withValues(alpha: 0.5),
+                  color: AppTheme.primaryColor.withValues(alpha: 0.5),
                   blurRadius: 15,
                   spreadRadius: 2,
                 ),
               ],
             ),
-            child: const Icon(Icons.record_voice_over, color: Colors.white),
+            child: Icon(Icons.record_voice_over, color: context.onPrimaryColor),
           ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'AI Voice Assistant',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: context.overlayTextColor,
                     fontSize: 20,
                     fontWeight: FontWeight.bold,
                   ),
@@ -153,13 +155,16 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: _isInitialized ? Colors.green : Colors.orange,
+                        color: _isInitialized
+                            ? AppTheme.successColor
+                            : context.warningColor,
                         shape: BoxShape.circle,
                         boxShadow: [
                           BoxShadow(
-                            color:
-                                (_isInitialized ? Colors.green : Colors.orange)
-                                    .withValues(alpha: 0.5),
+                            color: (_isInitialized
+                                    ? AppTheme.successColor
+                                    : context.warningColor)
+                                .withValues(alpha: 0.5),
                             blurRadius: 8,
                             spreadRadius: 2,
                           ),
@@ -170,7 +175,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                     Text(
                       _status,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: context.overlayTextColor.withValues(alpha: 0.7),
                         fontSize: 14,
                       ),
                     ),
@@ -189,17 +194,17 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: context.dividerColor,
             width: 1,
           ),
         ),
       ),
       child: TabBar(
         controller: _tabController,
-        indicatorColor: Colors.purple,
+        indicatorColor: AppTheme.primaryColor,
         indicatorWeight: 3,
-        labelColor: Colors.white,
-        unselectedLabelColor: Colors.white.withValues(alpha: 0.5),
+        labelColor: context.overlayTextColor,
+        unselectedLabelColor: context.overlayTextColor.withValues(alpha: 0.5),
         tabs: const [
           Tab(
             icon: Icon(Icons.mic),
@@ -240,23 +245,23 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.purple.withValues(alpha: 0.3),
-                  Colors.blue.withValues(alpha: 0.3),
+                  AppTheme.primaryColor.withValues(alpha: 0.3),
+                  context.infoColor.withValues(alpha: 0.3),
                 ],
               ),
               shape: BoxShape.circle,
             ),
-            child: const Icon(
+            child: Icon(
               Icons.mic_none,
               size: 80,
-              color: Colors.white,
+              color: context.overlayIconColor,
             ),
           ),
           const SizedBox(height: 30),
           Text(
             'Tap to start talking',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.9),
+              color: context.overlayTextColor.withValues(alpha: 0.9),
               fontSize: 24,
               fontWeight: FontWeight.bold,
             ),
@@ -266,7 +271,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             'Your voice will be converted to text\nand sent to AI for response',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6),
+              color: context.overlayTextColor.withValues(alpha: 0.6),
               fontSize: 14,
             ),
           ),
@@ -289,10 +294,10 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
       margin: const EdgeInsets.symmetric(horizontal: 40),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.05),
+        color: context.surfaceColor.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.1),
+          color: context.dividerColor,
           width: 1,
         ),
       ),
@@ -311,7 +316,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                   child: Text(
                     feature.substring(feature.indexOf(' ') + 1),
                     style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.8),
+                      color: context.overlayTextColor.withValues(alpha: 0.8),
                       fontSize: 14,
                     ),
                   ),
@@ -352,18 +357,19 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             colors: isUser
                 ? [const Color(0xFF6366F1), const Color(0xFF8B5CF6)]
                 : [
-                    Colors.white.withValues(alpha: 0.1),
-                    Colors.white.withValues(alpha: 0.05)
+                    context.surfaceColor.withValues(alpha: 0.1),
+                    context.surfaceColor.withValues(alpha: 0.05)
                   ],
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: Colors.white.withValues(alpha: isUser ? 0.3 : 0.1),
+            color: context.dividerColor.withValues(alpha: isUser ? 0.3 : 0.1),
             width: 1,
           ),
           boxShadow: [
             BoxShadow(
-              color: (isUser ? Colors.purple : Colors.blue).withValues(alpha: 0.2),
+              color: (isUser ? AppTheme.primaryColor : context.infoColor)
+                  .withValues(alpha: 0.2),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -378,13 +384,13 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                 Icon(
                   isUser ? Icons.person : Icons.smart_toy,
                   size: 16,
-                  color: Colors.white.withValues(alpha: 0.8),
+                  color: context.overlayIconColor.withValues(alpha: 0.8),
                 ),
                 const SizedBox(width: 8),
                 Text(
                   isUser ? 'You' : 'AI',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.8),
+                    color: context.overlayTextColor.withValues(alpha: 0.8),
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -394,8 +400,8 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             const SizedBox(height: 8),
             Text(
               message.text,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: context.overlayTextColor,
                 fontSize: 15,
               ),
             ),
@@ -403,7 +409,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             Text(
               _formatTime(message.timestamp),
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: context.overlayTextColor.withValues(alpha: 0.5),
                 fontSize: 11,
               ),
             ),
@@ -420,7 +426,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
         color: Colors.black.withValues(alpha: 0.3),
         border: Border(
           top: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: context.dividerColor,
             width: 1,
           ),
         ),
@@ -432,7 +438,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             children: [
               CircularWaveformIndicator(
                 levelStream: _voiceService.inputLevelStream,
-                color: Colors.green,
+                color: AppTheme.successColor,
                 size: 60,
               ),
               const SizedBox(width: 16),
@@ -443,14 +449,14 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                     Text(
                       'Your Voice',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: context.overlayTextColor.withValues(alpha: 0.7),
                         fontSize: 12,
                       ),
                     ),
                     const SizedBox(height: 8),
                     AnimatedWaveform(
                       waveformStream: _voiceService.inputWaveformStream,
-                      color: Colors.green,
+                      color: AppTheme.successColor,
                       height: 60,
                       isActive: _voiceService.isListening,
                     ),
@@ -465,7 +471,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
             children: [
               CircularWaveformIndicator(
                 levelStream: _voiceService.outputLevelStream,
-                color: Colors.purple,
+                color: AppTheme.primaryColor,
                 size: 60,
               ),
               const SizedBox(width: 16),
@@ -476,14 +482,14 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                     Text(
                       'AI Response',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: context.overlayTextColor.withValues(alpha: 0.7),
                         fontSize: 12,
                       ),
                     ),
                     const SizedBox(height: 8),
                     AnimatedWaveform(
                       waveformStream: _voiceService.outputWaveformStream,
-                      color: Colors.purple,
+                      color: AppTheme.primaryColor,
                       height: 60,
                       isActive: _voiceService.isSpeaking,
                     ),
@@ -514,20 +520,20 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
           _buildActionButton(
             icon: Icons.mic,
             label: 'Talk',
-            color: Colors.green,
+            color: AppTheme.successColor,
             onPressed: _startVoiceChat,
             isLoading: _voiceService.isListening,
           ),
           _buildActionButton(
             icon: Icons.stop,
             label: 'Stop',
-            color: Colors.red,
+            color: AppTheme.errorColor,
             onPressed: _stopAll,
           ),
           _buildActionButton(
             icon: Icons.delete_outline,
             label: 'Clear',
-            color: Colors.orange,
+            color: context.warningColor,
             onPressed: _clearMessages,
           ),
         ],
@@ -567,15 +573,16 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      valueColor:
+                          AlwaysStoppedAnimation<Color>(context.onPrimaryColor),
                     ),
                   )
-                : Icon(icon, color: Colors.white),
+                : Icon(icon, color: context.onPrimaryColor),
             const SizedBox(width: 8),
             Text(
               label,
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: context.onPrimaryColor,
                 fontWeight: FontWeight.w600,
               ),
             ),
@@ -593,13 +600,13 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
           Icon(
             Icons.history,
             size: 80,
-            color: Colors.white.withValues(alpha: 0.3),
+            color: context.overlayIconColor.withValues(alpha: 0.3),
           ),
           const SizedBox(height: 20),
           Text(
             'Chat History',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.7),
+              color: context.overlayTextColor.withValues(alpha: 0.7),
               fontSize: 20,
             ),
           ),
@@ -607,7 +614,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
           Text(
             'Your conversation history will appear here',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: context.overlayTextColor.withValues(alpha: 0.5),
               fontSize: 14,
             ),
           ),
@@ -624,25 +631,25 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
           title: 'Free AI Model',
           subtitle: 'Hugging Face Mistral-7B',
           icon: Icons.psychology,
-          color: Colors.purple,
+          color: AppTheme.primaryColor,
         ),
         _buildSettingCard(
           title: 'Speech Recognition',
           subtitle: 'Local device processing',
           icon: Icons.mic,
-          color: Colors.green,
+          color: AppTheme.successColor,
         ),
         _buildSettingCard(
           title: 'Text-to-Speech',
           subtitle: 'Flutter TTS engine',
           icon: Icons.volume_up,
-          color: Colors.blue,
+          color: context.infoColor,
         ),
         _buildSettingCard(
           title: 'Cost',
           subtitle: '100% Free! No API costs',
           icon: Icons.attach_money,
-          color: Colors.orange,
+          color: context.warningColor,
         ),
       ],
     );
@@ -666,7 +673,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
         ),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.1),
+          color: context.dividerColor,
           width: 1,
         ),
       ),
@@ -678,7 +685,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
               color: color.withValues(alpha: 0.3),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: Icon(icon, color: Colors.white, size: 24),
+            child: Icon(icon, color: context.overlayIconColor, size: 24),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -687,8 +694,8 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
               children: [
                 Text(
                   title,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.overlayTextColor,
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
                   ),
@@ -697,7 +704,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
                 Text(
                   subtitle,
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
+                    color: context.overlayTextColor.withValues(alpha: 0.6),
                     fontSize: 13,
                   ),
                 ),
@@ -780,7 +787,7 @@ class _AIVoiceChatScreenState extends State<AIVoiceChatScreen>
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(message),
-        backgroundColor: Colors.purple,
+        backgroundColor: AppTheme.primaryColor,
         behavior: SnackBarBehavior.floating,
       ),
     );

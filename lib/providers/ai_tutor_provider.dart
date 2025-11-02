@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:io';
+import 'dart:convert';
 import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
 import '../models/group_message.dart';
@@ -43,6 +45,9 @@ class AITutorProvider extends ChangeNotifier {
   List<ChatConversation> get conversations => _conversations;
   bool get isLoading => _isLoading;
   String get currentConversationId => _currentConversationId;
+
+  // Expose ChatGPT service for advanced use cases (like voice chat)
+  ChatGPTServiceV2 get chatGPTService => _chatGPTService;
 
   // Settings getters
   bool get isDarkMode => _isDarkMode;
@@ -304,6 +309,95 @@ class AITutorProvider extends ChangeNotifier {
     return _messages
         .where((msg) => msg.conversationId == conversationId)
         .toList();
+  }
+
+  // Send image with AI analysis
+  Future<void> sendImageWithAnalysis(
+    String conversationId,
+    String imagePath,
+    String fileName,
+  ) async {
+    if (_currentUserId == null) return;
+
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      // Add user message with image
+      final userMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.user,
+        content: 'Uploaded image: $fileName',
+        type: MessageType.image,
+        timestamp: DateTime.now(),
+        imagePath: imagePath,
+      );
+
+      _messages.add(userMessage);
+      notifyListeners();
+
+      // Convert image to base64
+      final imageFile = File(imagePath);
+      final imageBytes = await imageFile.readAsBytes();
+      final base64Image = base64Encode(imageBytes);
+
+      // Analyze image using OpenAI Vision API
+      final analysisText = await _chatGPTService.analyzeImage(
+        base64Image: base64Image,
+        prompt: '''Analyze this image in the context of learning and studying. 
+        
+Please provide:
+1. A description of what you see
+2. Any text visible in the image (OCR)
+3. Educational content or concepts shown
+4. How this relates to studying/learning
+5. Suggestions for using this in study materials
+
+Be detailed and helpful for a student trying to learn from this image.''',
+        model: 'gpt-4o', // Vision-capable model
+        temperature: 0.7,
+        maxTokens: 800,
+      );
+
+      // Add AI analysis message
+      final aiMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: analysisText,
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+
+      _messages.add(aiMessage);
+
+      // Save to Firestore if enabled
+      if (_saveChatHistory) {
+        await _saveMessage(userMessage);
+        await _saveMessage(aiMessage);
+      }
+
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error analyzing image: $e');
+
+      // Add error message
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content:
+            'Sorry, I couldn\'t analyze this image. Error: ${e.toString()}\n\nPlease try again or upload a different image.',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(errorMessage);
+      notifyListeners();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
   }
 
   // Regenerate response

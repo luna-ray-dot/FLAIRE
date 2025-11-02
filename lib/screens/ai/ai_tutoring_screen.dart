@@ -8,6 +8,8 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../services/advanced_ai_service.dart';
 import '../../services/message_operations_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/loading_widget.dart';
 import '../../widgets/ui/error_widget.dart';
@@ -78,15 +80,15 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
           'AI Tutoring',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
-            icon: const Icon(Icons.history, color: Colors.white),
+            icon: Icon(Icons.history, color: context.overlayIconColor),
             onPressed: _showHistoryDialog,
           ),
         ],
@@ -257,13 +259,13 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
           Icon(
             Icons.school_outlined,
             size: 80,
-            color: Colors.grey[400],
+            color: context.iconSecondary,
           ),
           const SizedBox(height: 16),
           Text(
             'Start Learning with AI',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.grey[600],
+                  color: context.textPrimary,
                 ),
           ),
           const SizedBox(height: 8),
@@ -271,7 +273,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
             'Ask your AI tutor any question to get personalized help and explanations',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey[500],
+                  color: context.textSecondary,
                 ),
           ),
           const SizedBox(height: 24),
@@ -333,7 +335,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                             Text(
                               '(edited)',
                               style: TextStyle(
-                                color: Colors.grey.withValues(alpha: 0.6),
+                                color: context.textTertiary,
                                 fontSize: 11,
                                 fontStyle: FontStyle.italic,
                               ),
@@ -381,10 +383,10 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 CircleAvatar(
-                  backgroundColor: Colors.blue.withValues(alpha: 0.1),
-                  child: const Icon(
+                  backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+                  child: Icon(
                     Icons.smart_toy,
-                    color: Colors.blue,
+                    color: AppTheme.primaryColor,
                   ),
                 ),
                 const SizedBox(width: 12),
@@ -436,10 +438,10 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.blue.withValues(alpha: 0.05),
+                            color: context.infoColor.withValues(alpha: 0.05),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: Colors.blue.withValues(alpha: 0.2),
+                              color: context.infoColor.withValues(alpha: 0.2),
                             ),
                           ),
                           child: Column(
@@ -452,7 +454,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                                     .titleSmall
                                     ?.copyWith(
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.blue[700],
+                                      color: context.infoColor,
                                     ),
                               ),
                               const SizedBox(height: 4),
@@ -462,7 +464,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                                     .textTheme
                                     .bodySmall
                                     ?.copyWith(
-                                      color: Colors.blue[600],
+                                      color: context.infoColor,
                                     ),
                               ),
                             ],
@@ -474,10 +476,12 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                         Container(
                           padding: const EdgeInsets.all(12),
                           decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.05),
+                            color:
+                                AppTheme.successColor.withValues(alpha: 0.05),
                             borderRadius: BorderRadius.circular(8),
                             border: Border.all(
-                              color: Colors.green.withValues(alpha: 0.2),
+                              color:
+                                  AppTheme.successColor.withValues(alpha: 0.2),
                             ),
                           ),
                           child: Column(
@@ -490,7 +494,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                                     .titleSmall
                                     ?.copyWith(
                                       fontWeight: FontWeight.bold,
-                                      color: Colors.green[700],
+                                      color: AppTheme.successColor,
                                     ),
                               ),
                               const SizedBox(height: 4),
@@ -502,7 +506,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                                           .textTheme
                                           .bodySmall
                                           ?.copyWith(
-                                            color: Colors.green[600],
+                                            color: AppTheme.successColor,
                                           ),
                                     ),
                                   )),
@@ -601,7 +605,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                 Text(
                   _formatTimeAgo(session.timestamp),
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.grey[600],
+                        color: context.textSecondary,
                       ),
                 ),
               ],
@@ -620,10 +624,10 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
         child: Row(
           children: [
             CircleAvatar(
-              backgroundColor: Colors.blue.withValues(alpha: 0.1),
-              child: const Icon(
+              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+              child: Icon(
                 Icons.smart_toy,
-                color: Colors.blue,
+                color: AppTheme.primaryColor,
               ),
             ),
             const SizedBox(width: 12),
@@ -649,7 +653,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                       Text(
                         'Thinking...',
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Colors.grey[600],
+                              color: context.textSecondary,
                             ),
                       ),
                     ],
@@ -706,10 +710,10 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
                               ? Icons.thumb_down
                               : Icons.help_outline,
                       color: session.isHelpful == true
-                          ? Colors.green
+                          ? AppTheme.successColor
                           : session.isHelpful == false
-                              ? Colors.red
-                              : Colors.grey,
+                              ? AppTheme.errorColor
+                              : context.iconSecondary,
                     ),
                     onTap: () {
                       Navigator.of(context).pop();
@@ -752,7 +756,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
             content: Text(
               'Please wait ${_minSecondsBetweenQuestions - secondsSinceLastQuestion} seconds before asking another question',
             ),
-            backgroundColor: Colors.orange,
+            backgroundColor: context.warningColor,
           ),
         );
         return;
@@ -876,13 +880,13 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
   Color _getDifficultyColor(String difficulty) {
     switch (difficulty.toLowerCase()) {
       case 'beginner':
-        return Colors.green;
+        return AppTheme.successColor;
       case 'intermediate':
-        return Colors.orange;
+        return context.warningColor;
       case 'advanced':
-        return Colors.red;
+        return AppTheme.errorColor;
       default:
-        return Colors.grey;
+        return context.iconSecondary;
     }
   }
 
@@ -1102,12 +1106,12 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.grey[900],
-        title: const Text('Delete Session?',
-            style: TextStyle(color: Colors.white)),
-        content: const Text(
+        backgroundColor: context.surfaceColor,
+        title: Text('Delete Session?',
+            style: TextStyle(color: context.textPrimary)),
+        content: Text(
           'This action cannot be undone.',
-          style: TextStyle(color: Colors.white70),
+          style: TextStyle(color: context.textSecondary),
         ),
         actions: [
           TextButton(
@@ -1116,7 +1120,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            style: TextButton.styleFrom(foregroundColor: AppTheme.errorColor),
             child: const Text('Delete'),
           ),
         ],
@@ -1146,29 +1150,30 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
     final reason = await showDialog<String>(
       context: context,
       builder: (context) => AlertDialog(
-        backgroundColor: Colors.grey[900],
-        title:
-            const Text('Report Content', style: TextStyle(color: Colors.white)),
+        backgroundColor: context.surfaceColor,
+        title: Text('Report Content',
+            style: TextStyle(color: context.textPrimary)),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              title: const Text('Inappropriate Content',
-                  style: TextStyle(color: Colors.white)),
+              title: Text('Inappropriate Content',
+                  style: TextStyle(color: context.textPrimary)),
               onTap: () => Navigator.pop(context, 'inappropriate'),
             ),
             ListTile(
-              title: const Text('Harmful Information',
-                  style: TextStyle(color: Colors.white)),
+              title: Text('Harmful Information',
+                  style: TextStyle(color: context.textPrimary)),
               onTap: () => Navigator.pop(context, 'harmful'),
             ),
             ListTile(
-              title: const Text('Incorrect Information',
-                  style: TextStyle(color: Colors.white)),
+              title: Text('Incorrect Information',
+                  style: TextStyle(color: context.textPrimary)),
               onTap: () => Navigator.pop(context, 'incorrect'),
             ),
             ListTile(
-              title: const Text('Other', style: TextStyle(color: Colors.white)),
+              title:
+                  Text('Other', style: TextStyle(color: context.textPrimary)),
               onTap: () => Navigator.pop(context, 'other'),
             ),
           ],
@@ -1240,14 +1245,14 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
           color: isActive
-              ? Colors.blue.withValues(alpha: 0.2)
+              ? AppTheme.primaryColor.withValues(alpha: 0.2)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(8),
         ),
         child: Icon(
           icon,
           size: 20,
-          color: isActive ? Colors.blue : Colors.grey[600],
+          color: isActive ? AppTheme.primaryColor : context.iconSecondary,
         ),
       ),
     );
@@ -1263,10 +1268,10 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
         const SizedBox(height: 8),
         Container(
           decoration: BoxDecoration(
-            color: Colors.blue.withValues(alpha: 0.05),
+            color: context.infoColor.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: Colors.blue.withValues(alpha: 0.3),
+              color: context.infoColor.withValues(alpha: 0.3),
               width: 1.5,
             ),
           ),
@@ -1290,15 +1295,15 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
               onPressed: _cancelEdit,
               child: Text(
                 'Cancel',
-                style: TextStyle(color: Colors.grey[600]),
+                style: TextStyle(color: context.textSecondary),
               ),
             ),
             const SizedBox(width: 8),
             ElevatedButton(
               onPressed: () => _saveEditedQuestion(_questionController.text),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
+                backgroundColor: AppTheme.primaryColor,
+                foregroundColor: context.onPrimaryColor,
               ),
               child: const Text('Save & Resend'),
             ),
@@ -1311,8 +1316,8 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
   /// Build more menu for sessions
   Widget _buildMoreMenu(TutoringSession session) {
     return PopupMenuButton<String>(
-      icon: Icon(Icons.more_vert, size: 20, color: Colors.grey[600]),
-      color: Colors.grey[900],
+      icon: Icon(Icons.more_vert, size: 20, color: context.iconSecondary),
+      color: context.surfaceColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       onSelected: (value) async {
         switch (value) {
@@ -1335,10 +1340,9 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
           value: 'share',
           child: Row(
             children: [
-              Icon(Icons.share,
-                  size: 18, color: Colors.white.withValues(alpha: 0.8)),
+              Icon(Icons.share, size: 18, color: context.iconPrimary),
               const SizedBox(width: 12),
-              const Text('Share', style: TextStyle(color: Colors.white)),
+              Text('Share', style: TextStyle(color: context.textPrimary)),
             ],
           ),
         ),
@@ -1354,7 +1358,7 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
               const SizedBox(width: 12),
               Text(
                 session.isPinned ? 'Unpin' : 'Pin',
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: context.textPrimary),
               ),
             ],
           ),
@@ -1363,10 +1367,9 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
           value: 'delete',
           child: Row(
             children: [
-              Icon(Icons.delete,
-                  size: 18, color: Colors.red.withValues(alpha: 0.8)),
+              Icon(Icons.delete, size: 18, color: AppTheme.errorColor),
               const SizedBox(width: 12),
-              const Text('Delete', style: TextStyle(color: Colors.red)),
+              Text('Delete', style: TextStyle(color: AppTheme.errorColor)),
             ],
           ),
         ),
@@ -1374,10 +1377,9 @@ class _AITutoringScreenState extends State<AITutoringScreen> {
           value: 'report',
           child: Row(
             children: [
-              Icon(Icons.flag,
-                  size: 18, color: Colors.orange.withValues(alpha: 0.8)),
+              Icon(Icons.flag, size: 18, color: context.warningColor),
               const SizedBox(width: 12),
-              const Text('Report', style: TextStyle(color: Colors.orange)),
+              Text('Report', style: TextStyle(color: context.warningColor)),
             ],
           ),
         ),

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../services/tts_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../widgets/ui/glass_card.dart';
 
 /// TTS Settings Screen
@@ -264,7 +265,7 @@ class _TTSSettingsScreenState extends State<TTSSettingsScreen> {
                     label: const Text('Test Voice Settings'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppTheme.primaryColor,
-                      foregroundColor: Colors.white,
+                      foregroundColor: context.onPrimaryColor,
                       padding: const EdgeInsets.symmetric(
                         vertical: AppTheme.spacingL,
                       ),

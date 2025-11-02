@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:path_provider/path_provider.dart';
 import 'dart:io';
+import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
+import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 
 class CacheManagementDialog extends StatefulWidget {
@@ -72,7 +74,7 @@ class _CacheManagementDialogState extends State<CacheManagementDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error calculating cache sizes: ${e.toString()}'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }
@@ -198,7 +200,7 @@ class _CacheManagementDialogState extends State<CacheManagementDialog> {
                     label: const Text('Clear All Cache'),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: Colors.orange,
-                      foregroundColor: Colors.white,
+                      foregroundColor: context.onPrimaryColor,
                     ),
                   ),
                 ),
@@ -239,8 +241,8 @@ class _CacheManagementDialogState extends State<CacheManagementDialog> {
               _performCacheClear();
             },
             style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red,
-              foregroundColor: Colors.white,
+              backgroundColor: AppTheme.errorColor,
+              foregroundColor: context.onPrimaryColor,
             ),
             child: const Text('Clear Cache'),
           ),
@@ -292,7 +294,7 @@ class _CacheManagementDialogState extends State<CacheManagementDialog> {
           SnackBar(
             content: Text(
                 'Cache cleared successfully! Freed ${_formatBytes(clearedSize)} of space.'),
-            backgroundColor: Colors.green,
+            backgroundColor: AppTheme.successColor,
           ),
         );
 
@@ -306,7 +308,7 @@ class _CacheManagementDialogState extends State<CacheManagementDialog> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error clearing cache: ${e.toString()}'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }

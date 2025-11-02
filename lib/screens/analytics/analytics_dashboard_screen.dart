@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../models/user.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/skeleton_loader.dart';
 // duplicate import removed
@@ -58,7 +59,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
           style: Theme.of(context).textTheme.titleLarge!,
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -411,14 +412,14 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Colors.purple.shade400, Colors.purple.shade600],
+          colors: [AppTheme.primaryColor, context.infoColor],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.purple.withValues(alpha: 0.3),
+            color: AppTheme.primaryColor.withValues(alpha: 0.3),
             blurRadius: 8,
             offset: const Offset(0, 4),
           ),
@@ -438,12 +439,12 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.2),
+                    color: context.onPrimaryColor.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: const Icon(
+                  child: Icon(
                     Icons.insights,
-                    color: Colors.white,
+                    color: context.onPrimaryColor,
                     size: 32,
                   ),
                 ),
@@ -452,10 +453,10 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                      Text(
                         'Automated Insights',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: context.onPrimaryColor,
                           fontSize: 18,
                           fontWeight: FontWeight.bold,
                         ),
@@ -464,16 +465,16 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                       Text(
                         'Schedule automated reports and insights',
                         style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
+                          color: context.onPrimaryColor.withValues(alpha: 0.9),
                           fontSize: 14,
                         ),
                       ),
                     ],
                   ),
                 ),
-                const Icon(
+                Icon(
                   Icons.arrow_forward_ios,
-                  color: Colors.white,
+                  color: context.onPrimaryColor,
                   size: 20,
                 ),
               ],
@@ -504,7 +505,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
             _buildQuickActionCard(
               title: 'Advanced Reports',
               icon: Icons.analytics,
-              color: Colors.blue,
+              color: context.infoColor,
               onTap: () {
                 Navigator.of(context).pushNamed(
                   '/analytics/advanced-reports',
@@ -514,7 +515,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
             _buildQuickActionCard(
               title: 'Automated Insights',
               icon: Icons.insights,
-              color: Colors.purple,
+              color: AppTheme.primaryColor,
               onTap: () {
                 Navigator.of(context).pushNamed(
                   '/insights/automated',
@@ -524,7 +525,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
             _buildQuickActionCard(
               title: 'AI Scheduler',
               icon: Icons.schedule,
-              color: Colors.green,
+              color: AppTheme.successColor,
               onTap: () {
                 Navigator.of(context).pushNamed(
                   '/ai/scheduler',
@@ -534,7 +535,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
             _buildQuickActionCard(
               title: 'Predictive Interventions',
               icon: Icons.psychology,
-              color: Colors.orange,
+              color: context.warningColor,
               onTap: () {
                 Navigator.of(context).pushNamed(
                   '/ai/interventions',
@@ -555,7 +556,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
             _buildQuickActionCard(
               title: 'Study Suggestions',
               icon: Icons.tips_and_updates,
-              color: Colors.amber,
+              color: context.warningColor,
               onTap: () {
                 Navigator.of(context).pushNamed(
                   '/ai/study-suggestions',
@@ -565,7 +566,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
             _buildQuickActionCard(
               title: 'Peer Comparison',
               icon: Icons.leaderboard,
-              color: Colors.deepOrange,
+              color: AppTheme.errorColor,
               onTap: () {
                 Navigator.of(context).pushNamed(
                   '/social/peer-comparison',
@@ -644,7 +645,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Study Hours',
                 '${summaryStats['totalStudyHours']}',
                 Icons.schedule,
-                Colors.blue,
+                context.infoColor,
               ),
             ),
             const SizedBox(width: 12),
@@ -653,7 +654,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Sessions',
                 '${summaryStats['totalSessions']}',
                 Icons.play_lesson,
-                Colors.green,
+                AppTheme.successColor,
               ),
             ),
           ],
@@ -666,7 +667,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Battles',
                 '${summaryStats['totalBattles']}',
                 Icons.sports_esports,
-                Colors.orange,
+                context.warningColor,
               ),
             ),
             const SizedBox(width: 12),
@@ -675,7 +676,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Win Rate',
                 '${summaryStats['winRate']}%',
                 Icons.emoji_events,
-                Colors.purple,
+                AppTheme.primaryColor,
               ),
             ),
           ],
@@ -734,7 +735,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Current Streak',
                 '${summaryStats['currentStreak']} days',
                 Icons.local_fire_department,
-                Colors.red,
+                AppTheme.errorColor,
               ),
             ),
             const SizedBox(width: 12),
@@ -743,7 +744,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Longest Streak',
                 '${summaryStats['longestStreak']} days',
                 Icons.trending_up,
-                Colors.amber,
+                context.warningColor,
               ),
             ),
           ],
@@ -756,7 +757,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Level',
                 '${summaryStats['currentLevel']}',
                 Icons.star,
-                Colors.blue,
+                context.infoColor,
               ),
             ),
             const SizedBox(width: 12),
@@ -765,7 +766,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 'Total XP',
                 '${summaryStats['totalXP']}',
                 Icons.emoji_events,
-                Colors.green,
+                AppTheme.successColor,
               ),
             ),
           ],
@@ -852,7 +853,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Total Goals',
                   '${goalsProgress['totalGoals']}',
                   Icons.flag,
-                  Colors.blue,
+                  context.infoColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -861,7 +862,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Completed',
                   '${goalsProgress['completedGoals']}',
                   Icons.check_circle,
-                  Colors.green,
+                  AppTheme.successColor,
                 ),
               ),
             ],
@@ -871,7 +872,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
             'Completion Rate',
             '${goalsProgress['completionRate']}%',
             Icons.trending_up,
-            Colors.purple,
+            AppTheme.primaryColor,
           ),
         ],
       ],
@@ -939,13 +940,13 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 verticalInterval: 1,
                 getDrawingHorizontalLine: (value) {
                   return FlLine(
-                    color: Colors.grey.withValues(alpha: 0.2),
+                    color: context.dividerColor.withValues(alpha: 0.2),
                     strokeWidth: 1,
                   );
                 },
                 getDrawingVerticalLine: (value) {
                   return FlLine(
-                    color: Colors.grey.withValues(alpha: 0.2),
+                    color: context.dividerColor.withValues(alpha: 0.2),
                     strokeWidth: 1,
                   );
                 },
@@ -958,8 +959,8 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                     getTitlesWidget: (value, meta) {
                       return Text(
                         '${value.toInt()}h',
-                        style: const TextStyle(
-                          color: Colors.grey,
+                        style: TextStyle(
+                          color: context.textSecondary,
                           fontSize: 12,
                         ),
                       );
@@ -974,8 +975,8 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                       if (value.toInt() < chartData.length) {
                         return Text(
                           chartData[value.toInt()]['label'],
-                          style: const TextStyle(
-                            color: Colors.grey,
+                          style: TextStyle(
+                            color: context.textSecondary,
                             fontSize: 12,
                           ),
                         );
@@ -992,7 +993,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
               borderData: FlBorderData(
                 show: true,
                 border: Border.all(
-                  color: Colors.grey.withValues(alpha: 0.2),
+                  color: context.dividerColor.withValues(alpha: 0.2),
                   width: 1,
                 ),
               ),
@@ -1014,7 +1015,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                         radius: 4,
                         color: Theme.of(context).primaryColor,
                         strokeWidth: 2,
-                        strokeColor: Colors.white,
+                        strokeColor: context.surfaceColor,
                       );
                     },
                   ),
@@ -1146,13 +1147,13 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
 
   Color _getHourColor(int hour) {
     if (hour >= 6 && hour < 12) {
-      return Colors.orange; // Morning
+      return context.warningColor; // Morning
     } else if (hour >= 12 && hour < 18) {
-      return Colors.blue; // Afternoon
+      return context.infoColor; // Afternoon
     } else if (hour >= 18 && hour < 22) {
-      return Colors.purple; // Evening
+      return AppTheme.primaryColor; // Evening
     } else {
-      return Colors.grey; // Night
+      return context.textSecondary; // Night
     }
   }
 
@@ -1175,7 +1176,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Current Streak',
                   '${streakAnalytics['currentStreak']} days',
                   Icons.local_fire_department,
-                  Colors.red,
+                  AppTheme.errorColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -1184,7 +1185,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Longest Streak',
                   '${streakAnalytics['longestStreak']} days',
                   Icons.trending_up,
-                  Colors.amber,
+                  context.warningColor,
                 ),
               ),
             ],
@@ -1215,12 +1216,12 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                 enabled: true,
                 touchTooltipData: BarTouchTooltipData(
                   getTooltipColor: (_) =>
-                      Colors.blueGrey.withValues(alpha: 0.8),
+                      context.surfaceColor.withValues(alpha: 0.8),
                   getTooltipItem: (group, groupIndex, rod, rodIndex) {
                     return BarTooltipItem(
                       '${rod.toY.round()}%',
-                      const TextStyle(
-                        color: Colors.white,
+                      TextStyle(
+                        color: context.onPrimaryColor,
                         fontWeight: FontWeight.bold,
                       ),
                     );
@@ -1237,27 +1238,27 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   sideTitles: SideTitles(
                     showTitles: true,
                     getTitlesWidget: (double value, TitleMeta meta) {
-                      const style = TextStyle(
-                        color: Colors.grey,
+                      final style = TextStyle(
+                        color: context.textSecondary,
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
                       );
                       Widget text;
                       switch (value.toInt()) {
                         case 0:
-                          text = const Text('Math', style: style);
+                          text = Text('Math', style: style);
                           break;
                         case 1:
-                          text = const Text('Science', style: style);
+                          text = Text('Science', style: style);
                           break;
                         case 2:
-                          text = const Text('English', style: style);
+                          text = Text('English', style: style);
                           break;
                         case 3:
-                          text = const Text('History', style: style);
+                          text = Text('History', style: style);
                           break;
                         default:
-                          text = const Text('', style: style);
+                          text = Text('', style: style);
                           break;
                       }
                       return SideTitleWidget(
@@ -1276,8 +1277,8 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                     getTitlesWidget: (double value, TitleMeta meta) {
                       return Text(
                         '${value.toInt()}%',
-                        style: const TextStyle(
-                          color: Colors.grey,
+                        style: TextStyle(
+                          color: context.textSecondary,
                           fontWeight: FontWeight.bold,
                           fontSize: 12,
                         ),
@@ -1295,7 +1296,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   barRods: [
                     BarChartRodData(
                       toY: subjectData['math']?.toDouble() ?? 0,
-                      color: Colors.blue,
+                      color: context.infoColor,
                       width: 22,
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(4),
@@ -1309,7 +1310,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   barRods: [
                     BarChartRodData(
                       toY: subjectData['science']?.toDouble() ?? 0,
-                      color: Colors.green,
+                      color: AppTheme.successColor,
                       width: 22,
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(4),
@@ -1323,7 +1324,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   barRods: [
                     BarChartRodData(
                       toY: subjectData['english']?.toDouble() ?? 0,
-                      color: Colors.orange,
+                      color: context.warningColor,
                       width: 22,
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(4),
@@ -1337,7 +1338,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   barRods: [
                     BarChartRodData(
                       toY: subjectData['history']?.toDouble() ?? 0,
-                      color: Colors.purple,
+                      color: AppTheme.primaryColor,
                       width: 22,
                       borderRadius: const BorderRadius.only(
                         topLeft: Radius.circular(4),
@@ -1393,7 +1394,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                     'Study Time',
                     '${(subject['studyTime'] / 60).round()}h',
                     Icons.schedule,
-                    Colors.blue,
+                    context.infoColor,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1402,7 +1403,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                     'Sessions',
                     '${subject['sessions']}',
                     Icons.play_lesson,
-                    Colors.green,
+                    AppTheme.successColor,
                   ),
                 ),
               ],
@@ -1415,7 +1416,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                     'Battles',
                     '${subject['battles']}',
                     Icons.sports_esports,
-                    Colors.orange,
+                    context.warningColor,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -1424,7 +1425,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                     'Win Rate',
                     '${subject['winRate']}%',
                     Icons.emoji_events,
-                    Colors.purple,
+                    AppTheme.primaryColor,
                   ),
                 ),
               ],
@@ -1454,7 +1455,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Average Score',
                   '${performanceAnalytics['averageScore'].round()}%',
                   Icons.trending_up,
-                  Colors.green,
+                  AppTheme.successColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -1463,7 +1464,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Best Score',
                   '${performanceAnalytics['bestScore']}%',
                   Icons.star,
-                  Colors.amber,
+                  context.warningColor,
                 ),
               ),
             ],
@@ -1476,7 +1477,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Consistency',
                   '${performanceAnalytics['consistency'].round()}%',
                   Icons.timeline,
-                  Colors.blue,
+                  context.infoColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -1485,7 +1486,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Total Battles',
                   '${performanceAnalytics['totalBattles']}',
                   Icons.sports_esports,
-                  Colors.orange,
+                  context.warningColor,
                 ),
               ),
             ],
@@ -1520,49 +1521,49 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
               centerSpaceRadius: 40,
               sections: [
                 PieChartSectionData(
-                  color: Colors.green,
+                  color: AppTheme.successColor,
                   value: distributionData['excellent']?.toDouble() ?? 0,
                   title:
                       '${((distributionData['excellent'] ?? 0) * 100).round()}%',
                   radius: 50,
-                  titleStyle: const TextStyle(
+                  titleStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: context.onPrimaryColor,
                   ),
                 ),
                 PieChartSectionData(
-                  color: Colors.blue,
+                  color: context.infoColor,
                   value: distributionData['good']?.toDouble() ?? 0,
                   title: '${((distributionData['good'] ?? 0) * 100).round()}%',
                   radius: 50,
-                  titleStyle: const TextStyle(
+                  titleStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: context.onPrimaryColor,
                   ),
                 ),
                 PieChartSectionData(
-                  color: Colors.orange,
+                  color: context.warningColor,
                   value: distributionData['average']?.toDouble() ?? 0,
                   title:
                       '${((distributionData['average'] ?? 0) * 100).round()}%',
                   radius: 50,
-                  titleStyle: const TextStyle(
+                  titleStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: context.onPrimaryColor,
                   ),
                 ),
                 PieChartSectionData(
-                  color: Colors.red,
+                  color: AppTheme.errorColor,
                   value: distributionData['poor']?.toDouble() ?? 0,
                   title: '${((distributionData['poor'] ?? 0) * 100).round()}%',
                   radius: 50,
-                  titleStyle: const TextStyle(
+                  titleStyle: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.bold,
-                    color: Colors.white,
+                    color: context.onPrimaryColor,
                   ),
                 ),
               ],
@@ -1573,10 +1574,10 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceEvenly,
           children: [
-            _buildLegendItem('Excellent', Colors.green),
-            _buildLegendItem('Good', Colors.blue),
-            _buildLegendItem('Average', Colors.orange),
-            _buildLegendItem('Poor', Colors.red),
+            _buildLegendItem('Excellent', AppTheme.successColor),
+            _buildLegendItem('Good', context.infoColor),
+            _buildLegendItem('Average', context.warningColor),
+            _buildLegendItem('Poor', AppTheme.errorColor),
           ],
         ),
       ],
@@ -1602,7 +1603,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Study Time Rank',
                   '#${comparativeAnalytics['rank']}',
                   Icons.emoji_events,
-                  Colors.blue,
+                  context.infoColor,
                 ),
               ),
               const SizedBox(width: 12),
@@ -1611,7 +1612,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   'Percentile',
                   '${comparativeAnalytics['studyTimePercentile']}%',
                   Icons.trending_up,
-                  Colors.green,
+                  AppTheme.successColor,
                 ),
               ),
             ],
@@ -1682,23 +1683,23 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.error_outline,
               size: 64,
-              color: Colors.red,
+              color: AppTheme.errorColor,
             ),
             const SizedBox(height: 16),
             Text(
               'Error Loading Analytics',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.red,
+                    color: AppTheme.errorColor,
                   ),
             ),
             const SizedBox(height: 8),
             Text(
               error,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.red,
+                    color: AppTheme.errorColor,
                   ),
               textAlign: TextAlign.center,
             ),
@@ -1781,23 +1782,23 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(
+            Icon(
               Icons.analytics,
               size: 64,
-              color: Colors.grey,
+              color: context.iconSecondary,
             ),
             const SizedBox(height: 16),
             Text(
               'No Analytics Data',
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    color: Colors.grey,
+                    color: context.textSecondary,
                   ),
             ),
             const SizedBox(height: 8),
             Text(
               'Start studying to see your analytics!',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey,
+                    color: context.textSecondary,
                   ),
               textAlign: TextAlign.center,
             ),
@@ -2039,7 +2040,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
           children: [
             Row(
               children: [
-                const Icon(Icons.psychology, color: Colors.purple),
+                Icon(Icons.psychology, color: AppTheme.primaryColor),
                 const SizedBox(width: 8),
                 AppTheme.gradientText(
                   'Learning Insights',
@@ -2052,25 +2053,25 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
               label: 'Learning Style',
               value: metrics['learningStyle'].toString(),
               icon: Icons.style,
-              color: Colors.blue,
+              color: context.infoColor,
             ),
             _aiInsightRow(
               label: 'Peak Study Time',
               value: metrics['peakStudyTime'].toString(),
               icon: Icons.access_time,
-              color: Colors.green,
+              color: AppTheme.successColor,
             ),
             _aiInsightRow(
               label: 'Retention Rate',
               value: '${metrics['retentionRate']}%',
               icon: Icons.memory,
-              color: Colors.orange,
+              color: context.warningColor,
             ),
             _aiInsightRow(
               label: 'Focus Duration',
               value: '${metrics['focusDuration']} minutes',
               icon: Icons.timer,
-              color: Colors.red,
+              color: AppTheme.errorColor,
             ),
           ],
         ),
@@ -2090,7 +2091,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
           children: [
             Row(
               children: [
-                const Icon(Icons.trending_up, color: Colors.green),
+                Icon(Icons.trending_up, color: AppTheme.successColor),
                 const SizedBox(width: 8),
                 AppTheme.gradientText(
                   'Performance Insights',
@@ -2104,27 +2105,27 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
               value:
                   '${(performance['improvementRate'] as num?)?.toString() ?? '15'}% this week',
               icon: Icons.trending_up,
-              color: Colors.green,
+              color: AppTheme.successColor,
             ),
             _aiInsightRow(
               label: 'Strongest Subject',
               value:
                   (performance['strongestSubject'] ?? 'Mathematics').toString(),
               icon: Icons.star,
-              color: Colors.amber,
+              color: context.warningColor,
             ),
             _aiInsightRow(
               label: 'Needs Attention',
               value: (performance['weakestSubject'] ?? 'Physics').toString(),
               icon: Icons.warning,
-              color: Colors.red,
+              color: AppTheme.errorColor,
             ),
             _aiInsightRow(
               label: 'Consistency Score',
               value:
                   '${(performance['consistencyScore'] as num?)?.toString() ?? '85'}%',
               icon: Icons.analytics,
-              color: Colors.blue,
+              color: context.infoColor,
             ),
           ],
         ),
@@ -2144,7 +2145,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
           children: [
             Row(
               children: [
-                const Icon(Icons.lightbulb, color: Colors.yellow),
+                Icon(Icons.lightbulb, color: context.warningColor),
                 const SizedBox(width: 8),
                 AppTheme.gradientText(
                   'AI Recommendations',
@@ -2209,7 +2210,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
           children: [
             Row(
               children: [
-                const Icon(Icons.flag, color: Colors.purple),
+                Icon(Icons.flag, color: AppTheme.primaryColor),
                 const SizedBox(width: 8),
                 AppTheme.gradientText(
                   'Goal Progress',
@@ -2238,11 +2239,12 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                     const SizedBox(height: 8),
                     LinearProgressIndicator(
                       value: (goal['progress'] ?? 0) / 100,
-                      backgroundColor: Colors.grey.shade300,
+                      backgroundColor:
+                          context.dividerColor.withValues(alpha: 0.3),
                       valueColor: AlwaysStoppedAnimation<Color>(
                         (goal['progress'] ?? 0) >= 100
-                            ? Colors.green
-                            : Colors.blue,
+                            ? AppTheme.successColor
+                            : context.infoColor,
                       ),
                     ),
                   ],
@@ -2300,15 +2302,15 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
   Color _getRecommendationColor(String type) {
     switch (type) {
       case 'study_time':
-        return Colors.blue;
+        return context.infoColor;
       case 'subject_focus':
-        return Colors.green;
+        return AppTheme.successColor;
       case 'break_reminder':
-        return Colors.orange;
+        return context.warningColor;
       case 'difficulty_adjustment':
-        return Colors.purple;
+        return AppTheme.primaryColor;
       default:
-        return Colors.yellow;
+        return context.warningColor;
     }
   }
 
@@ -2327,9 +2329,9 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
         const SizedBox(width: 4),
         Text(
           label,
-          style: const TextStyle(
+          style: TextStyle(
             fontSize: 12,
-            color: Colors.grey,
+            color: context.textSecondary,
           ),
         ),
       ],

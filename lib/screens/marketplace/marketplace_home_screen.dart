@@ -5,6 +5,8 @@ import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../models/marketplace/lp_wallet.dart';
 import '../../utils/haptics_service.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 import '../../widgets/marketplace/note_card.dart';
 import '../../widgets/marketplace/lp_balance_widget.dart';
 import 'note_detail_screen.dart';
@@ -154,12 +156,12 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text(
+        title: Text(
           'Marketplace',
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.bold,
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         actions: [
@@ -180,8 +182,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
 
           // Menu
           PopupMenuButton<String>(
-            icon: const Icon(Icons.more_vert, color: Colors.white),
-            color: const Color(0xFF1A2137),
+            icon: Icon(Icons.more_vert, color: context.overlayIconColor),
+            color: context.surfaceColor,
             onSelected: (value) {
               _haptics.lightImpact();
               switch (value) {
@@ -212,34 +214,37 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               }
             },
             itemBuilder: (context) => [
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'publish',
                 child: Row(
                   children: [
-                    Icon(Icons.add_circle_outline, color: Colors.amber),
-                    SizedBox(width: 12),
-                    Text('Publish Note', style: TextStyle(color: Colors.white)),
+                    Icon(Icons.add_circle_outline, color: context.warningColor),
+                    const SizedBox(width: 12),
+                    Text('Publish Note',
+                        style: TextStyle(color: context.textPrimary)),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'my_notes',
                 child: Row(
                   children: [
-                    Icon(Icons.library_books, color: Colors.blue),
-                    SizedBox(width: 12),
+                    Icon(Icons.library_books, color: context.infoColor),
+                    const SizedBox(width: 12),
                     Text('My Unlocked Notes',
-                        style: TextStyle(color: Colors.white)),
+                        style: TextStyle(color: context.textPrimary)),
                   ],
                 ),
               ),
-              const PopupMenuItem(
+              PopupMenuItem(
                 value: 'earnings',
                 child: Row(
                   children: [
-                    Icon(Icons.account_balance_wallet, color: Colors.green),
-                    SizedBox(width: 12),
-                    Text('My Earnings', style: TextStyle(color: Colors.white)),
+                    Icon(Icons.account_balance_wallet,
+                        color: AppTheme.successColor),
+                    const SizedBox(width: 12),
+                    Text('My Earnings',
+                        style: TextStyle(color: context.textPrimary)),
                   ],
                 ),
               ),
@@ -275,9 +280,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               // Tabs
               TabBar(
                 controller: _tabController,
-                indicatorColor: Colors.amber,
-                labelColor: Colors.amber,
-                unselectedLabelColor: Colors.white60,
+                indicatorColor: context.warningColor,
+                labelColor: context.warningColor,
+                unselectedLabelColor: context.textSecondary,
                 onTap: (_) => _haptics.selectionClick(),
                 tabs: const [
                   Tab(text: 'Browse'),
@@ -316,26 +321,27 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.white.withValues(alpha: 0.1),
-                  Colors.white.withValues(alpha: 0.05),
+                  context.surfaceColor.withValues(alpha: 0.1),
+                  context.surfaceColor.withValues(alpha: 0.05),
                 ],
               ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.2),
+                color: context.dividerColor.withValues(alpha: 0.2),
                 width: 1.5,
               ),
             ),
             child: TextField(
               controller: _searchController,
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: context.textPrimary),
               decoration: InputDecoration(
                 hintText: 'Search notes...',
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
-                prefixIcon: const Icon(Icons.search, color: Colors.white70),
+                hintStyle: TextStyle(
+                    color: context.textSecondary.withValues(alpha: 0.5)),
+                prefixIcon: Icon(Icons.search, color: context.iconSecondary),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(
-                        icon: const Icon(Icons.clear, color: Colors.white70),
+                        icon: Icon(Icons.clear, color: context.iconSecondary),
                         onPressed: () {
                           _haptics.lightImpact();
                           _searchController.clear();
@@ -389,26 +395,28 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                       gradient: LinearGradient(
                         colors: isSelected
                             ? [
-                                Colors.amber.withValues(alpha: 0.3),
-                                Colors.orange.withValues(alpha: 0.2),
+                                context.warningColor.withValues(alpha: 0.3),
+                                context.warningColor.withValues(alpha: 0.2),
                               ]
                             : [
-                                Colors.white.withValues(alpha: 0.1),
-                                Colors.white.withValues(alpha: 0.05),
+                                context.surfaceColor.withValues(alpha: 0.1),
+                                context.surfaceColor.withValues(alpha: 0.05),
                               ],
                       ),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: isSelected
-                            ? Colors.amber.withValues(alpha: 0.5)
-                            : Colors.white.withValues(alpha: 0.2),
+                            ? context.warningColor.withValues(alpha: 0.5)
+                            : context.dividerColor.withValues(alpha: 0.2),
                         width: 1.5,
                       ),
                     ),
                     child: Text(
                       subject,
                       style: TextStyle(
-                        color: isSelected ? Colors.amber : Colors.white70,
+                        color: isSelected
+                            ? context.warningColor
+                            : context.textSecondary,
                         fontWeight:
                             isSelected ? FontWeight.bold : FontWeight.normal,
                       ),
@@ -428,9 +436,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: Row(
         children: [
-          const Text(
+          Text(
             'Sort by:',
-            style: TextStyle(color: Colors.white70, fontSize: 14),
+            style: TextStyle(color: context.textSecondary, fontSize: 14),
           ),
           const SizedBox(width: 12),
           Expanded(
@@ -468,19 +476,20 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         },
         child: Chip(
           avatar: Icon(icon,
-              size: 16, color: isSelected ? Colors.amber : Colors.white70),
+              size: 16,
+              color: isSelected ? context.warningColor : context.iconSecondary),
           label: Text(label),
           labelStyle: TextStyle(
-            color: isSelected ? Colors.amber : Colors.white70,
+            color: isSelected ? context.warningColor : context.textSecondary,
             fontSize: 12,
           ),
           backgroundColor: isSelected
-              ? Colors.amber.withValues(alpha: 0.2)
-              : Colors.white.withValues(alpha: 0.1),
+              ? context.warningColor.withValues(alpha: 0.2)
+              : context.surfaceColor.withValues(alpha: 0.1),
           side: BorderSide(
             color: isSelected
-                ? Colors.amber.withValues(alpha: 0.5)
-                : Colors.white.withValues(alpha: 0.2),
+                ? context.warningColor.withValues(alpha: 0.5)
+                : context.dividerColor.withValues(alpha: 0.2),
           ),
         ),
       ),
@@ -494,8 +503,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
 
     return RefreshIndicator(
       onRefresh: _loadData,
-      color: Colors.amber,
-      backgroundColor: const Color(0xFF1A2137),
+      color: context.warningColor,
+      backgroundColor: context.surfaceColor,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: _notes.length,
@@ -526,8 +535,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
 
     return RefreshIndicator(
       onRefresh: _loadData,
-      color: Colors.amber,
-      backgroundColor: const Color(0xFF1A2137),
+      color: context.warningColor,
+      backgroundColor: context.surfaceColor,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
         itemCount: _trendingNotes.length,
@@ -553,8 +562,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   }
 
   Widget _buildLoadingState() {
-    return const Center(
-      child: CircularProgressIndicator(color: Colors.amber),
+    return Center(
+      child: CircularProgressIndicator(color: context.warningColor),
     );
   }
 
@@ -564,12 +573,12 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
           Icon(Icons.inventory_2_outlined,
-              size: 80, color: Colors.white.withValues(alpha: 0.3)),
+              size: 80, color: context.iconSecondary.withValues(alpha: 0.3)),
           const SizedBox(height: 16),
           Text(
             'No notes found',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.5),
+              color: context.textSecondary.withValues(alpha: 0.5),
               fontSize: 18,
             ),
           ),
@@ -577,7 +586,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
           Text(
             'Try adjusting your filters',
             style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.3),
+              color: context.textTertiary.withValues(alpha: 0.3),
               fontSize: 14,
             ),
           ),
@@ -597,11 +606,12 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
           ),
         ).then((_) => _loadData());
       },
-      backgroundColor: Colors.amber,
-      icon: const Icon(Icons.add, color: Colors.black),
-      label: const Text(
+      backgroundColor: context.warningColor,
+      icon: Icon(Icons.add, color: context.onPrimaryColor),
+      label: Text(
         'Publish Note',
-        style: TextStyle(color: Colors.black, fontWeight: FontWeight.bold),
+        style: TextStyle(
+            color: context.onPrimaryColor, fontWeight: FontWeight.bold),
       ),
     );
   }

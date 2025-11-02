@@ -8,6 +8,8 @@ import '../../services/marketplace/lp_economy_service.dart';
 import '../../models/marketplace/lp_transaction.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 
 /// Publish Note Screen
 /// Enterprise-grade note publishing with AI quality checking
@@ -81,9 +83,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
         if (fileSizeMB > 50) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('File too large. Maximum size is 50 MB'),
-                backgroundColor: Colors.red,
+              SnackBar(
+                content: const Text('File too large. Maximum size is 50 MB'),
+                backgroundColor: AppTheme.errorColor,
               ),
             );
           }
@@ -198,9 +200,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
   Future<void> _publishNote() async {
     if (!_formKey.currentState!.validate()) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please fill in all required fields'),
-          backgroundColor: Colors.orange,
+        SnackBar(
+          content: const Text('Please fill in all required fields'),
+          backgroundColor: context.warningColor,
         ),
       );
       return;
@@ -208,9 +210,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
 
     if (_selectedFile == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a PDF file'),
-          backgroundColor: Colors.red,
+        SnackBar(
+          content: const Text('Please select a PDF file'),
+          backgroundColor: AppTheme.errorColor,
         ),
       );
       return;
@@ -218,9 +220,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
 
     if (_selectedSubject == null || _selectedLevel == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select subject and level'),
-          backgroundColor: Colors.orange,
+        SnackBar(
+          content: const Text('Please select subject and level'),
+          backgroundColor: context.warningColor,
         ),
       );
       return;
@@ -270,10 +272,10 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
         Navigator.of(context).pop(); // Close uploading dialog
 
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Note published! Pending AI review...'),
-            backgroundColor: Colors.green,
-            duration: Duration(seconds: 4),
+          SnackBar(
+            content: const Text('✅ Note published! Pending AI review...'),
+            backgroundColor: AppTheme.successColor,
+            duration: const Duration(seconds: 4),
           ),
         );
 
@@ -287,7 +289,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Failed: ${e.toString()}'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }
@@ -305,7 +307,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       builder: (context) => PopScope(
         canPop: false,
         child: AlertDialog(
-          backgroundColor: Colors.grey[900],
+          backgroundColor: context.surfaceColor,
           shape:
               RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
           content: Column(
@@ -313,10 +315,10 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
             children: [
               const CircularProgressIndicator(),
               const SizedBox(height: 24),
-              const Text(
+              Text(
                 'Publishing Note...',
                 style: TextStyle(
-                    color: Colors.white,
+                    color: context.textPrimary,
                     fontSize: 18,
                     fontWeight: FontWeight.bold),
               ),
@@ -325,7 +327,8 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                 'Uploading • AI Quality Check • Plagiarism Scan',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+                    color: context.textSecondary.withValues(alpha: 0.7),
+                    fontSize: 13),
               ),
             ],
           ),
@@ -337,14 +340,14 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('Publish Note'),
         leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.white),
+          icon: Icon(Icons.close, color: context.overlayIconColor),
           onPressed: _isUploading ? null : () => Navigator.of(context).pop(),
         ),
       ),
@@ -357,8 +360,8 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.deepPurple.withValues(alpha: 0.3),
-                  Colors.black
+                  Theme.of(context).primaryColor.withValues(alpha: 0.3),
+                  Theme.of(context).scaffoldBackgroundColor
                 ],
               ),
             ),
@@ -455,31 +458,31 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
               gradient: LinearGradient(
                 colors: [
                   _selectedFile != null
-                      ? Colors.green.withValues(alpha: 0.2)
-                      : Colors.white.withValues(alpha: 0.1),
+                      ? AppTheme.successColor.withValues(alpha: 0.2)
+                      : context.surfaceColor.withValues(alpha: 0.1),
                   _selectedFile != null
-                      ? Colors.green.withValues(alpha: 0.1)
-                      : Colors.white.withValues(alpha: 0.05),
+                      ? AppTheme.successColor.withValues(alpha: 0.1)
+                      : context.surfaceColor.withValues(alpha: 0.05),
                 ],
               ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: _selectedFile != null
-                    ? Colors.green.withValues(alpha: 0.5)
-                    : Colors.white.withValues(alpha: 0.2),
+                    ? AppTheme.successColor.withValues(alpha: 0.5)
+                    : context.dividerColor.withValues(alpha: 0.2),
                 width: 2,
               ),
             ),
             child: _isAnalyzing
-                ? const Center(
+                ? Center(
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 16),
+                        const CircularProgressIndicator(),
+                        const SizedBox(height: 16),
                         Text('Analyzing PDF...',
-                            style:
-                                TextStyle(color: Colors.white, fontSize: 14)),
+                            style: TextStyle(
+                                color: context.textPrimary, fontSize: 14)),
                       ],
                     ),
                   )
@@ -488,35 +491,35 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                         ? Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.cloud_upload,
-                                  size: 64, color: Colors.white60),
+                              Icon(Icons.cloud_upload,
+                                  size: 64, color: context.iconSecondary),
                               const SizedBox(height: 16),
-                              const Text('Tap to select PDF',
+                              Text('Tap to select PDF',
                                   style: TextStyle(
-                                      color: Colors.white,
+                                      color: context.textPrimary,
                                       fontSize: 18,
                                       fontWeight: FontWeight.bold)),
                               const SizedBox(height: 8),
                               Text('Maximum: 50 MB',
                                   style: TextStyle(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.6),
+                                      color: context.textSecondary
+                                          .withValues(alpha: 0.6),
                                       fontSize: 13)),
                             ],
                           )
                         : Column(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
-                              const Icon(Icons.check_circle,
-                                  size: 64, color: Colors.green),
+                              Icon(Icons.check_circle,
+                                  size: 64, color: AppTheme.successColor),
                               const SizedBox(height: 16),
                               Padding(
                                 padding:
                                     const EdgeInsets.symmetric(horizontal: 20),
                                 child: Text(
                                   _selectedFile!.path.split('/').last,
-                                  style: const TextStyle(
-                                      color: Colors.white,
+                                  style: TextStyle(
+                                      color: context.textPrimary,
                                       fontSize: 16,
                                       fontWeight: FontWeight.bold),
                                   textAlign: TextAlign.center,
@@ -528,16 +531,17 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                               Text(
                                 '${(_selectedFile!.lengthSync() / 1024 / 1024).toStringAsFixed(2)} MB  •  $_pageCount pages',
                                 style: TextStyle(
-                                    color: Colors.white.withValues(alpha: 0.7),
+                                    color: context.textSecondary
+                                        .withValues(alpha: 0.7),
                                     fontSize: 13),
                               ),
                               const SizedBox(height: 16),
                               TextButton.icon(
                                 onPressed: _isUploading ? null : _pickFile,
-                                icon: const Icon(Icons.refresh,
-                                    color: Colors.blue, size: 20),
-                                label: const Text('Change File',
-                                    style: TextStyle(color: Colors.blue)),
+                                icon: Icon(Icons.refresh,
+                                    color: context.infoColor, size: 20),
+                                label: Text('Change File',
+                                    style: TextStyle(color: context.infoColor)),
                               ),
                             ],
                           ),
@@ -562,11 +566,11 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       children: [
         Row(
           children: [
-            Icon(icon, color: Colors.white70, size: 20),
+            Icon(icon, color: context.iconSecondary, size: 20),
             const SizedBox(width: 8),
             Text(label,
-                style: const TextStyle(
-                    color: Colors.white,
+                style: TextStyle(
+                    color: context.textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold)),
           ],
@@ -578,21 +582,22 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
+                color: context.surfaceColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                border: Border.all(
+                    color: context.dividerColor.withValues(alpha: 0.2)),
               ),
               child: TextFormField(
                 controller: controller,
                 maxLines: maxLines,
                 enabled: !_isUploading,
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: context.textPrimary),
                 validator: validator,
                 onChanged: onChanged,
                 decoration: InputDecoration(
                   hintText: hint,
-                  hintStyle:
-                      TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+                  hintStyle: TextStyle(
+                      color: context.textSecondary.withValues(alpha: 0.4)),
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.all(16),
                 ),
@@ -610,11 +615,11 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.school, color: Colors.white70, size: 18),
+            Icon(Icons.school, color: context.iconSecondary, size: 18),
             const SizedBox(width: 6),
-            const Text('Subject *',
+            Text('Subject *',
                 style: TextStyle(
-                    color: Colors.white,
+                    color: context.textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.bold)),
           ],
@@ -626,15 +631,16 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
+                color: context.surfaceColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                border: Border.all(
+                    color: context.dividerColor.withValues(alpha: 0.2)),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: DropdownButtonFormField<String>(
                 initialValue: _selectedSubject,
-                dropdownColor: Colors.grey[900],
-                style: const TextStyle(color: Colors.white, fontSize: 14),
+                dropdownColor: context.surfaceColor,
+                style: TextStyle(color: context.textPrimary, fontSize: 14),
                 decoration: const InputDecoration(
                   border: InputBorder.none,
                   isDense: true,
@@ -642,7 +648,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                 ),
                 hint: Text('Select',
                     style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: context.textSecondary.withValues(alpha: 0.5),
                         fontSize: 14)),
                 items: _subjects
                     .map((subject) =>
@@ -668,11 +674,11 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.bar_chart, color: Colors.white70, size: 18),
+            Icon(Icons.bar_chart, color: context.iconSecondary, size: 18),
             const SizedBox(width: 6),
-            const Text('Level *',
+            Text('Level *',
                 style: TextStyle(
-                    color: Colors.white,
+                    color: context.textPrimary,
                     fontSize: 14,
                     fontWeight: FontWeight.bold)),
           ],
@@ -684,15 +690,16 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
+                color: context.surfaceColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                border: Border.all(
+                    color: context.dividerColor.withValues(alpha: 0.2)),
               ),
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: DropdownButtonFormField<String>(
                 initialValue: _selectedLevel,
-                dropdownColor: Colors.grey[900],
-                style: const TextStyle(color: Colors.white, fontSize: 14),
+                dropdownColor: context.surfaceColor,
+                style: TextStyle(color: context.textPrimary, fontSize: 14),
                 decoration: const InputDecoration(
                   border: InputBorder.none,
                   isDense: true,
@@ -700,7 +707,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                 ),
                 hint: Text('Select',
                     style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.5),
+                        color: context.textSecondary.withValues(alpha: 0.5),
                         fontSize: 14)),
                 items: _levels
                     .map((level) =>
@@ -723,17 +730,18 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.local_offer, color: Colors.white70, size: 20),
+            Icon(Icons.local_offer, color: context.iconSecondary, size: 20),
             const SizedBox(width: 8),
-            const Text('Tags',
+            Text('Tags',
                 style: TextStyle(
-                    color: Colors.white,
+                    color: context.textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold)),
             const SizedBox(width: 8),
             Text('(${_tags.length}/10)',
                 style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5), fontSize: 12)),
+                    color: context.textSecondary.withValues(alpha: 0.5),
+                    fontSize: 12)),
           ],
         ),
         const SizedBox(height: 8),
@@ -743,9 +751,10 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
+                color: context.surfaceColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+                border: Border.all(
+                    color: context.dividerColor.withValues(alpha: 0.2)),
               ),
               padding: const EdgeInsets.all(16),
               child: Column(
@@ -756,11 +765,12 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                         child: TextField(
                           controller: _tagController,
                           enabled: !_isUploading && _tags.length < 10,
-                          style: const TextStyle(color: Colors.white),
+                          style: TextStyle(color: context.textPrimary),
                           decoration: InputDecoration(
                             hintText: 'Add tag...',
                             hintStyle: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.4)),
+                                color: context.textSecondary
+                                    .withValues(alpha: 0.4)),
                             border: InputBorder.none,
                           ),
                           onSubmitted: (_) => _addTag(),
@@ -769,7 +779,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                       IconButton(
                         onPressed:
                             _isUploading || _tags.length >= 10 ? null : _addTag,
-                        icon: const Icon(Icons.add_circle, color: Colors.blue),
+                        icon: Icon(Icons.add_circle, color: context.infoColor),
                       ),
                     ],
                   ),
@@ -784,9 +794,11 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                           deleteIcon: const Icon(Icons.close, size: 16),
                           onDeleted:
                               _isUploading ? null : () => _removeTag(tag),
-                          backgroundColor: Colors.purple.withValues(alpha: 0.3),
-                          labelStyle: const TextStyle(color: Colors.white),
-                          deleteIconColor: Colors.white70,
+                          backgroundColor: Theme.of(context)
+                              .primaryColor
+                              .withValues(alpha: 0.3),
+                          labelStyle: TextStyle(color: context.textPrimary),
+                          deleteIconColor: context.iconSecondary,
                         );
                       }).toList(),
                     ),
@@ -806,11 +818,11 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       children: [
         Row(
           children: [
-            const Icon(Icons.stars, color: Colors.amber, size: 20),
+            Icon(Icons.stars, color: context.warningColor, size: 20),
             const SizedBox(width: 8),
-            const Text('Price (LP) *',
+            Text('Price (LP) *',
                 style: TextStyle(
-                    color: Colors.white,
+                    color: context.textPrimary,
                     fontSize: 16,
                     fontWeight: FontWeight.bold)),
             const Spacer(),
@@ -819,14 +831,14 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.2),
+                  color: context.warningColor.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
-                  border:
-                      Border.all(color: Colors.amber.withValues(alpha: 0.5)),
+                  border: Border.all(
+                      color: context.warningColor.withValues(alpha: 0.5)),
                 ),
                 child: Text('Suggested: $_suggestedPrice LP',
-                    style: const TextStyle(
-                        color: Colors.amber,
+                    style: TextStyle(
+                        color: context.warningColor,
                         fontSize: 12,
                         fontWeight: FontWeight.bold)),
               ),
@@ -839,15 +851,16 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
+                color: context.surfaceColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+                border: Border.all(
+                    color: context.warningColor.withValues(alpha: 0.3)),
               ),
               child: TextFormField(
                 controller: _priceController,
                 keyboardType: TextInputType.number,
                 enabled: !_isUploading,
-                style: const TextStyle(color: Colors.white, fontSize: 18),
+                style: TextStyle(color: context.textPrimary, fontSize: 18),
                 validator: (value) {
                   if (value == null || value.trim().isEmpty)
                     return 'Please enter a price';
@@ -858,14 +871,14 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                 },
                 decoration: InputDecoration(
                   hintText: 'Enter price',
-                  hintStyle:
-                      TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+                  hintStyle: TextStyle(
+                      color: context.textSecondary.withValues(alpha: 0.4)),
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.all(16),
-                  prefixIcon: const Icon(Icons.stars, color: Colors.amber),
+                  prefixIcon: Icon(Icons.stars, color: context.warningColor),
                   suffixText: 'LP',
                   suffixStyle:
-                      const TextStyle(color: Colors.amber, fontSize: 14),
+                      TextStyle(color: context.warningColor, fontSize: 14),
                 ),
               ),
             ),
@@ -883,28 +896,28 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.blue.withValues(alpha: 0.1),
+            color: context.infoColor.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+            border: Border.all(color: context.infoColor.withValues(alpha: 0.3)),
           ),
           child: Row(
             children: [
-              const Icon(Icons.info_outline, color: Colors.blue, size: 24),
+              Icon(Icons.info_outline, color: context.infoColor, size: 24),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('File Analysis',
+                    Text('File Analysis',
                         style: TextStyle(
-                            color: Colors.white,
+                            color: context.textPrimary,
                             fontSize: 14,
                             fontWeight: FontWeight.bold)),
                     const SizedBox(height: 4),
                     Text(
                       'Pages: $_pageCount  •  ${(_selectedFile!.lengthSync() / 1024 / 1024).toStringAsFixed(2)} MB',
                       style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
+                          color: context.textSecondary.withValues(alpha: 0.7),
                           fontSize: 12),
                     ),
                   ],
@@ -925,21 +938,22 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.05),
+            color: context.surfaceColor.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            border:
+                Border.all(color: context.dividerColor.withValues(alpha: 0.1)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.verified_user,
-                      color: Colors.green, size: 20),
+                  Icon(Icons.verified_user,
+                      color: AppTheme.successColor, size: 20),
                   const SizedBox(width: 8),
-                  const Text('AI Quality & Safety',
+                  Text('AI Quality & Safety',
                       style: TextStyle(
-                          color: Colors.white,
+                          color: context.textPrimary,
                           fontSize: 14,
                           fontWeight: FontWeight.bold)),
                 ],
@@ -952,20 +966,20 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.1),
+                  color: context.warningColor.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
-                  border:
-                      Border.all(color: Colors.orange.withValues(alpha: 0.3)),
+                  border: Border.all(
+                      color: context.warningColor.withValues(alpha: 0.3)),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.schedule, color: Colors.orange, size: 16),
+                    Icon(Icons.schedule, color: context.warningColor, size: 16),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         'Review: 1-5 min. You\'ll be notified.',
                         style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.8),
+                            color: context.textPrimary.withValues(alpha: 0.8),
                             fontSize: 11),
                       ),
                     ),
@@ -984,11 +998,12 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       padding: const EdgeInsets.symmetric(vertical: 4),
       child: Row(
         children: [
-          Icon(icon, color: Colors.green, size: 16),
+          Icon(icon, color: AppTheme.successColor, size: 16),
           const SizedBox(width: 8),
           Text(text,
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.7), fontSize: 12)),
+                  color: context.textSecondary.withValues(alpha: 0.7),
+                  fontSize: 12)),
         ],
       ),
     );
@@ -998,18 +1013,18 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
     return ElevatedButton(
       onPressed: _isUploading ? null : _publishNote,
       style: ElevatedButton.styleFrom(
-        backgroundColor: Colors.blue,
-        disabledBackgroundColor: Colors.grey,
+        backgroundColor: context.infoColor,
+        disabledBackgroundColor: context.dividerColor,
         padding: const EdgeInsets.symmetric(vertical: 18),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
       ),
       child: _isUploading
-          ? const SizedBox(
+          ? SizedBox(
               height: 20,
               width: 20,
               child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation(Colors.white)),
+                  valueColor: AlwaysStoppedAnimation(context.onPrimaryColor)),
             )
           : const Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1032,21 +1047,22 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.03),
+            color: context.surfaceColor.withValues(alpha: 0.03),
             borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+            border:
+                Border.all(color: context.dividerColor.withValues(alpha: 0.1)),
           ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Row(
                 children: [
-                  const Icon(Icons.lightbulb_outline,
-                      color: Colors.yellow, size: 18),
+                  Icon(Icons.lightbulb_outline,
+                      color: context.warningColor, size: 18),
                   const SizedBox(width: 8),
                   Text('Guidelines',
                       style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
+                          color: context.textPrimary.withValues(alpha: 0.9),
                           fontSize: 13,
                           fontWeight: FontWeight.bold)),
                 ],
@@ -1068,7 +1084,8 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       padding: const EdgeInsets.symmetric(vertical: 3),
       child: Text(text,
           style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.6), fontSize: 11)),
+              color: context.textSecondary.withValues(alpha: 0.6),
+              fontSize: 11)),
     );
   }
 }

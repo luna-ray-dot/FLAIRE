@@ -5,6 +5,7 @@ import 'tournament/tournament_home_screen.dart';
 import 'spectator/spectator_home_screen.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
+import '../../utils/theme_helper.dart';
 
 class BattleMainScreen extends StatefulWidget {
   const BattleMainScreen({super.key});
@@ -60,7 +61,7 @@ class _BattleMainScreenState extends State<BattleMainScreen> {
               });
             },
             selectedItemColor: Colors.deepPurple,
-            unselectedItemColor: Colors.grey,
+            unselectedItemColor: context.textSecondary,
             items: _navItems,
           ),
         ),

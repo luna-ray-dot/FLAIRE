@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../providers/enhanced_battle_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
@@ -52,10 +53,10 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
-            icon: const Icon(Icons.add, color: Colors.white),
+            icon: Icon(Icons.add, color: context.overlayIconColor),
             onPressed: () {
               Navigator.push(
                 context,
@@ -68,9 +69,9 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
+          indicatorColor: context.overlayIconColor,
+          labelColor: context.overlayTextColor,
+          unselectedLabelColor: context.overlayTextColor.withValues(alpha: 0.7),
           tabs: const [
             Tab(text: 'Available'),
             Tab(text: 'My Battles'),
@@ -201,8 +202,8 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                       ),
                       child: Text(
                         _getBattleStatusText(battle.status),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: context.onPrimaryColor,
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
                         ),
@@ -218,8 +219,8 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                       ),
                       child: Text(
                         battle.difficulty.name.toUpperCase(),
-                        style: const TextStyle(
-                          color: Colors.white,
+                        style: TextStyle(
+                          color: context.onPrimaryColor,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
@@ -310,7 +311,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                         onPressed: () => _joinBattle(battle),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.primaryColor,
-                          foregroundColor: Colors.white,
+                          foregroundColor: context.onPrimaryColor,
                           padding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 8),
                         ),
@@ -322,7 +323,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                         onPressed: () => _continueBattle(battle),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: AppTheme.accentColor,
-                          foregroundColor: Colors.white,
+                          foregroundColor: context.onPrimaryColor,
                           padding: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 8),
                         ),
@@ -355,7 +356,8 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                 children: [
                   Icon(
                     isWinner ? Icons.emoji_events : Icons.sports_esports,
-                    color: isWinner ? AppTheme.accentColor : Colors.grey,
+                    color:
+                        isWinner ? AppTheme.accentColor : context.textSecondary,
                     size: 20,
                   ),
                   const SizedBox(width: 8),
@@ -429,8 +431,8 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                     ),
                     child: Text(
                       isWinner ? 'WON' : 'LOST',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: context.onPrimaryColor,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
@@ -450,18 +452,18 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
     return CircleAvatar(
       radius: 16,
       backgroundColor: isEmpty
-          ? Colors.grey.withValues(alpha: 0.3)
+          ? context.dividerColor.withValues(alpha: 0.5)
           : isCurrentUser
               ? AppTheme.primaryColor
-              : Colors.grey,
+              : context.textSecondary,
       child: Text(
         isEmpty
             ? '?'
             : name.isNotEmpty
                 ? name[0].toUpperCase()
                 : '?',
-        style: const TextStyle(
-          color: Colors.white,
+        style: TextStyle(
+          color: context.onPrimaryColor,
           fontWeight: FontWeight.bold,
           fontSize: 12,
         ),
@@ -478,20 +480,20 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
           Icon(
             icon,
             size: 80,
-            color: Colors.grey.withValues(alpha: 0.5),
+            color: context.textSecondary.withValues(alpha: 0.5),
           ),
           const SizedBox(height: 16),
           Text(
             title,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.grey,
+                  color: context.textSecondary,
                 ),
           ),
           const SizedBox(height: 8),
           Text(
             message,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey.withValues(alpha: 0.7),
+                  color: context.textSecondary.withValues(alpha: 0.7),
                 ),
             textAlign: TextAlign.center,
           ),
@@ -503,7 +505,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
               label: const Text('Create Battle'),
               style: ElevatedButton.styleFrom(
                 backgroundColor: AppTheme.primaryColor,
-                foregroundColor: Colors.white,
+                foregroundColor: context.onPrimaryColor,
               ),
             ),
           ],
@@ -547,7 +549,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
       case 'hard':
         return AppTheme.errorColor;
       default:
-        return Colors.grey;
+        return context.textSecondary;
     }
   }
 

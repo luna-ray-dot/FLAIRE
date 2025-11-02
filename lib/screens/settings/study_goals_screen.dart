@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../providers/study_goals_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 import '../../models/study_goal.dart';
 import '../../widgets/animations/animated_card.dart';
@@ -55,11 +57,11 @@ class _StudyGoalsScreenState extends State<StudyGoalsScreen>
           'Study Goals',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
             icon: const Icon(Icons.filter_list),
@@ -214,7 +216,7 @@ class _StudyGoalsScreenState extends State<StudyGoalsScreen>
                   ),
                   child: Icon(
                     _getCategoryIcon(goal.category),
-                    color: Colors.white,
+                    color: context.onPrimaryColor,
                     size: 20,
                   ),
                 ),
@@ -330,22 +332,22 @@ class _StudyGoalsScreenState extends State<StudyGoalsScreen>
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.1),
+                  color: AppTheme.errorColor.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(
                       Icons.warning,
                       size: 16,
-                      color: Colors.red,
+                      color: AppTheme.errorColor,
                     ),
-                    SizedBox(width: 4),
+                    const SizedBox(width: 4),
                     Text(
                       'Overdue',
                       style: TextStyle(
-                        color: Colors.red,
+                        color: AppTheme.errorColor,
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
                       ),
@@ -430,20 +432,20 @@ class _StudyGoalsScreenState extends State<StudyGoalsScreen>
           Icon(
             icon,
             size: 64,
-            color: Colors.grey,
+            color: context.textSecondary,
           ),
           const SizedBox(height: 16),
           Text(
             title,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.grey,
+                  color: context.textSecondary,
                 ),
           ),
           const SizedBox(height: 8),
           Text(
             subtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey,
+                  color: context.textSecondary,
                 ),
             textAlign: TextAlign.center,
           ),
@@ -542,15 +544,15 @@ class _StudyGoalsScreenState extends State<StudyGoalsScreen>
   Color _getCategoryColor(GoalCategory category) {
     switch (category) {
       case GoalCategory.studyTime:
-        return Colors.blue;
+        return AppTheme.primaryColor;
       case GoalCategory.flashcards:
-        return Colors.green;
+        return AppTheme.successColor;
       case GoalCategory.battles:
         return Colors.orange;
       case GoalCategory.subjects:
         return Colors.purple;
       case GoalCategory.streaks:
-        return Colors.red;
+        return AppTheme.errorColor;
       case GoalCategory.custom:
         return Colors.teal;
     }

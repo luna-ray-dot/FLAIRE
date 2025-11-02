@@ -8,6 +8,8 @@ import 'package:gal/gal.dart';
 import '../../models/ai_chat_message.dart';
 import '../../services/premium_ai_service.dart';
 import '../../utils/logger.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 
 class PremiumAIChatScreen extends StatefulWidget {
   const PremiumAIChatScreen({super.key});
@@ -265,7 +267,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text('$type saved to gallery!'),
-              backgroundColor: Colors.green,
+              backgroundColor: AppTheme.successColor,
               behavior: SnackBarBehavior.floating,
             ),
           );
@@ -275,9 +277,10 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
       Logger.error('Error downloading media: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Failed to download. Please check permissions.'),
-            backgroundColor: Colors.red,
+          SnackBar(
+            content:
+                const Text('Failed to download. Please check permissions.'),
+            backgroundColor: AppTheme.errorColor,
             behavior: SnackBarBehavior.floating,
           ),
         );
@@ -300,7 +303,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
             ].map((color) {
               return Color.lerp(
                 color,
-                Colors.purple,
+                AppTheme.primaryColor,
                 (_backgroundController.value * 0.3).clamp(0.0, 1.0),
               )!;
             }).toList(),
@@ -329,13 +332,13 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.purple.withValues(alpha: 0.3),
-            Colors.blue.withValues(alpha: 0.2),
+            AppTheme.primaryColor.withValues(alpha: 0.3),
+            context.infoColor.withValues(alpha: 0.2),
           ],
         ),
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: context.dividerColor,
             width: 1,
           ),
         ),
@@ -343,7 +346,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            icon: Icon(Icons.arrow_back, color: context.overlayIconColor),
             onPressed: () => Navigator.pop(context),
           ),
           Container(
@@ -361,8 +364,8 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                 ),
               ],
             ),
-            child:
-                const Icon(Icons.auto_awesome, color: Colors.white, size: 24),
+            child: Icon(Icons.auto_awesome,
+                color: context.onPrimaryColor, size: 24),
           )
               .animate(onPlay: (controller) => controller.repeat())
               .shimmer(duration: 2000.ms)
@@ -372,10 +375,10 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
+                Text(
                   'FLAIRE AI Premium',
                   style: TextStyle(
-                    color: Colors.white,
+                    color: context.overlayTextColor,
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
                   ),
@@ -397,7 +400,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                     Text(
                       'Online • GPT-4',
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: context.overlayTextColor.withValues(alpha: 0.7),
                         fontSize: 12,
                       ),
                     ),
@@ -452,27 +455,26 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
                   gradient: message.isUser
-                      ? const LinearGradient(
-                          colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+                      ? LinearGradient(
+                          colors: [AppTheme.primaryColor, context.infoColor],
                         )
                       : LinearGradient(
                           colors: [
-                            Colors.white.withValues(alpha: 0.1),
-                            Colors.white.withValues(alpha: 0.05),
+                            context.surfaceColor.withValues(alpha: 0.1),
+                            context.surfaceColor.withValues(alpha: 0.05),
                           ],
                         ),
                   borderRadius: BorderRadius.circular(20),
                   border: Border.all(
                     color: message.type == MessageType.error
-                        ? Colors.red.withValues(alpha: 0.5)
-                        : Colors.white.withValues(alpha: 0.1),
+                        ? AppTheme.errorColor.withValues(alpha: 0.5)
+                        : context.dividerColor.withValues(alpha: 0.1),
                     width: 1,
                   ),
                   boxShadow: message.isUser
                       ? [
                           BoxShadow(
-                            color:
-                                const Color(0xFF6366F1).withValues(alpha: 0.3),
+                            color: AppTheme.primaryColor.withValues(alpha: 0.3),
                             blurRadius: 20,
                             offset: const Offset(0, 8),
                           ),
@@ -481,8 +483,10 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                 ),
                 child: Text(
                   message.content,
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: message.isUser
+                        ? context.onPrimaryColor
+                        : context.textPrimary,
                     fontSize: 15,
                     height: 1.4,
                   ),
@@ -492,7 +496,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
             Text(
               _formatTime(message.timestamp),
               style: TextStyle(
-                color: Colors.white.withValues(alpha: 0.5),
+                color: context.textTertiary.withValues(alpha: 0.5),
                 fontSize: 11,
               ),
             ),
@@ -513,12 +517,12 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.2),
+          color: context.dividerColor.withValues(alpha: 0.2),
           width: 2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.purple.withValues(alpha: 0.3),
+            color: AppTheme.primaryColor.withValues(alpha: 0.3),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -537,8 +541,8 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Colors.black.withValues(alpha: 0.8),
-                    Colors.black.withValues(alpha: 0.6),
+                    context.surfaceColor.withValues(alpha: 0.8),
+                    context.surfaceColor.withValues(alpha: 0.6),
                   ],
                 ),
               ),
@@ -550,8 +554,8 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                     icon: const Icon(Icons.download, size: 18),
                     label: const Text('Save'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6366F1),
-                      foregroundColor: Colors.white,
+                      backgroundColor: AppTheme.primaryColor,
+                      foregroundColor: context.onPrimaryColor,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 8,
@@ -576,13 +580,13 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
           decoration: BoxDecoration(
             gradient: LinearGradient(
               colors: [
-                Colors.white.withValues(alpha: 0.1),
-                Colors.white.withValues(alpha: 0.05),
+                context.surfaceColor.withValues(alpha: 0.1),
+                context.surfaceColor.withValues(alpha: 0.05),
               ],
             ),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.1),
+              color: context.dividerColor.withValues(alpha: 0.1),
             ),
           ),
           child: Column(
@@ -598,7 +602,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                   fit: BoxFit.cover,
                   placeholder: (context, url) => Container(
                     height: 180,
-                    color: Colors.grey[900],
+                    color: context.surfaceColor,
                     child: const Center(
                       child: CircularProgressIndicator(),
                     ),
@@ -612,8 +616,8 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                   children: [
                     Text(
                       video.title,
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: context.textPrimary,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                       ),
@@ -624,7 +628,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                     Text(
                       video.channelTitle,
                       style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.7),
+                        color: context.textSecondary.withValues(alpha: 0.7),
                         fontSize: 13,
                       ),
                     ),
@@ -634,8 +638,8 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                       icon: const Icon(Icons.play_arrow, size: 18),
                       label: const Text('Watch on YouTube'),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFFFF0000),
-                        foregroundColor: Colors.white,
+                        backgroundColor: AppTheme.errorColor,
+                        foregroundColor: context.onPrimaryColor,
                         minimumSize: const Size(double.infinity, 40),
                       ),
                     ),
@@ -666,8 +670,8 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.purple.withValues(alpha: 0.2),
-                  Colors.blue.withValues(alpha: 0.1),
+                  AppTheme.primaryColor.withValues(alpha: 0.2),
+                  context.infoColor.withValues(alpha: 0.1),
                 ],
               ),
               borderRadius: BorderRadius.circular(12),
@@ -681,7 +685,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                   child: CircularProgressIndicator(
                     strokeWidth: 2,
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      Colors.white.withValues(alpha: 0.7),
+                      context.textSecondary.withValues(alpha: 0.7),
                     ),
                   ),
                 ),
@@ -689,7 +693,7 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
                 Text(
                   'AI is thinking...',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.7),
+                    color: context.textSecondary.withValues(alpha: 0.7),
                     fontSize: 14,
                   ),
                 ),
@@ -735,11 +739,11 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
 
   Widget _buildQuickActionChip(String label, IconData icon, String prompt) {
     return ActionChip(
-      avatar: Icon(icon, size: 18, color: Colors.white),
+      avatar: Icon(icon, size: 18, color: context.onPrimaryColor),
       label: Text(label),
-      labelStyle: const TextStyle(color: Colors.white, fontSize: 12),
-      backgroundColor: Colors.white.withValues(alpha: 0.1),
-      side: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+      labelStyle: TextStyle(color: context.textPrimary, fontSize: 12),
+      backgroundColor: context.surfaceColor.withValues(alpha: 0.1),
+      side: BorderSide(color: context.dividerColor.withValues(alpha: 0.2)),
       onPressed: () {
         _messageController.text = prompt;
       },
@@ -752,13 +756,13 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.black.withValues(alpha: 0.3),
-            Colors.black.withValues(alpha: 0.2),
+            context.surfaceColor.withValues(alpha: 0.3),
+            context.surfaceColor.withValues(alpha: 0.2),
           ],
         ),
         border: Border(
           top: BorderSide(
-            color: Colors.white.withValues(alpha: 0.1),
+            color: context.dividerColor.withValues(alpha: 0.1),
           ),
         ),
       ),
@@ -767,19 +771,19 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
           Expanded(
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
+                color: context.surfaceColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(25),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.2),
+                  color: context.dividerColor.withValues(alpha: 0.2),
                 ),
               ),
               child: TextField(
                 controller: _messageController,
-                style: const TextStyle(color: Colors.white),
+                style: TextStyle(color: context.textPrimary),
                 decoration: InputDecoration(
                   hintText: 'Ask AI anything...',
                   hintStyle: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.5),
+                    color: context.textSecondary.withValues(alpha: 0.5),
                   ),
                   border: InputBorder.none,
                   contentPadding: const EdgeInsets.symmetric(
@@ -796,20 +800,20 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
           const SizedBox(width: 12),
           Container(
             decoration: BoxDecoration(
-              gradient: const LinearGradient(
-                colors: [Color(0xFF6366F1), Color(0xFF8B5CF6)],
+              gradient: LinearGradient(
+                colors: [AppTheme.primaryColor, context.infoColor],
               ),
               shape: BoxShape.circle,
               boxShadow: [
                 BoxShadow(
-                  color: const Color(0xFF6366F1).withValues(alpha: 0.5),
+                  color: AppTheme.primaryColor.withValues(alpha: 0.5),
                   blurRadius: 20,
                   spreadRadius: 2,
                 ),
               ],
             ),
             child: IconButton(
-              icon: const Icon(Icons.send_rounded, color: Colors.white),
+              icon: Icon(Icons.send_rounded, color: context.onPrimaryColor),
               onPressed: _sendMessage,
             ),
           ),
@@ -865,7 +869,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
       return Container(
         height: 200,
         decoration: BoxDecoration(
-          color: Colors.black,
+          color: context.surfaceColor,
           borderRadius: BorderRadius.circular(20),
         ),
         child: const Center(child: CircularProgressIndicator()),
@@ -876,12 +880,12 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.white.withValues(alpha: 0.2),
+          color: context.dividerColor.withValues(alpha: 0.2),
           width: 2,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.purple.withValues(alpha: 0.3),
+            color: AppTheme.primaryColor.withValues(alpha: 0.3),
             blurRadius: 20,
             offset: const Offset(0, 8),
           ),
@@ -900,8 +904,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    Colors.black.withValues(alpha: 0.8),
-                    Colors.black.withValues(alpha: 0.6),
+                    context.surfaceColor.withValues(alpha: 0.8),
+                    context.surfaceColor.withValues(alpha: 0.6),
                   ],
                 ),
               ),
@@ -913,7 +917,7 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
                       _controller.value.isPlaying
                           ? Icons.pause
                           : Icons.play_arrow,
-                      color: Colors.white,
+                      color: context.iconPrimary,
                     ),
                     onPressed: () {
                       setState(() {
@@ -928,8 +932,8 @@ class _VideoPlayerWidgetState extends State<VideoPlayerWidget> {
                     icon: const Icon(Icons.download, size: 18),
                     label: const Text('Save'),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF6366F1),
-                      foregroundColor: Colors.white,
+                      backgroundColor: AppTheme.primaryColor,
+                      foregroundColor: context.onPrimaryColor,
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
                         vertical: 8,

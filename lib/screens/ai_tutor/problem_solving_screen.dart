@@ -6,6 +6,7 @@ import '../../widgets/common/loading_button.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
+import '../../utils/theme_helper.dart';
 // glass_card already imported above; duplicate removed
 
 class ProblemSolvingScreen extends StatefulWidget {
@@ -70,17 +71,17 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
           'AI Problem Solver',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         backgroundColor: AppTheme.primaryColor,
         bottom: TabBar(
           controller: _tabController,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
-          indicatorColor: Colors.white,
+          labelColor: context.overlayTextColor,
+          unselectedLabelColor: context.overlayTextColor.withValues(alpha: 0.7),
+          indicatorColor: context.overlayTextColor,
           tabs: const [
             Tab(text: 'Generate'),
             Tab(text: 'Solve'),
@@ -168,7 +169,7 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
         Text(
           'Use AI to generate, solve, and practice problems in your chosen subject',
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: Colors.grey[600],
+                color: context.textSecondary,
               ),
         ),
       ],
@@ -258,20 +259,20 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
               Icon(
                 Icons.quiz,
                 size: 64,
-                color: Colors.grey[400],
+                color: context.textSecondary,
               ),
               const SizedBox(height: AppTheme.spacingM),
               Text(
                 'No problems generated yet',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: Colors.grey[600],
+                      color: context.textSecondary,
                     ),
               ),
               const SizedBox(height: AppTheme.spacingS),
               Text(
                 'Click "Generate Problems" to create practice problems',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Colors.grey[500],
+                      color: context.textSecondary,
                     ),
               ),
             ],
@@ -313,8 +314,8 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
                   backgroundColor: AppTheme.primaryColor,
                   child: Text(
                     '${index + 1}',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.onPrimaryColor,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
@@ -334,7 +335,7 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
                       Text(
                         '${problem['subject']} • ${problem['difficulty']}',
                         style: TextStyle(
-                          color: Colors.grey[600],
+                          color: context.textSecondary,
                           fontSize: 14,
                         ),
                       ),
@@ -440,9 +441,10 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
               width: double.infinity,
               padding: const EdgeInsets.all(AppTheme.spacingM),
               decoration: BoxDecoration(
-                color: Colors.green[50],
+                color: AppTheme.successColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                border: Border.all(color: Colors.green[200]!),
+                border: Border.all(
+                    color: AppTheme.successColor.withValues(alpha: 0.3)),
               ),
               child: Text(
                 _currentSolution?['answer'] ?? 'No solution available',
@@ -476,8 +478,8 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
                         child: Center(
                           child: Text(
                             '${index + 1}',
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: context.onPrimaryColor,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
@@ -597,7 +599,7 @@ class _ProblemSolvingScreenState extends State<ProblemSolvingScreen>
             Text(
               'Choose your practice session type',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: Colors.grey[600],
+                    color: context.textSecondary,
                   ),
             ),
             const SizedBox(height: AppTheme.spacingL),

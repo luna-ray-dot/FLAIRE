@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:audioplayers/audioplayers.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../providers/voice_notes_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../models/voice_note.dart';
@@ -96,11 +97,11 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
           widget.voiceNote.title,
           style: glassTextStyle(
             Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+            color: context.onPrimaryColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.onPrimaryColor),
         backgroundColor: AppTheme.primaryColor,
         actions: [
           IconButton(
@@ -138,9 +139,10 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
                 value: 'delete',
                 child: Row(
                   children: [
-                    Icon(Icons.delete, color: Colors.red),
+                    Icon(Icons.delete, color: AppTheme.errorColor),
                     SizedBox(width: 8),
-                    Text('Delete', style: TextStyle(color: Colors.red)),
+                    Text('Delete',
+                        style: TextStyle(color: AppTheme.errorColor)),
                   ],
                 ),
               ),
@@ -159,17 +161,17 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
                 width: double.infinity,
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
+                  color: context.surfaceColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.24),
+                    color: context.dividerColor,
                   ),
                 ),
                 child: Text(
                   'Track your progress and explore features.',
                   style: glassTextStyle(
                     ResponsiveTypography.body1(context),
-                    color: Colors.white,
+                    color: context.overlayTextColor,
                   ),
                 ),
               ),
@@ -292,16 +294,19 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
                 shape: BoxShape.circle,
                 color: _isPlaying
                     ? AppTheme.primaryColor.withValues(alpha: 0.1)
-                    : Colors.grey.withValues(alpha: 0.1),
+                    : context.surfaceColor.withValues(alpha: 0.1),
                 border: Border.all(
-                  color: _isPlaying ? AppTheme.primaryColor : Colors.grey,
+                  color:
+                      _isPlaying ? AppTheme.primaryColor : context.dividerColor,
                   width: 2,
                 ),
               ),
               child: Center(
                 child: Icon(
                   _isPlaying ? Icons.equalizer : Icons.music_note,
-                  color: _isPlaying ? AppTheme.primaryColor : Colors.grey,
+                  color: _isPlaying
+                      ? AppTheme.primaryColor
+                      : context.iconSecondary,
                   size: 40,
                 ),
               ),
@@ -321,7 +326,7 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
           SliderTheme(
             data: SliderTheme.of(context).copyWith(
               activeTrackColor: AppTheme.primaryColor,
-              inactiveTrackColor: Colors.grey.withValues(alpha: 0.3),
+              inactiveTrackColor: context.dividerColor.withValues(alpha: 0.3),
               thumbColor: AppTheme.primaryColor,
               overlayColor: AppTheme.primaryColor.withValues(alpha: 0.2),
             ),
@@ -554,8 +559,8 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
           color: onPressed != null
               ? (isPrimary
                   ? AppTheme.primaryColor
-                  : Colors.grey.withValues(alpha: 0.2))
-              : Colors.grey.withValues(alpha: 0.1),
+                  : context.surfaceColor.withValues(alpha: 0.2))
+              : context.surfaceColor.withValues(alpha: 0.1),
           boxShadow: onPressed != null && isPrimary
               ? [
                   BoxShadow(
@@ -569,8 +574,8 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
         child: Icon(
           icon,
           color: onPressed != null
-              ? (isPrimary ? Colors.white : Colors.grey[700])
-              : Colors.grey[400],
+              ? (isPrimary ? context.onPrimaryColor : context.iconPrimary)
+              : context.iconSecondary,
           size: size * 0.5,
         ),
       ),
@@ -621,15 +626,15 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
   Color _getTypeColor(VoiceNoteType type) {
     switch (type) {
       case VoiceNoteType.studyNote:
-        return Colors.blue;
+        return AppTheme.primaryColor;
       case VoiceNoteType.reminder:
-        return Colors.orange;
+        return context.warningColor;
       case VoiceNoteType.lecture:
-        return Colors.green;
+        return AppTheme.successColor;
       case VoiceNoteType.practice:
-        return Colors.purple;
+        return context.infoColor;
       case VoiceNoteType.summary:
-        return Colors.red;
+        return AppTheme.errorColor;
     }
   }
 

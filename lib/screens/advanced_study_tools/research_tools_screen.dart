@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/advanced_study_tools_service.dart';
 import '../../models/advanced_study_tools.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
@@ -46,7 +48,7 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
       final sources = _researchService.getResearchSources();
       final bibliography = _researchService.getBibliographyEntries();
       final settings = _researchService.getResearchSettings();
-      
+
       setState(() {
         _citations = citations;
         _researchSources = sources;
@@ -64,17 +66,13 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
 
   void _showErrorSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message)
-      ),
+      SnackBar(content: Text(message)),
     );
   }
 
   void _showSuccessSnackBar(String message) {
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(message)
-      ),
+      SnackBar(content: Text(message)),
     );
   }
 
@@ -92,11 +90,11 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
           'Research Tools',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         bottom: TabBar(
           controller: _tabController,
           isScrollable: true,
@@ -204,15 +202,18 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                       'Total Citations',
                       _citations.length.toString(),
                       Icons.format_quote,
-                      Colors.blue,
+                      AppTheme.primaryColor,
                     ),
                   ),
                   Expanded(
                     child: _buildStatItem(
                       'APA Style',
-                      _citations.where((c) => c.citationStyle == 'APA').length.toString(),
+                      _citations
+                          .where((c) => c.citationStyle == 'APA')
+                          .length
+                          .toString(),
                       Icons.style,
-                      Colors.green,
+                      AppTheme.successColor,
                     ),
                   ),
                 ],
@@ -224,7 +225,8 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
     );
   }
 
-  Widget _buildStatItem(String title, String value, IconData icon, Color color) {
+  Widget _buildStatItem(
+      String title, String value, IconData icon, Color color) {
     return Column(
       children: [
         Icon(icon, color: color, size: 32),
@@ -304,10 +306,11 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                   child: Text('No citations yet. Add some to get started!'),
                 )
               else
-                ..._citations.map((citation) => 
-                  ListTile(
+                ..._citations.map(
+                  (citation) => ListTile(
                     title: Text(citation.title),
-                    subtitle: Text('${citation.author} - ${citation.citationStyle}'),
+                    subtitle:
+                        Text('${citation.author} - ${citation.citationStyle}'),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete),
                       onPressed: () async {
@@ -349,15 +352,18 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                       'Total Sources',
                       _researchSources.length.toString(),
                       Icons.source,
-                      Colors.blue,
+                      AppTheme.primaryColor,
                     ),
                   ),
                   Expanded(
                     child: _buildStatItem(
                       'Verified',
-                      _researchSources.where((s) => s.isVerified).length.toString(),
+                      _researchSources
+                          .where((s) => s.isVerified)
+                          .length
+                          .toString(),
                       Icons.verified,
-                      Colors.green,
+                      AppTheme.successColor,
                     ),
                   ),
                 ],
@@ -407,7 +413,8 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                   try {
                     final sources = _researchSources;
                     if (sources.isNotEmpty) {
-                      await _researchService.verifyResearchSource(sources.first.id);
+                      await _researchService
+                          .verifyResearchSource(sources.first.id);
                       _showSuccessSnackBar('Source verified');
                       _loadData();
                     } else {
@@ -442,25 +449,29 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
               const SizedBox(height: 16),
               if (_researchSources.isEmpty)
                 const Center(
-                  child: Text('No research sources yet. Add some to get started!'),
+                  child:
+                      Text('No research sources yet. Add some to get started!'),
                 )
               else
-                ..._researchSources.map((source) => 
-                  ListTile(
+                ..._researchSources.map(
+                  (source) => ListTile(
                     title: Text(source.title),
-                    subtitle: Text('${source.sourceType} - ${source.author ?? 'Unknown'}'),
+                    subtitle: Text(
+                        '${source.sourceType} - ${source.author ?? 'Unknown'}'),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         if (source.isVerified)
-                          const Icon(Icons.verified, color: Colors.green)
+                          Icon(Icons.verified, color: AppTheme.successColor)
                         else
-                          const Icon(Icons.verified_user, color: Colors.grey),
+                          Icon(Icons.verified_user,
+                              color: context.textSecondary),
                         IconButton(
                           icon: const Icon(Icons.delete),
                           onPressed: () async {
                             try {
-                              await _researchService.deleteResearchSource(source.id);
+                              await _researchService
+                                  .deleteResearchSource(source.id);
                               _showSuccessSnackBar('Source deleted');
                               _loadData();
                             } catch (e) {
@@ -499,15 +510,18 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                       'Bibliography Entries',
                       _bibliographyEntries.length.toString(),
                       Icons.library_books,
-                      Colors.blue,
+                      AppTheme.primaryColor,
                     ),
                   ),
                   Expanded(
                     child: _buildStatItem(
                       'APA Style',
-                      _bibliographyEntries.where((b) => b.citationStyle == 'APA').length.toString(),
+                      _bibliographyEntries
+                          .where((b) => b.citationStyle == 'APA')
+                          .length
+                          .toString(),
                       Icons.style,
-                      Colors.green,
+                      AppTheme.successColor,
                     ),
                   ),
                 ],
@@ -535,10 +549,12 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
               ElevatedButton.icon(
                 onPressed: () async {
                   try {
-                    final bibliography = await _researchService.generateBibliography(
+                    final bibliography =
+                        await _researchService.generateBibliography(
                       citationStyle: 'APA',
                     );
-                    _showSuccessSnackBar('Bibliography generated with ${bibliography.length} entries');
+                    _showSuccessSnackBar(
+                        'Bibliography generated with ${bibliography.length} entries');
                     _loadData();
                   } catch (e) {
                     _showErrorSnackBar('Failed to generate bibliography');
@@ -569,22 +585,25 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
               const SizedBox(height: 16),
               if (_bibliographyEntries.isEmpty)
                 const Center(
-                  child: Text('No bibliography entries yet. Generate one to get started!'),
+                  child: Text(
+                      'No bibliography entries yet. Generate one to get started!'),
                 )
               else
-                ..._bibliographyEntries.map((entry) => 
-                  ListTile(
+                ..._bibliographyEntries.map(
+                  (entry) => ListTile(
                     title: Text(entry.citationStyle),
                     subtitle: Text(entry.formattedCitation),
                     trailing: IconButton(
                       icon: const Icon(Icons.delete),
                       onPressed: () async {
                         try {
-                          await _researchService.deleteBibliographyEntry(entry.id);
+                          await _researchService
+                              .deleteBibliographyEntry(entry.id);
                           _showSuccessSnackBar('Bibliography entry deleted');
                           _loadData();
                         } catch (e) {
-                          _showErrorSnackBar('Failed to delete bibliography entry');
+                          _showErrorSnackBar(
+                              'Failed to delete bibliography entry');
                         }
                       },
                     ),
@@ -628,10 +647,12 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                       _settings = ResearchSettings(
                         citationStyle: value,
                         autoSave: _settings.autoSave,
-                        enableSourceVerification: _settings.enableSourceVerification,
+                        enableSourceVerification:
+                            _settings.enableSourceVerification,
                         enablePlagiarismCheck: _settings.enablePlagiarismCheck,
                         enableAutoCitation: _settings.enableAutoCitation,
-                        enableResearchSuggestions: _settings.enableResearchSuggestions,
+                        enableResearchSuggestions:
+                            _settings.enableResearchSuggestions,
                         enableSourceTracking: _settings.enableSourceTracking,
                         enableNoteTaking: _settings.enableNoteTaking,
                         enableHighlighting: _settings.enableHighlighting,
@@ -652,10 +673,12 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                     _settings = ResearchSettings(
                       citationStyle: _settings.citationStyle,
                       autoSave: value,
-                      enableSourceVerification: _settings.enableSourceVerification,
+                      enableSourceVerification:
+                          _settings.enableSourceVerification,
                       enablePlagiarismCheck: _settings.enablePlagiarismCheck,
                       enableAutoCitation: _settings.enableAutoCitation,
-                      enableResearchSuggestions: _settings.enableResearchSuggestions,
+                      enableResearchSuggestions:
+                          _settings.enableResearchSuggestions,
                       enableSourceTracking: _settings.enableSourceTracking,
                       enableNoteTaking: _settings.enableNoteTaking,
                       enableHighlighting: _settings.enableHighlighting,
@@ -677,7 +700,8 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                       enableSourceVerification: value,
                       enablePlagiarismCheck: _settings.enablePlagiarismCheck,
                       enableAutoCitation: _settings.enableAutoCitation,
-                      enableResearchSuggestions: _settings.enableResearchSuggestions,
+                      enableResearchSuggestions:
+                          _settings.enableResearchSuggestions,
                       enableSourceTracking: _settings.enableSourceTracking,
                       enableNoteTaking: _settings.enableNoteTaking,
                       enableHighlighting: _settings.enableHighlighting,
@@ -696,10 +720,12 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                     _settings = ResearchSettings(
                       citationStyle: _settings.citationStyle,
                       autoSave: _settings.autoSave,
-                      enableSourceVerification: _settings.enableSourceVerification,
+                      enableSourceVerification:
+                          _settings.enableSourceVerification,
                       enablePlagiarismCheck: value,
                       enableAutoCitation: _settings.enableAutoCitation,
-                      enableResearchSuggestions: _settings.enableResearchSuggestions,
+                      enableResearchSuggestions:
+                          _settings.enableResearchSuggestions,
                       enableSourceTracking: _settings.enableSourceTracking,
                       enableNoteTaking: _settings.enableNoteTaking,
                       enableHighlighting: _settings.enableHighlighting,
@@ -746,8 +772,10 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
               const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: () async {
-                  const sampleText = 'This is a sample text to check for plagiarism.';
-                  final result = await _researchService.checkPlagiarism(sampleText);
+                  const sampleText =
+                      'This is a sample text to check for plagiarism.';
+                  final result =
+                      await _researchService.checkPlagiarism(sampleText);
                   _showPlagiarismResult(result);
                 },
                 icon: const Icon(Icons.search),
@@ -781,7 +809,8 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
                 ),
                 onSubmitted: (topic) async {
                   if (topic.isNotEmpty) {
-                    final suggestions = await _researchService.getResearchSuggestions(topic: topic);
+                    final suggestions = await _researchService
+                        .getResearchSuggestions(topic: topic);
                     _showResearchSuggestions(suggestions);
                   }
                 },
@@ -790,7 +819,8 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
               ElevatedButton.icon(
                 onPressed: () async {
                   const sampleTopic = 'artificial intelligence in education';
-                  final suggestions = await _researchService.getResearchSuggestions(topic: sampleTopic);
+                  final suggestions = await _researchService
+                      .getResearchSuggestions(topic: sampleTopic);
                   _showResearchSuggestions(suggestions);
                 },
                 icon: const Icon(Icons.lightbulb),
@@ -812,11 +842,13 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Plagiarism Percentage: ${(result.plagiarismPercentage * 100).toStringAsFixed(1)}%'),
+            Text(
+                'Plagiarism Percentage: ${(result.plagiarismPercentage * 100).toStringAsFixed(1)}%'),
             Text('Is Plagiarized: ${result.isPlagiarized ? 'Yes' : 'No'}'),
             if (result.suggestions.isNotEmpty) ...[
               const SizedBox(height: 16),
-              const Text('Suggestions:', style: TextStyle(fontWeight: FontWeight.bold)),
+              const Text('Suggestions:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
               ...result.suggestions.map((suggestion) => Text('• $suggestion')),
             ],
           ],
@@ -846,7 +878,8 @@ class _ResearchToolsScreenState extends State<ResearchToolsScreen>
               return ListTile(
                 title: Text(suggestion.title),
                 subtitle: Text(suggestion.description),
-                trailing: Text('${(suggestion.relevanceScore * 100).toStringAsFixed(0)}%'),
+                trailing: Text(
+                    '${(suggestion.relevanceScore * 100).toStringAsFixed(0)}%'),
               );
             },
           ),

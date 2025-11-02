@@ -12,6 +12,7 @@ import '../../services/document_text_extraction_service.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
+import '../../utils/theme_helper.dart';
 
 class CreateEnhancedBattleScreen extends StatefulWidget {
   const CreateEnhancedBattleScreen({super.key});
@@ -80,7 +81,7 @@ class _CreateEnhancedBattleScreenState
           style: ResponsiveTypography.headline1(context),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
       ),
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
@@ -180,10 +181,10 @@ class _CreateEnhancedBattleScreenState
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.grey.shade50 : Colors.white,
+          color: isSelected ? context.surfaceColor : context.surfaceColor,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? Colors.deepPurple : Colors.grey.shade300,
+            color: isSelected ? Colors.deepPurple : context.dividerColor,
             width: isSelected ? 2 : 1,
           ),
         ),
@@ -192,7 +193,7 @@ class _CreateEnhancedBattleScreenState
             Icon(
               icon,
               size: 32,
-              color: isSelected ? Colors.deepPurple : Colors.grey.shade600,
+              color: isSelected ? Colors.deepPurple : context.textSecondary,
             ),
             const SizedBox(height: 8),
             Text(
@@ -200,7 +201,7 @@ class _CreateEnhancedBattleScreenState
               style: TextStyle(
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
-                color: isSelected ? Colors.deepPurple : Colors.black87,
+                color: isSelected ? Colors.deepPurple : context.textPrimary,
               ),
             ),
             const SizedBox(height: 4),
@@ -208,7 +209,7 @@ class _CreateEnhancedBattleScreenState
               description,
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.grey.shade600,
+                color: context.textSecondary,
               ),
               textAlign: TextAlign.center,
             ),
@@ -297,9 +298,9 @@ class _CreateEnhancedBattleScreenState
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.grey.shade50,
+          color: context.surfaceColor,
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: Colors.grey.shade300),
+          border: Border.all(color: context.dividerColor),
         ),
         child: Column(
           children: [
@@ -322,13 +323,13 @@ class _CreateEnhancedBattleScreenState
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
+        color: context.surfaceColor,
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: context.dividerColor),
       ),
       child: Row(
         children: [
-          Icon(Icons.check_circle, color: Colors.grey.shade600),
+          Icon(Icons.check_circle, color: context.textSecondary),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -363,25 +364,25 @@ class _CreateEnhancedBattleScreenState
         const SizedBox(height: 8),
         Text(
           'Choose from your covered materials',
-          style: TextStyle(color: Colors.grey.shade600),
+          style: TextStyle(color: context.textSecondary),
         ),
         const SizedBox(height: 12),
         if (_availableMaterials.isEmpty)
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.grey.shade50,
+              color: context.surfaceColor,
               borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: Colors.grey.shade200),
+              border: Border.all(color: context.dividerColor),
             ),
             child: Row(
               children: [
-                Icon(Icons.warning, color: Colors.grey.shade600),
+                Icon(Icons.warning, color: context.textSecondary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     'No covered materials available. Please mark some materials as covered first.',
-                    style: TextStyle(color: Colors.grey.shade800),
+                    style: TextStyle(color: context.textPrimary),
                   ),
                 ),
               ],
@@ -407,10 +408,10 @@ class _CreateEnhancedBattleScreenState
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: isSelected ? Colors.grey.shade50 : Colors.white,
+              color: isSelected ? context.surfaceColor : context.surfaceColor,
               borderRadius: BorderRadius.circular(8),
               border: Border.all(
-                color: isSelected ? Colors.deepPurple : Colors.grey.shade300,
+                color: isSelected ? Colors.deepPurple : context.dividerColor,
                 width: isSelected ? 2 : 1,
               ),
             ),
@@ -436,7 +437,7 @@ class _CreateEnhancedBattleScreenState
                         '${material.stats.availableQuestions} questions available',
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.grey.shade600,
+                          color: context.textSecondary,
                         ),
                       ),
                     ],
@@ -446,7 +447,7 @@ class _CreateEnhancedBattleScreenState
                   isSelected
                       ? Icons.check_circle
                       : Icons.radio_button_unchecked,
-                  color: isSelected ? Colors.deepPurple : Colors.grey.shade400,
+                  color: isSelected ? Colors.deepPurple : context.textSecondary,
                 ),
               ],
             ),
@@ -619,11 +620,11 @@ class _CreateEnhancedBattleScreenState
                             end: Alignment.bottomRight,
                           )
                         : null,
-                    color: isSelected ? null : Colors.grey.shade100,
+                    color: isSelected ? null : context.surfaceColor,
                     borderRadius: BorderRadius.circular(16),
                     border: Border.all(
                       color: isSelected
-                          ? Colors.white.withValues(alpha: 0.2)
+                          ? context.overlayIconColor.withValues(alpha: 0.2)
                           : Colors.transparent,
                       width: 1,
                     ),
@@ -632,7 +633,9 @@ class _CreateEnhancedBattleScreenState
                     children: [
                       Icon(
                         mode.icon,
-                        color: isSelected ? Colors.white : Colors.black87,
+                        color: isSelected
+                            ? context.overlayIconColor
+                            : context.textPrimary,
                         size: 28,
                       ),
                       const SizedBox(height: 8),
@@ -640,7 +643,9 @@ class _CreateEnhancedBattleScreenState
                         mode.displayName,
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.black87,
+                          color: isSelected
+                              ? context.overlayTextColor
+                              : context.textPrimary,
                           fontWeight: FontWeight.bold,
                           fontSize: 13,
                         ),
@@ -651,8 +656,8 @@ class _CreateEnhancedBattleScreenState
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: isSelected
-                              ? Colors.white.withValues(alpha: 0.9)
-                              : Colors.black54,
+                              ? context.overlayTextColor.withValues(alpha: 0.9)
+                              : context.textSecondary,
                           fontSize: 10,
                         ),
                         maxLines: 2,
@@ -689,7 +694,7 @@ class _CreateEnhancedBattleScreenState
                   padding: const EdgeInsets.symmetric(vertical: 12),
                   decoration: BoxDecoration(
                     color:
-                        isSelected ? Colors.deepPurple : Colors.grey.shade100,
+                        isSelected ? Colors.deepPurple : context.surfaceColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Column(
@@ -697,7 +702,7 @@ class _CreateEnhancedBattleScreenState
                       Icon(
                         _getDifficultyIcon(difficulty),
                         color: isSelected
-                            ? Colors.white
+                            ? context.onPrimaryColor
                             : _getDifficultyColor(difficulty),
                         size: 24,
                       ),
@@ -706,7 +711,9 @@ class _CreateEnhancedBattleScreenState
                         difficulty.name.toUpperCase(),
                         textAlign: TextAlign.center,
                         style: TextStyle(
-                          color: isSelected ? Colors.white : Colors.black87,
+                          color: isSelected
+                              ? context.onPrimaryColor
+                              : context.textPrimary,
                           fontWeight: FontWeight.w600,
                           fontSize: 11,
                         ),
@@ -768,14 +775,16 @@ class _CreateEnhancedBattleScreenState
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   decoration: BoxDecoration(
                     color:
-                        isSelected ? Colors.deepPurple : Colors.grey.shade100,
+                        isSelected ? Colors.deepPurple : context.surfaceColor,
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
                     count == 10 ? '∞' : count.toString(),
                     textAlign: TextAlign.center,
                     style: TextStyle(
-                      color: isSelected ? Colors.white : Colors.black87,
+                      color: isSelected
+                          ? context.onPrimaryColor
+                          : context.textPrimary,
                       fontWeight: FontWeight.w600,
                     ),
                   ),
@@ -886,7 +895,8 @@ class _CreateEnhancedBattleScreenState
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      valueColor:
+                          const AlwaysStoppedAnimation<Color>(Colors.white),
                     ),
                   ),
                   SizedBox(width: 12),
@@ -1109,7 +1119,7 @@ class _CreateEnhancedBattleScreenState
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error extracting text: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
             duration: const Duration(seconds: 5),
           ),
         );

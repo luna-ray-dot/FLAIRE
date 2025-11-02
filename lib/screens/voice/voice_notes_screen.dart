@@ -11,6 +11,8 @@ import 'create_voice_note_screen.dart';
 import 'voice_note_player_screen.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 
 class VoiceNotesScreen extends StatefulWidget {
   const VoiceNotesScreen({super.key});
@@ -52,12 +54,12 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
           'Voice Notes',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
             icon: const Icon(Icons.mic),
@@ -233,13 +235,13 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                   child: Container(
                     width: 50,
                     height: 50,
-                    decoration: const BoxDecoration(
-                      color: Colors.blue,
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryColor,
                       shape: BoxShape.circle,
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.play_arrow,
-                      color: Colors.white,
+                      color: context.onPrimaryColor,
                       size: 24,
                     ),
                   ),
@@ -318,12 +320,12 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'delete',
                       child: ListTile(
-                        leading: Icon(Icons.delete, color: Colors.red),
-                        title:
-                            Text('Delete', style: TextStyle(color: Colors.red)),
+                        leading: Icon(Icons.delete, color: AppTheme.errorColor),
+                        title: Text('Delete',
+                            style: TextStyle(color: AppTheme.errorColor)),
                         contentPadding: EdgeInsets.zero,
                       ),
                     ),
@@ -352,16 +354,16 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.1),
+                      color: AppTheme.primaryColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
-                      border:
-                          Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                      border: Border.all(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.3)),
                     ),
                     child: Text(
                       tag,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
-                        color: Colors.blue,
+                        color: AppTheme.primaryColor,
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -376,8 +378,9 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
             if (voiceNote.lastPlayedAt != null)
               LinearProgressIndicator(
                 value: 0.7, // This would be actual progress
-                backgroundColor: Colors.grey.shade300,
-                valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+                backgroundColor: context.dividerColor,
+                valueColor:
+                    AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
               ),
           ],
         ),
@@ -475,13 +478,13 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.grey.shade50,
+        color: context.surfaceColor,
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.shade200),
+        border: Border.all(color: context.dividerColor),
       ),
       child: Row(
         children: [
-          Icon(icon, color: Colors.blue, size: 24),
+          Icon(icon, color: AppTheme.primaryColor, size: 24),
           const SizedBox(width: 16),
           Expanded(
             child: Column(
@@ -519,19 +522,19 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 64, color: Colors.grey),
+          Icon(icon, size: 64, color: context.textSecondary),
           const SizedBox(height: 16),
           Text(
             title,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.grey,
+                  color: context.textSecondary,
                 ),
           ),
           const SizedBox(height: 8),
           Text(
             subtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey,
+                  color: context.textSecondary,
                 ),
             textAlign: TextAlign.center,
           ),
@@ -566,15 +569,15 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   Color _getVoiceNoteTypeColor(VoiceNoteType type) {
     switch (type) {
       case VoiceNoteType.studyNote:
-        return Colors.blue;
+        return AppTheme.primaryColor;
       case VoiceNoteType.reminder:
-        return Colors.orange;
+        return context.warningColor;
       case VoiceNoteType.lecture:
-        return Colors.green;
+        return AppTheme.successColor;
       case VoiceNoteType.practice:
-        return Colors.purple;
+        return context.infoColor;
       case VoiceNoteType.summary:
-        return Colors.red;
+        return AppTheme.errorColor;
     }
   }
 
@@ -631,14 +634,14 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
           content: Text(voiceNote.isBookmarked
               ? 'Removed from bookmarks'
               : 'Added to bookmarks'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppTheme.successColor,
         ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error updating bookmark: $e'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppTheme.errorColor,
         ),
       );
     }
@@ -680,21 +683,22 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                 await _voiceNotesProvider.deleteVoiceNote(voiceNote.id);
                 await _loadVoiceNotes();
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
+                  SnackBar(
                     content: Text('Voice note deleted successfully'),
-                    backgroundColor: Colors.green,
+                    backgroundColor: AppTheme.successColor,
                   ),
                 );
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
                     content: Text('Error deleting voice note: $e'),
-                    backgroundColor: Colors.red,
+                    backgroundColor: AppTheme.errorColor,
                   ),
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style:
+                ElevatedButton.styleFrom(backgroundColor: AppTheme.errorColor),
             child: const Text('Delete'),
           ),
         ],
@@ -725,7 +729,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error picking audio file: $e'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppTheme.errorColor,
         ),
       );
     }

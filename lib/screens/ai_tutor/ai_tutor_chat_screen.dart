@@ -10,6 +10,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../providers/ai_tutor_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
@@ -17,6 +18,7 @@ import '../../models/chat_message.dart';
 import '../../models/group_message.dart';
 import '../../utils/logger.dart';
 import '../profile/live_chat_screen.dart';
+import 'live_voice_chat_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
@@ -391,12 +393,37 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
     if (result != null && result.files.isNotEmpty) {
       final file = result.files.first;
-      context.read<AITutorProvider>().sendMessage(
+
+      // Show loading indicator
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                    strokeWidth: 2, color: Colors.white),
+              ),
+              SizedBox(width: 12),
+              Text('Analyzing image...'),
+            ],
+          ),
+          duration: Duration(seconds: 30),
+        ),
+      );
+
+      // Send image with analysis request
+      await context.read<AITutorProvider>().sendImageWithAnalysis(
             _currentConversationId,
-            'Image uploaded: ${file.name}',
-            MessageType.image,
-            imagePath: file.path,
+            file.path!,
+            file.name,
           );
+
+      // Close loading snackbar
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+      _scrollToBottom();
     }
   }
 
@@ -576,9 +603,24 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ],
         ),
         actions: [
+          // Voice Chat Button
+          IconButton(
+            icon: const Icon(Icons.mic, color: Colors.white),
+            tooltip: 'Start Voice Chat',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const LiveVoiceChatScreen(),
+                ),
+              );
+            },
+          ),
           PopupMenuButton(
             icon: const Icon(Icons.more_vert, color: Colors.white),
             itemBuilder: (context) => [
+              const PopupMenuItem(
+                  value: 'new', child: Text('New Conversation')),
               const PopupMenuItem(
                   value: 'history', child: Text('Chat History')),
               const PopupMenuItem(value: 'export', child: Text('Export Chat')),
@@ -588,6 +630,9 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
             ],
             onSelected: (value) {
               switch (value) {
+                case 'new':
+                  _startNewConversation();
+                  break;
                 case 'history':
                   _navigateToHistory();
                   break;
@@ -1336,49 +1381,91 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     if (userId == null) return;
 
     try {
-      final firestore = FirebaseFirestore.instance;
+      // Create formatted text export
+      String chatText = '🤖 FLAIRE AI Tutor Chat Export\n';
+      chatText += '═══════════════════════════════\n\n';
+      chatText += '📝 Title: $_conversationTitle\n';
+      chatText += '📅 Date: ${DateTime.now().toString().split('.')[0]}\n';
+      chatText += '💬 Messages: ${messages.length}\n';
+      chatText += '\n═══════════════════════════════\n\n';
 
-      // Create shareable export with public access
-      final exportDoc = await firestore.collection('shared_chat_exports').add({
-        'userId': userId,
-        'conversationTitle': _conversationTitle,
-        'exportedAt': FieldValue.serverTimestamp(),
-        'messageCount': messages.length,
-        'isPublic': true,
-        'messages': messages
-            .map((msg) => {
-                  'content': msg.content,
-                  'isUser': msg.isUser,
-                  'timestamp': Timestamp.fromDate(msg.timestamp),
-                })
-            .toList(),
-      });
-
-      final shareLink =
-          'https://flaire.app/shared-chat/${exportDoc.id}'; // Update with actual domain
-
-      if (mounted) {
-        // Copy link to clipboard
-        await Clipboard.setData(ClipboardData(text: shareLink));
-
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Share link copied to clipboard!'),
-            backgroundColor: Colors.green,
-            action: SnackBarAction(
-              label: 'OK',
-              textColor: Colors.white,
-              onPressed: () {},
-            ),
-            duration: const Duration(seconds: 4),
-          ),
-        );
+      for (var i = 0; i < messages.length; i++) {
+        final msg = messages[i];
+        chatText +=
+            '${msg.isUser ? "👤 YOU" : "🤖 AI"} [${_formatTime(msg.timestamp)}]:\n';
+        chatText += '${msg.content}\n\n';
+        if (i < messages.length - 1) {
+          chatText += '───────────────────────────────\n\n';
+        }
       }
+
+      chatText += '\n═══════════════════════════════\n';
+      chatText += '🎓 Powered by FLAIRE - AI Learning Platform\n';
+      chatText += 'https://flaire.app\n';
+
+      // Save to temporary file
+      final tempDir = await getTemporaryDirectory();
+      final file = File(
+        '${tempDir.path}/FLAIRE_Chat_${_conversationTitle.replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}.txt',
+      );
+      await file.writeAsString(chatText);
+
+      // Share using share_plus
+      final result = await Share.shareXFiles(
+        [XFile(file.path)],
+        subject: 'FLAIRE AI Tutor Chat: $_conversationTitle',
+        text: 'Check out my AI Tutor conversation from FLAIRE! 🎓',
+      );
+
+      if (mounted) {
+        if (result.status == ShareResultStatus.success) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.white),
+                  SizedBox(width: 12),
+                  Text('Chat shared successfully! ✅'),
+                ],
+              ),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+        } else if (result.status == ShareResultStatus.dismissed) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Share cancelled'),
+              duration: Duration(seconds: 1),
+            ),
+          );
+        }
+      }
+
+      // Clean up temp file after a delay
+      Future.delayed(const Duration(seconds: 5), () {
+        try {
+          if (file.existsSync()) {
+            file.delete();
+          }
+        } catch (e) {
+          Logger.error('Error deleting temp file: $e');
+        }
+      });
     } catch (e) {
+      Logger.error('Error sharing chat: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error creating share link: ${e.toString()}'),
+            content: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text('Error sharing chat: ${e.toString()}'),
+                ),
+              ],
+            ),
             backgroundColor: Colors.red,
           ),
         );
@@ -1590,6 +1677,56 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
         );
       }
     }
+  }
+
+  void _startNewConversation() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Start New Conversation'),
+        content: const Text(
+          'This will start a new conversation. Your current chat will be saved in history.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(context);
+
+              // Create new conversation
+              final newConversationId =
+                  DateTime.now().millisecondsSinceEpoch.toString();
+
+              setState(() {
+                _currentConversationId = newConversationId;
+                _conversationTitle = 'New Chat';
+                _canRename = true;
+              });
+
+              // The conversation will be automatically created when first message is sent
+
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Row(
+                    children: [
+                      Icon(Icons.check_circle, color: Colors.white),
+                      SizedBox(width: 12),
+                      Text('New conversation started!'),
+                    ],
+                  ),
+                  backgroundColor: Colors.green,
+                  duration: Duration(seconds: 2),
+                ),
+              );
+            },
+            child: const Text('Start New'),
+          ),
+        ],
+      ),
+    );
   }
 
   void _navigateToHistory() {

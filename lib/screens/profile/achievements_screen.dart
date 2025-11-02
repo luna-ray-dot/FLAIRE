@@ -7,6 +7,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/achievement_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../utils/theme_helper.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
@@ -52,12 +53,12 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           Consumer<AchievementProvider>(
             builder: (context, provider, child) {
               return PopupMenuButton<String>(
-                icon: const Icon(Icons.filter_list, color: Colors.white),
+                icon: Icon(Icons.filter_list, color: context.overlayIconColor),
                 onSelected: (_) {},
                 itemBuilder: (context) => [
                   const PopupMenuItem(value: 'all', child: Text('All')),
@@ -140,7 +141,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -149,9 +150,10 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               Expanded(
                 child: LinearProgressIndicator(
                   value: progress,
-                  backgroundColor: Colors.white.withValues(alpha: 0.2),
-                  valueColor: const AlwaysStoppedAnimation<Color>(
-                    Colors.white,
+                  backgroundColor:
+                      context.overlayIconColor.withValues(alpha: 0.2),
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    context.overlayIconColor,
                   ),
                 ),
               ),
@@ -162,7 +164,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   Theme.of(context).textTheme.titleMedium!.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
-                  color: Colors.white,
+                  color: context.overlayTextColor,
                 ),
               ),
             ],
@@ -185,7 +187,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -196,14 +198,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
                   Icon(
                     Icons.emoji_events_outlined,
                     size: 64,
-                    color: Colors.white.withValues(alpha: 0.3),
+                    color: context.overlayIconColor.withValues(alpha: 0.3),
                   ),
                   const SizedBox(height: 16),
                   Text(
                     'No achievements found',
                     style: glassTextStyle(
                       Theme.of(context).textTheme.titleMedium!,
-                      color: Colors.white70.withValues(alpha: 0.7),
+                      color: context.overlayTextColor.withValues(alpha: 0.7),
                     ),
                   ),
                 ],
@@ -384,14 +386,14 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
             const Icon(
               Icons.error_outline,
               size: 64,
-              color: Colors.red,
+              color: AppTheme.errorColor,
             ),
             const SizedBox(height: 16),
             Text(
               'Error Loading Achievements',
               style: glassTextStyle(
                 Theme.of(context).textTheme.titleLarge!,
-                color: Colors.red,
+                color: context.errorColor,
               ),
             ),
             const SizedBox(height: 8),
@@ -399,7 +401,7 @@ class _AchievementsScreenState extends State<AchievementsScreen> {
               error,
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyMedium!,
-                color: Colors.white70,
+                color: context.overlayTextColor.withValues(alpha: 0.7),
               ),
               textAlign: TextAlign.center,
             ),

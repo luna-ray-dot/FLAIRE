@@ -8,6 +8,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -38,10 +39,10 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           PopupMenuButton<String>(
-            icon: const Icon(Icons.filter_list, color: Colors.white),
+            icon: Icon(Icons.filter_list, color: context.overlayIconColor),
             onSelected: (value) {
               setState(() {
                 _selectedPeriod = value;
@@ -135,7 +136,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -147,7 +148,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
                   'Total Study Time',
                   '${user.stats.totalStudyTime}h',
                   Icons.schedule,
-                  Colors.blue,
+                  AppTheme.primaryColor,
                 ),
               ),
               const SizedBox(width: 16),
@@ -157,7 +158,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
                   'Study Sessions',
                   '${user.stats.totalStudySessions ?? 0}',
                   Icons.play_lesson,
-                  Colors.green,
+                  AppTheme.successColor,
                 ),
               ),
             ],
@@ -171,7 +172,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
                   'Average Session',
                   '${_calculateAverageSession(user.stats.totalStudyTime, user.stats.totalStudySessions ?? 1)}m',
                   Icons.timer,
-                  Colors.orange,
+                  AppTheme.warningColor,
                 ),
               ),
               const SizedBox(width: 16),
@@ -181,7 +182,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
                   'Current Streak',
                   '${user.stats.currentStreak} days',
                   Icons.local_fire_department,
-                  Colors.red,
+                  AppTheme.errorColor,
                 ),
               ),
             ],
@@ -199,7 +200,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
         children: [
           Icon(
             icon,
-            color: Colors.white,
+            color: context.overlayIconColor,
             size: 32,
           ),
           const SizedBox(height: 8),
@@ -209,14 +210,14 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           Text(
             title,
             style: glassTextStyle(
               Theme.of(context).textTheme.bodySmall!,
-              color: Colors.white70,
+              color: context.overlayTextColor.withValues(alpha: 0.7),
             ),
             textAlign: TextAlign.center,
           ),
@@ -237,7 +238,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -368,7 +369,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -453,14 +454,14 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
       // Group by subject and calculate accuracy
       final Map<String, List<int>> subjectPerformance = {};
       final List<Color> colors = [
-        Colors.blue,
-        Colors.green,
-        Colors.orange,
-        Colors.purple,
-        Colors.red,
-        Colors.teal,
-        Colors.indigo,
-        Colors.pink,
+        AppTheme.primaryColor,
+        AppTheme.successColor,
+        AppTheme.warningColor,
+        AppTheme.secondaryColor,
+        AppTheme.errorColor,
+        AppTheme.accentColor,
+        AppTheme.primaryColor.withValues(alpha: 0.7),
+        AppTheme.successColor.withValues(alpha: 0.7),
       ];
 
       for (final doc in querySnapshot.docs) {
@@ -503,7 +504,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -515,7 +516,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
                   'Current Streak',
                   '${user.stats.currentStreak} days',
                   Icons.local_fire_department,
-                  Colors.red,
+                  AppTheme.errorColor,
                 ),
               ),
               const SizedBox(width: 16),
@@ -525,7 +526,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
                   'Longest Streak',
                   '${user.stats.longestStreak} days',
                   Icons.emoji_events,
-                  Colors.amber,
+                  AppTheme.warningColor,
                 ),
               ),
             ],
@@ -588,7 +589,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -698,7 +699,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
           'subtitle': '$duration minutes',
           'time': _formatTimeAgo(createdAt),
           'icon': Icons.school,
-          'color': Colors.blue,
+          'color': AppTheme.primaryColor,
         });
       }
 
@@ -721,7 +722,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
           'subtitle': 'Score: $score%',
           'time': _formatTimeAgo(completedAt),
           'icon': Icons.sports_esports,
-          'color': Colors.green,
+          'color': AppTheme.successColor,
         });
       }
 

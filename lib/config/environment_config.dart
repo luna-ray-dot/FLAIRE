@@ -80,6 +80,81 @@ class EnvironmentConfig {
     throw Exception('OPENAI_API_KEY environment variable is required');
   }
 
+  // OpenAI Models Configuration
+  static String get openAIGPT4Model =>
+      dotenv.env['OPENAI_GPT4_MODEL'] ?? 'gpt-4o';
+
+  static String get openAIGPT4MiniModel =>
+      dotenv.env['OPENAI_GPT4_MINI_MODEL'] ?? 'gpt-4o-mini';
+
+  static String get openAIGPT35Model =>
+      dotenv.env['OPENAI_GPT35_MODEL'] ?? 'gpt-3.5-turbo';
+
+  static String get openAIVisionModel =>
+      dotenv.env['OPENAI_VISION_MODEL'] ?? 'gpt-4o';
+
+  static int get openAIVisionMaxTokens =>
+      int.tryParse(dotenv.env['OPENAI_VISION_MAX_TOKENS'] ?? '') ?? 800;
+
+  static String get openAITTSModel => dotenv.env['OPENAI_TTS_MODEL'] ?? 'tts-1';
+
+  static String get openAITTSVoice => dotenv.env['OPENAI_TTS_VOICE'] ?? 'nova';
+
+  static String get openAIWhisperModel =>
+      dotenv.env['OPENAI_WHISPER_MODEL'] ?? 'whisper-1';
+
+  static String get openAIEmbeddingModel =>
+      dotenv.env['OPENAI_EMBEDDING_MODEL'] ?? 'text-embedding-3-small';
+
+  // AI Tutor Configuration
+  static bool get aiTutorEnabled =>
+      dotenv.env['AI_TUTOR_ENABLED']?.toLowerCase() == 'true';
+
+  static String get aiTutorDefaultModel =>
+      dotenv.env['AI_TUTOR_DEFAULT_MODEL'] ?? 'gpt-4o-mini';
+
+  static String get aiTutorContextModel =>
+      dotenv.env['AI_TUTOR_CONTEXT_MODEL'] ?? 'gpt-4o';
+
+  static double get aiTutorTemperature =>
+      double.tryParse(dotenv.env['AI_TUTOR_TEMPERATURE'] ?? '') ?? 0.7;
+
+  static int get aiTutorMaxTokens =>
+      int.tryParse(dotenv.env['AI_TUTOR_MAX_TOKENS'] ?? '') ?? 800;
+
+  static String get aiTutorSystemPrompt =>
+      dotenv.env['AI_TUTOR_SYSTEM_PROMPT'] ??
+      'You are an expert AI tutor for the FLAIRE learning platform.';
+
+  // Live Voice Chat Configuration
+  static bool get liveChatEnabled =>
+      dotenv.env['LIVE_CHAT_ENABLED']?.toLowerCase() == 'true';
+
+  static bool get liveChatAutoSpeak =>
+      dotenv.env['LIVE_CHAT_AUTO_SPEAK']?.toLowerCase() == 'true';
+
+  static bool get liveChatAutoListen =>
+      dotenv.env['LIVE_CHAT_AUTO_LISTEN']?.toLowerCase() == 'true';
+
+  static String get liveChatVoiceModel =>
+      dotenv.env['LIVE_CHAT_VOICE_MODEL'] ?? 'tts-1-hd';
+
+  static String get liveChatVoiceType =>
+      dotenv.env['LIVE_CHAT_VOICE_TYPE'] ?? 'nova';
+
+  static double get liveChatSpeechRate =>
+      double.tryParse(dotenv.env['LIVE_CHAT_SPEECH_RATE'] ?? '') ?? 1.0;
+
+  // AI Cost Optimization
+  static bool get aiEnableCaching =>
+      dotenv.env['AI_ENABLE_CACHING']?.toLowerCase() == 'true';
+
+  static int get aiCacheDuration =>
+      int.tryParse(dotenv.env['AI_CACHE_DURATION'] ?? '') ?? 600;
+
+  static int get aiMaxContextMessages =>
+      int.tryParse(dotenv.env['AI_MAX_CONTEXT_MESSAGES'] ?? '') ?? 10;
+
   /// Gemini API Key (optional - multimodal AI capabilities)
   static String get geminiApiKey {
     final apiKey = const String.fromEnvironment('GEMINI_API_KEY');

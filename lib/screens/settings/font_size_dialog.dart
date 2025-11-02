@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
 import '../../config/responsive_typography.dart';
 
@@ -96,7 +97,7 @@ class _FontSizeDialogState extends State<FontSizeDialog> {
         messenger.showSnackBar(
           SnackBar(
             content: Text('Font size changed to ${_getFontSizeName(fontSize)}'),
-            backgroundColor: Colors.green,
+            backgroundColor: AppTheme.successColor,
           ),
         );
       }
@@ -108,7 +109,7 @@ class _FontSizeDialogState extends State<FontSizeDialog> {
         messenger.showSnackBar(
           SnackBar(
             content: Text('Error saving font size: ${e.toString()}'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }

@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
+import '../../utils/theme_helper.dart';
 import '../../services/offline_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
@@ -126,11 +128,11 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
           'Offline Mode',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
             icon: Icon(_isOnline ? Icons.wifi : Icons.wifi_off),
@@ -153,7 +155,7 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
                     // Connection Status
                     Card(
                       color: _isOnline
-                          ? Colors.green.withValues(alpha: 0.1)
+                          ? AppTheme.successColor.withValues(alpha: 0.1)
                           : Colors.orange.withValues(alpha: 0.1),
                       child: Padding(
                         padding: const EdgeInsets.all(16),
@@ -161,7 +163,9 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
                           children: [
                             Icon(
                               _isOnline ? Icons.wifi : Icons.wifi_off,
-                              color: _isOnline ? Colors.green : Colors.orange,
+                              color: _isOnline
+                                  ? AppTheme.successColor
+                                  : Colors.orange,
                             ),
                             const SizedBox(width: 12),
                             Text(
@@ -170,7 +174,9 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
                                   : 'Offline Mode Active',
                               style: TextStyle(
                                 fontWeight: FontWeight.bold,
-                                color: _isOnline ? Colors.green : Colors.orange,
+                                color: _isOnline
+                                    ? AppTheme.successColor
+                                    : Colors.orange,
                               ),
                             ),
                           ],
@@ -276,8 +282,7 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
                             ),
                             const Text(
                               'Adjust how much storage space to use for offline content',
-                              style:
-                                  TextStyle(fontSize: 12, color: Colors.grey),
+                              style: TextStyle(fontSize: 12),
                             ),
                           ],
                         ),
@@ -297,29 +302,29 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
                     const SizedBox(height: 16),
 
                     if (_offlineContent.isEmpty)
-                      const Card(
+                      Card(
                         child: Padding(
-                          padding: EdgeInsets.all(32),
+                          padding: const EdgeInsets.all(32),
                           child: Column(
                             children: [
                               Icon(
                                 Icons.cloud_off,
                                 size: 64,
-                                color: Colors.grey,
+                                color: context.textSecondary,
                               ),
-                              SizedBox(height: 16),
+                              const SizedBox(height: 16),
                               Text(
                                 'No offline content available',
                                 style: TextStyle(
                                   fontSize: 16,
-                                  color: Colors.grey,
+                                  color: context.textSecondary,
                                 ),
                               ),
-                              SizedBox(height: 8),
+                              const SizedBox(height: 8),
                               Text(
                                 'Enable offline mode and download content to study without internet',
                                 textAlign: TextAlign.center,
-                                style: TextStyle(color: Colors.grey),
+                                style: TextStyle(color: context.textSecondary),
                               ),
                             ],
                           ),
@@ -332,8 +337,8 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
                               leading: const Icon(Icons.download_done),
                               title: Text(content),
                               trailing: IconButton(
-                                icon:
-                                    const Icon(Icons.delete, color: Colors.red),
+                                icon: Icon(Icons.delete,
+                                    color: AppTheme.errorColor),
                                 onPressed: () => _removeOfflineContent(content),
                               ),
                             ),
@@ -583,8 +588,9 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
             SnackBar(
               content: Text(
                   'Sync completed: ${result['syncedItems']} items synced, ${result['failedItems']} failed'),
-              backgroundColor:
-                  result['failedItems'] > 0 ? Colors.orange : Colors.green,
+              backgroundColor: result['failedItems'] > 0
+                  ? Colors.orange
+                  : AppTheme.successColor,
             ),
           );
           await _loadOfflineContent();

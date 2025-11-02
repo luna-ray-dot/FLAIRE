@@ -5,6 +5,8 @@ import '../../providers/enhanced_battle_provider.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/spectator_service.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -41,15 +43,15 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
           'Spectating: ${widget.battle.name}',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
-            icon: const Icon(Icons.info_outline, color: Colors.white),
+            icon: Icon(Icons.info_outline, color: context.overlayIconColor),
             onPressed: _showBattleInfo,
           ),
         ],
@@ -89,7 +91,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
                       ),
                       Container(
                         width: 1,
-                        color: Colors.grey[300],
+                        color: context.dividerColor,
                       ),
                       Expanded(
                         flex: 1,
@@ -110,10 +112,10 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withValues(alpha: 0.3),
+            color: context.dividerColor.withValues(alpha: 0.3),
             spreadRadius: 1,
             blurRadius: 5,
             offset: const Offset(0, 2),
@@ -130,8 +132,8 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
             ),
             child: Text(
               _getStatusText(battle.status),
-              style: const TextStyle(
-                color: Colors.white,
+              style: TextStyle(
+                color: context.onPrimaryColor,
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
               ),
@@ -153,7 +155,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
                   '${battle.questionCount} questions • ${_formatSecondsPerQuestion(battle)}s each • ${battle.subject}',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.grey[600],
+                    color: context.textSecondary,
                   ),
                 ),
               ],
@@ -161,23 +163,23 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
           ),
           Row(
             children: [
-              Icon(Icons.people, color: Colors.grey[600], size: 16),
+              Icon(Icons.people, color: context.textSecondary, size: 16),
               const SizedBox(width: 4),
               Text(
                 '${battle.participants.length} players',
                 style: TextStyle(
                   fontSize: 14,
-                  color: Colors.grey[600],
+                  color: context.textSecondary,
                 ),
               ),
               const SizedBox(width: 16),
-              Icon(Icons.visibility, color: Colors.grey[600], size: 16),
+              Icon(Icons.visibility, color: context.textSecondary, size: 16),
               const SizedBox(width: 4),
               Text(
                 '$spectatorCount watching',
                 style: TextStyle(
                   fontSize: 14,
-                  color: Colors.grey[600],
+                  color: context.textSecondary,
                 ),
               ),
             ],
@@ -289,7 +291,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey[300]!),
+        border: Border.all(color: context.dividerColor),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -298,7 +300,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
             backgroundColor: Colors.deepPurple,
             child: Text(
               participant.username.substring(0, 1).toUpperCase(),
-              style: const TextStyle(color: Colors.white),
+              style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
             ),
           ),
           const SizedBox(width: 12),
@@ -317,7 +319,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
                   'Level ${participant.level}',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.grey[600],
+                    color: context.textSecondary,
                   ),
                 ),
               ],
@@ -326,15 +328,15 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
-              color: Colors.green.withValues(alpha: 0.1),
+              color: AppTheme.successColor.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
-            child: const Text(
+            child: Text(
               'Ready',
               style: TextStyle(
                 fontSize: 12,
                 fontWeight: FontWeight.bold,
-                color: Colors.green,
+                color: AppTheme.successColor,
               ),
             ),
           ),
@@ -412,7 +414,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey[300]!),
+        border: Border.all(color: context.dividerColor),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -424,11 +426,11 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
               color: Colors.deepPurple,
               borderRadius: BorderRadius.circular(16),
             ),
-            child: const Center(
+            child: Center(
               child: Text(
                 '1', // This would be the actual rank
                 style: TextStyle(
-                  color: Colors.white,
+                  color: context.onPrimaryColor,
                   fontSize: 14,
                   fontWeight: FontWeight.bold,
                 ),
@@ -441,7 +443,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
             radius: 16,
             child: Text(
               participant.username.substring(0, 1).toUpperCase(),
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
             ),
           ),
           const SizedBox(width: 12),
@@ -503,10 +505,10 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
                     color: Colors.orange,
                     borderRadius: BorderRadius.circular(20),
                   ),
-                  child: const Text(
+                  child: Text(
                     'LIVE',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: context.onPrimaryColor,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -530,7 +532,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
                 margin: const EdgeInsets.only(bottom: 8),
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  border: Border.all(color: Colors.grey[300]!),
+                  border: Border.all(color: context.dividerColor),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
@@ -540,7 +542,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
                       height: 24,
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: Colors.grey[300],
+                        color: context.dividerColor,
                       ),
                       child: Center(
                         child: Text(
@@ -606,8 +608,8 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: isCorrect
-            ? Colors.green.withValues(alpha: 0.1)
-            : Colors.red.withValues(alpha: 0.1),
+            ? AppTheme.successColor.withValues(alpha: 0.1)
+            : AppTheme.errorColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -615,7 +617,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
         children: [
           Icon(
             isCorrect ? Icons.check : Icons.close,
-            color: isCorrect ? Colors.green : Colors.red,
+            color: isCorrect ? AppTheme.successColor : AppTheme.errorColor,
             size: 16,
           ),
           const SizedBox(width: 8),
@@ -624,7 +626,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
             style: TextStyle(
               fontSize: 14,
               fontWeight: FontWeight.w500,
-              color: isCorrect ? Colors.green : Colors.red,
+              color: isCorrect ? AppTheme.successColor : AppTheme.errorColor,
             ),
           ),
         ],
@@ -660,7 +662,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        border: Border.all(color: Colors.grey[300]!),
+        border: Border.all(color: context.dividerColor),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -670,7 +672,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
             radius: 16,
             child: Text(
               participant.username.substring(0, 1).toUpperCase(),
-              style: const TextStyle(color: Colors.white, fontSize: 12),
+              style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
             ),
           ),
           const SizedBox(width: 12),
@@ -697,7 +699,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
 
   Widget _buildSidebar(BattleSpectatorData data) {
     return Container(
-      color: Colors.grey[50],
+      color: context.surfaceColor,
       child: Column(
         children: [
           Expanded(
@@ -748,7 +750,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
             radius: 12,
             child: Text(
               message.username.substring(0, 1).toUpperCase(),
-              style: const TextStyle(color: Colors.white, fontSize: 10),
+              style: TextStyle(color: context.onPrimaryColor, fontSize: 10),
             ),
           ),
           const SizedBox(width: 8),
@@ -779,9 +781,9 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         border: Border(
-          top: BorderSide(color: Colors.grey[300]!),
+          top: BorderSide(color: context.dividerColor),
         ),
       ),
       child: Row(
@@ -812,13 +814,13 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
   Color _getStatusColor(BattleStatus status) {
     switch (status) {
       case BattleStatus.waiting:
-        return Colors.blue;
+        return AppTheme.primaryColor;
       case BattleStatus.active:
-        return Colors.green;
+        return AppTheme.successColor;
       case BattleStatus.completed:
         return Colors.grey;
       case BattleStatus.cancelled:
-        return Colors.red;
+        return AppTheme.errorColor;
     }
   }
 
@@ -852,7 +854,7 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(error),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }

@@ -8,6 +8,7 @@ import 'dart:io';
 import 'dart:convert';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/logger.dart';
 import '../../widgets/animations/animated_card.dart';
@@ -46,21 +47,22 @@ class _DataExportScreenState extends State<DataExportScreen> {
           'Data Export',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           TextButton(
             onPressed: _isExporting ? null : _exportData,
             child: _isExporting
-                ? const SizedBox(
+                ? SizedBox(
                     width: 20,
                     height: 20,
                     child: CircularProgressIndicator(
                       strokeWidth: 2,
-                      valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                      valueColor: AlwaysStoppedAnimation<Color>(
+                          context.overlayIconColor),
                     ),
                   )
                 : const Text('Export'),
@@ -340,8 +342,7 @@ class _DataExportScreenState extends State<DataExportScreen> {
         !_includeAnalytics) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Please select at least one data type to export')
-        ),
+            content: Text('Please select at least one data type to export')),
       );
       return;
     }
@@ -373,18 +374,15 @@ class _DataExportScreenState extends State<DataExportScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text(
-                'Data export completed successfully! Check your downloads folder.')
-          ),
+              content: Text(
+                  'Data export completed successfully! Check your downloads folder.')),
         );
       }
     } catch (e) {
       Logger.error('Error exporting data: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error exporting data: ${e.toString()}')
-          ),
+          SnackBar(content: Text('Error exporting data: ${e.toString()}')),
         );
       }
     } finally {

@@ -12,6 +12,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/input_validator.dart';
+import '../../utils/theme_helper.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/common/custom_text_field.dart';
 
@@ -72,7 +73,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           TextButton(
             onPressed: _isLoading ? null : _saveProfile,
@@ -80,8 +81,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               'Save',
               style: TextStyle(
                 color: _isLoading
-                    ? Colors.white.withValues(alpha: 0.5)
-                    : Colors.white,
+                    ? context.overlayTextColor.withValues(alpha: 0.5)
+                    : context.overlayTextColor,
                 fontWeight: FontWeight.bold,
               ),
             ),
@@ -94,8 +95,9 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
           gradient: gradientProvider.currentGradient,
         ),
         child: _isLoading
-            ? const Center(
-                child: CircularProgressIndicator(color: Colors.white))
+            ? Center(
+                child:
+                    CircularProgressIndicator(color: context.overlayIconColor))
             : SingleChildScrollView(
                 padding: const EdgeInsets.all(16),
                 child: Form(
@@ -130,7 +132,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Theme.of(context).textTheme.titleMedium!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -180,10 +182,12 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
                   decoration: BoxDecoration(
                     color: AppTheme.primaryColor,
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+                    border:
+                        Border.all(color: context.overlayIconColor, width: 2),
                   ),
                   child: IconButton(
-                    icon: const Icon(Icons.camera_alt, color: Colors.white),
+                    icon:
+                        Icon(Icons.camera_alt, color: context.overlayIconColor),
                     onPressed: _pickImage,
                   ),
                 ),
@@ -195,7 +199,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
             'Tap to change profile picture',
             style: glassTextStyle(
               Theme.of(context).textTheme.bodySmall!,
-              color: Colors.white70,
+              color: context.overlayTextColor.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -215,7 +219,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Theme.of(context).textTheme.titleMedium!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -251,7 +255,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Theme.of(context).textTheme.titleMedium!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -306,7 +310,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               Theme.of(context).textTheme.titleMedium!.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           const SizedBox(height: 16),
@@ -330,19 +334,20 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         onPressed: _isLoading ? null : _saveProfile,
         style: ElevatedButton.styleFrom(
           backgroundColor: AppTheme.primaryColor,
-          foregroundColor: Colors.white,
+          foregroundColor: context.onPrimaryColor,
           padding: const EdgeInsets.symmetric(vertical: 16),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
         ),
         child: _isLoading
-            ? const SizedBox(
+            ? SizedBox(
                 height: 20,
                 width: 20,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
-                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  valueColor:
+                      AlwaysStoppedAnimation<Color>(context.onPrimaryColor),
                 ),
               )
             : const Text(

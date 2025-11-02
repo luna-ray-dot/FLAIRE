@@ -4,6 +4,8 @@ import 'package:provider/provider.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_note.dart';
 import '../../utils/logger.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 
 /// My Earnings Screen
 /// Dashboard for creators to view earnings and published notes
@@ -57,7 +59,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
@@ -71,7 +73,10 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
               gradient: LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
-                colors: [Colors.deepPurple.withValues(alpha: 0.3), Colors.black],
+                colors: [
+                  Theme.of(context).primaryColor.withValues(alpha: 0.3),
+                  Theme.of(context).scaffoldBackgroundColor
+                ],
               ),
             ),
           ),
@@ -90,8 +95,8 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                             padding: const EdgeInsets.symmetric(horizontal: 20),
                             child: Text(
                               'Published Notes (${_publishedNotes.length})',
-                              style: const TextStyle(
-                                  color: Colors.white,
+                              style: TextStyle(
+                                  color: context.textPrimary,
                                   fontSize: 20,
                                   fontWeight: FontWeight.bold),
                             ),
@@ -105,14 +110,15 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                                     padding: const EdgeInsets.all(40),
                                     child: Column(
                                       children: [
-                                        const Icon(Icons.notes,
-                                            size: 80, color: Colors.white30),
+                                        Icon(Icons.notes,
+                                            size: 80,
+                                            color: context.iconSecondary),
                                         const SizedBox(height: 16),
                                         Text(
                                           'No published notes yet',
                                           style: TextStyle(
-                                              color:
-                                                  Colors.white.withValues(alpha: 0.6),
+                                              color: context.textSecondary
+                                                  .withValues(alpha: 0.6),
                                               fontSize: 16),
                                         ),
                                       ],
@@ -148,33 +154,35 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  Colors.amber.withValues(alpha: 0.2),
-                  Colors.orange.withValues(alpha: 0.1)
+                  context.warningColor.withValues(alpha: 0.2),
+                  context.warningColor.withValues(alpha: 0.1)
                 ],
               ),
               borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+              border: Border.all(
+                  color: context.warningColor.withValues(alpha: 0.3)),
             ),
             child: Column(
               children: [
                 Row(
                   children: [
-                    const Icon(Icons.account_balance_wallet,
-                        color: Colors.amber, size: 32),
+                    Icon(Icons.account_balance_wallet,
+                        color: context.warningColor, size: 32),
                     const SizedBox(width: 12),
-                    const Text('Total Earnings',
-                        style: TextStyle(color: Colors.white70, fontSize: 16)),
+                    Text('Total Earnings',
+                        style: TextStyle(
+                            color: context.textSecondary, fontSize: 16)),
                   ],
                 ),
                 const SizedBox(height: 12),
                 Row(
                   children: [
-                    const Icon(Icons.stars, color: Colors.amber, size: 28),
+                    Icon(Icons.stars, color: context.warningColor, size: 28),
                     const SizedBox(width: 8),
                     Text(
                       '$_totalEarnings LP',
-                      style: const TextStyle(
-                          color: Colors.amber,
+                      style: TextStyle(
+                          color: context.warningColor,
                           fontSize: 36,
                           fontWeight: FontWeight.bold),
                     ),
@@ -188,12 +196,12 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                           'Notes',
                           '${_publishedNotes.length}',
                           Icons.description,
-                          Colors.blue),
+                          context.infoColor),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
                       child: _buildStatCard('Unlocks', '$_totalUnlocks',
-                          Icons.lock_open, Colors.green),
+                          Icons.lock_open, AppTheme.successColor),
                     ),
                   ],
                 ),
@@ -210,7 +218,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
+        color: context.surfaceColor.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color.withValues(alpha: 0.3)),
       ),
@@ -224,7 +232,8 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
           const SizedBox(height: 4),
           Text(label,
               style: TextStyle(
-                  color: Colors.white.withValues(alpha: 0.6), fontSize: 12)),
+                  color: context.textSecondary.withValues(alpha: 0.6),
+                  fontSize: 12)),
         ],
       ),
     );
@@ -243,9 +252,10 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
           child: Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.05),
+              color: context.surfaceColor.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              border: Border.all(
+                  color: context.dividerColor.withValues(alpha: 0.1)),
             ),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -256,11 +266,12 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: _getStatusColor(note.status).withValues(alpha: 0.2),
+                        color:
+                            _getStatusColor(note.status).withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                            color:
-                                _getStatusColor(note.status).withValues(alpha: 0.5)),
+                            color: _getStatusColor(note.status)
+                                .withValues(alpha: 0.5)),
                       ),
                       child: Text(
                         note.status.toString().split('.').last.toUpperCase(),
@@ -273,11 +284,12 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                     const Spacer(),
                     Row(
                       children: [
-                        const Icon(Icons.stars, color: Colors.amber, size: 16),
+                        Icon(Icons.stars,
+                            color: context.warningColor, size: 16),
                         const SizedBox(width: 4),
                         Text('$earnings LP',
-                            style: const TextStyle(
-                                color: Colors.amber,
+                            style: TextStyle(
+                                color: context.warningColor,
                                 fontSize: 14,
                                 fontWeight: FontWeight.bold)),
                       ],
@@ -286,35 +298,38 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
                 ),
                 const SizedBox(height: 12),
                 Text(note.title,
-                    style: const TextStyle(
-                        color: Colors.white,
+                    style: TextStyle(
+                        color: context.textPrimary,
                         fontSize: 16,
                         fontWeight: FontWeight.bold)),
                 const SizedBox(height: 8),
                 Row(
                   children: [
                     Icon(Icons.lock_open_outlined,
-                        size: 14, color: Colors.white.withValues(alpha: 0.6)),
+                        size: 14,
+                        color: context.textSecondary.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text('$unlocks unlocks',
                         style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
+                            color: context.textSecondary.withValues(alpha: 0.6),
                             fontSize: 12)),
                     const SizedBox(width: 16),
                     Icon(Icons.star,
-                        size: 14, color: Colors.white.withValues(alpha: 0.6)),
+                        size: 14,
+                        color: context.textSecondary.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text(note.avgRating.toStringAsFixed(1),
                         style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
+                            color: context.textSecondary.withValues(alpha: 0.6),
                             fontSize: 12)),
                     const SizedBox(width: 16),
                     Icon(Icons.attach_money,
-                        size: 14, color: Colors.white.withValues(alpha: 0.6)),
+                        size: 14,
+                        color: context.textSecondary.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Text('${note.priceLP} LP',
                         style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
+                            color: context.textSecondary.withValues(alpha: 0.6),
                             fontSize: 12)),
                   ],
                 ),
@@ -329,13 +344,13 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
   Color _getStatusColor(MarketplaceNoteStatus status) {
     switch (status) {
       case MarketplaceNoteStatus.published:
-        return Colors.green;
+        return AppTheme.successColor;
       case MarketplaceNoteStatus.pending:
-        return Colors.orange;
+        return context.warningColor;
       case MarketplaceNoteStatus.removed:
-        return Colors.red;
+        return AppTheme.errorColor;
       default:
-        return Colors.grey;
+        return context.dividerColor;
     }
   }
 }

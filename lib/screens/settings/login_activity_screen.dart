@@ -3,7 +3,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
+import '../../utils/theme_helper.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
@@ -70,8 +72,7 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
         setState(() => _isLoading = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error loading login activity: ${e.toString()}')
-          ),
+              content: Text('Error loading login activity: ${e.toString()}')),
         );
       }
     }
@@ -87,11 +88,11 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
           'Login Activity',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
             icon: const Icon(Icons.refresh),
@@ -231,13 +232,13 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 2),
                               decoration: BoxDecoration(
-                                color: Colors.green,
+                                color: AppTheme.successColor,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: const Text(
+                              child: Text(
                                 'Active',
                                 style: TextStyle(
-                                  color: Colors.white,
+                                  color: context.onPrimaryColor,
                                   fontSize: 12,
                                   fontWeight: FontWeight.bold,
                                 ),
@@ -260,7 +261,7 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
                 ),
                 if (!isActive)
                   IconButton(
-                    icon: const Icon(Icons.logout, color: Colors.red),
+                    icon: Icon(Icons.logout, color: AppTheme.errorColor),
                     onPressed: () => _terminateSession(session['id']),
                     tooltip: 'Terminate session',
                   ),
@@ -368,11 +369,11 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
   Color _getDeviceColor(String deviceType) {
     switch (deviceType.toLowerCase()) {
       case 'mobile':
-        return Colors.blue;
+        return AppTheme.primaryColor;
       case 'tablet':
         return Colors.purple;
       case 'desktop':
-        return Colors.green;
+        return AppTheme.successColor;
       case 'web':
         return Colors.orange;
       default:
@@ -425,8 +426,7 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
               Navigator.pop(context);
               await _performTerminateSession(sessionId);
             },
-            style: ElevatedButton.styleFrom(
-            ),
+            style: ElevatedButton.styleFrom(),
             child: const Text('Terminate'),
           ),
         ],
@@ -446,9 +446,7 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Session terminated successfully')
-          ),
+          const SnackBar(content: Text('Session terminated successfully')),
         );
         _loadLoginActivity();
       }
@@ -456,9 +454,7 @@ class _LoginActivityScreenState extends State<LoginActivityScreen> {
       Logger.error('Error terminating session: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error terminating session: ${e.toString()}')
-          ),
+          SnackBar(content: Text('Error terminating session: ${e.toString()}')),
         );
       }
     }

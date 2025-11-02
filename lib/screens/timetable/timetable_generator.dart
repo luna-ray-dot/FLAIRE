@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/analytics_provider.dart';
 import '../../services/chatgpt_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 
 class TimetableGenerator extends StatefulWidget {
@@ -199,9 +200,9 @@ class _TimetableGeneratorState extends State<TimetableGenerator> {
     if (!_formKey.currentState!.validate()) return;
     if (_selectedSubjects.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select at least one subject'),
-          backgroundColor: Colors.red,
+        SnackBar(
+          content: const Text('Please select at least one subject'),
+          backgroundColor: AppTheme.errorColor,
         ),
       );
       return;
@@ -248,9 +249,9 @@ class _TimetableGeneratorState extends State<TimetableGenerator> {
       if (mounted) {
         Navigator.of(context).pop(timetable);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Timetable generated successfully!'),
-            backgroundColor: Colors.green,
+          SnackBar(
+            content: const Text('Timetable generated successfully!'),
+            backgroundColor: AppTheme.successColor,
           ),
         );
       }
@@ -259,7 +260,7 @@ class _TimetableGeneratorState extends State<TimetableGenerator> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error generating timetable: $e'),
-            backgroundColor: Colors.red,
+            backgroundColor: AppTheme.errorColor,
           ),
         );
       }
@@ -279,11 +280,11 @@ class _TimetableGeneratorState extends State<TimetableGenerator> {
           style: ResponsiveTypography.headline2(context),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.close, color: Colors.white),
+          icon: Icon(Icons.close, color: context.overlayIconColor),
           onPressed: () => Navigator.of(context).pop(),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         backgroundColor: AppTheme.primaryColor,
       ),
       body: Form(
@@ -507,13 +508,13 @@ class _TimetableGeneratorState extends State<TimetableGenerator> {
               ElevatedButton(
                 onPressed: _isGenerating ? null : _generateTimetable,
                 child: _isGenerating
-                    ? const SizedBox(
+                    ? SizedBox(
                         height: 20,
                         width: 20,
                         child: CircularProgressIndicator(
                           strokeWidth: 2,
-                          valueColor:
-                              AlwaysStoppedAnimation<Color>(Colors.white),
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                              context.onPrimaryColor),
                         ),
                       )
                     : const Text('Generate Timetable'),

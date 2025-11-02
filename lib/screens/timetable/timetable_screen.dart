@@ -6,6 +6,7 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/timetable_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../utils/theme_helper.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/app_loading_screen.dart';
 import '../../config/responsive_typography.dart';
@@ -54,7 +55,7 @@ class _TimetableScreenState extends State<TimetableScreen>
               style: ResponsiveTypography.headline1(context),
             ),
             elevation: 0,
-            iconTheme: const IconThemeData(color: Colors.white),
+            iconTheme: IconThemeData(color: context.onPrimaryColor),
             backgroundColor: AppTheme.primaryColor,
             actions: [
               IconButton(
@@ -64,9 +65,10 @@ class _TimetableScreenState extends State<TimetableScreen>
             ],
             bottom: TabBar(
               controller: _tabController,
-              indicatorColor: Colors.white,
-              labelColor: Colors.white,
-              unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
+              indicatorColor: context.onPrimaryColor,
+              labelColor: context.onPrimaryColor,
+              unselectedLabelColor:
+                  context.onPrimaryColor.withValues(alpha: 0.7),
               tabs: const [
                 Tab(text: 'Week View'),
                 Tab(text: 'List View'),
@@ -158,7 +160,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                       decoration: BoxDecoration(
                         color: AppTheme.primaryColor.withValues(alpha: 0.1),
                         border: Border.all(
-                            color: Colors.grey.withValues(alpha: 0.3)),
+                            color: context.dividerColor.withValues(alpha: 0.3)),
                       ),
                       child: Text(
                         day,
@@ -182,7 +184,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                               height: 60,
                               decoration: BoxDecoration(
                                 border: Border.all(
-                                    color: Colors.grey.withValues(alpha: 0.3)),
+                                    color: context.dividerColor
+                                        .withValues(alpha: 0.3)),
                               ),
                               child: Center(
                                 child: Text(
@@ -205,7 +208,7 @@ class _TimetableScreenState extends State<TimetableScreen>
                                           height: 60,
                                           decoration: BoxDecoration(
                                             border: Border.all(
-                                                color: Colors.grey
+                                                color: context.dividerColor
                                                     .withValues(alpha: 0.3)),
                                           ),
                                           child: _buildTimeSlot(
@@ -338,16 +341,16 @@ class _TimetableScreenState extends State<TimetableScreen>
                                 child: Row(
                                   mainAxisSize: MainAxisSize.min,
                                   children: [
-                                    const Icon(
+                                    Icon(
                                       Icons.auto_awesome,
                                       size: 10,
-                                      color: Colors.white,
+                                      color: context.onPrimaryColor,
                                     ),
                                     const SizedBox(width: 4),
-                                    const Text(
+                                    Text(
                                       'Adapted',
                                       style: TextStyle(
-                                        color: Colors.white,
+                                        color: context.onPrimaryColor,
                                         fontSize: 9,
                                         fontWeight: FontWeight.w600,
                                         letterSpacing: 0.5,
@@ -382,8 +385,8 @@ class _TimetableScreenState extends State<TimetableScreen>
                     ),
                     child: Text(
                       event['type']?.toUpperCase() ?? 'EVENT',
-                      style: const TextStyle(
-                        color: Colors.white,
+                      style: TextStyle(
+                        color: context.onPrimaryColor,
                         fontSize: 10,
                         fontWeight: FontWeight.bold,
                       ),
@@ -562,17 +565,17 @@ class _TimetableScreenState extends State<TimetableScreen>
           Icon(
             Icons.calendar_today_outlined,
             size: 80,
-            color: Colors.grey.withValues(alpha: 0.5),
+            color: context.textSecondary.withValues(alpha: 0.5),
           ),
           const SizedBox(height: 16),
           Text('No Events Scheduled',
-              style: ResponsiveTypography.headline2(context)
-                  .copyWith(fontWeight: FontWeight.bold, color: Colors.grey)),
+              style: ResponsiveTypography.headline2(context).copyWith(
+                  fontWeight: FontWeight.bold, color: context.textSecondary)),
           const SizedBox(height: 8),
           Text(
             'Add events to your timetable to stay organized!',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey.withValues(alpha: 0.7),
+                  color: context.textSecondary.withValues(alpha: 0.7),
                 ),
             textAlign: TextAlign.center,
           ),
@@ -600,7 +603,7 @@ class _TimetableScreenState extends State<TimetableScreen>
       case 'meeting':
         return AppTheme.warningColor;
       default:
-        return Colors.grey;
+        return AppTheme.secondaryColor;
     }
   }
 
@@ -654,11 +657,11 @@ class _TimetableScreenState extends State<TimetableScreen>
     // Show success feedback
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Row(
+        content: Row(
           children: [
-            Icon(Icons.check_circle, color: Colors.white),
-            SizedBox(width: 8),
-            Text('Adaptation accepted! Schedule updated.'),
+            Icon(Icons.check_circle, color: context.onPrimaryColor),
+            const SizedBox(width: 8),
+            const Text('Adaptation accepted! Schedule updated.'),
           ],
         ),
         backgroundColor: Colors.green,
@@ -748,11 +751,11 @@ class _TimetableScreenState extends State<TimetableScreen>
     // Show success feedback
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: const Row(
+        content: Row(
           children: [
-            Icon(Icons.restore, color: Colors.white),
-            SizedBox(width: 8),
-            Text('Reverted to original schedule'),
+            Icon(Icons.restore, color: context.onPrimaryColor),
+            const SizedBox(width: 8),
+            const Text('Reverted to original schedule'),
           ],
         ),
         backgroundColor: Colors.orange,

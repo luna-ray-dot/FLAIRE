@@ -9,6 +9,7 @@ import '../../widgets/ui/glass_card.dart';
 import 'battle_lobby_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
+import '../../utils/theme_helper.dart';
 
 class BattleResultsScreen extends StatefulWidget {
   const BattleResultsScreen({
@@ -131,7 +132,7 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
         color: AppTheme.primaryColor,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
+            color: context.surfaceColor.withValues(alpha: 0.1),
             blurRadius: 4,
             offset: const Offset(0, 2),
           ),
@@ -141,7 +142,7 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
         children: [
           IconButton(
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.close, color: Colors.white),
+            icon: Icon(Icons.close, color: context.onPrimaryColor),
           ),
           Expanded(
             child: Text(
@@ -149,7 +150,7 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
               textAlign: TextAlign.center,
               style: glassTextStyle(
                 ResponsiveTypography.headline2(context),
-                color: Colors.white,
+                color: context.onPrimaryColor,
               ),
             ),
           ),
@@ -183,14 +184,14 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
                   Icon(
                     isWinner ? Icons.emoji_events : Icons.sports_esports,
                     size: 80,
-                    color: Colors.white,
+                    color: context.overlayIconColor,
                   ),
                   const SizedBox(height: 16),
                   Text(
                     isWinner ? 'VICTORY!' : 'BATTLE COMPLETE',
                     style: glassTextStyle(
                       ResponsiveTypography.display3(context),
-                      color: Colors.white,
+                      color: context.overlayTextColor,
                     ),
                   ),
                   const SizedBox(height: 8),
@@ -200,7 +201,7 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
                         : 'Great effort! Better luck next time!',
                     style: glassTextStyle(
                       ResponsiveTypography.body1(context),
-                      color: Colors.white.withValues(alpha: 0.9),
+                      color: context.overlayTextColor.withValues(alpha: 0.9),
                     ),
                     textAlign: TextAlign.center,
                   ),
@@ -248,7 +249,7 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
                   const SizedBox(height: 12),
                   Container(
                     height: 1,
-                    color: Colors.grey.withValues(alpha: 0.3),
+                    color: context.dividerColor.withValues(alpha: 0.3),
                   ),
                   const SizedBox(height: 12),
                   _buildPlayerResult(
@@ -285,13 +286,14 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
       children: [
         CircleAvatar(
           radius: 25,
-          backgroundColor: isCurrentUser ? AppTheme.primaryColor : Colors.grey,
+          backgroundColor:
+              isCurrentUser ? AppTheme.primaryColor : context.textSecondary,
           child: Text(
             (player?.username.isNotEmpty == true)
                 ? player!.username[0].toUpperCase()
                 : '?',
-            style: const TextStyle(
-              color: Colors.white,
+            style: TextStyle(
+              color: context.onPrimaryColor,
               fontWeight: FontWeight.bold,
               fontSize: 18,
             ),
@@ -319,10 +321,10 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
                         color: AppTheme.primaryColor,
                         borderRadius: BorderRadius.circular(10),
                       ),
-                      child: const Text(
+                      child: Text(
                         'YOU',
                         style: TextStyle(
-                          color: Colors.white,
+                          color: context.onPrimaryColor,
                           fontSize: 10,
                           fontWeight: FontWeight.bold,
                         ),
@@ -523,7 +525,8 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
           Icon(
             Icons.error_outline,
             size: 64,
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+            color:
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
           ),
           const SizedBox(height: 12),
           Text(
@@ -536,8 +539,10 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
           Text(
             'Unable to load battle results. Please try again.',
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color:
-                      Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
                 ),
             textAlign: TextAlign.center,
           ),

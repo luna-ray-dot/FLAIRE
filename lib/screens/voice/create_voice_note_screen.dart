@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
 import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../providers/voice_notes_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/voice_note.dart';
@@ -13,7 +14,6 @@ import '../../widgets/loading/loading_widgets.dart';
 import '../../widgets/loading/app_loading_screen.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
-
 
 class CreateVoiceNoteScreen extends StatefulWidget {
   const CreateVoiceNoteScreen({super.key});
@@ -70,11 +70,11 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           'Create Voice Note',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.onPrimaryColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.onPrimaryColor),
         backgroundColor: AppTheme.primaryColor,
         actions: [
           if (_audioFilePath != null)
@@ -83,7 +83,9 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
               child: Text(
                 'Save',
                 style: TextStyle(
-                  color: _isUploading ? Colors.grey : Colors.white,
+                  color: _isUploading
+                      ? context.textSecondary
+                      : context.onPrimaryColor,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -112,17 +114,17 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                         width: double.infinity,
                         padding: const EdgeInsets.all(12),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.08),
+                          color: context.surfaceColor.withValues(alpha: 0.08),
                           borderRadius: BorderRadius.circular(12),
                           border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.2),
+                            color: context.dividerColor,
                           ),
                         ),
                         child: Text(
                           'Record or upload an audio note, then add details before saving.',
                           style: glassTextStyle(
                             ResponsiveTypography.body1(context),
-                            color: Colors.white,
+                            color: context.overlayTextColor,
                           ),
                         ),
                       ),
@@ -193,9 +195,9 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.grey.withValues(alpha: 0.1),
+        color: context.surfaceColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.grey.withValues(alpha: 0.3)),
+        border: Border.all(color: context.dividerColor),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -204,7 +206,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
             'Audio Recording',
             style: glassTextStyle(
               ResponsiveTypography.headline2(context),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ).copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 16),
@@ -213,7 +215,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
               'Record a new voice note or upload an audio file',
               style: glassTextStyle(
                 ResponsiveTypography.body2(context),
-                color: Colors.white.withValues(alpha: 0.85),
+                color: context.overlayTextColor.withValues(alpha: 0.85),
               ),
             ),
             const SizedBox(height: 20),
@@ -292,7 +294,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                   ),
                   IconButton(
                     onPressed: _removeAudio,
-                    icon: const Icon(Icons.close, color: Colors.red),
+                    icon: const Icon(Icons.close, color: AppTheme.errorColor),
                     tooltip: 'Remove Audio',
                   ),
                 ],
@@ -312,7 +314,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           'Voice Note Details',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ).copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
@@ -356,7 +358,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           'Voice Note Type',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ).copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
@@ -391,7 +393,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           'Subject',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ).copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),
@@ -425,7 +427,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           'Tags',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ).copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 8),
@@ -433,7 +435,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           'Add tags to help organize your voice notes (comma-separated)',
           style: glassTextStyle(
             ResponsiveTypography.body2(context),
-            color: Colors.white.withValues(alpha: 0.85),
+            color: context.overlayTextColor.withValues(alpha: 0.85),
           ),
         ),
         const SizedBox(height: 16),
@@ -458,7 +460,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           'Privacy Settings',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ).copyWith(fontWeight: FontWeight.bold),
         ),
         const SizedBox(height: 16),

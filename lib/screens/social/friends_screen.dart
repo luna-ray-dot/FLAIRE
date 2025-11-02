@@ -10,6 +10,8 @@ import '../../providers/social_provider.dart';
 import '../../models/friend.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -71,24 +73,24 @@ class _FriendsScreenState extends State<FriendsScreen>
           'Friends',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
-            icon: const Icon(Icons.person_add, color: Colors.white),
+            icon: Icon(Icons.person_add, color: context.overlayIconColor),
             onPressed: _addFriend,
             tooltip: 'Add Friend',
           ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: Colors.white,
-          labelColor: Colors.white,
-          unselectedLabelColor: Colors.white70,
+          indicatorColor: context.overlayTextColor,
+          labelColor: context.overlayTextColor,
+          unselectedLabelColor: context.overlayTextColor.withValues(alpha: 0.7),
           tabs: const [
             Tab(icon: Icon(Icons.people), text: 'All Friends'),
             Tab(icon: Icon(Icons.pending), text: 'Pending'),
@@ -272,16 +274,16 @@ class _FriendsScreenState extends State<FriendsScreen>
                   const SizedBox(height: 4),
                   Row(
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.star,
                         size: 16,
-                        color: Colors.amber,
+                        color: context.warningColor,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         '${(friend.compatibilityScore * 100).round()}% compatible',
                         style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: Colors.grey.shade700,
+                              color: context.textSecondary,
                               fontWeight: FontWeight.w500,
                             ),
                       ),
@@ -375,12 +377,12 @@ class _FriendsScreenState extends State<FriendsScreen>
             Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.check, color: Colors.green),
+                  icon: Icon(Icons.check, color: AppTheme.successColor),
                   onPressed: () => _acceptFriendRequest(friend),
                   tooltip: 'Accept',
                 ),
                 IconButton(
-                  icon: const Icon(Icons.close, color: Colors.red),
+                  icon: Icon(Icons.close, color: AppTheme.errorColor),
                   onPressed: () => _declineFriendRequest(friend),
                   tooltip: 'Decline',
                 ),
@@ -518,9 +520,9 @@ class _FriendsScreenState extends State<FriendsScreen>
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.blue.withValues(alpha: 0.1),
+        color: context.infoColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+        border: Border.all(color: context.infoColor.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
@@ -553,22 +555,22 @@ class _FriendsScreenState extends State<FriendsScreen>
             children: [
               Text(
                 '$compatibility%',
-                style: const TextStyle(
-                  color: Colors.blue,
+                style: TextStyle(
+                  color: context.infoColor,
                   fontWeight: FontWeight.bold,
                 ),
               ),
               Text(
                 'match',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: Colors.blue,
+                      color: context.infoColor,
                     ),
               ),
             ],
           ),
           const SizedBox(width: 8),
           IconButton(
-            icon: const Icon(Icons.person_add, color: Colors.blue),
+            icon: Icon(Icons.person_add, color: context.infoColor),
             onPressed: () => _sendFriendRequest(email),
             tooltip: 'Send Friend Request',
           ),
@@ -583,19 +585,19 @@ class _FriendsScreenState extends State<FriendsScreen>
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(icon, size: 64, color: Colors.grey),
+          Icon(icon, size: 64, color: context.iconSecondary),
           const SizedBox(height: 16),
           Text(
             title,
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                  color: Colors.grey,
+                  color: context.textSecondary,
                 ),
           ),
           const SizedBox(height: 8),
           Text(
             subtitle,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey,
+                  color: context.textSecondary,
                 ),
             textAlign: TextAlign.center,
           ),
@@ -632,9 +634,9 @@ class _FriendsScreenState extends State<FriendsScreen>
 
     if (authProvider.user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Text('Please sign in to add friends'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppTheme.errorColor,
         ),
       );
       return;
@@ -656,7 +658,7 @@ class _FriendsScreenState extends State<FriendsScreen>
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Friend request sent to $email'),
-                backgroundColor: Colors.green,
+                backgroundColor: AppTheme.successColor,
               ),
             );
           } catch (e) {
@@ -664,7 +666,7 @@ class _FriendsScreenState extends State<FriendsScreen>
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
                 content: Text('Error sending friend request: $e'),
-                backgroundColor: Colors.red,
+                backgroundColor: AppTheme.errorColor,
               ),
             );
           }
@@ -697,14 +699,14 @@ class _FriendsScreenState extends State<FriendsScreen>
         SnackBar(
           content:
               Text('Accepted friend request from ${friend.friendDisplayName}'),
-          backgroundColor: Colors.green,
+          backgroundColor: AppTheme.successColor,
         ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error accepting friend request: $e'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppTheme.errorColor,
         ),
       );
     }
@@ -724,7 +726,7 @@ class _FriendsScreenState extends State<FriendsScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('Error declining friend request: $e'),
-          backgroundColor: Colors.red,
+          backgroundColor: AppTheme.errorColor,
         ),
       );
     }
@@ -921,26 +923,26 @@ class _FriendProfileDialog extends StatelessWidget {
                   const SizedBox(height: 12),
                   Text(
                     friend.friendDisplayName,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: context.textPrimary,
                     ),
                   ),
                   const SizedBox(height: 4),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      const Icon(
+                      Icon(
                         Icons.star,
                         size: 16,
-                        color: Colors.amber,
+                        color: context.warningColor,
                       ),
                       const SizedBox(width: 4),
                       Text(
                         '${(friend.compatibilityScore * 100).round()}% compatible',
-                        style: const TextStyle(
-                          color: Colors.white70,
+                        style: TextStyle(
+                          color: context.textSecondary,
                           fontSize: 14,
                         ),
                       ),
@@ -1023,7 +1025,7 @@ class _FriendProfileDialog extends StatelessWidget {
           label,
           style: TextStyle(
             fontSize: 12,
-            color: Colors.grey.shade600,
+            color: context.textSecondary,
           ),
         ),
       ],

@@ -8,6 +8,8 @@ import '../../widgets/universal/universal_flashcard_deck.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 
 class PracticeSessionScreen extends StatefulWidget {
   const PracticeSessionScreen({super.key, required this.arguments});
@@ -95,11 +97,11 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
             'Loading Practice Session...',
             style: glassTextStyle(
               ResponsiveTypography.headline1(context),
-              color: Colors.white,
+              color: context.overlayTextColor,
             ),
           ),
           elevation: 0,
-          iconTheme: const IconThemeData(color: Colors.white),
+          iconTheme: IconThemeData(color: context.overlayIconColor),
         ),
         body: AnimatedContainer(
           duration: const Duration(milliseconds: 500),
@@ -123,11 +125,11 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
           'Practice Session',
           style: glassTextStyle(
             Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           if (_session.isTimed && _session.timeLimit != null)
             Container(
@@ -139,8 +141,8 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
               ),
               child: Text(
                 _formatTime(_getRemainingTime()),
-                style: const TextStyle(
-                  color: Colors.white,
+                style: TextStyle(
+                  color: context.onPrimaryColor,
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -184,7 +186,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                 'Score: $_correctAnswers/$_currentQuestionIndex',
                 style: Theme.of(context).textTheme.titleMedium?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: Colors.green,
+                      color: AppTheme.successColor,
                     ),
               ),
             ],
@@ -237,11 +239,11 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
           'Practice Complete',
           style: glassTextStyle(
             Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         automaticallyImplyLeading: false,
       ),
       body: SingleChildScrollView(
@@ -257,17 +259,17 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                   width: double.infinity,
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
+                    color: context.overlayTextColor.withValues(alpha: 0.12),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
+                      color: context.overlayTextColor.withValues(alpha: 0.24),
                     ),
                   ),
                   child: Text(
                     'Track your progress and explore features.',
                     style: glassTextStyle(
                       ResponsiveTypography.body1(context),
-                      color: Colors.white,
+                      color: context.overlayTextColor,
                     ),
                   ),
                 ),
@@ -327,7 +329,10 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Session Statistics', style: ResponsiveTypography.headline2(context).copyWith(fontWeight: FontWeight.bold),
+            Text(
+              'Session Statistics',
+              style: ResponsiveTypography.headline2(context)
+                  .copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Row(
@@ -337,7 +342,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                     'Questions',
                     '$_currentQuestionIndex',
                     Icons.quiz,
-                    Colors.blue,
+                    AppTheme.primaryColor,
                   ),
                 ),
                 Expanded(
@@ -345,7 +350,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                     'Correct',
                     '$_correctAnswers',
                     Icons.check_circle,
-                    Colors.green,
+                    AppTheme.successColor,
                   ),
                 ),
                 Expanded(
@@ -392,7 +397,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
         Text(
           label,
           style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Colors.grey[600],
+                color: context.textSecondary,
               ),
         ),
       ],
@@ -406,7 +411,10 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Question Review', style: ResponsiveTypography.headline2(context).copyWith(fontWeight: FontWeight.bold),
+            Text(
+              'Question Review',
+              style: ResponsiveTypography.headline2(context)
+                  .copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             ..._results.asMap().entries.map((entry) {
@@ -426,13 +434,13 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: result.isCorrect
-            ? Colors.green.withValues(alpha: 0.1)
-            : Colors.red.withValues(alpha: 0.1),
+            ? AppTheme.successColor.withValues(alpha: 0.1)
+            : AppTheme.errorColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: result.isCorrect
-              ? Colors.green.withValues(alpha: 0.3)
-              : Colors.red.withValues(alpha: 0.3),
+              ? AppTheme.successColor.withValues(alpha: 0.3)
+              : AppTheme.errorColor.withValues(alpha: 0.3),
         ),
       ),
       child: Row(
@@ -441,12 +449,14 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
             width: 30,
             height: 30,
             decoration: BoxDecoration(
-              color: result.isCorrect ? Colors.green : Colors.red,
+              color: result.isCorrect
+                  ? AppTheme.successColor
+                  : AppTheme.errorColor,
               borderRadius: BorderRadius.circular(15),
             ),
             child: Icon(
               result.isCorrect ? Icons.check : Icons.close,
-              color: Colors.white,
+              color: context.onPrimaryColor,
               size: 16,
             ),
           ),
@@ -464,7 +474,7 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
                 Text(
                   'Time: ${result.timeSpent}s',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.grey[600],
+                        color: context.textSecondary,
                       ),
                 ),
               ],
@@ -474,7 +484,9 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
             result.isCorrect ? '+1' : '0',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
-                  color: result.isCorrect ? Colors.green : Colors.red,
+                  color: result.isCorrect
+                      ? AppTheme.successColor
+                      : AppTheme.errorColor,
                 ),
           ),
         ],
@@ -597,9 +609,9 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
 
   Color _getTimeColor() {
     final remaining = _getRemainingTime();
-    if (remaining > 60) return Colors.green;
+    if (remaining > 60) return AppTheme.successColor;
     if (remaining > 30) return Colors.orange;
-    return Colors.red;
+    return AppTheme.errorColor;
   }
 
   String _formatTime(int seconds) {
@@ -617,8 +629,8 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
 
   Color _getCompletionColor(int accuracy) {
     if (accuracy >= 90) return Colors.amber;
-    if (accuracy >= 70) return Colors.green;
-    if (accuracy >= 50) return Colors.blue;
+    if (accuracy >= 70) return AppTheme.successColor;
+    if (accuracy >= 50) return AppTheme.primaryColor;
     return Colors.orange;
   }
 

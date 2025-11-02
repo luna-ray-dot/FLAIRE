@@ -9,6 +9,8 @@ import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/loading_widget.dart';
 import '../../widgets/ui/error_widget.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 
 class StudyBuddyMatchingScreen extends StatefulWidget {
   const StudyBuddyMatchingScreen({super.key});
@@ -51,15 +53,15 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
           'Study Buddy Matching',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
-            color: Colors.white,
+            color: context.overlayTextColor,
           ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
-            icon: const Icon(Icons.refresh, color: Colors.white),
+            icon: Icon(Icons.refresh, color: context.overlayIconColor),
             onPressed: _loadStudyBuddies,
           ),
         ],
@@ -241,13 +243,13 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
           Icon(
             Icons.people_outline,
             size: 80,
-            color: Colors.grey[400],
+            color: context.iconSecondary,
           ),
           const SizedBox(height: 16),
           Text(
             'No Study Buddies Found',
             style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                  color: Colors.grey[600],
+                  color: context.textSecondary,
                 ),
           ),
           const SizedBox(height: 8),
@@ -255,7 +257,7 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
             'Try adjusting your search criteria or check back later for new matches',
             textAlign: TextAlign.center,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey[500],
+                  color: context.textSecondary,
                 ),
           ),
           const SizedBox(height: 24),
@@ -285,10 +287,10 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
                       _getCompatibilityColor(buddy.compatibilityScore),
                   child: Text(
                     buddy.name.isNotEmpty ? buddy.name[0].toUpperCase() : '?',
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontSize: 20,
                       fontWeight: FontWeight.bold,
-                      color: Colors.white,
+                      color: context.textPrimary,
                     ),
                   ),
                 ),
@@ -307,7 +309,7 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
                       Text(
                         buddy.level,
                         style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: Colors.grey[600],
+                              color: context.textSecondary,
                             ),
                       ),
                       Row(
@@ -315,28 +317,28 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
                           Icon(
                             Icons.star,
                             size: 16,
-                            color: Colors.amber[600],
+                            color: context.warningColor,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             buddy.rating.toStringAsFixed(1),
                             style:
                                 Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: Colors.grey[600],
+                                      color: context.textSecondary,
                                     ),
                           ),
                           const SizedBox(width: 16),
                           Icon(
                             Icons.people,
                             size: 16,
-                            color: Colors.grey[600],
+                            color: context.iconSecondary,
                           ),
                           const SizedBox(width: 4),
                           Text(
                             '${buddy.studySessionsCompleted} sessions',
                             style:
                                 Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: Colors.grey[600],
+                                      color: context.textSecondary,
                                     ),
                           ),
                         ],
@@ -355,8 +357,8 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
                   ),
                   child: Text(
                     '${(buddy.compatibilityScore * 100).toInt()}% match',
-                    style: const TextStyle(
-                      color: Colors.white,
+                    style: TextStyle(
+                      color: context.onPrimaryColor,
                       fontSize: 12,
                       fontWeight: FontWeight.bold,
                     ),
@@ -384,8 +386,9 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
                           style: const TextStyle(fontSize: 12),
                         ),
                         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor:
-                            Theme.of(context).primaryColor.withValues(alpha: 0.1),
+                        backgroundColor: Theme.of(context)
+                            .primaryColor
+                            .withValues(alpha: 0.1),
                       ))
                   .toList(),
             ),
@@ -395,13 +398,13 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
                 Icon(
                   Icons.schedule,
                   size: 16,
-                  color: Colors.grey[600],
+                  color: context.iconSecondary,
                 ),
                 const SizedBox(width: 4),
                 Text(
                   'Available: ${buddy.availability}',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Colors.grey[600],
+                        color: context.textSecondary,
                       ),
                 ),
                 const Spacer(),
@@ -516,11 +519,11 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
 
   Color _getCompatibilityColor(double score) {
     if (score >= 0.8) {
-      return Colors.green;
+      return AppTheme.successColor;
     } else if (score >= 0.6) {
-      return Colors.orange;
+      return context.warningColor;
     } else {
-      return Colors.red;
+      return AppTheme.errorColor;
     }
   }
 }

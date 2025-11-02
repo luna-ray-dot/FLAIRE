@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/language_provider.dart';
+import '../../utils/theme_helper.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Screen for selecting app language
@@ -47,7 +48,7 @@ class LanguageSelectionScreen extends StatelessWidget {
                 decoration: BoxDecoration(
                   color: isSelected
                       ? Theme.of(context).primaryColor.withValues(alpha: 0.1)
-                      : Colors.grey.withValues(alpha: 0.1),
+                      : context.dividerColor.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Center(
@@ -68,7 +69,7 @@ class LanguageSelectionScreen extends StatelessWidget {
                 language.name,
                 style: TextStyle(
                   fontSize: 14,
-                  color: Colors.grey[600],
+                  color: context.textSecondary,
                 ),
               ),
               trailing: isSelected
@@ -77,9 +78,9 @@ class LanguageSelectionScreen extends StatelessWidget {
                       color: Theme.of(context).primaryColor,
                       size: 28,
                     )
-                  : const Icon(
+                  : Icon(
                       Icons.circle_outlined,
-                      color: Colors.grey,
+                      color: context.textSecondary,
                       size: 28,
                     ),
               onTap: () async {

@@ -5,6 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/logger.dart';
 
@@ -210,7 +211,7 @@ class _StudyPreferencesScreenState extends State<StudyPreferencesScreen> {
           style: ResponsiveTypography.headline1(context),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           if (_isSaving)
             const Padding(
@@ -601,7 +602,7 @@ class _StudyPreferencesScreenState extends State<StudyPreferencesScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 16),
             decoration: BoxDecoration(
-              border: Border.all(color: Colors.grey),
+              border: Border.all(color: context.dividerColor),
               borderRadius: BorderRadius.circular(4),
             ),
             child: Row(

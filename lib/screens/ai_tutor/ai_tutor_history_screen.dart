@@ -8,6 +8,7 @@ import '../../providers/ai_tutor_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/chat_conversation.dart';
 import '../../utils/logger.dart';
+import '../../utils/theme_helper.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
@@ -55,7 +56,7 @@ class _AITutorHistoryScreenState extends State<AITutorHistoryScreen> {
           style: ResponsiveTypography.headline2(context),
         ),
         elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+        iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
             icon: const Icon(Icons.filter_list),
@@ -158,7 +159,7 @@ class _AITutorHistoryScreenState extends State<AITutorHistoryScreen> {
                                 ? Icons.search_off
                                 : Icons.chat_bubble_outline,
                             size: 64,
-                            color: Colors.grey,
+                            color: context.textSecondary,
                           ),
                           const SizedBox(height: 16),
                           Text(
@@ -175,9 +176,9 @@ class _AITutorHistoryScreenState extends State<AITutorHistoryScreen> {
                             _searchQuery.isNotEmpty
                                 ? 'Try a different search term'
                                 : 'Start a conversation to see your chat history',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 14,
-                              color: Colors.grey,
+                              color: context.textSecondary,
                             ),
                           ),
                         ],
@@ -208,9 +209,9 @@ class _AITutorHistoryScreenState extends State<AITutorHistoryScreen> {
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: Theme.of(context).colorScheme.primary,
-          child: const Icon(
+          child: Icon(
             Icons.chat,
-            color: Colors.white,
+            color: context.onPrimaryColor,
           ),
         ),
         title: Text(

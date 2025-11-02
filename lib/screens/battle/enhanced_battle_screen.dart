@@ -9,6 +9,8 @@ import '../../services/sound_service.dart';
 import '../../providers/auth_provider.dart';
 import 'enhanced_battle_results_screen.dart';
 import '../../config/responsive_typography.dart';
+import '../../utils/theme_helper.dart';
+import '../../theme/app_theme.dart';
 
 class EnhancedBattleScreen extends StatefulWidget {
   const EnhancedBattleScreen({
@@ -95,7 +97,7 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
     final currentUser = authProvider.user;
 
     return Scaffold(
-      backgroundColor: Colors.grey.shade50,
+      backgroundColor: context.surfaceColor,
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
         decoration: const BoxDecoration(
@@ -168,10 +170,10 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
       height: 120,
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withValues(alpha: 0.2),
+            color: context.dividerColor.withValues(alpha: 0.2),
             spreadRadius: 1,
             blurRadius: 3,
             offset: const Offset(0, 2),
@@ -203,13 +205,13 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
                     color: isCurrentUser
-                        ? Colors.grey.shade50
-                        : Colors.grey.shade50,
+                        ? context.surfaceColor
+                        : context.surfaceColor,
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(
                       color: isCurrentUser
                           ? Colors.deepPurple
-                          : Colors.grey.shade300,
+                          : context.dividerColor,
                       width: isCurrentUser ? 2 : 1,
                     ),
                   ),
@@ -226,8 +228,8 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
                         child: Center(
                           child: Text(
                             rank.toString(),
-                            style: const TextStyle(
-                              color: Colors.white,
+                            style: TextStyle(
+                              color: context.onPrimaryColor,
                               fontSize: 12,
                               fontWeight: FontWeight.bold,
                             ),
@@ -358,11 +360,11 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
             width: double.infinity,
             padding: const EdgeInsets.all(20),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: context.surfaceColor,
               borderRadius: BorderRadius.circular(12),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.grey.withValues(alpha: 0.1),
+                  color: context.dividerColor.withValues(alpha: 0.1),
                   spreadRadius: 1,
                   blurRadius: 5,
                   offset: const Offset(0, 2),
@@ -414,12 +416,12 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
                             color: canSelect
                                 ? _getOptionColor(isSelected, isSubmitted,
                                     option, currentQuestion.correctAnswer)
-                                : Colors.grey.shade200,
+                                : context.dividerColor,
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
                               color: canSelect && isSelected
                                   ? Colors.deepPurple
-                                  : Colors.grey.shade300,
+                                  : context.dividerColor,
                               width: isSelected ? 2 : 1,
                             ),
                           ),
@@ -539,7 +541,7 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: (isMyTurn ? Colors.green : Colors.orange)
+            color: (isMyTurn ? AppTheme.successColor : Colors.orange)
                 .withValues(alpha: 0.3),
             spreadRadius: 2,
             blurRadius: 8,
@@ -553,12 +555,12 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
+              color: context.overlayIconColor.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
             child: Icon(
               isMyTurn ? Icons.play_arrow : Icons.hourglass_bottom,
-              color: Colors.white,
+              color: context.overlayIconColor,
               size: 24,
             ),
           ),
@@ -573,8 +575,8 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
               children: [
                 Text(
                   isMyTurn ? '🎯 YOUR TURN!' : '⏳ WAITING',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.overlayTextColor,
                     fontSize: 16,
                     fontWeight: FontWeight.bold,
                     letterSpacing: 0.5,
@@ -586,7 +588,7 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
                       ? 'Answer the question below'
                       : 'Waiting for ${currentTurnPlayer.username}...',
                   style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.9),
+                    color: context.overlayTextColor.withValues(alpha: 0.9),
                     fontSize: 12,
                   ),
                 ),
@@ -598,7 +600,7 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.2),
+              color: context.overlayTextColor.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Row(
@@ -606,14 +608,14 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
               children: [
                 Icon(
                   Icons.timer,
-                  color: Colors.white,
+                  color: context.overlayIconColor,
                   size: 16,
                 ),
                 const SizedBox(width: 4),
                 Text(
                   '${turnTimeRemaining}s',
-                  style: const TextStyle(
-                    color: Colors.white,
+                  style: TextStyle(
+                    color: context.overlayTextColor,
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
@@ -694,13 +696,13 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: isUsed ? Colors.grey.shade300 : Colors.amber,
+        color: isUsed ? context.dividerColor : Colors.amber,
         borderRadius: BorderRadius.circular(12),
       ),
       child: Text(
         label,
         style: TextStyle(
-          color: isUsed ? Colors.grey.shade600 : Colors.white,
+          color: isUsed ? context.textSecondary : context.onPrimaryColor,
           fontSize: 12,
           fontWeight: FontWeight.bold,
         ),
@@ -733,7 +735,7 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                   decoration: BoxDecoration(
-                    color: Colors.grey.shade100,
+                    color: context.surfaceColor,
                     borderRadius: BorderRadius.circular(16),
                   ),
                   child: Text(
@@ -756,10 +758,10 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: context.surfaceColor,
         boxShadow: [
           BoxShadow(
-            color: Colors.grey.withValues(alpha: 0.2),
+            color: context.dividerColor.withValues(alpha: 0.2),
             spreadRadius: 1,
             blurRadius: 5,
             offset: const Offset(0, -2),
@@ -805,52 +807,52 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
       case 1:
         return Colors.amber;
       case 2:
-        return Colors.grey.shade400;
+        return context.textSecondary;
       case 3:
-        return Colors.grey.shade300;
+        return context.dividerColor;
       default:
-        return Colors.grey.shade300;
+        return context.dividerColor;
     }
   }
 
   Color _getTimerColor(int timeRemaining, int totalTime) {
     final percentage = timeRemaining / totalTime;
-    if (percentage > 0.6) return Colors.green;
+    if (percentage > 0.6) return AppTheme.successColor;
     if (percentage > 0.3) return Colors.orange;
-    return Colors.red;
+    return AppTheme.errorColor;
   }
 
   Color _getOptionColor(
       bool isSelected, bool isSubmitted, String option, String correctAnswer) {
     if (!isSubmitted) {
-      return isSelected ? Colors.grey.shade50 : Colors.white;
+      return isSelected ? context.surfaceColor : context.surfaceColor;
     }
 
-    if (option == correctAnswer) return Colors.grey.shade100;
-    if (isSelected && option != correctAnswer) return Colors.grey.shade100;
-    return Colors.grey.shade100;
+    if (option == correctAnswer) return context.surfaceColor;
+    if (isSelected && option != correctAnswer) return context.surfaceColor;
+    return context.surfaceColor;
   }
 
   Color _getOptionLetterColor(
       bool isSelected, bool isSubmitted, String option, String correctAnswer) {
     if (!isSubmitted) {
-      return isSelected ? Colors.deepPurple : Colors.grey.shade400;
+      return isSelected ? Colors.deepPurple : context.textSecondary;
     }
 
-    if (option == correctAnswer) return Colors.green;
-    if (isSelected && option != correctAnswer) return Colors.red;
-    return Colors.grey.shade400;
+    if (option == correctAnswer) return AppTheme.successColor;
+    if (isSelected && option != correctAnswer) return AppTheme.errorColor;
+    return context.textSecondary;
   }
 
   Color _getOptionTextColor(
       bool isSelected, bool isSubmitted, String option, String correctAnswer) {
     if (!isSubmitted) {
-      return isSelected ? Colors.deepPurple : Colors.black87;
+      return isSelected ? Colors.deepPurple : context.textPrimary;
     }
 
-    if (option == correctAnswer) return Colors.grey.shade800;
-    if (isSelected && option != correctAnswer) return Colors.grey.shade800;
-    return Colors.grey.shade600;
+    if (option == correctAnswer) return context.textPrimary;
+    if (isSelected && option != correctAnswer) return context.textPrimary;
+    return context.textSecondary;
   }
 
   IconData _getOptionIcon(String option, String correctAnswer) {
