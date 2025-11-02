@@ -286,7 +286,7 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
                 ),
                 const SizedBox(height: AppTheme.spacingM),
                 Text(
-                  '${_examData['score']}%',
+                  '${_examData?['score'] ?? 0}%',
                   style: ResponsiveTypography.display1(context).copyWith(
                     color: Colors.white,
                   ),
@@ -309,7 +309,7 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
                     ],
                   ),
                   child: Text(
-                    'Grade: ${_examData['grade']}',
+                    'Grade: ${_examData?['grade'] ?? 'N/A'}',
                     style: const TextStyle(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -339,7 +339,7 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
         Expanded(
           child: _buildStatCard(
             'Correct',
-            '${_examData['correctAnswers']}',
+            '${_examData?['correctAnswers'] ?? 0}',
             Icons.check_circle,
             AppTheme.successColor,
           ),
@@ -348,7 +348,7 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
         Expanded(
           child: _buildStatCard(
             'Incorrect',
-            '${_examData['incorrectAnswers']}',
+            '${_examData?['incorrectAnswers'] ?? 0}',
             Icons.cancel,
             AppTheme.errorColor,
           ),
@@ -357,7 +357,7 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
         Expanded(
           child: _buildStatCard(
             'Time',
-            _examData['timeSpent'],
+            _examData?['timeSpent'] ?? 'N/A',
             Icons.timer,
             AppTheme.primaryColor,
           ),
@@ -428,14 +428,18 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
                   ),
             ),
             const SizedBox(height: AppTheme.spacingM),
-            _buildPerformanceItem('Overall Score', '${_examData['score']}%',
-                _examData['score'] / 100),
+            _buildPerformanceItem(
+                'Overall Score',
+                '${_examData?['score'] ?? 0}%',
+                (_examData?['score'] ?? 0) / 100),
             _buildPerformanceItem(
                 'Accuracy',
-                '${(_examData['correctAnswers'] / _examData['totalQuestions'] * 100).toStringAsFixed(1)}%',
-                _examData['correctAnswers'] / _examData['totalQuestions']),
+                '${((_examData?['correctAnswers'] ?? 0) / (_examData?['totalQuestions'] ?? 1) * 100).toStringAsFixed(1)}%',
+                (_examData?['correctAnswers'] ?? 0) /
+                    (_examData?['totalQuestions'] ?? 1)),
             _buildPerformanceItem('Speed', 'Good', 0.8),
-            _buildPerformanceItem('Difficulty', _examData['difficulty'], 0.6),
+            _buildPerformanceItem(
+                'Difficulty', _examData?['difficulty'] ?? 'N/A', 0.6),
           ],
         ),
       ),
@@ -646,13 +650,13 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
                 PieChartData(
                   sections: [
                     PieChartSectionData(
-                      value: _examData['correctAnswers'].toDouble(),
+                      value: (_examData?['correctAnswers'] ?? 0).toDouble(),
                       title: 'Correct',
                       color: AppTheme.successColor,
                       radius: 80,
                     ),
                     PieChartSectionData(
-                      value: _examData['incorrectAnswers'].toDouble(),
+                      value: (_examData?['incorrectAnswers'] ?? 0).toDouble(),
                       title: 'Incorrect',
                       color: AppTheme.errorColor,
                       radius: 80,

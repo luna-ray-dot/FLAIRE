@@ -51,7 +51,7 @@ class _ImageAnalysisScreenState extends State<ImageAnalysisScreen> {
     // ✅ FIX: Add PopScope to handle back button properly
     return PopScope(
       canPop: !_isAnalyzing,
-      onPopInvoked: (bool didPop) async {
+      onPopInvokedWithResult: (bool didPop, dynamic result) async {
         // If already popped or not analyzing, do nothing
         if (didPop || !_isAnalyzing) return;
 
