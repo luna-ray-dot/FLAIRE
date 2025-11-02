@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Provider to manage Battle-related settings and state.
@@ -49,6 +50,9 @@ class BattleProvider extends ChangeNotifier {
     Map<String, dynamic> settings,
   ) async {
     await _settingsDoc(userId).set(settings, SetOptions(merge: true));
-    notifyListeners();
+    // Use PostFrameCallback to prevent setState during build
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
   }
 }

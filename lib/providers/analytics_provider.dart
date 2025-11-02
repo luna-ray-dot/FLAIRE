@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../services/integration_service.dart';
 import '../core/result/result.dart';
 import '../core/cache/enhanced_cache_service.dart';
@@ -269,6 +270,9 @@ class AnalyticsProvider extends ChangeNotifier {
 
   void _setLoading(bool loading) {
     _isLoading = loading;
-    notifyListeners();
+    // Use PostFrameCallback to prevent setState during build
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
   }
 }

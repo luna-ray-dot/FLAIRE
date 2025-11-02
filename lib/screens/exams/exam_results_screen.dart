@@ -2,12 +2,15 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:fl_chart/fl_chart.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/neumorphic_button.dart';
 import '../../widgets/ui/glassmorphic_container.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
+import '../../providers/auth_provider.dart';
 
 class ExamResultsScreen extends StatefulWidget {
   const ExamResultsScreen({
@@ -23,49 +26,95 @@ class ExamResultsScreen extends StatefulWidget {
 class _ExamResultsScreenState extends State<ExamResultsScreen>
     with TickerProviderStateMixin {
   late TabController _tabController;
+  bool _isLoading = true;
+  String? _error;
 
-  // Mock data - in real app, this would come from the provider
-  final Map<String, dynamic> _examData = {
-    'title': 'Mathematics Final Exam',
-    'subject': 'Mathematics',
-    'totalQuestions': 50,
-    'correctAnswers': 42,
-    'incorrectAnswers': 8,
-    'score': 84.0,
-    'grade': 'B+',
-    'timeSpent': '45 minutes',
-    'completedAt': '2024-01-15 14:30:00',
-    'difficulty': 'Medium',
-  };
-
-  final List<Map<String, dynamic>> _questionResults = [
-    {
-      'question': 'What is 2 + 2?',
-      'userAnswer': '4',
-      'correctAnswer': '4',
-      'isCorrect': true,
-      'timeSpent': '30 seconds',
-    },
-    {
-      'question': 'Solve for x: 2x + 5 = 13',
-      'userAnswer': '3',
-      'correctAnswer': '4',
-      'isCorrect': false,
-      'timeSpent': '2 minutes',
-    },
-    {
-      'question': 'What is the derivative of x²?',
-      'userAnswer': '2x',
-      'correctAnswer': '2x',
-      'isCorrect': true,
-      'timeSpent': '1 minute',
-    },
-  ];
+  // Data loaded from Firestore
+  Map<String, dynamic>? _examData;
+  List<Map<String, dynamic>> _questionResults = [];
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _loadExamResults();
+  }
+
+  Future<void> _loadExamResults() async {
+    if (!mounted) return;
+    setState(() => _isLoading = true);
+
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final userId = authProvider.user?.id;
+
+      if (userId == null) {
+        throw Exception('User not logged in');
+      }
+
+      // Load exam result from Firestore
+      final examResultDoc = await FirebaseFirestore.instance
+          .collection('exam_results')
+          .doc(widget.examId)
+          .get();
+
+      if (!examResultDoc.exists) {
+        throw Exception('Exam result not found');
+      }
+
+      final examResultData = examResultDoc.data()!;
+
+      // Verify this result belongs to the current user
+      if (examResultData['userId'] != userId) {
+        throw Exception('Unauthorized access to exam result');
+      }
+
+      // Load exam details
+      final examDoc = await FirebaseFirestore.instance
+          .collection('exams')
+          .doc(examResultData['examId'])
+          .get();
+
+      if (!examDoc.exists) {
+        throw Exception('Exam not found');
+      }
+
+      final examData = examDoc.data()!;
+
+      // Combine exam and result data
+      final combinedData = {
+        'title': examData['title'] ?? 'Untitled Exam',
+        'subject': examData['subject'] ?? 'Unknown',
+        'totalQuestions': examResultData['totalQuestions'] ?? 0,
+        'correctAnswers': examResultData['correctAnswers'] ?? 0,
+        'incorrectAnswers': examResultData['incorrectAnswers'] ?? 0,
+        'score': (examResultData['score'] as num?)?.toDouble() ?? 0.0,
+        'grade': examResultData['grade'] ?? 'N/A',
+        'timeSpent': examResultData['timeSpent'] ?? 'Unknown',
+        'completedAt':
+            examResultData['completedAt'] ?? DateTime.now().toString(),
+        'difficulty': examData['difficulty'] ?? 'Medium',
+      };
+
+      // Load question results if available
+      final questionResults = (examResultData['questionResults'] as List?)
+              ?.cast<Map<String, dynamic>>() ??
+          [];
+
+      if (!mounted) return;
+      setState(() {
+        _examData = combinedData;
+        _questionResults = questionResults;
+        _isLoading = false;
+        _error = null;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
   }
 
   @override
@@ -76,6 +125,82 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (_isLoading) {
+      return GradientScaffold(
+        appBar: AppBar(
+          title: Text(
+            'Exam Results',
+            style: glassTextStyle(
+              Theme.of(context).textTheme.titleLarge!,
+              color: Colors.white,
+            ),
+          ),
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
+          backgroundColor: Colors.transparent,
+        ),
+        body: const Center(child: CircularProgressIndicator()),
+      );
+    }
+
+    if (_error != null) {
+      return GradientScaffold(
+        appBar: AppBar(
+          title: Text(
+            'Exam Results',
+            style: glassTextStyle(
+              Theme.of(context).textTheme.titleLarge!,
+              color: Colors.white,
+            ),
+          ),
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
+          backgroundColor: Colors.transparent,
+        ),
+        body: Center(
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(Icons.error_outline, size: 64, color: Colors.red[300]),
+              const SizedBox(height: 16),
+              Text(
+                'Error loading exam results',
+                style: Theme.of(context).textTheme.titleLarge,
+              ),
+              const SizedBox(height: 8),
+              Text(_error!, style: Theme.of(context).textTheme.bodyMedium),
+              const SizedBox(height: 24),
+              ElevatedButton.icon(
+                onPressed: _loadExamResults,
+                icon: const Icon(Icons.refresh),
+                label: const Text('Retry'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_examData == null) {
+      return GradientScaffold(
+        appBar: AppBar(
+          title: Text(
+            'Exam Results',
+            style: glassTextStyle(
+              Theme.of(context).textTheme.titleLarge!,
+              color: Colors.white,
+            ),
+          ),
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
+          backgroundColor: Colors.transparent,
+        ),
+        body: const Center(
+          child: Text('No exam data available'),
+        ),
+      );
+    }
+
     return GradientScaffold(
       appBar: AppBar(
         title: Text(

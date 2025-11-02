@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import '../services/integration_service.dart';
 import '../services/sound_service.dart';
 import '../core/result/result.dart';
 
 /// Achievement provider for managing user achievements and badges
 class AchievementProvider extends ChangeNotifier {
-
   AchievementProvider({required IntegrationService integrationService})
       : _integrationService = integrationService;
   final IntegrationService _integrationService;
-  
+
   List<Map<String, dynamic>> _achievements = [];
   List<Map<String, dynamic>> _recentAchievements = [];
   bool _isLoading = false;
@@ -73,16 +73,16 @@ class AchievementProvider extends ChangeNotifier {
         achievementId: achievementId,
         userId: _currentUserId,
       );
-      
+
       if (result.isSuccess) {
         // Play achievement unlock sound
         await SoundService().playAchievementUnlock();
-        
+
         // Refresh achievements
         await loadAchievements();
         await loadRecentAchievements();
       }
-      
+
       return result;
     } catch (e) {
       return Result.error(e.toString());
@@ -93,6 +93,9 @@ class AchievementProvider extends ChangeNotifier {
 
   void _setLoading(bool loading) {
     _isLoading = loading;
-    notifyListeners();
+    // Use PostFrameCallback to prevent setState during build
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      notifyListeners();
+    });
   }
 }

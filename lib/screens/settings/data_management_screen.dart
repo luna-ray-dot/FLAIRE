@@ -47,6 +47,7 @@ class _DataManagementScreenState extends State<DataManagementScreen> {
   }
 
   Future<void> _loadStorageInfo() async {
+    if (!mounted) return;
     setState(() => _isLoading = true);
 
     try {
@@ -106,6 +107,7 @@ class _DataManagementScreenState extends State<DataManagementScreen> {
       cacheStorage = (cacheStorage / (1024 * 1024)).round();
       otherStorage = (otherStorage / (1024 * 1024)).round();
 
+      if (!mounted) return;
       setState(() {
         _totalStorageUsed =
             documentsStorage + imagesStorage + cacheStorage + otherStorage;
@@ -117,6 +119,7 @@ class _DataManagementScreenState extends State<DataManagementScreen> {
     } catch (e) {
       Logger.error('Error loading storage info: $e');
       // Fallback to default values
+      if (!mounted) return;
       setState(() {
         _totalStorageUsed = 0;
         _documentsStorage = 0;
@@ -218,7 +221,10 @@ class _DataManagementScreenState extends State<DataManagementScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Storage Overview', style: ResponsiveTypography.headline2(context).copyWith(fontWeight: FontWeight.bold),
+            Text(
+              'Storage Overview',
+              style: ResponsiveTypography.headline2(context)
+                  .copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
 
@@ -346,7 +352,10 @@ class _DataManagementScreenState extends State<DataManagementScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Storage Breakdown', style: ResponsiveTypography.headline2(context).copyWith(fontWeight: FontWeight.bold),
+            Text(
+              'Storage Breakdown',
+              style: ResponsiveTypography.headline2(context)
+                  .copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             _buildStorageItem(
