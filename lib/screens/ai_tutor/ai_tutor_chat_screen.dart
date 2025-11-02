@@ -394,37 +394,153 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     if (result != null && result.files.isNotEmpty) {
       final file = result.files.first;
 
-      // Show loading indicator
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Row(
+      // Show dialog with image preview and custom prompt input
+      if (mounted) {
+        _showImageAnalysisDialog(file.path!, file.name);
+      }
+    }
+  }
+
+  void _showImageAnalysisDialog(String imagePath, String fileName) {
+    final promptController = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Analyze Image'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 16,
-                height: 16,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2, color: Colors.white),
+              // Image preview
+              ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Image.file(
+                  File(imagePath),
+                  height: 200,
+                  width: double.infinity,
+                  fit: BoxFit.cover,
+                ),
               ),
-              SizedBox(width: 12),
-              Text('Analyzing image...'),
+              const SizedBox(height: 16),
+              const Text(
+                'What would you like me to do with this image?',
+                style: TextStyle(fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 12),
+
+              // Custom prompt input
+              TextField(
+                controller: promptController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText:
+                      'e.g., "Create flashcards from this"\n"Explain the concepts shown"\n"Summarize this into notes"',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  filled: true,
+                  fillColor: Colors.grey[100],
+                ),
+                textCapitalization: TextCapitalization.sentences,
+              ),
+              const SizedBox(height: 8),
+
+              // Quick action chips
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildQuickActionChip(
+                    'Analyze',
+                    () => promptController.text =
+                        'Analyze this image and explain what you see',
+                  ),
+                  _buildQuickActionChip(
+                    'Create Flashcards',
+                    () => promptController.text =
+                        'Create flashcards from the content in this image',
+                  ),
+                  _buildQuickActionChip(
+                    'Summarize',
+                    () => promptController.text =
+                        'Summarize the key points from this image',
+                  ),
+                  _buildQuickActionChip(
+                    'Explain',
+                    () => promptController.text =
+                        'Explain the concepts shown in this image',
+                  ),
+                ],
+              ),
             ],
           ),
-          duration: Duration(seconds: 30),
         ),
-      );
+        actions: [
+          TextButton(
+            onPressed: () {
+              promptController.dispose();
+              Navigator.pop(context);
+            },
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              final customPrompt = promptController.text.trim();
+              Navigator.pop(context);
+              promptController.dispose();
 
-      // Send image with analysis request
-      await context.read<AITutorProvider>().sendImageWithAnalysis(
-            _currentConversationId,
-            file.path!,
-            file.name,
-          );
+              // Show loading indicator
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Row(
+                    children: [
+                      SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      ),
+                      SizedBox(width: 12),
+                      Text('Analyzing image...'),
+                    ],
+                  ),
+                  duration: Duration(seconds: 30),
+                ),
+              );
 
-      // Close loading snackbar
-      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+              // Send image with custom prompt
+              await context.read<AITutorProvider>().sendImageWithAnalysis(
+                    _currentConversationId,
+                    imagePath,
+                    fileName,
+                    customPrompt: customPrompt.isNotEmpty ? customPrompt : null,
+                  );
 
-      _scrollToBottom();
-    }
+              // Close loading snackbar
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+
+              _scrollToBottom();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Send'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickActionChip(String label, VoidCallback onTap) {
+    return ActionChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      onPressed: onTap,
+      backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+      side: BorderSide(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
+    );
   }
 
   void _copyMessage(String text) {
@@ -572,7 +688,28 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         ),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back, color: Colors.white),
-          onPressed: () => Navigator.of(context).pop(),
+          onPressed: () async {
+            // Stop any ongoing TTS
+            try {
+              await _flutterTts.stop();
+            } catch (e) {
+              Logger.error('Error stopping TTS: $e');
+            }
+
+            // Stop speech recognition if active
+            if (_speechToText.isListening) {
+              try {
+                await _speechToText.stop();
+              } catch (e) {
+                Logger.error('Error stopping speech recognition: $e');
+              }
+            }
+
+            // Pop the screen
+            if (mounted) {
+              Navigator.of(context).pop();
+            }
+          },
         ),
         title: Row(
           children: [

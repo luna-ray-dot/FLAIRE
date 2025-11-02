@@ -4,22 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 import 'dart:convert';
-import '../models/chat_message.dart'      notifyListeners();
-    } catch (e) {
-      Logger.error('Error sending message: $e');
-
-      // Add user-friendly error message to chat
-      final errorMessage = ChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        conversationId: conversationId,
-        sender: MessageSender.ai,
-        content: ErrorMessages.fromException(e),
-        type: MessageType.text,
-        timestamp: DateTime.now(),
-      );
-      _messages.add(errorMessage);
-      notifyListeners();
-    } finally {ls/chat_conversation.dart';
+import '../models/chat_message.dart';
+import '../models/chat_conversation.dart';
 import '../models/group_message.dart';
 import '../services/chatgpt_service_v2.dart';
 import '../utils/logger.dart';
@@ -300,13 +286,12 @@ class AITutorProvider extends ChangeNotifier {
     } catch (e) {
       Logger.error('Error sending message: $e');
 
-      // Add error message to chat so user knows what happened
+      // Add user-friendly error message to chat
       final errorMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: conversationId,
         sender: MessageSender.ai,
-        content:
-            'Sorry, I encountered an error: ${e.toString()}\n\nPlease try again.',
+        content: ErrorMessages.fromException(e),
         type: MessageType.text,
         timestamp: DateTime.now(),
       );
@@ -329,8 +314,9 @@ class AITutorProvider extends ChangeNotifier {
   Future<void> sendImageWithAnalysis(
     String conversationId,
     String imagePath,
-    String fileName,
-  ) async {
+    String fileName, {
+    String? customPrompt,
+  }) async {
     if (_currentUserId == null) return;
 
     _isLoading = true;
@@ -342,7 +328,7 @@ class AITutorProvider extends ChangeNotifier {
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: conversationId,
         sender: MessageSender.user,
-        content: 'Uploaded image: $fileName',
+        content: customPrompt ?? 'Uploaded image: $fileName',
         type: MessageType.image,
         timestamp: DateTime.now(),
         imagePath: imagePath,
@@ -356,10 +342,9 @@ class AITutorProvider extends ChangeNotifier {
       final imageBytes = await imageFile.readAsBytes();
       final base64Image = base64Encode(imageBytes);
 
-      // Analyze image using OpenAI Vision API
-      final analysisText = await _chatGPTService.analyzeImage(
-        base64Image: base64Image,
-        prompt: '''Analyze this image in the context of learning and studying. 
+      // Determine the prompt to use
+      final analysisPrompt = customPrompt ??
+          '''Analyze this image in the context of learning and studying. 
         
 Please provide:
 1. A description of what you see
@@ -368,7 +353,12 @@ Please provide:
 4. How this relates to studying/learning
 5. Suggestions for using this in study materials
 
-Be detailed and helpful for a student trying to learn from this image.''',
+Be detailed and helpful for a student trying to learn from this image.''';
+
+      // Analyze image using OpenAI Vision API
+      final analysisText = await _chatGPTService.analyzeImage(
+        base64Image: base64Image,
+        prompt: analysisPrompt,
         model: 'gpt-4o', // Vision-capable model
         temperature: 0.7,
         maxTokens: 800,
