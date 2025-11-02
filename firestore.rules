@@ -442,6 +442,133 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // NEW FEATURES - PEER ANALYTICS & EXAM TRACKING
+    // ============================================================================
+    
+    // Exam History - users can only access their own
+    match /exam_history/{historyId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // User Subject Stats - users can read all for comparison, write only their own
+    match /user_subject_stats/{statId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Friendships - for peer comparison
+    match /friendships/{friendshipId} {
+      allow read: if isAuthenticated() && 
+                     (resource.data.userId == request.auth.uid || 
+                      resource.data.friendId == request.auth.uid);
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && 
+                       (resource.data.userId == request.auth.uid || 
+                        resource.data.friendId == request.auth.uid);
+      allow delete: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+    }
+    
+    // Battle Replays - public or participant access
+    match /battle_replays/{replayId} {
+      allow read: if resource.data.isPublic == true || 
+                     isAuthenticated() && 
+                     (resource.data.player1Id == request.auth.uid ||
+                      resource.data.player2Id == request.auth.uid);
+      allow create: if isAuthenticated() && 
+                       (request.resource.data.player1Id == request.auth.uid ||
+                        request.resource.data.player2Id == request.auth.uid);
+      allow update: if isAuthenticated() && 
+                       (resource.data.player1Id == request.auth.uid ||
+                        resource.data.player2Id == request.auth.uid);
+      allow delete: if isAuthenticated() && 
+                       resource.data.player1Id == request.auth.uid;
+      
+      // Battle replay states subcollection
+      match /states/{stateId} {
+        allow read: if get(/databases/$(database)/documents/battle_replays/$(replayId)).data.isPublic == true ||
+                       isAuthenticated() && 
+                       (get(/databases/$(database)/documents/battle_replays/$(replayId)).data.player1Id == request.auth.uid ||
+                        get(/databases/$(database)/documents/battle_replays/$(replayId)).data.player2Id == request.auth.uid);
+        allow create: if isAuthenticated() && 
+                         (get(/databases/$(database)/documents/battle_replays/$(replayId)).data.player1Id == request.auth.uid ||
+                          get(/databases/$(database)/documents/battle_replays/$(replayId)).data.player2Id == request.auth.uid);
+        allow update, delete: if false; // States are immutable
+      }
+    }
+    
+    // Socratic Dialogues - users can only access their own
+    match /socratic_dialogues/{dialogueId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+      allow delete: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+    }
+    
+    // Performance Reports - users can only access their own
+    match /performance_reports/{reportId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Battle Results - users can access their own
+    match /battle_results/{resultId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // User Quests - users can access their own
+    match /user_quests/{questId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+      allow delete: if false; // Quests are permanent
+    }
+    
+    // Leaderboard Entries - public read, users write their own
+    match /leaderboard_entries/{entryId} {
+      allow read: if isAuthenticated();
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+      allow delete: if false; // Entries are permanent
+    }
+    
+    // User Achievements - users can access their own
+    match /user_achievements/{achievementId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if false; // Achievements are immutable
+    }
+    
+    // ============================================================================
     // CATCH-ALL DENY
     // ============================================================================
     

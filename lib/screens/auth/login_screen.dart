@@ -436,17 +436,45 @@ class _LoginScreenState extends State<LoginScreen> {
                             .isAppleSignInAvailable(),
                         builder: (context, snapshot) {
                           if (snapshot.data == true) {
-                            return SocialLoginButton(
-                              onPressed: _handleAppleLogin,
-                              text: 'Continue with Apple',
-                              icon: Icons.apple,
-                              backgroundColor: Colors.black,
-                              textColor: Colors.white,
-                              borderColor: Colors.black,
+                            return Column(
+                              children: [
+                                SocialLoginButton(
+                                  onPressed: _handleAppleLogin,
+                                  text: 'Continue with Apple',
+                                  icon: Icons.apple,
+                                  backgroundColor: Colors.black,
+                                  textColor: Colors.white,
+                                  borderColor: Colors.black,
+                                ),
+                                const SizedBox(height: AppTheme.spacingM),
+                              ],
                             );
                           }
                           return const SizedBox.shrink();
                         },
+                      ),
+
+                      // Phone Authentication Button
+                      Opacity(
+                        opacity: _isAuthenticating ? 0.5 : 1.0,
+                        child: SocialLoginButton(
+                          onPressed: () {
+                            if (!_isAuthenticating) {
+                              AppRouter.pushNamed(
+                                context,
+                                AppRouter.phoneAuthRoute,
+                                arguments: {'isSignUp': false},
+                              );
+                            }
+                          },
+                          text: _isAuthenticating
+                              ? 'Signing in...'
+                              : 'Continue with Phone',
+                          icon: Icons.phone_android,
+                          backgroundColor: AppTheme.primaryColor,
+                          textColor: Colors.white,
+                          borderColor: AppTheme.primaryColor,
+                        ),
                       ),
 
                       const SizedBox(height: AppTheme.spacingXL),

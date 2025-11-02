@@ -1,8 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:record/record.dart';
 
 /// WebRTC Voice Chat Service
 ///
@@ -16,6 +20,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 class WebRTCVoiceChatService extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final FirebaseStorage _storage = FirebaseStorage.instance;
+  final AudioRecorder _audioRecorder = AudioRecorder();
 
   RTCPeerConnection? _peerConnection;
   MediaStream? _localStream;
@@ -390,20 +396,66 @@ class WebRTCVoiceChatService extends ChangeNotifier {
   /// Send voice message (record and upload)
   Future<String?> sendVoiceMessage(String groupId, Duration maxDuration) async {
     try {
-      // Initialize audio recorder
-      final stream = await navigator.mediaDevices.getUserMedia({
-        'audio': true,
-        'video': false,
-      });
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) throw Exception('User not authenticated');
 
-      // Record audio
-      // In production, implement MediaRecorder API
-      // Save to file and upload to Firebase Storage
+      // Check microphone permission
+      if (!await _audioRecorder.hasPermission()) {
+        debugPrint('Microphone permission denied');
+        return null;
+      }
 
-      // For now, return placeholder URL
-      return 'https://example.com/voice_message.mp3';
+      // Get temporary directory for recording
+      final tempDir = await getTemporaryDirectory();
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final filePath = '${tempDir.path}/voice_message_$timestamp.m4a';
+
+      // Start recording
+      await _audioRecorder.start(
+        const RecordConfig(
+          encoder: AudioEncoder.aacLc,
+          sampleRate: 44100,
+          bitRate: 128000,
+          numChannels: 1,
+        ),
+        path: filePath,
+      );
+
+      // Wait for max duration or manual stop
+      await Future.delayed(maxDuration);
+
+      // Stop recording
+      final recordedPath = await _audioRecorder.stop();
+      if (recordedPath == null) {
+        debugPrint('Recording failed - no file created');
+        return null;
+      }
+
+      // Upload to Firebase Storage
+      final file = File(recordedPath);
+      if (!await file.exists()) {
+        debugPrint('Recorded file not found');
+        return null;
+      }
+
+      final storageRef = _storage
+          .ref()
+          .child('voice_messages')
+          .child(groupId)
+          .child('${userId}_$timestamp.m4a');
+
+      final uploadTask = await storageRef.putFile(file);
+      final downloadUrl = await uploadTask.ref.getDownloadURL();
+
+      // Clean up temporary file
+      await file.delete();
+
+      debugPrint('Voice message uploaded: $downloadUrl');
+      return downloadUrl;
     } catch (e) {
       debugPrint('Error sending voice message: $e');
+      // Ensure recording is stopped
+      await _audioRecorder.stop();
       return null;
     }
   }
@@ -414,12 +466,72 @@ class WebRTCVoiceChatService extends ChangeNotifier {
 
     try {
       final stats = await _peerConnection!.getStats();
-      // Parse and return relevant stats
+
+      // Variables to accumulate stats
+      double totalBitrate = 0.0;
+      double jitter = 0.0;
+      double rtt = 0.0;
+      int audioLevel = 0;
+      int statsCount = 0;
+      double packetLossPercent = 0.0;
+
+      // Parse RTCStatsReport
+      for (final report in stats) {
+        final values = report.values;
+        final type = values['type'] as String?;
+
+        if (type == 'inbound-rtp' && values['kind'] == 'audio') {
+          // Inbound audio stats
+          final bytesReceived = values['bytesReceived'] as num? ?? 0;
+          final timestamp = values['timestamp'] as num? ?? 0;
+
+          if (timestamp > 0) {
+            totalBitrate +=
+                (bytesReceived * 8) / (timestamp / 1000); // bits per second
+          }
+
+          jitter += (values['jitter'] as num?)?.toDouble() ?? 0;
+          audioLevel = values['audioLevel'] as int? ?? 0;
+
+          // Calculate packet loss percentage
+          final packetsReceived = values['packetsReceived'] as num? ?? 0;
+          final packetsLost = values['packetsLost'] as num? ?? 0;
+          final total = packetsReceived + packetsLost;
+          if (total > 0) {
+            packetLossPercent = (packetsLost / total) * 100;
+          }
+
+          statsCount++;
+        } else if (type == 'outbound-rtp' && values['kind'] == 'audio') {
+          // Outbound audio stats
+          final bytesSent = values['bytesSent'] as num? ?? 0;
+          final timestamp = values['timestamp'] as num? ?? 0;
+
+          if (timestamp > 0) {
+            totalBitrate += (bytesSent * 8) / (timestamp / 1000);
+          }
+          statsCount++;
+        } else if (type == 'candidate-pair' && values['state'] == 'succeeded') {
+          // Connection stats
+          final rttValue = values['currentRoundTripTime'] as num?;
+          rtt = rttValue?.toDouble() ?? 0.0;
+        }
+      }
+
+      // Calculate averages
+      final avgBitrate = statsCount > 0 ? totalBitrate / statsCount : 0.0;
+      final avgJitter = statsCount > 0 ? jitter / statsCount : 0.0;
+
       return {
-        'bitrate': 0,
-        'packetLoss': 0.0,
-        'jitter': 0.0,
-        'latency': 0.0,
+        'bitrate': avgBitrate.round(), // bits per second
+        'packetLoss':
+            double.parse(packetLossPercent.toStringAsFixed(2)), // percentage
+        'jitter':
+            double.parse((avgJitter * 1000).toStringAsFixed(2)), // milliseconds
+        'latency':
+            double.parse((rtt * 1000).toStringAsFixed(2)), // milliseconds (RTT)
+        'audioLevel': audioLevel, // 0-32767
+        'quality': _getCallQuality(packetLossPercent, rtt, avgJitter),
       };
     } catch (e) {
       debugPrint('Error getting call stats: $e');
@@ -427,10 +539,31 @@ class WebRTCVoiceChatService extends ChangeNotifier {
     }
   }
 
+  /// Determine call quality based on metrics
+  String _getCallQuality(double packetLoss, double rtt, double jitter) {
+    // Excellent: <1% packet loss, <150ms RTT, <30ms jitter
+    if (packetLoss < 1 && rtt < 0.15 && jitter < 0.03) {
+      return 'excellent';
+    }
+    // Good: <3% packet loss, <300ms RTT, <50ms jitter
+    else if (packetLoss < 3 && rtt < 0.3 && jitter < 0.05) {
+      return 'good';
+    }
+    // Fair: <5% packet loss, <400ms RTT, <100ms jitter
+    else if (packetLoss < 5 && rtt < 0.4 && jitter < 0.1) {
+      return 'fair';
+    }
+    // Poor: everything else
+    else {
+      return 'poor';
+    }
+  }
+
   /// Dispose service
   @override
   void dispose() {
     endCall();
+    _audioRecorder.dispose();
     super.dispose();
   }
 }

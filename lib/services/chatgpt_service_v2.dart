@@ -1018,4 +1018,48 @@ Return ONLY valid JSON with this structure:
       throw Exception('Failed to analyze image: $e');
     }
   }
+
+  /// Generic chat completion with custom messages
+  /// Used for Socratic tutoring and other custom AI interactions
+  Future<Result<String>> chatWithMessages({
+    required List<Map<String, String>> messages,
+    String? model,
+    double temperature = 0.7,
+    int? maxTokens,
+  }) async {
+    try {
+      // Validate input
+      if (messages.isEmpty) {
+        return Result.error('Messages cannot be empty');
+      }
+
+      // Select optimal model if not specified
+      final selectedModel = model ?? selectOptimalModel('chat');
+
+      // Determine max tokens
+      final tokens = maxTokens ?? maxTokensByTask['chat']!;
+
+      final requestResult = await _makeRequest({
+        'model': selectedModel,
+        'messages': messages,
+        'temperature': temperature,
+        'max_tokens': tokens,
+      });
+
+      if (requestResult.isError) {
+        return Result.error(requestResult.errorMessage!);
+      }
+
+      final content =
+          requestResult.data!['choices'][0]['message']['content'] as String;
+      return Result.success(content);
+    } catch (e) {
+      _errorHandler.handleAIError(
+        e,
+        service: 'ChatGPT',
+        model: model ?? 'gpt-4o-mini',
+      );
+      return Result.error('Failed to get chat completion: $e');
+    }
+  }
 }

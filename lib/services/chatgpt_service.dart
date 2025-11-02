@@ -87,4 +87,21 @@ class ChatGPTService {
     if (res.isError) throw Exception(res.errorMessage);
     return res.data!;
   }
+
+  /// Generic chat completion for Socratic tutoring and other custom use cases
+  Future<String> getChatCompletion({
+    required List<Map<String, String>> messages,
+    String? model,
+    double temperature = 0.7,
+    int? maxTokens,
+  }) async {
+    final Result<String> res = await _v2.chatWithMessages(
+      messages: messages,
+      model: model,
+      temperature: temperature,
+      maxTokens: maxTokens,
+    );
+    if (res.isError) throw Exception(res.errorMessage);
+    return res.data!;
+  }
 }

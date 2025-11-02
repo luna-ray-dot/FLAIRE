@@ -11,6 +11,8 @@ import '../screens/chat/chat_screen.dart';
 import '../screens/settings/settings_screen.dart';
 import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
+import '../screens/auth/phone_auth_screen.dart';
+import '../screens/auth/otp_verification_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/email_verification_screen.dart';
 import '../screens/documents/documents_screen.dart';
@@ -132,6 +134,8 @@ class AppRouter {
   static const String loginRoute = '/login';
   static const String allFeaturesRoute = '/all-features';
   static const String signupRoute = '/signup';
+  static const String phoneAuthRoute = '/phone-auth';
+  static const String otpVerificationRoute = '/otp-verification';
   static const String forgotPasswordRoute = '/forgot-password';
   static const String emailVerificationRoute = '/email-verification';
   static const String onboardingRoute = '/onboarding';
@@ -297,6 +301,25 @@ class AppRouter {
       case signupRoute:
         return MaterialPageRoute(
           builder: (_) => const SignupScreen(),
+          settings: settings,
+        );
+
+      case phoneAuthRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final isSignUp = args?['isSignUp'] ?? false;
+        return MaterialPageRoute(
+          builder: (_) => PhoneAuthScreen(isSignUp: isSignUp),
+          settings: settings,
+        );
+
+      case otpVerificationRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => OTPVerificationScreen(
+            phoneNumber: args['phoneNumber'] as String,
+            verificationId: args['verificationId'] as String,
+            isSignUp: args['isSignUp'] as bool? ?? false,
+          ),
           settings: settings,
         );
 

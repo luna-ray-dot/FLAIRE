@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:hive/hive.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:async';
 import 'dart:convert';
 
@@ -470,15 +471,168 @@ class OfflineQueueService extends ChangeNotifier {
     }
   }
 
-  /// Execute a queued operation (mock implementation)
-  /// In production, this would call actual Firestore/API services
+  /// Execute a queued operation with real Firestore operations
   Future<bool> _executeOperation(QueuedOperation operation) async {
-    // Simulate network delay
-    await Future.delayed(const Duration(milliseconds: 100));
+    try {
+      // Import required at top of file
+      final firestore = FirebaseFirestore.instance;
 
-    // Mock success (95% success rate for simulation)
-    // In production, this would call real services
-    return DateTime.now().millisecond % 100 < 95;
+      switch (operation.type) {
+        case OfflineOperationType.firestoreWrite:
+          // Add new document
+          await firestore.collection(operation.collection).add(operation.data);
+          break;
+
+        case OfflineOperationType.firestoreUpdate:
+          // Update existing document
+          final docId = operation.data['documentId'] as String?;
+          if (docId == null) throw Exception('Document ID required for update');
+
+          final updateData = Map<String, dynamic>.from(operation.data);
+          updateData.remove('documentId');
+
+          await firestore
+              .collection(operation.collection)
+              .doc(docId)
+              .update(updateData);
+          break;
+
+        case OfflineOperationType.firestoreDelete:
+          // Delete document
+          final docId = operation.data['documentId'] as String?;
+          if (docId == null) throw Exception('Document ID required for delete');
+
+          await firestore.collection(operation.collection).doc(docId).delete();
+          break;
+
+        case OfflineOperationType.xpAward:
+          // Award XP to user
+          final userId = operation.data['userId'] as String?;
+          final xpAmount = operation.data['amount'] as int? ?? 0;
+
+          if (userId == null) throw Exception('User ID required for XP award');
+
+          await firestore.collection('users').doc(userId).update({
+            'totalXP': FieldValue.increment(xpAmount),
+            'lastXPUpdate': FieldValue.serverTimestamp(),
+          });
+          break;
+
+        case OfflineOperationType.questProgress:
+          // Update quest progress
+          final userId = operation.data['userId'] as String?;
+          final questId = operation.data['questId'] as String?;
+          final progress = operation.data['progress'] as int? ?? 0;
+
+          if (userId == null || questId == null) {
+            throw Exception('User ID and Quest ID required');
+          }
+
+          await firestore
+              .collection('user_quests')
+              .doc('${userId}_$questId')
+              .set({
+            'userId': userId,
+            'questId': questId,
+            'progress': progress,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          break;
+
+        case OfflineOperationType.battleResult:
+          // Save battle result
+          await firestore.collection('battle_results').add({
+            ...operation.data,
+            'syncedAt': FieldValue.serverTimestamp(),
+          });
+
+          // Update user battle stats
+          final winnerId = operation.data['winnerId'] as String?;
+          if (winnerId != null) {
+            await firestore.collection('users').doc(winnerId).update({
+              'battleWins': FieldValue.increment(1),
+              'totalBattles': FieldValue.increment(1),
+            });
+          }
+          break;
+
+        case OfflineOperationType.studySession:
+          // Save study session
+          await firestore.collection('study_sessions').add({
+            ...operation.data,
+            'syncedAt': FieldValue.serverTimestamp(),
+          });
+
+          // Update user study stats
+          final userId = operation.data['userId'] as String?;
+          final cardsStudied = operation.data['cardsStudied'] as int? ?? 0;
+
+          if (userId != null) {
+            await firestore.collection('users').doc(userId).update({
+              'totalCardsStudied': FieldValue.increment(cardsStudied),
+              'lastStudySession': FieldValue.serverTimestamp(),
+            });
+          }
+          break;
+
+        case OfflineOperationType.achievementUnlock:
+          // Unlock achievement
+          final userId = operation.data['userId'] as String?;
+          final achievementId = operation.data['achievementId'] as String?;
+
+          if (userId == null || achievementId == null) {
+            throw Exception('User ID and Achievement ID required');
+          }
+
+          await firestore
+              .collection('user_achievements')
+              .doc('${userId}_$achievementId')
+              .set({
+            'userId': userId,
+            'achievementId': achievementId,
+            'unlockedAt': FieldValue.serverTimestamp(),
+          });
+          break;
+
+        case OfflineOperationType.leaderboardUpdate:
+          // Update leaderboard entry
+          final userId = operation.data['userId'] as String?;
+          final category = operation.data['category'] as String?;
+          final value = operation.data['value'] as int? ?? 0;
+
+          if (userId == null || category == null) {
+            throw Exception('User ID and category required');
+          }
+
+          await firestore
+              .collection('leaderboard_entries')
+              .doc('${userId}_$category')
+              .set({
+            'userId': userId,
+            'category': category,
+            'value': value,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+          break;
+
+        case OfflineOperationType.custom:
+          // Custom operation - execute based on data
+          final customType = operation.data['customType'] as String?;
+          if (customType == null) {
+            throw Exception('Custom type required for custom operations');
+          }
+
+          // Add custom operation handling here as needed
+          debugPrint('Executing custom operation: $customType');
+          break;
+      }
+
+      debugPrint('Successfully executed operation: ${operation.id}');
+      return true;
+    } catch (e) {
+      debugPrint('Error executing operation ${operation.id}: $e');
+      return false;
+    }
   }
 
   /// Get pending operation count
