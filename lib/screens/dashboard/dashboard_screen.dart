@@ -27,6 +27,7 @@ import '../../widgets/dashboard/ceat_quick_access_card.dart';
 import '../../services/subscription_management_service.dart';
 import '../../models/subscription_models.dart';
 import '../pricing_page.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 /// Main Dashboard Screen with Subscription Integration
 class DashboardScreen extends StatefulWidget {
@@ -311,20 +312,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
     }
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: RefreshIndicator(
-          onRefresh: () async {
-            await _initializeSubscription();
-            await _loadDashboardData();
-          },
-          child: CustomScrollView(
-            slivers: [
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: AppTheme.backgroundColor,
+          body: AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient: gradientProvider.currentGradient,
+            ),
+            child: RefreshIndicator(
+              onRefresh: () async {
+                await _initializeSubscription();
+                await _loadDashboardData();
+              },
+              child: CustomScrollView(
+                slivers: [
                   // App Bar
                   SliverAppBar(
                     expandedHeight: 120,
@@ -525,7 +528,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         // Recent Activity
                         const RecentActivityCard(),
 
-                        // Bottom padding for navigation bar
+                        // Bottom padding for glassmorphic nav bar
                         const SizedBox(height: 100),
                       ]),
                     ),
@@ -534,6 +537,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
             ),
           ),
-        );
+        ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: GlassmorphicBottomNav(
+            currentRoute: AppRouter.dashboardRoute,
+          ),
+        ),
+      ],
+    );
   }
 }

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../widgets/navigation/simplified_navigation.dart';
+import '../../screens/dashboard/dashboard_screen.dart';
 
 /// Main navigation wrapper widget
+/// Directly shows dashboard with GlassmorphicBottomNav (5 buttons)
 class MainNavigationWrapper extends StatefulWidget {
   const MainNavigationWrapper({super.key});
 
@@ -16,8 +17,8 @@ class _MainNavigationWrapperState extends State<MainNavigationWrapper> {
   Widget build(BuildContext context) {
     return Consumer<ThemeProvider>(
       builder: (context, themeProvider, child) {
-        // Use simplified navigation for better UX
-        return const SimplifiedNavigation();
+        // Show dashboard directly - it has its own GlassmorphicBottomNav
+        return const DashboardScreen();
       },
     );
   }
