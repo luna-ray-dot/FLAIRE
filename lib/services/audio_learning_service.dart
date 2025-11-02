@@ -3,12 +3,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:audioplayers/audioplayers.dart';
-import 'package:flutter/foundation.dart' show VoidCallback;
+import 'package:flutter/foundation.dart';
 import '../models/audio_learning.dart';
 import '../utils/logger.dart';
 
 /// Audio learning service for podcast integration, audio flashcards, and text-to-speech
-class AudioLearningService {
+class AudioLearningService extends ChangeNotifier {
   factory AudioLearningService() => _instance;
   AudioLearningService._internal();
   static final AudioLearningService _instance =
@@ -39,12 +39,14 @@ class AudioLearningService {
       // Set up TTS completion handler
       _flutterTts.setCompletionHandler(() {
         _isPlaying = false;
+        notifyListeners();
       });
 
       // Initialize audio player
       await _audioPlayer.setReleaseMode(ReleaseMode.stop);
 
       _isInitialized = true;
+      notifyListeners();
       Logger.info('Audio learning service initialized successfully');
     } catch (e) {
       Logger.error('Error initializing audio learning service: $e');
@@ -71,10 +73,12 @@ class AudioLearningService {
       await _flutterTts.setPitch(pitch);
 
       _isPlaying = true;
+      notifyListeners();
       await _flutterTts.speak(text);
     } catch (e) {
       Logger.error('Error speaking text: $e');
       _isPlaying = false;
+      notifyListeners();
     }
   }
 
@@ -83,6 +87,7 @@ class AudioLearningService {
     try {
       await _flutterTts.stop();
       _isPlaying = false;
+      notifyListeners();
     } catch (e) {
       Logger.error('Error stopping speech: $e');
     }
@@ -640,10 +645,12 @@ class AudioLearningService {
   String? get currentAudioUrl => _currentAudioUrl;
 
   /// Dispose resources
+  @override
   void dispose() {
     _positionSubscription?.cancel();
     _durationSubscription?.cancel();
     _audioPlayer.dispose();
     _flutterTts.stop();
+    super.dispose();
   }
 }

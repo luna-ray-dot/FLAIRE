@@ -35,13 +35,17 @@ import '../../services/integration_service.dart';
 import '../../services/ai_service.dart';
 import '../../services/advanced_ai_service.dart';
 import '../../services/ai/ai_router.dart';
-// Additional services deferred for future implementation:
-// - sound_service.dart (Audio feedback system)
-// - accessibility_service.dart (Screen reader support)
-// - multilingual_service.dart (Multi-language support)
-// - offline_mode_service.dart (Offline sync capabilities)
-// - mobile_first_service.dart (Mobile optimizations)
-// - performance_service.dart (Performance monitoring)
+import '../../services/sound_service.dart';
+import '../../services/accessibility_service.dart';
+import '../../services/multilingual_service.dart';
+import '../../services/offline_mode_service.dart';
+import '../../services/mobile_first_service.dart';
+import '../../services/performance_service.dart';
+import '../../services/enhanced_gamification_service.dart';
+import '../../services/audio_learning_service.dart';
+import '../../services/enhanced_social_service.dart';
+import '../../services/advanced_study_tools_service.dart';
+import '../../services/memory_techniques_service.dart';
 
 /// Optimized provider setup with lazy loading and better organization
 class OptimizedProviders {
@@ -192,10 +196,61 @@ class OptimizedProviders {
   /// Integration providers with lazy loading
   static List<SingleChildWidget> _createIntegrationProviders() {
     return [
-      // Integration service providers will be added in future phases:
-      // - SoundService, AccessibilityService, MultilingualService
-      // - OfflineModeService, MobileFirstService, PerformanceService
-      // Current focus: core learning features (study, battles, social)
+      // Mobile Service (extends ChangeNotifier)
+      ChangeNotifierProvider<MobileFirstService>(
+        create: (_) => MobileFirstService(),
+        lazy: true,
+      ),
+
+      // Gamification Service (with ChangeNotifier)
+      ChangeNotifierProvider<EnhancedGamificationService>(
+        create: (_) => EnhancedGamificationService(),
+        lazy: true,
+      ),
+
+      // Audio Learning Service (extends ChangeNotifier)
+      ChangeNotifierProvider<AudioLearningService>(
+        create: (_) => AudioLearningService(),
+        lazy: true,
+      ),
+
+      // Enhanced Social Service (extends ChangeNotifier)
+      ChangeNotifierProvider<EnhancedSocialService>(
+        create: (_) => EnhancedSocialService(),
+        lazy: true,
+      ),
+
+      // Other Services (no ChangeNotifier - use Provider)
+      Provider<AccessibilityService>(
+        create: (_) => AccessibilityService(),
+        lazy: true,
+      ),
+      Provider<MultilingualService>(
+        create: (_) => MultilingualService(),
+        lazy: true,
+      ),
+      Provider<OfflineModeService>(
+        create: (_) => OfflineModeService(),
+        lazy: true,
+      ),
+      Provider<AdvancedStudyToolsService>(
+        create: (_) => AdvancedStudyToolsService(),
+        lazy: true,
+      ),
+      Provider<MemoryTechniquesService>(
+        create: (_) => MemoryTechniquesService(),
+        lazy: true,
+      ),
+
+      // Performance & Sound
+      Provider<PerformanceService>(
+        create: (_) => PerformanceService(),
+        lazy: true,
+      ),
+      Provider<SoundService>(
+        create: (_) => SoundService(),
+        lazy: true,
+      ),
     ];
   }
 

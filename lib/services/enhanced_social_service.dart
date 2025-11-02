@@ -3,11 +3,12 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart';
 import '../models/social_learning.dart';
 import '../utils/logger.dart';
 
 /// Enhanced social service for virtual study rooms, collaborative features, and peer interactions
-class EnhancedSocialService {
+class EnhancedSocialService extends ChangeNotifier {
   factory EnhancedSocialService() => _instance;
   EnhancedSocialService._internal();
   static final EnhancedSocialService _instance =
@@ -439,6 +440,7 @@ class EnhancedSocialService {
       isLoading = true;
       hasError = false;
       errorMessage = null;
+      notifyListeners();
       final snapshot = await _firestore.collection('collaborative_notes').get();
       collaborativeNotes =
           snapshot.docs.map((d) => CollaborativeNote.fromFirestore(d)).toList();
@@ -448,6 +450,7 @@ class EnhancedSocialService {
       Logger.error('${errorMessage!}: $e');
     } finally {
       isLoading = false;
+      notifyListeners();
     }
   }
 
@@ -456,6 +459,7 @@ class EnhancedSocialService {
       isLoading = true;
       hasError = false;
       errorMessage = null;
+      notifyListeners();
       final snapshot = await _firestore.collection('virtual_study_rooms').get();
       studyRooms =
           snapshot.docs.map((d) => VirtualStudyRoom.fromFirestore(d)).toList();
@@ -465,6 +469,7 @@ class EnhancedSocialService {
       Logger.error('${errorMessage!}: $e');
     } finally {
       isLoading = false;
+      notifyListeners();
     }
   }
 
