@@ -18,6 +18,7 @@ import 'services/sound_service.dart';
 import 'services/notifications/notification_service.dart'
     as advanced_notifications;
 import 'services/background_notification_scheduler.dart';
+import 'services/journal_service.dart';
 
 Future<void> main() async {
   runZonedGuarded<Future<void>>(() async {
@@ -56,6 +57,9 @@ Future<void> main() async {
 
       // Initialize Hive for local storage
       await Hive.initFlutter();
+
+      // Initialize Journal Service
+      await JournalService().initialize();
 
       // Initialize enhanced cache service
       EnhancedCacheService.instance.initialize();

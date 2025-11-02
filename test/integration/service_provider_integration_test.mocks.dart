@@ -2279,6 +2279,171 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
           ),
         )),
       ) as _i3.Future<_i4.Result<void>>);
+
+  @override
+  _i3.Future<_i4.Result<bool>> deleteDocument(String? documentId) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #deleteDocument,
+          [documentId],
+        ),
+        returnValue:
+            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+          this,
+          Invocation.method(
+            #deleteDocument,
+            [documentId],
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<bool>>);
+
+  @override
+  _i3.Future<_i4.Result<bool>> deleteDocumentWithFiles(
+    String? documentId,
+    List<String>? fileUrls,
+  ) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #deleteDocumentWithFiles,
+          [
+            documentId,
+            fileUrls,
+          ],
+        ),
+        returnValue:
+            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+          this,
+          Invocation.method(
+            #deleteDocumentWithFiles,
+            [
+              documentId,
+              fileUrls,
+            ],
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<bool>>);
+
+  @override
+  _i3.Future<_i4.Result<bool>> updateQuestionStatus({
+    required String? questionId,
+    required String? status,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #updateQuestionStatus,
+          [],
+          {
+            #questionId: questionId,
+            #status: status,
+          },
+        ),
+        returnValue:
+            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+          this,
+          Invocation.method(
+            #updateQuestionStatus,
+            [],
+            {
+              #questionId: questionId,
+              #status: status,
+            },
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<bool>>);
+
+  @override
+  _i3.Future<_i4.Result<bool>> flagQuestion({
+    required String? questionId,
+    required String? reason,
+    required String? userId,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #flagQuestion,
+          [],
+          {
+            #questionId: questionId,
+            #reason: reason,
+            #userId: userId,
+          },
+        ),
+        returnValue:
+            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+          this,
+          Invocation.method(
+            #flagQuestion,
+            [],
+            {
+              #questionId: questionId,
+              #reason: reason,
+              #userId: userId,
+            },
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<bool>>);
+
+  @override
+  _i3.Future<_i4.Result<bool>> updateTimetableSession({
+    required String? sessionId,
+    required Map<String, dynamic>? updates,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #updateTimetableSession,
+          [],
+          {
+            #sessionId: sessionId,
+            #updates: updates,
+          },
+        ),
+        returnValue:
+            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+          this,
+          Invocation.method(
+            #updateTimetableSession,
+            [],
+            {
+              #sessionId: sessionId,
+              #updates: updates,
+            },
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<bool>>);
+
+  @override
+  _i3.Future<_i4.Result<bool>> deleteTimetableSession(String? sessionId) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #deleteTimetableSession,
+          [sessionId],
+        ),
+        returnValue:
+            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+          this,
+          Invocation.method(
+            #deleteTimetableSession,
+            [sessionId],
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<bool>>);
+
+  @override
+  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getUserTimetableSessions(
+          String? userId) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #getUserTimetableSessions,
+          [userId],
+        ),
+        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
+            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+          this,
+          Invocation.method(
+            #getUserTimetableSessions,
+            [userId],
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
 }
 
 /// A class which mocks [ChatGPTServiceV2].
@@ -2387,6 +2552,65 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
       ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
 
   @override
+  _i3.Future<_i4.Result<Map<String, dynamic>>> generateDocumentSummary({
+    required String? extractedText,
+    required String? fileName,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #generateDocumentSummary,
+          [],
+          {
+            #extractedText: extractedText,
+            #fileName: fileName,
+          },
+        ),
+        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
+            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+          this,
+          Invocation.method(
+            #generateDocumentSummary,
+            [],
+            {
+              #extractedText: extractedText,
+              #fileName: fileName,
+            },
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+
+  @override
+  _i3.Future<_i4.Result<Map<String, dynamic>>> analyzeDocumentOptimized({
+    required String? extractedText,
+    required String? fileName,
+    String? cachedSummary,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #analyzeDocumentOptimized,
+          [],
+          {
+            #extractedText: extractedText,
+            #fileName: fileName,
+            #cachedSummary: cachedSummary,
+          },
+        ),
+        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
+            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+          this,
+          Invocation.method(
+            #analyzeDocumentOptimized,
+            [],
+            {
+              #extractedText: extractedText,
+              #fileName: fileName,
+              #cachedSummary: cachedSummary,
+            },
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+
+  @override
   _i3.Future<_i4.Result<Map<String, dynamic>>> generateTimetable({
     required Map<String, dynamic>? studentProfile,
     required List<Map<String, dynamic>>? subjects,
@@ -2467,4 +2691,74 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
           ),
         )),
       ) as _i3.Future<String>);
+
+  @override
+  _i3.Future<String> analyzeImage({
+    required String? base64Image,
+    required String? prompt,
+    String? model = 'gpt-4o',
+    double? temperature = 0.7,
+    int? maxTokens = 500,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #analyzeImage,
+          [],
+          {
+            #base64Image: base64Image,
+            #prompt: prompt,
+            #model: model,
+            #temperature: temperature,
+            #maxTokens: maxTokens,
+          },
+        ),
+        returnValue: _i3.Future<String>.value(_i6.dummyValue<String>(
+          this,
+          Invocation.method(
+            #analyzeImage,
+            [],
+            {
+              #base64Image: base64Image,
+              #prompt: prompt,
+              #model: model,
+              #temperature: temperature,
+              #maxTokens: maxTokens,
+            },
+          ),
+        )),
+      ) as _i3.Future<String>);
+
+  @override
+  _i3.Future<_i4.Result<String>> chatWithMessages({
+    required List<Map<String, String>>? messages,
+    String? model,
+    double? temperature = 0.7,
+    int? maxTokens,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #chatWithMessages,
+          [],
+          {
+            #messages: messages,
+            #model: model,
+            #temperature: temperature,
+            #maxTokens: maxTokens,
+          },
+        ),
+        returnValue: _i3.Future<_i4.Result<String>>.value(
+            _i6.dummyValue<_i4.Result<String>>(
+          this,
+          Invocation.method(
+            #chatWithMessages,
+            [],
+            {
+              #messages: messages,
+              #model: model,
+              #temperature: temperature,
+              #maxTokens: maxTokens,
+            },
+          ),
+        )),
+      ) as _i3.Future<_i4.Result<String>>);
 }

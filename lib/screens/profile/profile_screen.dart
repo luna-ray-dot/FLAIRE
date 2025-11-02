@@ -18,6 +18,7 @@ import 'privacy_settings_screen.dart';
 import 'help_support_screen.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
+import '../../widgets/journal/floating_journal_button.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -87,6 +88,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
             currentRoute: AppRouter.profileRoute,
           ),
         ),
+        // Floating Journal Button
+        const FloatingJournalButton(),
       ],
     );
   }

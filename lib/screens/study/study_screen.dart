@@ -14,6 +14,7 @@ import '../../widgets/study/recent_sessions_list.dart';
 import '../../widgets/common/loading_button.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../widgets/journal/floating_journal_button.dart';
 
 /// Study Screen for flashcard sessions
 class StudyScreen extends StatefulWidget {
@@ -103,6 +104,8 @@ class _StudyScreenState extends State<StudyScreen> {
             currentRoute: AppRouter.studyRoute,
           ),
         ),
+        // Floating Journal Button
+        const FloatingJournalButton(),
       ],
     );
   }

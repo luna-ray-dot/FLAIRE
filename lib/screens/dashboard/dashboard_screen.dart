@@ -28,6 +28,7 @@ import '../../services/subscription_management_service.dart';
 import '../../models/subscription_models.dart';
 import '../pricing_page.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../widgets/journal/floating_journal_button.dart';
 
 /// Main Dashboard Screen with Subscription Integration
 class DashboardScreen extends StatefulWidget {
@@ -547,6 +548,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             currentRoute: AppRouter.dashboardRoute,
           ),
         ),
+        // Floating Journal Button
+        const FloatingJournalButton(),
       ],
     );
   }

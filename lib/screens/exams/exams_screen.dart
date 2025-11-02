@@ -15,6 +15,7 @@ import '../../widgets/loading/skeleton_loader.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../widgets/journal/floating_journal_button.dart';
 
 /// Exams Screen for taking practice exams
 class ExamsScreen extends StatefulWidget {
@@ -132,6 +133,8 @@ class _ExamsScreenState extends State<ExamsScreen>
             currentRoute: AppRouter.examsRoute,
           ),
         ),
+        // Floating Journal Button
+        const FloatingJournalButton(),
       ],
     );
   }
