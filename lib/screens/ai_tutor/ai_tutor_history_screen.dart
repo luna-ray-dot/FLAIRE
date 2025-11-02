@@ -30,13 +30,32 @@ class _AITutorHistoryScreenState extends State<AITutorHistoryScreen> {
     'favorites',
     'archived'
   ];
+  bool _isInitialized = false;
 
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<AITutorProvider>().loadChatHistory();
+    _searchController.addListener(() {
+      if (mounted) {
+        setState(() {
+          _searchQuery = _searchController.text;
+        });
+      }
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (!_isInitialized) {
+      _isInitialized = true;
+      // Load history after build is complete
+      Future.microtask(() {
+        if (mounted) {
+          context.read<AITutorProvider>().loadChatHistory();
+        }
+      });
+    }
   }
 
   @override
@@ -88,9 +107,6 @@ class _AITutorHistoryScreenState extends State<AITutorHistoryScreen> {
                           icon: const Icon(Icons.clear),
                           onPressed: () {
                             _searchController.clear();
-                            setState(() {
-                              _searchQuery = '';
-                            });
                           },
                         )
                       : null,
@@ -98,11 +114,6 @@ class _AITutorHistoryScreenState extends State<AITutorHistoryScreen> {
                     borderRadius: BorderRadius.all(Radius.circular(12)),
                   ),
                 ),
-                onChanged: (value) {
-                  setState(() {
-                    _searchQuery = value;
-                  });
-                },
               ),
             ),
 
