@@ -357,6 +357,25 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     actions: [
+                      // Study Rooms Quick Access
+                      IconButton(
+                        icon: const Icon(Icons.groups_outlined,
+                            color: Colors.white),
+                        tooltip: 'Study Rooms',
+                        onPressed: () {
+                          AppRouter.pushNamed(
+                              context, AppRouter.studyRoomsRoute);
+                        },
+                      ),
+                      // Research Tools Quick Access
+                      IconButton(
+                        icon: const Icon(Icons.menu_book_outlined,
+                            color: Colors.white),
+                        tooltip: 'Research Tools',
+                        onPressed: () {
+                          Navigator.pushNamed(context, '/advanced-study-tools');
+                        },
+                      ),
                       IconButton(
                         icon: const Icon(Icons.notifications_outlined,
                             color: Colors.white),
