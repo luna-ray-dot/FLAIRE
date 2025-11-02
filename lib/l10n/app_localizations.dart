@@ -115,6 +115,49 @@ class AppLocalizations {
       _localizedValues['no_data_available'] ?? 'No data available';
   String get tryAgain => _localizedValues['try_again'] ?? 'Try Again';
 
+  // Marketplace
+  String get marketplace => _localizedValues['marketplace'] ?? 'Marketplace';
+  String get buyNotes => _localizedValues['buy_notes'] ?? 'Buy Notes';
+  String get sellNotes => _localizedValues['sell_notes'] ?? 'Sell Notes';
+  String get myEarnings => _localizedValues['my_earnings'] ?? 'My Earnings';
+  String get publishNote => _localizedValues['publish_note'] ?? 'Publish Note';
+  String get noteTitle => _localizedValues['note_title'] ?? 'Note Title';
+  String get noteDescription =>
+      _localizedValues['note_description'] ?? 'Description';
+  String get priceInLP => _localizedValues['price_in_lp'] ?? 'Price (LP)';
+  String get uploadFile => _localizedValues['upload_file'] ?? 'Upload File';
+  String get selectSubject =>
+      _localizedValues['select_subject'] ?? 'Select Subject';
+  String get trending => _localizedValues['trending'] ?? 'Trending';
+  String get recent => _localizedValues['recent'] ?? 'Recent';
+  String get topRated => _localizedValues['top_rated'] ?? 'Top Rated';
+  String get myPurchases => _localizedValues['my_purchases'] ?? 'My Purchases';
+  String get unlockNote => _localizedValues['unlock_note'] ?? 'Unlock Note';
+  String get noteDetails => _localizedValues['note_details'] ?? 'Note Details';
+  String get sellerInfo => _localizedValues['seller_info'] ?? 'Seller Info';
+  String get purchaseSuccess =>
+      _localizedValues['purchase_success'] ?? 'Purchase Successful!';
+  String get insufficientBalance =>
+      _localizedValues['insufficient_balance'] ?? 'Insufficient Balance';
+
+  // Common UI Elements
+  String get search => _localizedValues['search'] ?? 'Search';
+  String get filter => _localizedValues['filter'] ?? 'Filter';
+  String get sort => _localizedValues['sort'] ?? 'Sort';
+  String get apply => _localizedValues['apply'] ?? 'Apply';
+  String get reset => _localizedValues['reset'] ?? 'Reset';
+  String get close => _localizedValues['close'] ?? 'Close';
+  String get confirm => _localizedValues['confirm'] ?? 'Confirm';
+  String get viewAll => _localizedValues['view_all'] ?? 'View All';
+  String get selectLanguage =>
+      _localizedValues['select_language'] ?? 'Select Language';
+  String get languageChanged =>
+      _localizedValues['language_changed'] ?? 'Language changed successfully';
+  String get darkMode => _localizedValues['dark_mode'] ?? 'Dark Mode';
+  String get lightMode => _localizedValues['light_mode'] ?? 'Light Mode';
+  String get notifications =>
+      _localizedValues['notifications'] ?? 'Notifications';
+
   // English translations
   static const Map<String, String> _english = {
     'app_name': 'FLAIRE',
@@ -164,6 +207,40 @@ class AppLocalizations {
     'success': 'Success',
     'no_data_available': 'No data available',
     'try_again': 'Try Again',
+    // Marketplace
+    'marketplace': 'Marketplace',
+    'buy_notes': 'Buy Notes',
+    'sell_notes': 'Sell Notes',
+    'my_earnings': 'My Earnings',
+    'publish_note': 'Publish Note',
+    'note_title': 'Note Title',
+    'note_description': 'Description',
+    'price_in_lp': 'Price (LP)',
+    'upload_file': 'Upload File',
+    'select_subject': 'Select Subject',
+    'trending': 'Trending',
+    'recent': 'Recent',
+    'top_rated': 'Top Rated',
+    'my_purchases': 'My Purchases',
+    'unlock_note': 'Unlock Note',
+    'note_details': 'Note Details',
+    'seller_info': 'Seller Info',
+    'purchase_success': 'Purchase Successful!',
+    'insufficient_balance': 'Insufficient Balance',
+    // Common UI
+    'search': 'Search',
+    'filter': 'Filter',
+    'sort': 'Sort',
+    'apply': 'Apply',
+    'reset': 'Reset',
+    'close': 'Close',
+    'confirm': 'Confirm',
+    'view_all': 'View All',
+    'select_language': 'Select Language',
+    'language_changed': 'Language changed successfully',
+    'dark_mode': 'Dark Mode',
+    'light_mode': 'Light Mode',
+    'notifications': 'Notifications',
   };
 
   // Spanish translations
@@ -215,6 +292,40 @@ class AppLocalizations {
     'success': 'Éxito',
     'no_data_available': 'No hay datos disponibles',
     'try_again': 'Intentar de nuevo',
+    // Marketplace
+    'marketplace': 'Mercado',
+    'buy_notes': 'Comprar Apuntes',
+    'sell_notes': 'Vender Apuntes',
+    'my_earnings': 'Mis Ganancias',
+    'publish_note': 'Publicar Apunte',
+    'note_title': 'Título del Apunte',
+    'note_description': 'Descripción',
+    'price_in_lp': 'Precio (LP)',
+    'upload_file': 'Subir Archivo',
+    'select_subject': 'Seleccionar Materia',
+    'trending': 'Tendencias',
+    'recent': 'Reciente',
+    'top_rated': 'Mejor Valorados',
+    'my_purchases': 'Mis Compras',
+    'unlock_note': 'Desbloquear Apunte',
+    'note_details': 'Detalles del Apunte',
+    'seller_info': 'Info del Vendedor',
+    'purchase_success': '¡Compra Exitosa!',
+    'insufficient_balance': 'Saldo Insuficiente',
+    // Common UI
+    'search': 'Buscar',
+    'filter': 'Filtrar',
+    'sort': 'Ordenar',
+    'apply': 'Aplicar',
+    'reset': 'Restablecer',
+    'close': 'Cerrar',
+    'confirm': 'Confirmar',
+    'view_all': 'Ver Todo',
+    'select_language': 'Seleccionar Idioma',
+    'language_changed': 'Idioma cambiado exitosamente',
+    'dark_mode': 'Modo Oscuro',
+    'light_mode': 'Modo Claro',
+    'notifications': 'Notificaciones',
   };
 
   // French translations
@@ -266,6 +377,40 @@ class AppLocalizations {
     'success': 'Succès',
     'no_data_available': 'Aucune donnée disponible',
     'try_again': 'Réessayer',
+    // Marketplace
+    'marketplace': 'Marché',
+    'buy_notes': 'Acheter des Notes',
+    'sell_notes': 'Vendre des Notes',
+    'my_earnings': 'Mes Gains',
+    'publish_note': 'Publier une Note',
+    'note_title': 'Titre de la Note',
+    'note_description': 'Description',
+    'price_in_lp': 'Prix (LP)',
+    'upload_file': 'Télécharger un Fichier',
+    'select_subject': 'Sélectionner une Matière',
+    'trending': 'Tendances',
+    'recent': 'Récent',
+    'top_rated': 'Mieux Notées',
+    'my_purchases': 'Mes Achats',
+    'unlock_note': 'Débloquer la Note',
+    'note_details': 'Détails de la Note',
+    'seller_info': 'Info Vendeur',
+    'purchase_success': 'Achat Réussi!',
+    'insufficient_balance': 'Solde Insuffisant',
+    // Common UI
+    'search': 'Rechercher',
+    'filter': 'Filtrer',
+    'sort': 'Trier',
+    'apply': 'Appliquer',
+    'reset': 'Réinitialiser',
+    'close': 'Fermer',
+    'confirm': 'Confirmer',
+    'view_all': 'Voir Tout',
+    'select_language': 'Sélectionner la Langue',
+    'language_changed': 'Langue changée avec succès',
+    'dark_mode': 'Mode Sombre',
+    'light_mode': 'Mode Clair',
+    'notifications': 'Notifications',
   };
 
   // German translations
@@ -317,6 +462,42 @@ class AppLocalizations {
     'success': 'Erfolg',
     'no_data_available': 'Keine Daten verfügbar',
     'try_again': 'Erneut versuchen',
+
+    // Marketplace
+    'marketplace': 'Marktplatz',
+    'buy_notes': 'Notizen Kaufen',
+    'sell_notes': 'Notizen Verkaufen',
+    'my_earnings': 'Meine Einnahmen',
+    'publish_note': 'Notiz Veröffentlichen',
+    'note_title': 'Notiztitel',
+    'note_description': 'Notizbeschreibung',
+    'price_in_lp': 'Preis in LP',
+    'upload_file': 'Datei Hochladen',
+    'select_subject': 'Fach Auswählen',
+    'trending': 'Trending',
+    'recent': 'Neueste',
+    'top_rated': 'Am Besten Bewertet',
+    'my_purchases': 'Meine Käufe',
+    'unlock_note': 'Notiz Entsperren',
+    'note_details': 'Notizdetails',
+    'seller_info': 'Verkäuferinformationen',
+    'purchase_success': 'Kauf Erfolgreich',
+    'insufficient_balance': 'Unzureichendes Guthaben',
+
+    // Common UI
+    'search': 'Suchen',
+    'filter': 'Filtern',
+    'sort': 'Sortieren',
+    'apply': 'Anwenden',
+    'reset': 'Zurücksetzen',
+    'close': 'Schließen',
+    'confirm': 'Bestätigen',
+    'view_all': 'Alle Anzeigen',
+    'select_language': 'Sprache Auswählen',
+    'language_changed': 'Sprache erfolgreich geändert',
+    'dark_mode': 'Dunkler Modus',
+    'light_mode': 'Heller Modus',
+    'notifications': 'Benachrichtigungen',
   };
 
   // Chinese translations
@@ -368,6 +549,42 @@ class AppLocalizations {
     'success': '成功',
     'no_data_available': '无可用数据',
     'try_again': '重试',
+
+    // Marketplace
+    'marketplace': '市场',
+    'buy_notes': '购买笔记',
+    'sell_notes': '出售笔记',
+    'my_earnings': '我的收入',
+    'publish_note': '发布笔记',
+    'note_title': '笔记标题',
+    'note_description': '笔记描述',
+    'price_in_lp': 'LP价格',
+    'upload_file': '上传文件',
+    'select_subject': '选择科目',
+    'trending': '热门',
+    'recent': '最新',
+    'top_rated': '最高评分',
+    'my_purchases': '我的购买',
+    'unlock_note': '解锁笔记',
+    'note_details': '笔记详情',
+    'seller_info': '卖家信息',
+    'purchase_success': '购买成功',
+    'insufficient_balance': '余额不足',
+
+    // Common UI
+    'search': '搜索',
+    'filter': '筛选',
+    'sort': '排序',
+    'apply': '应用',
+    'reset': '重置',
+    'close': '关闭',
+    'confirm': '确认',
+    'view_all': '查看全部',
+    'select_language': '选择语言',
+    'language_changed': '语言已成功更改',
+    'dark_mode': '深色模式',
+    'light_mode': '浅色模式',
+    'notifications': '通知',
   };
 
   // Japanese translations
@@ -419,6 +636,42 @@ class AppLocalizations {
     'success': '成功',
     'no_data_available': 'データがありません',
     'try_again': '再試行',
+
+    // Marketplace
+    'marketplace': 'マーケットプレイス',
+    'buy_notes': 'ノートを購入',
+    'sell_notes': 'ノートを販売',
+    'my_earnings': '収益',
+    'publish_note': 'ノートを公開',
+    'note_title': 'ノートタイトル',
+    'note_description': 'ノートの説明',
+    'price_in_lp': 'LP価格',
+    'upload_file': 'ファイルをアップロード',
+    'select_subject': '科目を選択',
+    'trending': 'トレンド',
+    'recent': '最新',
+    'top_rated': '最高評価',
+    'my_purchases': '購入履歴',
+    'unlock_note': 'ノートをアンロック',
+    'note_details': 'ノート詳細',
+    'seller_info': '販売者情報',
+    'purchase_success': '購入成功',
+    'insufficient_balance': '残高不足',
+
+    // Common UI
+    'search': '検索',
+    'filter': 'フィルター',
+    'sort': '並べ替え',
+    'apply': '適用',
+    'reset': 'リセット',
+    'close': '閉じる',
+    'confirm': '確認',
+    'view_all': 'すべて表示',
+    'select_language': '言語を選択',
+    'language_changed': '言語が正常に変更されました',
+    'dark_mode': 'ダークモード',
+    'light_mode': 'ライトモード',
+    'notifications': '通知',
   };
 
   // Portuguese translations
@@ -470,6 +723,42 @@ class AppLocalizations {
     'success': 'Sucesso',
     'no_data_available': 'Nenhum dado disponível',
     'try_again': 'Tentar novamente',
+
+    // Marketplace
+    'marketplace': 'Mercado',
+    'buy_notes': 'Comprar Notas',
+    'sell_notes': 'Vender Notas',
+    'my_earnings': 'Meus Ganhos',
+    'publish_note': 'Publicar Nota',
+    'note_title': 'Título da Nota',
+    'note_description': 'Descrição da Nota',
+    'price_in_lp': 'Preço em LP',
+    'upload_file': 'Enviar Arquivo',
+    'select_subject': 'Selecionar Matéria',
+    'trending': 'Em Alta',
+    'recent': 'Recente',
+    'top_rated': 'Melhor Avaliado',
+    'my_purchases': 'Minhas Compras',
+    'unlock_note': 'Desbloquear Nota',
+    'note_details': 'Detalhes da Nota',
+    'seller_info': 'Informações do Vendedor',
+    'purchase_success': 'Compra Bem-Sucedida',
+    'insufficient_balance': 'Saldo Insuficiente',
+
+    // Common UI
+    'search': 'Pesquisar',
+    'filter': 'Filtrar',
+    'sort': 'Ordenar',
+    'apply': 'Aplicar',
+    'reset': 'Redefinir',
+    'close': 'Fechar',
+    'confirm': 'Confirmar',
+    'view_all': 'Ver Tudo',
+    'select_language': 'Selecionar Idioma',
+    'language_changed': 'Idioma alterado com sucesso',
+    'dark_mode': 'Modo Escuro',
+    'light_mode': 'Modo Claro',
+    'notifications': 'Notificações',
   };
 
   // Arabic translations
@@ -521,6 +810,42 @@ class AppLocalizations {
     'success': 'نجاح',
     'no_data_available': 'لا تتوفر بيانات',
     'try_again': 'حاول مرة أخرى',
+
+    // Marketplace
+    'marketplace': 'السوق',
+    'buy_notes': 'شراء الملاحظات',
+    'sell_notes': 'بيع الملاحظات',
+    'my_earnings': 'أرباحي',
+    'publish_note': 'نشر ملاحظة',
+    'note_title': 'عنوان الملاحظة',
+    'note_description': 'وصف الملاحظة',
+    'price_in_lp': 'السعر بنقاط LP',
+    'upload_file': 'تحميل ملف',
+    'select_subject': 'اختر الموضوع',
+    'trending': 'الرائج',
+    'recent': 'الأحدث',
+    'top_rated': 'الأعلى تقييماً',
+    'my_purchases': 'مشترياتي',
+    'unlock_note': 'فتح الملاحظة',
+    'note_details': 'تفاصيل الملاحظة',
+    'seller_info': 'معلومات البائع',
+    'purchase_success': 'تمت عملية الشراء بنجاح',
+    'insufficient_balance': 'رصيد غير كافٍ',
+
+    // Common UI
+    'search': 'بحث',
+    'filter': 'تصفية',
+    'sort': 'ترتيب',
+    'apply': 'تطبيق',
+    'reset': 'إعادة تعيين',
+    'close': 'إغلاق',
+    'confirm': 'تأكيد',
+    'view_all': 'عرض الكل',
+    'select_language': 'اختر اللغة',
+    'language_changed': 'تم تغيير اللغة بنجاح',
+    'dark_mode': 'الوضع الداكن',
+    'light_mode': 'الوضع الفاتح',
+    'notifications': 'الإشعارات',
   };
 }
 

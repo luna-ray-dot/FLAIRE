@@ -334,6 +334,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     floating: false,
                     pinned: true,
                     backgroundColor: Colors.transparent,
+                    leading: IconButton(
+                      icon: const Icon(Icons.storefront_outlined,
+                          color: Colors.white),
+                      onPressed: () {
+                        AppRouter.pushNamed(
+                            context, AppRouter.marketplaceRoute);
+                      },
+                    ),
                     flexibleSpace: FlexibleSpaceBar(
                       title: AppTheme.gradientText(
                         'Dashboard',

@@ -53,6 +53,7 @@ import '../screens/ai/ai_tutoring_screen.dart';
 import '../screens/legal/terms_of_service_screen.dart';
 import '../screens/onboarding/upload_screen.dart' as onboarding_upload;
 import '../screens/study/add_subject_screen.dart';
+import '../screens/marketplace/marketplace_home_screen.dart';
 import '../screens/study/flashcard_player_screen.dart';
 import '../screens/study/study_plan_builder_screen.dart';
 import '../screens/study/subjects_screen.dart';
@@ -177,6 +178,7 @@ class AppRouter {
   static const String studyRoomsRoute = '/study-rooms';
   static const String voiceNotesRoute = '/voice-notes';
   static const String learningPathsRoute = '/learning-paths';
+  static const String marketplaceRoute = '/marketplace';
   static const String gamificationRoute = '/gamification';
   static const String searchRoute = '/search';
   static const String uploadRoute = '/upload';
@@ -319,6 +321,14 @@ class AppRouter {
       case dashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const DashboardScreen(),
+          settings: settings,
+        );
+
+      case marketplaceRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final userId = args?['userId'] ?? '';
+        return MaterialPageRoute(
+          builder: (_) => MarketplaceHomeScreen(userId: userId),
           settings: settings,
         );
 
