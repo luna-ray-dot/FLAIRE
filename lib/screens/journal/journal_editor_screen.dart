@@ -297,13 +297,13 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                   child: Container(
                     decoration: BoxDecoration(
                       color: isSelected
-                          ? Colors.white.withOpacity(0.3)
-                          : Colors.white.withOpacity(0.1),
+                          ? Colors.white.withValues(alpha: 0.3)
+                          : Colors.white.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(15),
                       border: Border.all(
                         color: isSelected
-                            ? Colors.white.withOpacity(0.5)
-                            : Colors.white.withOpacity(0.2),
+                            ? Colors.white.withValues(alpha: 0.5)
+                            : Colors.white.withValues(alpha: 0.2),
                         width: isSelected ? 2 : 1,
                       ),
                     ),
@@ -319,7 +319,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                         Text(
                           mood['label'] as String,
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.8),
+                            color: Colors.white.withValues(alpha: 0.8),
                             fontSize: 10,
                           ),
                         ),
@@ -342,10 +342,10 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -359,7 +359,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
             decoration: InputDecoration(
               hintText: 'Entry Title (optional)',
               hintStyle: TextStyle(
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
                 fontSize: 20,
               ),
               border: InputBorder.none,
@@ -378,10 +378,10 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -398,7 +398,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
               hintText:
                   'Write your thoughts, reflections, or study notes here...\n\n📝 What did you learn today?\n💡 Any insights or realizations?\n🎯 Goals for tomorrow?',
               hintStyle: TextStyle(
-                color: Colors.white.withOpacity(0.4),
+                color: Colors.white.withValues(alpha: 0.4),
                 fontSize: 16,
               ),
               border: InputBorder.none,
@@ -421,10 +421,10 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         child: Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(15),
             border: Border.all(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -434,7 +434,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
               Row(
                 children: [
                   Icon(Icons.calendar_today,
-                      size: 16, color: Colors.white.withOpacity(0.8)),
+                      size: 16, color: Colors.white.withValues(alpha: 0.8)),
                   const SizedBox(width: 8),
                   Text(
                     widget.entry == null
@@ -442,7 +442,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                             .format(DateTime.now())
                         : 'Created: ${DateFormat('MMM dd, yyyy HH:mm').format(widget.entry!.createdAt)}',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                       fontSize: 14,
                     ),
                   ),
@@ -452,12 +452,12 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
               Row(
                 children: [
                   Icon(Icons.text_fields,
-                      size: 16, color: Colors.white.withOpacity(0.8)),
+                      size: 16, color: Colors.white.withValues(alpha: 0.8)),
                   const SizedBox(width: 8),
                   Text(
                     '$wordCount words',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                       fontSize: 14,
                     ),
                   ),
@@ -469,12 +469,12 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
                 Row(
                   children: [
                     Icon(Icons.update,
-                        size: 16, color: Colors.white.withOpacity(0.8)),
+                        size: 16, color: Colors.white.withValues(alpha: 0.8)),
                     const SizedBox(width: 8),
                     Text(
                       'Updated: ${DateFormat('MMM dd, yyyy HH:mm').format(widget.entry!.updatedAt)}',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 14,
                       ),
                     ),
@@ -497,7 +497,7 @@ class _JournalEditorScreenState extends State<JournalEditorScreen> {
         child: ElevatedButton(
           onPressed: _isSaving ? null : _saveEntry,
           style: ElevatedButton.styleFrom(
-            backgroundColor: Colors.white.withOpacity(0.3),
+            backgroundColor: Colors.white.withValues(alpha: 0.3),
             foregroundColor: Colors.white,
             shape: RoundedRectangleBorder(
               borderRadius: BorderRadius.circular(15),
