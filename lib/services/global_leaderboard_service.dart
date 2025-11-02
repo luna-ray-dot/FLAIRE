@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 
 /// Global leaderboard system
 ///
@@ -8,6 +10,7 @@ import 'package:flutter/foundation.dart';
 /// - Friend leaderboards
 /// - Time period filtering (daily, weekly, all-time)
 /// - Rank change tracking
+/// - Real Firestore integration with aggregation queries
 
 /// Leaderboard category
 enum LeaderboardCategory {
@@ -122,12 +125,23 @@ class LeaderboardData {
 
 /// Global leaderboard service
 class GlobalLeaderboardService extends ChangeNotifier {
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+
   final Map<String, LeaderboardData> _leaderboards = {};
   String? _currentUserId;
   final Set<String> _friendIds = {};
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
+
+  GlobalLeaderboardService() {
+    _currentUserId = _auth.currentUser?.uid;
+    _auth.authStateChanges().listen((user) {
+      _currentUserId = user?.uid;
+      notifyListeners();
+    });
+  }
 
   /// Set current user ID
   void setCurrentUserId(String userId) {
@@ -152,7 +166,7 @@ class GlobalLeaderboardService extends ChangeNotifier {
     return '${category.name}_${period.name}';
   }
 
-  /// Fetch leaderboard (simulated)
+  /// Fetch leaderboard (REAL FIRESTORE IMPLEMENTATION)
   Future<void> fetchLeaderboard(
     LeaderboardCategory category,
     TimePeriod period, {
@@ -162,15 +176,73 @@ class GlobalLeaderboardService extends ChangeNotifier {
     notifyListeners();
 
     try {
-      // Simulate network delay
-      await Future.delayed(const Duration(milliseconds: 500));
+      // Get the field name for this category
+      final String fieldName = _getCategoryFieldName(category);
 
-      // Generate mock data
-      final entries = _generateMockEntries(
-        category,
-        period,
-        friendsOnly: friendsOnly,
-      );
+      // Get time range for period filtering
+      final DateTime? startDate = _getStartDateForPeriod(period);
+
+      // Build query
+      Query query = _firestore.collection('users');
+
+      // Filter by time period if needed
+      if (startDate != null && category != LeaderboardCategory.totalXP) {
+        query = query.where('lastActive', isGreaterThanOrEqualTo: startDate);
+      }
+
+      // Filter by friends if requested
+      if (friendsOnly && _friendIds.isNotEmpty) {
+        query = query.where(FieldPath.documentId, whereIn: _friendIds.toList());
+      }
+
+      // Order by score descending and limit to top 100
+      query = query
+          .orderBy(fieldName, descending: true)
+          .limit(friendsOnly ? 50 : 100);
+
+      // Execute query
+      final QuerySnapshot snapshot = await query.get();
+
+      // Fetch previous rankings for rank change calculation
+      final Map<String, int> previousRanks =
+          await _fetchPreviousRanks(category, period);
+
+      // Convert to leaderboard entries
+      final List<LeaderboardEntry> entries = [];
+      int rank = 1;
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final userId = doc.id;
+
+        entries.add(LeaderboardEntry(
+          userId: userId,
+          username:
+              data['displayName'] ?? 'User${rank.toString().padLeft(2, '0')}',
+          avatarUrl: data['photoURL'],
+          rank: rank,
+          previousRank: previousRanks[userId] ?? rank,
+          score: (data[fieldName] ?? 0) as int,
+          metadata: {
+            'level': data['level'] ?? 1,
+            'country': data['country'] ?? 'Unknown',
+            'totalXP': data['totalXP'] ?? 0,
+          },
+          isCurrentUser: userId == _currentUserId,
+          isFriend: _friendIds.contains(userId),
+        ));
+
+        rank++;
+      }
+
+      // If current user not in top 100, fetch their rank separately
+      if (_currentUserId != null && !entries.any((e) => e.isCurrentUser)) {
+        final currentUserEntry =
+            await _fetchCurrentUserEntry(category, period, fieldName);
+        if (currentUserEntry != null) {
+          entries.add(currentUserEntry);
+        }
+      }
 
       final key = _getLeaderboardKey(category, period);
       _leaderboards[key] = LeaderboardData(
@@ -178,7 +250,21 @@ class GlobalLeaderboardService extends ChangeNotifier {
         period: period,
         entries: entries,
         lastUpdated: DateTime.now(),
-        totalEntries: friendsOnly ? _friendIds.length + 1 : 100,
+        totalEntries: await _getTotalEntriesCount(category, period),
+      );
+
+      // Store current rankings for future comparisons
+      await _storeCurrentRanks(category, period, entries);
+    } catch (e) {
+      debugPrint('Error fetching leaderboard: $e');
+      // Fallback to empty data on error
+      final key = _getLeaderboardKey(category, period);
+      _leaderboards[key] = LeaderboardData(
+        category: category,
+        period: period,
+        entries: [],
+        lastUpdated: DateTime.now(),
+        totalEntries: 0,
       );
     } finally {
       _isLoading = false;
@@ -186,71 +272,148 @@ class GlobalLeaderboardService extends ChangeNotifier {
     }
   }
 
-  /// Generate mock leaderboard entries
-  List<LeaderboardEntry> _generateMockEntries(
-    LeaderboardCategory category,
-    TimePeriod period, {
-    bool friendsOnly = false,
-  }) {
-    final entries = <LeaderboardEntry>[];
-    final count = friendsOnly ? _friendIds.length + 1 : 20;
-
-    // Score ranges based on category and period
-    int maxScore;
+  /// Get category field name for Firestore
+  String _getCategoryFieldName(LeaderboardCategory category) {
     switch (category) {
       case LeaderboardCategory.totalXP:
-        maxScore = period == TimePeriod.allTime ? 50000 : 5000;
-        break;
+        return 'totalXP';
       case LeaderboardCategory.weeklyXP:
-        maxScore = 3000;
-        break;
+        return 'weeklyXP';
       case LeaderboardCategory.cardsStudied:
-        maxScore = period == TimePeriod.allTime ? 10000 : 500;
-        break;
+        return 'totalCardsStudied';
       case LeaderboardCategory.battleWins:
-        maxScore = period == TimePeriod.allTime ? 200 : 50;
-        break;
+        return 'battleWins';
       case LeaderboardCategory.streak:
-        maxScore = 365;
-        break;
+        return 'currentStreak';
       case LeaderboardCategory.accuracy:
-        maxScore = 100;
-        break;
+        return 'overallAccuracy';
     }
+  }
 
-    for (var i = 0; i < count; i++) {
-      final rank = i + 1;
-      final isCurrentUser =
-          _currentUserId != null && i == 7; // Current user at rank 8
-      final userId = isCurrentUser
-          ? _currentUserId!
-          : 'user_${i}_${DateTime.now().millisecondsSinceEpoch}';
-      final isFriend = !isCurrentUser && _friendIds.contains(userId);
+  /// Get start date for time period
+  DateTime? _getStartDateForPeriod(TimePeriod period) {
+    final now = DateTime.now();
+    switch (period) {
+      case TimePeriod.daily:
+        return DateTime(now.year, now.month, now.day);
+      case TimePeriod.weekly:
+        return now.subtract(Duration(days: now.weekday - 1));
+      case TimePeriod.monthly:
+        return DateTime(now.year, now.month, 1);
+      case TimePeriod.allTime:
+        return null;
+    }
+  }
 
-      // Score decreases with rank
-      final score = (maxScore * (1 - (i / count * 0.8))).round();
-      final previousRank = i < 3
-          ? rank - 1
-          : (i < 10 ? rank + 1 : rank); // Top 3 improving, others varying
+  /// Fetch previous rankings from cache
+  Future<Map<String, int>> _fetchPreviousRanks(
+    LeaderboardCategory category,
+    TimePeriod period,
+  ) async {
+    try {
+      final doc = await _firestore
+          .collection('leaderboard_history')
+          .doc('${category.name}_${period.name}')
+          .get();
 
-      entries.add(LeaderboardEntry(
-        userId: userId,
-        username:
-            isCurrentUser ? 'You' : 'Player${rank.toString().padLeft(2, '0')}',
-        avatarUrl: null,
+      if (doc.exists) {
+        final data = doc.data() as Map<String, dynamic>;
+        return Map<String, int>.from(data['ranks'] ?? {});
+      }
+    } catch (e) {
+      debugPrint('Error fetching previous ranks: $e');
+    }
+    return {};
+  }
+
+  /// Store current rankings for future comparisons
+  Future<void> _storeCurrentRanks(
+    LeaderboardCategory category,
+    TimePeriod period,
+    List<LeaderboardEntry> entries,
+  ) async {
+    try {
+      final ranks = <String, int>{};
+      for (final entry in entries) {
+        ranks[entry.userId] = entry.rank;
+      }
+
+      await _firestore
+          .collection('leaderboard_history')
+          .doc('${category.name}_${period.name}')
+          .set({
+        'ranks': ranks,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      debugPrint('Error storing current ranks: $e');
+    }
+  }
+
+  /// Fetch current user entry if not in top 100
+  Future<LeaderboardEntry?> _fetchCurrentUserEntry(
+    LeaderboardCategory category,
+    TimePeriod period,
+    String fieldName,
+  ) async {
+    if (_currentUserId == null) return null;
+
+    try {
+      final userDoc =
+          await _firestore.collection('users').doc(_currentUserId).get();
+      if (!userDoc.exists) return null;
+
+      final userData = userDoc.data()!;
+      final userScore = (userData[fieldName] ?? 0) as int;
+
+      // Count users with higher scores
+      final higherScoreCount = await _firestore
+          .collection('users')
+          .where(fieldName, isGreaterThan: userScore)
+          .count()
+          .get();
+
+      final rank = (higherScoreCount.count ?? 0) + 1;
+
+      return LeaderboardEntry(
+        userId: _currentUserId!,
+        username: userData['displayName'] ?? 'You',
+        avatarUrl: userData['photoURL'],
         rank: rank,
-        previousRank: previousRank == 0 ? 1 : previousRank,
-        score: score,
+        previousRank: rank,
+        score: userScore,
         metadata: {
-          'level': (score / 1000).floor() + 1,
-          'country': ['US', 'UK', 'CA', 'AU', 'DE'][i % 5],
+          'level': userData['level'] ?? 1,
+          'country': userData['country'] ?? 'Unknown',
         },
-        isCurrentUser: isCurrentUser,
-        isFriend: isFriend,
-      ));
+        isCurrentUser: true,
+        isFriend: false,
+      );
+    } catch (e) {
+      debugPrint('Error fetching current user entry: $e');
+      return null;
     }
+  }
 
-    return entries;
+  /// Get total entries count
+  Future<int> _getTotalEntriesCount(
+    LeaderboardCategory category,
+    TimePeriod period,
+  ) async {
+    try {
+      final startDate = _getStartDateForPeriod(period);
+      Query query = _firestore.collection('users');
+
+      if (startDate != null) {
+        query = query.where('lastActive', isGreaterThanOrEqualTo: startDate);
+      }
+
+      final countSnapshot = await query.count().get();
+      return countSnapshot.count ?? 0;
+    } catch (e) {
+      debugPrint('Error getting total entries count: $e');
+      return 0;
+    }
   }
 
   /// Get leaderboard
@@ -326,18 +489,30 @@ class GlobalLeaderboardService extends ChangeNotifier {
     }
   }
 
-  /// Submit score
+  /// Submit score (REAL FIRESTORE IMPLEMENTATION)
   Future<void> submitScore(
     LeaderboardCategory category,
     int score, {
     Map<String, dynamic>? metadata,
   }) async {
-    // In a real implementation, this would submit to a backend
-    await Future.delayed(const Duration(milliseconds: 300));
+    if (_currentUserId == null) return;
 
-    // Refresh leaderboards
-    for (final period in TimePeriod.values) {
-      await fetchLeaderboard(category, period);
+    try {
+      final fieldName = _getCategoryFieldName(category);
+
+      // Update user's score in Firestore
+      await _firestore.collection('users').doc(_currentUserId).update({
+        fieldName: score,
+        'lastActive': FieldValue.serverTimestamp(),
+        if (metadata != null) ...metadata,
+      });
+
+      // Refresh leaderboards for this category
+      for (final period in TimePeriod.values) {
+        await fetchLeaderboard(category, period);
+      }
+    } catch (e) {
+      debugPrint('Error submitting score: $e');
     }
   }
 

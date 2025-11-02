@@ -96,6 +96,17 @@ dependencies:
   speech_to_text: ^7.0.0
   flutter_tts: ^4.2.3
   record: ^5.2.1
+  flutter_webrtc: ^0.11.7  # WebRTC for voice/video chat
+  
+  # Translation
+  translator: ^1.0.0  # Google Translate API
+  
+  # Biometric Authentication
+  local_auth: ^2.1.8
+  flutter_secure_storage: ^9.2.2
+  
+  # Phone Authentication
+  firebase_phone_auth_handler: ^1.0.8
 
   # Enterprise & Security
   encrypt: ^5.0.1

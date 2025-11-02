@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import '../models/social_learning.dart';
 import '../utils/logger.dart';
 
@@ -487,14 +489,27 @@ class EnhancedSocialService {
   }
 
   Future<void> sendMessageToBuddy(String buddyId, String message) async {
-    // Minimal stub: log to Firestore collection for messages
     try {
       final userId = _auth.currentUser?.uid;
       if (userId == null) return;
+
+      // Send message to Firestore
       await _firestore.collection('buddy_messages').add({
         'from': userId,
         'to': buddyId,
         'message': message,
+        'timestamp': FieldValue.serverTimestamp(),
+        'read': false,
+      });
+
+      // Send push notification to buddy
+      await _firestore.collection('notifications').add({
+        'userId': buddyId,
+        'type': 'message',
+        'title': 'New Message',
+        'body':
+            message.length > 50 ? '${message.substring(0, 50)}...' : message,
+        'senderId': userId,
         'timestamp': FieldValue.serverTimestamp(),
       });
     } catch (e) {
@@ -504,18 +519,96 @@ class EnhancedSocialService {
   }
 
   Future<void> requestStudySession(String buddyId) async {
-    // Minimal stub: create a session request doc
     try {
       final userId = _auth.currentUser?.uid;
       if (userId == null) return;
-      await _firestore.collection('study_session_requests').add({
+
+      // Create study session request
+      final sessionRef =
+          await _firestore.collection('study_session_requests').add({
         'from': userId,
         'to': buddyId,
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      // Send notification
+      await _firestore.collection('notifications').add({
+        'userId': buddyId,
+        'type': 'study_session_request',
+        'title': 'Study Session Request',
+        'body': 'Someone wants to study with you!',
+        'senderId': userId,
+        'sessionId': sessionRef.id,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
     } catch (e) {
       Logger.error('Failed to request study session: $e');
+      rethrow;
+    }
+  }
+
+  /// Send voice message using WebRTC service
+  Future<void> sendVoiceMessage(String groupId, String audioPath) async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) return;
+
+      // Upload audio file to Firebase Storage
+      final ref = FirebaseStorage.instance
+          .ref()
+          .child('voice_messages')
+          .child('$groupId/${DateTime.now().millisecondsSinceEpoch}.mp3');
+
+      final uploadTask = ref.putFile(File(audioPath));
+      final snapshot = await uploadTask;
+      final downloadUrl = await snapshot.ref.getDownloadURL();
+
+      // Save voice message to Firestore
+      await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .add({
+        'senderId': userId,
+        'type': 'voice',
+        'voiceUrl': downloadUrl,
+        'duration': 0, // Would calculate from audio file
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      Logger.error('Failed to send voice message: $e');
+      rethrow;
+    }
+  }
+
+  /// Request voice session using WebRTC
+  Future<void> requestVoiceSession(String friendId) async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) return;
+
+      // Create voice call request
+      final callRef = await _firestore.collection('calls').add({
+        'callerId': userId,
+        'receiverId': friendId,
+        'status': 'ringing',
+        'type': 'voice',
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // Send notification
+      await _firestore.collection('notifications').add({
+        'userId': friendId,
+        'type': 'voice_call',
+        'title': 'Incoming Voice Call',
+        'body': 'You have an incoming voice call',
+        'callId': callRef.id,
+        'senderId': userId,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      Logger.error('Failed to request voice session: $e');
       rethrow;
     }
   }

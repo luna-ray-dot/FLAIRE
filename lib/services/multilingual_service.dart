@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:translator/translator.dart';
 import '../models/multilingual.dart';
 import '../utils/logger.dart';
 
@@ -434,54 +435,31 @@ class MultilingualService {
     return getCurrentLanguageInfo()?.isRTL ?? false;
   }
 
-  /// Translate text using external API
+  /// Translate text using Google Translate API
   Future<String> translateText({
     required String text,
     required String targetLanguage,
     String? sourceLanguage,
   }) async {
     try {
-      // This would integrate with a translation API like Google Translate
-      // For now, return a mock translation
-      return await _mockTranslateText(text, targetLanguage, sourceLanguage);
+      // Import translator package at top of file
+      final translator = GoogleTranslator();
+
+      // Detect source language if not provided
+      final from = sourceLanguage ?? 'auto';
+
+      // Perform translation
+      final translation = await translator.translate(
+        text,
+        from: from,
+        to: targetLanguage,
+      );
+
+      return translation.text;
     } catch (e) {
       Logger.error('Error translating text: $e');
+      // Fallback to original text if translation fails
       return text;
-    }
-  }
-
-  /// Mock translation function
-  Future<String> _mockTranslateText(
-      String text, String targetLanguage, String? sourceLanguage) async {
-    // Simulate API delay
-    await Future.delayed(const Duration(milliseconds: 500));
-
-    // Return mock translation based on target language
-    switch (targetLanguage) {
-      case 'es':
-        return '$text (en español)';
-      case 'fr':
-        return '$text (en français)';
-      case 'de':
-        return '$text (auf Deutsch)';
-      case 'it':
-        return '$text (in italiano)';
-      case 'pt':
-        return '$text (em português)';
-      case 'ru':
-        return '$text (на русском)';
-      case 'zh':
-        return '$text (中文)';
-      case 'ja':
-        return '$text (日本語)';
-      case 'ko':
-        return '$text (한국어)';
-      case 'ar':
-        return '$text (بالعربية)';
-      case 'hi':
-        return '$text (हिन्दी में)';
-      default:
-        return text;
     }
   }
 
