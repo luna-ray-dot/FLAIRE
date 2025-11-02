@@ -4,11 +4,26 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
 import 'dart:convert';
-import '../models/chat_message.dart';
-import '../models/chat_conversation.dart';
+import '../models/chat_message.dart'      notifyListeners();
+    } catch (e) {
+      Logger.error('Error sending message: $e');
+
+      // Add user-friendly error message to chat
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: ErrorMessages.fromException(e),
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(errorMessage);
+      notifyListeners();
+    } finally {ls/chat_conversation.dart';
 import '../models/group_message.dart';
 import '../services/chatgpt_service_v2.dart';
 import '../utils/logger.dart';
+import '../utils/error_messages.dart';
 
 class AITutorProvider extends ChangeNotifier {
   AITutorProvider({required ChatGPTServiceV2 chatGPTService})
@@ -204,13 +219,12 @@ class AITutorProvider extends ChangeNotifier {
     } catch (e) {
       Logger.error('Error sending message with context: $e');
 
-      // Add error message to chat so user knows what happened
+      // Add user-friendly error message to chat
       final errorMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: conversationId,
         sender: MessageSender.ai,
-        content:
-            'Sorry, I encountered an error: ${e.toString()}\n\nPlease try again.',
+        content: ErrorMessages.fromException(e),
         type: MessageType.text,
         timestamp: DateTime.now(),
       );
@@ -382,13 +396,12 @@ Be detailed and helpful for a student trying to learn from this image.''',
     } catch (e) {
       Logger.error('Error analyzing image: $e');
 
-      // Add error message
+      // Add user-friendly error message
       final errorMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: conversationId,
         sender: MessageSender.ai,
-        content:
-            'Sorry, I couldn\'t analyze this image. Error: ${e.toString()}\n\nPlease try again or upload a different image.',
+        content: ErrorMessages.fromException(e),
         type: MessageType.text,
         timestamp: DateTime.now(),
       );

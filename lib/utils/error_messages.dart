@@ -176,6 +176,28 @@ class ErrorMessages {
   static String fromException(Object error) {
     final errorString = error.toString().toLowerCase();
 
+    // OpenAI API quota/rate limit errors (HTTP 429)
+    if (errorString.contains('http 429') ||
+        errorString.contains('insufficient_quota') ||
+        errorString.contains('quota exceeded') ||
+        errorString.contains('rate limit')) {
+      return 'The AI service is currently experiencing high demand. Please try again in a few moments.';
+    }
+
+    // OpenAI API authentication errors
+    if (errorString.contains('http 401') ||
+        errorString.contains('invalid api key') ||
+        errorString.contains('authentication failed')) {
+      return aiServiceUnavailable;
+    }
+
+    // General streaming/API errors
+    if (errorString.contains('streamingexception') ||
+        errorString.contains('api error')) {
+      return 'The AI service encountered an issue. Please try again.';
+    }
+
+    // Network errors
     if (errorString.contains('network') || errorString.contains('socket')) {
       return networkUnavailable;
     } else if (errorString.contains('timeout')) {

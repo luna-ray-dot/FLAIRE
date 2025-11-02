@@ -5,6 +5,7 @@ import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../utils/logger.dart';
+import '../../data/countries_data.dart';
 
 /// Phone Authentication Screen
 /// Allows users to sign in or sign up using their phone number
@@ -26,28 +27,10 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
   final _phoneAuthService = PhoneAuthService();
 
   String _selectedCountryCode = '+1'; // Default to US
+  String _selectedCountryFlag = '🇺🇸';
   bool _isLoading = false;
   String? _errorMessage;
   bool _agreedToTerms = false;
-
-  // Popular country codes
-  final List<Map<String, String>> _countryCodes = [
-    {'code': '+1', 'country': 'US/Canada', 'flag': '🇺🇸'},
-    {'code': '+44', 'country': 'UK', 'flag': '🇬🇧'},
-    {'code': '+91', 'country': 'India', 'flag': '🇮🇳'},
-    {'code': '+86', 'country': 'China', 'flag': '🇨🇳'},
-    {'code': '+61', 'country': 'Australia', 'flag': '🇦🇺'},
-    {'code': '+234', 'country': 'Nigeria', 'flag': '🇳🇬'},
-    {'code': '+27', 'country': 'South Africa', 'flag': '🇿🇦'},
-    {'code': '+254', 'country': 'Kenya', 'flag': '🇰🇪'},
-    {'code': '+233', 'country': 'Ghana', 'flag': '🇬🇭'},
-    {'code': '+81', 'country': 'Japan', 'flag': '🇯🇵'},
-    {'code': '+82', 'country': 'South Korea', 'flag': '🇰🇷'},
-    {'code': '+49', 'country': 'Germany', 'flag': '🇩🇪'},
-    {'code': '+33', 'country': 'France', 'flag': '🇫🇷'},
-    {'code': '+55', 'country': 'Brazil', 'flag': '🇧🇷'},
-    {'code': '+52', 'country': 'Mexico', 'flag': '🇲🇽'},
-  ];
 
   @override
   void dispose() {
@@ -57,6 +40,25 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
 
   String get _fullPhoneNumber =>
       '$_selectedCountryCode${_phoneController.text.trim()}';
+
+  /// Show country picker dialog with search
+  Future<void> _showCountryPicker(BuildContext context) async {
+    await showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => _CountryPickerDialog(
+        selectedCountryCode: _selectedCountryCode,
+        onCountrySelected: (CountryData country) {
+          setState(() {
+            _selectedCountryCode = country.code;
+            _selectedCountryFlag = country.flag;
+          });
+          Navigator.pop(context);
+        },
+      ),
+    );
+  }
 
   Future<void> _sendOTP() async {
     if (!_formKey.currentState!.validate()) return;
@@ -197,45 +199,41 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            // Country Code Selector
-                            Container(
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                  color: Colors.grey[300]!,
+                            // Country Code Selector Button
+                            InkWell(
+                              onTap: () => _showCountryPicker(context),
+                              borderRadius: BorderRadius.circular(12),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 16,
                                 ),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: DropdownButtonHideUnderline(
-                                child: DropdownButton<String>(
-                                  value: _selectedCountryCode,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                    color: Colors.grey[300]!,
                                   ),
                                   borderRadius: BorderRadius.circular(12),
-                                  items: _countryCodes.map((country) {
-                                    return DropdownMenuItem<String>(
-                                      value: country['code'],
-                                      child: Row(
-                                        children: [
-                                          Text(
-                                            country['flag']!,
-                                            style:
-                                                const TextStyle(fontSize: 20),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          Text(country['code']!),
-                                        ],
+                                ),
+                                child: Row(
+                                  children: [
+                                    Text(
+                                      _selectedCountryFlag,
+                                      style: const TextStyle(fontSize: 24),
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      _selectedCountryCode,
+                                      style: const TextStyle(
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.w500,
                                       ),
-                                    );
-                                  }).toList(),
-                                  onChanged: (value) {
-                                    if (value != null) {
-                                      setState(() {
-                                        _selectedCountryCode = value;
-                                      });
-                                    }
-                                  },
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.arrow_drop_down,
+                                      color: Colors.grey[600],
+                                    ),
+                                  ],
                                 ),
                               ),
                             ),
@@ -275,8 +273,8 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                                   if (value == null || value.isEmpty) {
                                     return 'Please enter your phone number';
                                   }
-                                  if (value.length < 10) {
-                                    return 'Phone number must be at least 10 digits';
+                                  if (value.length < 9) {
+                                    return 'Phone number must be at least 9 digits';
                                   }
                                   return null;
                                 },
@@ -473,6 +471,219 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Country Picker Dialog Widget with Search
+class _CountryPickerDialog extends StatefulWidget {
+  final String selectedCountryCode;
+  final Function(CountryData) onCountrySelected;
+
+  const _CountryPickerDialog({
+    required this.selectedCountryCode,
+    required this.onCountrySelected,
+  });
+
+  @override
+  State<_CountryPickerDialog> createState() => _CountryPickerDialogState();
+}
+
+class _CountryPickerDialogState extends State<_CountryPickerDialog> {
+  final TextEditingController _searchController = TextEditingController();
+  List<CountryData> _filteredCountries = allCountries;
+  bool _showPopularOnly = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _filteredCountries = popularCountries;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _filterCountries(String query) {
+    setState(() {
+      if (query.isEmpty) {
+        _filteredCountries = _showPopularOnly ? popularCountries : allCountries;
+      } else {
+        _showPopularOnly = false;
+        _filteredCountries = allCountries
+            .where((country) =>
+                country.name.toLowerCase().contains(query.toLowerCase()) ||
+                country.code.contains(query) ||
+                country.isoCode.toLowerCase().contains(query.toLowerCase()))
+            .toList();
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: MediaQuery.of(context).size.height * 0.85,
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      child: Column(
+        children: [
+          // Handle bar
+          Container(
+            margin: const EdgeInsets.only(top: 8),
+            width: 40,
+            height: 4,
+            decoration: BoxDecoration(
+              color: Colors.grey[300],
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+
+          // Header
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Row(
+              children: [
+                IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => Navigator.pop(context),
+                ),
+                const Expanded(
+                  child: Text(
+                    'Select Country',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                const SizedBox(width: 48), // Balance the close button
+              ],
+            ),
+          ),
+
+          // Search bar
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16.0),
+            child: TextField(
+              controller: _searchController,
+              decoration: InputDecoration(
+                hintText: 'Search country or code...',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _searchController.text.isNotEmpty
+                    ? IconButton(
+                        icon: const Icon(Icons.clear),
+                        onPressed: () {
+                          _searchController.clear();
+                          _filterCountries('');
+                        },
+                      )
+                    : null,
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey[300]!),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide(color: Colors.grey[300]!),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: const BorderSide(
+                    color: AppTheme.primaryColor,
+                    width: 2,
+                  ),
+                ),
+                filled: true,
+                fillColor: Colors.grey[50],
+              ),
+              onChanged: _filterCountries,
+            ),
+          ),
+
+          const SizedBox(height: 12),
+
+          // Toggle button
+          if (_searchController.text.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16.0),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        setState(() {
+                          _showPopularOnly = !_showPopularOnly;
+                          _filteredCountries = _showPopularOnly
+                              ? popularCountries
+                              : allCountries;
+                        });
+                      },
+                      icon: Icon(
+                        _showPopularOnly ? Icons.public : Icons.star,
+                        size: 18,
+                      ),
+                      label: Text(
+                        _showPopularOnly
+                            ? 'Show All Countries'
+                            : 'Show Popular Countries',
+                      ),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.primaryColor,
+                        side: const BorderSide(color: AppTheme.primaryColor),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+          const SizedBox(height: 8),
+
+          // Countries list
+          Expanded(
+            child: ListView.builder(
+              itemCount: _filteredCountries.length,
+              itemBuilder: (context, index) {
+                final country = _filteredCountries[index];
+                final isSelected = country.code == widget.selectedCountryCode;
+
+                return ListTile(
+                  leading: Text(
+                    country.flag,
+                    style: const TextStyle(fontSize: 28),
+                  ),
+                  title: Text(
+                    country.name,
+                    style: TextStyle(
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                  trailing: Text(
+                    country.code,
+                    style: TextStyle(
+                      color:
+                          isSelected ? AppTheme.primaryColor : Colors.grey[600],
+                      fontWeight:
+                          isSelected ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                  selected: isSelected,
+                  selectedTileColor:
+                      AppTheme.primaryColor.withValues(alpha: 0.1),
+                  onTap: () => widget.onCountrySelected(country),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

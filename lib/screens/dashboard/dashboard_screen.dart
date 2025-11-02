@@ -373,7 +373,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             color: Colors.white),
                         tooltip: 'Research Tools',
                         onPressed: () {
-                          Navigator.pushNamed(context, '/advanced-study-tools');
+                          AppRouter.pushNamed(
+                              context, AppRouter.researchToolsRoute);
                         },
                       ),
                       IconButton(
