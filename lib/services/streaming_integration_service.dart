@@ -2,7 +2,6 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../config/environment_config.dart';
 import 'chatgpt_service_v2.dart';
-import 'streaming_ai_service.dart';
 import '../providers/streaming_provider.dart';
 import '../utils/logger.dart';
 
@@ -84,8 +83,13 @@ class StreamingIntegrationService {
     // Check if streaming is enabled
     if (!_streamingEnabled) {
       // Fall back to non-streaming
+      // Convert messages to expected type
+      final stringMessages = messages
+          .map((m) => m.map((k, v) => MapEntry(k, v.toString())))
+          .toList();
+
       final result = await _chatGPTService.chatWithMessages(
-        messages: messages,
+        messages: stringMessages,
         model: model,
         temperature: temperature,
         maxTokens: maxTokens,
@@ -128,7 +132,9 @@ class StreamingIntegrationService {
         attempt++;
         Logger.warning(
           'Streaming attempt $attempt/$_maxReconnectAttempts failed',
-          error: e,
+          null,
+          e,
+          null,
         );
 
         if (attempt >= _maxReconnectAttempts) {
@@ -141,8 +147,13 @@ class StreamingIntegrationService {
           );
 
           try {
+            // Convert messages to expected type
+            final stringMessages = messages
+                .map((m) => m.map((k, v) => MapEntry(k, v.toString())))
+                .toList();
+
             final result = await _chatGPTService.chatWithMessages(
-              messages: messages,
+              messages: stringMessages,
               model: model,
               temperature: temperature,
               maxTokens: maxTokens,
