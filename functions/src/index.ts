@@ -7,10 +7,6 @@ import * as express from 'express';
 // Initialize Firebase Admin
 admin.initializeApp();
 
-// Import webhook handlers
-export { stripeWebhook } from './stripe-webhook';
-export { flutterwaveWebhook } from './flutterwave-webhook';
-
 // Initialize OpenAI
 const openai = new OpenAI({
   apiKey: functions.config().openai?.api_key || process.env.OPENAI_API_KEY,
@@ -31,7 +27,7 @@ app.use(express.json());
 /**
  * Generate study content using ChatGPT
  */
-export const generateStudyContent = functions.https.onCall(async (data, context) => {
+export const generateStudyContent = functions.https.onCall(async (data: any, context: functions.https.CallableContext) => {
   try {
     // Verify authentication
     if (!context.auth) {
@@ -87,7 +83,7 @@ export const generateStudyContent = functions.https.onCall(async (data, context)
 /**
  * Generate exam questions using ChatGPT
  */
-export const generateExamQuestions = functions.https.onCall(async (data, context) => {
+export const generateExamQuestions = functions.https.onCall(async (data: any, context: functions.https.CallableContext) => {
   try {
     if (!context.auth) {
       throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
@@ -165,7 +161,7 @@ export const generateExamQuestions = functions.https.onCall(async (data, context
 /**
  * Send push notification to user
  */
-export const sendNotification = functions.https.onCall(async (data, context) => {
+export const sendNotification = functions.https.onCall(async (data: any, context: functions.https.CallableContext) => {
   try {
     if (!context.auth) {
       throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
@@ -221,7 +217,7 @@ export const sendNotification = functions.https.onCall(async (data, context) => 
 /**
  * Process user analytics
  */
-export const processAnalytics = functions.https.onCall(async (data, context) => {
+export const processAnalytics = functions.https.onCall(async (data: any, context: functions.https.CallableContext) => {
   try {
     if (!context.auth) {
       throw new functions.https.HttpsError('unauthenticated', 'User must be authenticated');
@@ -255,7 +251,7 @@ export const processAnalytics = functions.https.onCall(async (data, context) => 
 /**
  * Triggered when a new user signs up
  */
-export const onUserCreate = functions.auth.user().onCreate(async (user) => {
+export const onUserCreate = functions.auth.user().onCreate(async (user: admin.auth.UserRecord) => {
   try {
     // Create user document
     await admin.firestore().collection('users').doc(user.uid).set({
@@ -290,12 +286,16 @@ export const onUserCreate = functions.auth.user().onCreate(async (user) => {
  */
 export const onStudySessionComplete = functions.firestore
   .document('study_sessions/{sessionId}')
-  .onUpdate(async (change, context) => {
+  .onUpdate(async (change: functions.Change<functions.firestore.DocumentSnapshot>, context: functions.EventContext) => {
     try {
       const before = change.before.data();
       const after = change.after.data();
 
       // Check if session was just completed
+      if (!before || !after) {
+        return;
+      }
+
       if (before.status !== 'completed' && after.status === 'completed') {
         const userId = after.userId;
         const sessionData = after;
@@ -320,7 +320,7 @@ export const onStudySessionComplete = functions.firestore
 /**
  * Check and award achievements
  */
-async function checkAchievements(userId: string, sessionData: any) {
+async function checkAchievements(userId: string, sessionData: any): Promise<void> {
   try {
     const userDoc = await admin.firestore().collection('users').doc(userId).get();
     const userData = userDoc.data();
@@ -401,10 +401,10 @@ app.post('/chat', async (req, res) => {
       timestamp: admin.firestore.FieldValue.serverTimestamp(),
     });
 
-    res.json({ response });
+    return res.json({ response });
   } catch (error) {
     console.error('Error in chat endpoint:', error);
-    res.status(500).json({ error: 'Internal server error' });
+    return res.status(500).json({ error: 'Internal server error' });
   }
 });
 
