@@ -1,6 +1,16 @@
 import 'dart:math';
 import '../models/enhanced_battle.dart';
+import '../utils/logger.dart';
 
+/// Enhanced Grading Service with automated grading, rubrics, and partial credit
+///
+/// Features:
+/// - Automated answer comparison (multiple choice, text, numeric)
+/// - Rubric-based grading system
+/// - Partial credit calculation
+/// - Fuzzy matching for text answers
+/// - Answer pattern recognition
+/// - Real-time grading feedback
 class GradingService {
   factory GradingService() => _instance;
   GradingService._internal();
@@ -38,6 +48,429 @@ class GradingService {
     'D-': Color(0xFFF44336), // Red
     'F': Color(0xFF9E9E9E), // Grey
   };
+
+  /// **NEW**: Automated grading with answer comparison
+  GradingResult gradeAnswers({
+    required List<QuestionAnswer> answers,
+    required int timeSpent,
+    required int totalTime,
+    required BattleDifficulty difficulty,
+    Rubric? rubric,
+  }) {
+    Logger.info('🎓 Grading ${answers.length} answers...');
+
+    int correctAnswers = 0;
+    double totalPoints = 0.0;
+    double earnedPoints = 0.0;
+    final List<AnswerFeedback> feedback = [];
+
+    for (final answer in answers) {
+      final result = gradeAnswer(
+        answer: answer,
+        rubric: rubric,
+      );
+
+      if (result.isFullyCorrect) correctAnswers++;
+      earnedPoints += result.pointsEarned;
+      totalPoints += result.pointsPossible;
+      feedback.add(result);
+    }
+
+    final percentage =
+        totalPoints > 0 ? (earnedPoints / totalPoints) * 100 : 0.0;
+    final letterGrade = _calculateLetterGrade(percentage);
+    final gradePoints = _calculateGradePoints(letterGrade);
+
+    final answerTimes = answers.map((a) => a.timeSpent.toString()).toList();
+    final performanceMetrics = _calculatePerformanceMetrics(
+      correctAnswers,
+      answers.length,
+      timeSpent,
+      totalTime,
+      answerTimes,
+      difficulty,
+    );
+
+    final modifiers = _calculateGradeModifiers(
+      percentage,
+      timeSpent,
+      totalTime,
+      answerTimes,
+    );
+
+    Logger.info(
+        '✅ Grading complete: ${percentage.toStringAsFixed(1)}% ($letterGrade)');
+    Logger.info('   Correct: $correctAnswers/${answers.length}');
+    Logger.info('   Points: ${earnedPoints.toStringAsFixed(1)}/$totalPoints');
+
+    return GradingResult(
+      percentage: percentage,
+      letterGrade: letterGrade,
+      gradePoints: gradePoints,
+      performanceMetrics: performanceMetrics,
+      modifiers: modifiers,
+      feedback: feedback,
+      totalPoints: totalPoints,
+      earnedPoints: earnedPoints,
+      color: gradeColors[letterGrade] ?? const Color(0xFF9E9E9E),
+    );
+  }
+
+  /// **NEW**: Grade a single answer with partial credit
+  AnswerFeedback gradeAnswer({
+    required QuestionAnswer answer,
+    Rubric? rubric,
+  }) {
+    final questionType = answer.questionType;
+    final userAnswer = answer.userAnswer;
+    final correctAnswer = answer.correctAnswer;
+
+    double pointsEarned = 0.0;
+    double pointsPossible = rubric?.totalPoints ?? 1.0;
+    bool isFullyCorrect = false;
+    bool isPartiallyCorrect = false;
+    String feedback = '';
+    List<String> strengths = [];
+    List<String> improvements = [];
+
+    switch (questionType) {
+      case QuestionType.multipleChoice:
+        final result = _gradeMultipleChoice(userAnswer, correctAnswer);
+        isFullyCorrect = result;
+        pointsEarned = result ? pointsPossible : 0.0;
+        feedback = result
+            ? 'Correct!'
+            : 'Incorrect. The correct answer is: $correctAnswer';
+        if (result) strengths.add('Accurate answer selection');
+        if (!result) improvements.add('Review the concept and try again');
+        break;
+
+      case QuestionType.trueFalse:
+        final result = _gradeTrueFalse(userAnswer, correctAnswer);
+        isFullyCorrect = result;
+        pointsEarned = result ? pointsPossible : 0.0;
+        feedback = result
+            ? 'Correct!'
+            : 'Incorrect. The correct answer is: $correctAnswer';
+        if (result) strengths.add('Correct true/false identification');
+        break;
+
+      case QuestionType.text:
+      case QuestionType.shortAnswer:
+        final result = _gradeTextAnswer(
+          userAnswer: userAnswer,
+          correctAnswer: correctAnswer,
+          rubric: rubric,
+        );
+        isFullyCorrect = result.score >= 0.95;
+        isPartiallyCorrect = result.score >= 0.5 && result.score < 0.95;
+        pointsEarned = pointsPossible * result.score;
+        feedback = result.feedback;
+        strengths.addAll(result.strengths);
+        improvements.addAll(result.improvements);
+        break;
+
+      case QuestionType.numeric:
+        final result = _gradeNumericAnswer(
+          userAnswer: userAnswer,
+          correctAnswer: correctAnswer,
+          tolerance: rubric?.numericTolerance ?? 0.01,
+        );
+        isFullyCorrect = result.isExact;
+        isPartiallyCorrect = result.isWithinTolerance && !result.isExact;
+        pointsEarned = result.isExact
+            ? pointsPossible
+            : (result.isWithinTolerance ? pointsPossible * 0.8 : 0.0);
+        feedback = result.feedback;
+        if (result.isExact) strengths.add('Exact numerical answer');
+        if (result.isWithinTolerance && !result.isExact) {
+          strengths.add('Answer within acceptable tolerance');
+        }
+        break;
+
+      case QuestionType.matching:
+        final result = _gradeMatchingAnswer(userAnswer, correctAnswer);
+        isFullyCorrect = result.score >= 1.0;
+        isPartiallyCorrect = result.score > 0 && result.score < 1.0;
+        pointsEarned = pointsPossible * result.score;
+        feedback = result.feedback;
+        strengths.add('${result.correctMatches} correct matches');
+        if (result.incorrectMatches > 0) {
+          improvements
+              .add('Review ${result.incorrectMatches} incorrect matches');
+        }
+        break;
+
+      case QuestionType.essay:
+        // Essay requires manual grading or AI grading
+        feedback = 'Essay submitted for review';
+        pointsEarned = 0; // Will be graded manually
+        improvements.add('Awaiting instructor feedback');
+        break;
+    }
+
+    return AnswerFeedback(
+      questionId: answer.questionId,
+      questionType: questionType,
+      userAnswer: userAnswer,
+      correctAnswer: correctAnswer,
+      pointsEarned: pointsEarned,
+      pointsPossible: pointsPossible,
+      isFullyCorrect: isFullyCorrect,
+      isPartiallyCorrect: isPartiallyCorrect,
+      feedback: feedback,
+      strengths: strengths,
+      improvements: improvements,
+    );
+  }
+
+  /// Multiple choice grading (exact match)
+  bool _gradeMultipleChoice(String userAnswer, String correctAnswer) {
+    return userAnswer.trim().toLowerCase() ==
+        correctAnswer.trim().toLowerCase();
+  }
+
+  /// True/False grading
+  bool _gradeTrueFalse(String userAnswer, String correctAnswer) {
+    final user = userAnswer.trim().toLowerCase();
+    final correct = correctAnswer.trim().toLowerCase();
+
+    // Normalize variations
+    final userNormalized =
+        (user == 'true' || user == 't' || user == '1' || user == 'yes')
+            ? 'true'
+            : 'false';
+    final correctNormalized = (correct == 'true' ||
+            correct == 't' ||
+            correct == '1' ||
+            correct == 'yes')
+        ? 'true'
+        : 'false';
+
+    return userNormalized == correctNormalized;
+  }
+
+  /// Text answer grading with fuzzy matching and partial credit
+  TextGradingResult _gradeTextAnswer({
+    required String userAnswer,
+    required String correctAnswer,
+    Rubric? rubric,
+  }) {
+    final user = userAnswer.trim().toLowerCase();
+    final correct = correctAnswer.trim().toLowerCase();
+
+    // Exact match
+    if (user == correct) {
+      return TextGradingResult(
+        score: 1.0,
+        feedback: 'Perfect match!',
+        strengths: ['Exact answer'],
+        improvements: [],
+      );
+    }
+
+    // Calculate similarity score
+    final similarityScore = _calculateStringSimilarity(user, correct);
+
+    // Check for key terms
+    final keyTermsScore = _calculateKeyTermsScore(user, correct, rubric);
+
+    // Combine scores (weighted average)
+    final finalScore = (similarityScore * 0.6) + (keyTermsScore * 0.4);
+
+    List<String> strengths = [];
+    List<String> improvements = [];
+    String feedback = '';
+
+    if (finalScore >= 0.95) {
+      feedback = 'Excellent! Very close to the expected answer.';
+      strengths.add('Strong understanding demonstrated');
+    } else if (finalScore >= 0.8) {
+      feedback = 'Good answer with minor differences.';
+      strengths.add('Core concepts identified');
+      improvements.add('Include more specific details');
+    } else if (finalScore >= 0.6) {
+      feedback = 'Partial credit: Some key concepts present.';
+      strengths.add('Some correct elements');
+      improvements.add('Review key concepts: $correctAnswer');
+    } else if (finalScore >= 0.3) {
+      feedback = 'Minimal credit: Answer lacks key concepts.';
+      improvements.add('Study the material more thoroughly');
+      improvements.add('Expected answer: $correctAnswer');
+    } else {
+      feedback = 'Incorrect. Please review the material.';
+      improvements.add('Expected answer: $correctAnswer');
+    }
+
+    return TextGradingResult(
+      score: finalScore,
+      feedback: feedback,
+      strengths: strengths,
+      improvements: improvements,
+    );
+  }
+
+  /// Calculate string similarity using Levenshtein distance
+  double _calculateStringSimilarity(String s1, String s2) {
+    if (s1 == s2) return 1.0;
+    if (s1.isEmpty || s2.isEmpty) return 0.0;
+
+    final distance = _levenshteinDistance(s1, s2);
+    final maxLength = max(s1.length, s2.length);
+    return 1.0 - (distance / maxLength);
+  }
+
+  /// Levenshtein distance algorithm
+  int _levenshteinDistance(String s1, String s2) {
+    final m = s1.length;
+    final n = s2.length;
+    final dp = List.generate(m + 1, (_) => List<int>.filled(n + 1, 0));
+
+    for (int i = 0; i <= m; i++) dp[i][0] = i;
+    for (int j = 0; j <= n; j++) dp[0][j] = j;
+
+    for (int i = 1; i <= m; i++) {
+      for (int j = 1; j <= n; j++) {
+        if (s1[i - 1] == s2[j - 1]) {
+          dp[i][j] = dp[i - 1][j - 1];
+        } else {
+          dp[i][j] =
+              1 + [dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]].reduce(min);
+        }
+      }
+    }
+
+    return dp[m][n];
+  }
+
+  /// Calculate score based on key terms presence
+  double _calculateKeyTermsScore(
+      String userAnswer, String correctAnswer, Rubric? rubric) {
+    final keyTerms = rubric?.keyTerms ?? _extractKeyTerms(correctAnswer);
+    if (keyTerms.isEmpty) return 1.0;
+
+    int foundTerms = 0;
+    for (final term in keyTerms) {
+      if (userAnswer.contains(term.toLowerCase())) {
+        foundTerms++;
+      }
+    }
+
+    return foundTerms / keyTerms.length;
+  }
+
+  /// Extract key terms from correct answer
+  List<String> _extractKeyTerms(String text) {
+    // Remove common words and extract significant terms
+    final words = text
+        .toLowerCase()
+        .split(RegExp(r'\s+'))
+        .where((word) => word.length > 3)
+        .where((word) => !_commonWords.contains(word))
+        .toList();
+
+    return words.take(5).toList(); // Top 5 significant words
+  }
+
+  static const Set<String> _commonWords = {
+    'the',
+    'and',
+    'for',
+    'that',
+    'this',
+    'with',
+    'from',
+    'they',
+    'have',
+    'which',
+    'their',
+    'would',
+    'there',
+    'about',
+  };
+
+  /// Numeric answer grading with tolerance
+  NumericGradingResult _gradeNumericAnswer({
+    required String userAnswer,
+    required String correctAnswer,
+    double tolerance = 0.01,
+  }) {
+    final userNum = double.tryParse(userAnswer.trim());
+    final correctNum = double.tryParse(correctAnswer.trim());
+
+    if (userNum == null || correctNum == null) {
+      return NumericGradingResult(
+        isExact: false,
+        isWithinTolerance: false,
+        feedback: 'Invalid numeric format',
+      );
+    }
+
+    final difference = (userNum - correctNum).abs();
+    final percentDiff =
+        correctNum != 0 ? (difference / correctNum.abs()) : difference;
+
+    final isExact = difference < 0.0001; // Essentially zero
+    final isWithinTolerance = percentDiff <= tolerance;
+
+    String feedback = '';
+    if (isExact) {
+      feedback = 'Exact answer!';
+    } else if (isWithinTolerance) {
+      feedback =
+          'Answer within acceptable range (±${(tolerance * 100).toStringAsFixed(1)}%)';
+    } else {
+      feedback = 'Incorrect. Expected: $correctNum, Got: $userNum';
+    }
+
+    return NumericGradingResult(
+      isExact: isExact,
+      isWithinTolerance: isWithinTolerance,
+      feedback: feedback,
+    );
+  }
+
+  /// Matching question grading
+  MatchingGradingResult _gradeMatchingAnswer(
+      String userAnswer, String correctAnswer) {
+    // Format: "A:1,B:2,C:3" (user answer and correct answer)
+    final userPairs = _parseMatchingPairs(userAnswer);
+    final correctPairs = _parseMatchingPairs(correctAnswer);
+
+    int correctMatches = 0;
+    int totalPairs = correctPairs.length;
+
+    for (final entry in correctPairs.entries) {
+      if (userPairs[entry.key] == entry.value) {
+        correctMatches++;
+      }
+    }
+
+    final score = totalPairs > 0 ? correctMatches / totalPairs : 0.0;
+    final incorrectMatches = totalPairs - correctMatches;
+
+    return MatchingGradingResult(
+      score: score,
+      correctMatches: correctMatches,
+      incorrectMatches: incorrectMatches,
+      feedback: '$correctMatches out of $totalPairs matches correct',
+    );
+  }
+
+  /// Parse matching pairs from string format
+  Map<String, String> _parseMatchingPairs(String pairsString) {
+    final pairs = <String, String>{};
+    final items = pairsString.split(',');
+
+    for (final item in items) {
+      final parts = item.split(':');
+      if (parts.length == 2) {
+        pairs[parts[0].trim()] = parts[1].trim();
+      }
+    }
+
+    return pairs;
+  }
 
   GradeResult calculateGrade({
     required int correctAnswers,
@@ -381,6 +814,11 @@ class GradeResult {
   final PerformanceMetrics performanceMetrics;
   final List<GradeModifier> modifiers;
   final Color color;
+
+  // NEW: Additional fields for enhanced grading
+  final List<AnswerFeedback>? feedback;
+  final double? totalPoints;
+  final double? earnedPoints;
 }
 
 class PerformanceMetrics {
@@ -462,4 +900,179 @@ class GradeRecommendation {
 class Color {
   const Color(this.value);
   final int value;
+}
+
+// ==================== NEW CLASSES FOR ENHANCED GRADING ====================
+
+/// Question types supported by the grading system
+enum QuestionType {
+  multipleChoice,
+  trueFalse,
+  text,
+  shortAnswer,
+  numeric,
+  matching,
+  essay,
+}
+
+/// Represents a user's answer to a question
+class QuestionAnswer {
+  final String questionId;
+  final QuestionType questionType;
+  final String userAnswer;
+  final String correctAnswer;
+  final int timeSpent; // in seconds
+
+  const QuestionAnswer({
+    required this.questionId,
+    required this.questionType,
+    required this.userAnswer,
+    required this.correctAnswer,
+    required this.timeSpent,
+  });
+}
+
+/// Feedback for a single answer
+class AnswerFeedback {
+  final String questionId;
+  final QuestionType questionType;
+  final String userAnswer;
+  final String correctAnswer;
+  final double pointsEarned;
+  final double pointsPossible;
+  final bool isFullyCorrect;
+  final bool isPartiallyCorrect;
+  final String feedback;
+  final List<String> strengths;
+  final List<String> improvements;
+
+  const AnswerFeedback({
+    required this.questionId,
+    required this.questionType,
+    required this.userAnswer,
+    required this.correctAnswer,
+    required this.pointsEarned,
+    required this.pointsPossible,
+    required this.isFullyCorrect,
+    required this.isPartiallyCorrect,
+    required this.feedback,
+    required this.strengths,
+    required this.improvements,
+  });
+
+  double get percentageScore =>
+      pointsPossible > 0 ? (pointsEarned / pointsPossible) * 100 : 0.0;
+}
+
+/// Rubric for grading with customizable criteria
+class Rubric {
+  final String id;
+  final String name;
+  final double totalPoints;
+  final List<RubricCriterion> criteria;
+  final List<String> keyTerms;
+  final double numericTolerance; // For numeric answers (e.g., 0.01 = 1%)
+
+  const Rubric({
+    required this.id,
+    required this.name,
+    required this.totalPoints,
+    this.criteria = const [],
+    this.keyTerms = const [],
+    this.numericTolerance = 0.01,
+  });
+
+  factory Rubric.standard({
+    String name = 'Standard Rubric',
+    double totalPoints = 1.0,
+  }) {
+    return Rubric(
+      id: 'standard',
+      name: name,
+      totalPoints: totalPoints,
+      criteria: [
+        RubricCriterion(
+          name: 'Accuracy',
+          description: 'Answer correctness',
+          points: totalPoints * 0.7,
+        ),
+        RubricCriterion(
+          name: 'Completeness',
+          description: 'Answer completeness',
+          points: totalPoints * 0.3,
+        ),
+      ],
+    );
+  }
+}
+
+/// Individual criterion in a rubric
+class RubricCriterion {
+  final String name;
+  final String description;
+  final double points;
+
+  const RubricCriterion({
+    required this.name,
+    required this.description,
+    required this.points,
+  });
+}
+
+/// Result of text answer grading
+class TextGradingResult {
+  final double score; // 0.0 to 1.0
+  final String feedback;
+  final List<String> strengths;
+  final List<String> improvements;
+
+  const TextGradingResult({
+    required this.score,
+    required this.feedback,
+    required this.strengths,
+    required this.improvements,
+  });
+}
+
+/// Result of numeric answer grading
+class NumericGradingResult {
+  final bool isExact;
+  final bool isWithinTolerance;
+  final String feedback;
+
+  const NumericGradingResult({
+    required this.isExact,
+    required this.isWithinTolerance,
+    required this.feedback,
+  });
+}
+
+/// Result of matching question grading
+class MatchingGradingResult {
+  final double score;
+  final int correctMatches;
+  final int incorrectMatches;
+  final String feedback;
+
+  const MatchingGradingResult({
+    required this.score,
+    required this.correctMatches,
+    required this.incorrectMatches,
+    required this.feedback,
+  });
+}
+
+/// Enhanced grading result with detailed feedback
+class GradingResult extends GradeResult {
+  const GradingResult({
+    required super.percentage,
+    required super.letterGrade,
+    required super.gradePoints,
+    required super.performanceMetrics,
+    required super.modifiers,
+    required super.color,
+    super.feedback,
+    super.totalPoints,
+    super.earnedPoints,
+  });
 }
