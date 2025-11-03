@@ -116,6 +116,7 @@ dependencies:
   encrypt: ^5.0.1
   crypto: ^3.0.3
   archive: ^3.4.0
+  html_unescape: ^2.0.0  # HTML entity decoding for input sanitization
 
   # Payment Processing
   flutter_stripe: ^10.1.1

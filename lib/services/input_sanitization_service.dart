@@ -23,7 +23,7 @@ class InputSanitizationService {
   );
 
   static final _sqlInjectionPattern = RegExp(
-    r"(\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|EXECUTE|UNION|DECLARE)\b.*?(\b(FROM|INTO|WHERE|SET|VALUES|TABLE)\b))",
+    r'(\b(SELECT|INSERT|UPDATE|DELETE|DROP|CREATE|ALTER|EXEC|EXECUTE|UNION|DECLARE)\b.*?(\b(FROM|INTO|WHERE|SET|VALUES|TABLE)\b))',
     caseSensitive: false,
   );
 
@@ -407,7 +407,10 @@ class InputSanitizationService {
 
     // Custom pattern validation
     if (customPattern != null && sanitized != null) {
-      if (!customPattern.hasMatch(sanitized)) {
+      final regex = customPattern is RegExp
+          ? customPattern
+          : RegExp(customPattern.toString());
+      if (!regex.hasMatch(sanitized)) {
         error = 'Input does not match required format';
       }
     }
