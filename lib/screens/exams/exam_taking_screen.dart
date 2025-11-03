@@ -11,6 +11,8 @@ import '../../widgets/universal/universal_flashcard_deck.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
+import '../../services/grading_service.dart';
+import '../../models/enhanced_battle.dart' show BattleDifficulty;
 
 /// Exam Taking Screen for taking exams
 class ExamTakingScreen extends StatefulWidget {
@@ -35,6 +37,7 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
   bool _isSubmitting = false;
   bool _examStarted = false;
   final AnalyticsService _analytics = AnalyticsService();
+  final GradingService _gradingService = GradingService();
 
   @override
   void initState() {
@@ -327,25 +330,87 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
     _timer?.cancel();
 
     final examProvider = context.read<ExamProvider>();
+    final exam = examProvider.currentExam!;
+    final rawQuestions = exam['questions'] as List<dynamic>? ?? [];
+    final examDurationMinutes = (exam['durationMinutes'] as int?) ?? 60;
+    final totalTimeSeconds = examDurationMinutes * 60;
+    final timeSpentSeconds = totalTimeSeconds - _timeRemaining;
+
+    // Convert exam questions and answers to grading service format
+    final List<QuestionAnswer> gradingAnswers = [];
+
+    for (final q in rawQuestions) {
+      final questionMap =
+          q is Map<String, dynamic> ? q : Map<String, dynamic>.from(q as Map);
+
+      final questionId = questionMap['id']?.toString() ?? '';
+      final userAnswer = _answers[questionId]?.toString() ?? '';
+
+      // Only grade answered questions
+      if (userAnswer.isNotEmpty) {
+        gradingAnswers.add(QuestionAnswer(
+          questionId: questionId,
+          questionType:
+              _mapQuestionType(questionMap['questionType']?.toString() ?? ''),
+          userAnswer: userAnswer,
+          correctAnswer: questionMap['correctAnswer']?.toString() ?? '',
+          timeSpent: timeSpentSeconds ~/
+              rawQuestions.length, // Average time per question
+        ));
+      }
+    }
+
+    // Grade the exam using GradingService
+    final gradingResult = _gradingService.gradeAnswers(
+      answers: gradingAnswers,
+      timeSpent: timeSpentSeconds,
+      totalTime: totalTimeSeconds,
+      difficulty: _mapDifficulty((exam['difficulty'] as String?) ?? 'medium'),
+    );
+
+    // Submit to ExamProvider with enhanced grading data
     final result = await examProvider.submitExamAnswers(
       examId: widget.examId,
-      answers: _answers.entries
-          .map((e) => {
-                'questionId': e.key,
-                'answer': e.value,
-              })
-          .toList(),
+      answers: gradingAnswers.map((answer) {
+        // Find corresponding feedback
+        final answerFeedback = (gradingResult.feedback ?? []).firstWhere(
+          (f) => f.questionId == answer.questionId,
+          orElse: () => AnswerFeedback(
+            questionId: answer.questionId,
+            questionType: answer.questionType,
+            userAnswer: answer.userAnswer,
+            correctAnswer: answer.correctAnswer,
+            pointsEarned: 0,
+            pointsPossible: 1,
+            isFullyCorrect: false,
+            isPartiallyCorrect: false,
+            feedback: 'Not graded',
+            strengths: [],
+            improvements: [],
+          ),
+        );
+
+        return {
+          'questionId': answer.questionId,
+          'answer': answer.userAnswer,
+          'isCorrect': answerFeedback.isFullyCorrect,
+          'pointsEarned': answerFeedback.pointsEarned,
+          'pointsPossible': answerFeedback.pointsPossible,
+          'feedback': answerFeedback.feedback,
+          'strengths': answerFeedback.strengths,
+          'improvements': answerFeedback.improvements,
+        };
+      }).toList(),
     );
 
     if (result.isSuccess && mounted) {
-      final examData = result.data!;
       // ignore: unawaited_futures
       _analytics.logExamCompleted(
         examId: widget.examId,
         subject: (examProvider.currentExam?['subject'] ?? 'general').toString(),
-        score: (examData['overallScore'] ?? 0) as int,
-        totalQuestions: (examData['totalPossibleScore'] ?? 0) as int,
-        duration: Duration(seconds: _timeRemaining),
+        score: gradingResult.earnedPoints?.toInt() ?? 0,
+        totalQuestions: gradingAnswers.length,
+        duration: Duration(seconds: timeSpentSeconds),
       );
       Navigator.of(context).pop();
       AppRouter.pushNamed(
@@ -353,8 +418,6 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
         AppRouter.examResultsRoute,
         arguments: {
           'examId': widget.examId,
-          'score': examData['overallScore'] ?? 0,
-          'totalQuestions': examData['totalPossibleScore'] ?? 0,
         },
       );
     } else if (mounted) {
@@ -393,5 +456,44 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
         ],
       ),
     );
+  }
+
+  /// Map exam question types to grading service question types
+  QuestionType _mapQuestionType(String type) {
+    switch (type.toLowerCase()) {
+      case 'multiple_choice':
+      case 'multiplechoice':
+        return QuestionType.multipleChoice;
+      case 'true_false':
+      case 'truefalse':
+        return QuestionType.trueFalse;
+      case 'text':
+      case 'short_answer':
+      case 'shortanswer':
+        return QuestionType.text;
+      case 'numeric':
+      case 'number':
+        return QuestionType.numeric;
+      case 'matching':
+        return QuestionType.matching;
+      case 'essay':
+        return QuestionType.essay;
+      default:
+        return QuestionType.text;
+    }
+  }
+
+  /// Map exam difficulty to battle difficulty
+  BattleDifficulty _mapDifficulty(String difficulty) {
+    switch (difficulty.toLowerCase()) {
+      case 'easy':
+        return BattleDifficulty.easy;
+      case 'medium':
+        return BattleDifficulty.medium;
+      case 'hard':
+        return BattleDifficulty.hard;
+      default:
+        return BattleDifficulty.medium;
+    }
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:sentry_flutter/sentry_flutter.dart';
 
 import 'app.dart';
 import 'config/environment_config.dart';
@@ -15,6 +16,8 @@ import 'services/notification_service.dart';
 import 'services/offline_service.dart';
 import 'services/analytics_service.dart';
 import 'services/error_tracking_service.dart';
+import 'services/error_monitoring_service.dart';
+import 'services/streaming_integration_service.dart';
 import 'services/sound_service.dart';
 import 'services/notifications/notification_service.dart'
     as advanced_notifications;
@@ -85,6 +88,22 @@ Future<void> main() async {
       // Initialize enhanced cache service
       EnhancedCacheService.instance.initialize();
 
+      // Initialize Error Monitoring (Sentry) if configured
+      if (EnvironmentConfig.isSentryEnabled) {
+        Logger.info('🔐 Initializing Sentry error monitoring...');
+        await ErrorMonitoringService().initialize(
+          environment:
+              EnvironmentConfig.isProduction ? 'production' : 'development',
+        );
+        Logger.info('✅ Sentry initialized');
+      } else {
+        Logger.warning('⚠️ Sentry not configured - error monitoring disabled');
+      }
+
+      // Initialize Streaming Integration Service
+      await StreamingIntegrationService().initialize();
+      Logger.info('✅ Streaming integration service initialized');
+
       // Initialize core services
       final notificationService = NotificationService();
       final offlineService = OfflineService();
@@ -113,7 +132,24 @@ Future<void> main() async {
         // Non-fatal error, continue app initialization
       }
 
-      runApp(const FlaireApp());
+      // Wrap app with Sentry if configured
+      if (EnvironmentConfig.isSentryEnabled) {
+        await SentryFlutter.init(
+          (options) {
+            options.dsn = EnvironmentConfig.sentryDsn;
+            options.environment =
+                EnvironmentConfig.isProduction ? 'production' : 'development';
+            options.tracesSampleRate =
+                EnvironmentConfig.isProduction ? 0.1 : 1.0;
+            options.enableAutoPerformanceTracing = true;
+            options.attachScreenshot = true;
+            options.attachViewHierarchy = true;
+          },
+          appRunner: () => runApp(const FlaireApp()),
+        );
+      } else {
+        runApp(const FlaireApp());
+      }
     } catch (e, stack) {
       // Handle initialization errors with proper error reporting
       GlobalErrorHandler().handleError(

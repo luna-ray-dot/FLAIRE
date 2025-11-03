@@ -284,6 +284,11 @@ class EnvironmentConfig {
     return '';
   }
 
+  /// Check if Sentry is configured
+  static bool get isSentryEnabled {
+    return sentryDsn.isNotEmpty;
+  }
+
   static bool get sendErrorsInDebug =>
       const bool.fromEnvironment('SEND_ERRORS_IN_DEBUG', defaultValue: false);
 
