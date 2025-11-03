@@ -42,8 +42,7 @@ class ErrorMonitoringService {
           options.dsn = sentryDsn;
           options.environment = environment;
           options.tracesSampleRate = tracesSampleRate;
-          options.enableAutoPerformanceMonitoring =
-              enableAutoPerformanceMonitoring;
+          // Note: enableAutoPerformanceMonitoring is automatically enabled in newer versions
           options.attachScreenshot = true;
           options.attachViewHierarchy = true;
           options.sendDefaultPii = false; // Don't send PII by default
@@ -52,14 +51,16 @@ class ErrorMonitoringService {
 
           // Configure integrations
           options.beforeSend = _beforeSend;
-          options.beforeBreadcrumb = _beforeBreadcrumb;
+          options.beforeBreadcrumb = (breadcrumb, {hint}) {
+            return _beforeBreadcrumb(breadcrumb ?? Breadcrumb());
+          };
         },
       );
 
       _isInitialized = true;
       Logger.info('Sentry error monitoring initialized');
     } catch (e, stackTrace) {
-      Logger.error('Failed to initialize Sentry', e, stackTrace);
+      Logger.error('Failed to initialize Sentry', e.toString(), stackTrace);
     }
   }
 
@@ -82,7 +83,7 @@ class ErrorMonitoringService {
   }
 
   /// Filter breadcrumbs before adding
-  Breadcrumb? _beforeBreadcrumb(Breadcrumb breadcrumb, {dynamic hint}) {
+  Breadcrumb? _beforeBreadcrumb(Breadcrumb breadcrumb) {
     // Filter out sensitive data from breadcrumbs
     if (breadcrumb.category == 'http' && breadcrumb.data != null) {
       final data = Map<String, dynamic>.from(breadcrumb.data!);
@@ -200,7 +201,6 @@ class ErrorMonitoringService {
       await Sentry.captureException(
         exception,
         stackTrace: stackTrace,
-        hint: hint,
         withScope: (scope) {
           scope.level = level;
           if (extras != null) {
@@ -213,7 +213,7 @@ class ErrorMonitoringService {
 
       Logger.error('Exception captured by Sentry', exception, stackTrace);
     } catch (e) {
-      Logger.error('Failed to capture exception in Sentry', e, null);
+      Logger.error('Failed to capture exception in Sentry', e.toString(), null);
     }
   }
 
@@ -243,7 +243,7 @@ class ErrorMonitoringService {
 
       Logger.info('Message captured by Sentry: $message');
     } catch (e) {
-      Logger.error('Failed to capture message in Sentry', e, null);
+      Logger.error('Failed to capture message in Sentry', e.toString(), null);
     }
   }
 
@@ -279,11 +279,11 @@ class ErrorMonitoringService {
   /// Finish performance transaction
   Future<void> finishTransaction(
     ISentrySpan transaction, {
-    SpanStatus status = SpanStatus.ok(),
+    SpanStatus? status,
   }) async {
     if (!_isInitialized) return;
 
-    await transaction.finish(status: status);
+    await transaction.finish(status: status ?? SpanStatus.ok());
 
     addBreadcrumb(
       message: 'Transaction finished: ${transaction.context.description}',
