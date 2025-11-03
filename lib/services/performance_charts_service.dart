@@ -103,7 +103,8 @@ class PerformanceChartsService {
       return spots;
     } catch (e, stackTrace) {
       Logger.error('❌ Failed to fetch 30-day trend', null, e, stackTrace);
-      return _getMockTrendData();
+      // Return empty list - UI will show "No data available" state
+      return [];
     }
   }
 
@@ -434,16 +435,6 @@ class PerformanceChartsService {
       default:
         return 0.0;
     }
-  }
-
-  /// Get mock trend data as fallback
-  List<FlSpot> _getMockTrendData() {
-    return List.generate(7, (index) {
-      return FlSpot(
-        index.toDouble(),
-        50 + (index * 5) + (index % 2 == 0 ? 5 : -2).toDouble(),
-      );
-    });
   }
 
   /// Clear all cache

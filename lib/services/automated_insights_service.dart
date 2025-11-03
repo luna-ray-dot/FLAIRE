@@ -549,103 +549,20 @@ class AutomatedInsightsService {
         };
       }).toList();
 
-      // If no insights found in Firestore, return mock data for demonstration
+      // Return real insights or empty list
       if (insights.isEmpty) {
-        Logger.info('No insights found in Firestore, returning mock data');
-        return _generateMockInsights(userId);
+        Logger.info('No insights found in Firestore - user has no data yet');
+      } else {
+        Logger.info('Retrieved ${insights.length} recent insights');
       }
 
-      Logger.info('Retrieved ${insights.length} recent insights');
       return insights;
     } catch (e) {
       Logger.error('Error fetching recent insights: $e');
 
-      // Return mock data on error
-      Logger.info('Returning mock insights due to error');
-      return _generateMockInsights(userId);
+      // Return empty list on error - UI will show error state
+      return [];
     }
-  }
-
-  /// Generate mock insights for development/demo purposes
-  List<Map<String, dynamic>> _generateMockInsights(String userId) {
-    final now = DateTime.now();
-
-    return [
-      {
-        'id': 'mock_1',
-        'title': 'Great Progress This Week!',
-        'message':
-            'You\'ve completed 12 study sessions and improved your average score by 15%.',
-        'type': 'weekly_summary',
-        'priority': 'normal',
-        'createdAt': now.subtract(const Duration(hours: 2)),
-        'read': false,
-        'data': {
-          'sessions': 12,
-          'improvement': '15%',
-          'total_time': '8h 30m',
-          'top_subject': 'Mathematics',
-        },
-      },
-      {
-        'id': 'mock_2',
-        'title': 'Study Streak: 7 Days!',
-        'message': 'Keep up the momentum! You\'re on a 7-day study streak.',
-        'type': 'achievement_digest',
-        'priority': 'normal',
-        'createdAt': now.subtract(const Duration(days: 1)),
-        'read': false,
-        'data': {
-          'streak': 7,
-          'goal': 30,
-        },
-      },
-      {
-        'id': 'mock_3',
-        'title': 'Recommendation: Review Physics',
-        'message':
-            'You haven\'t reviewed Physics concepts in 5 days. A quick review session is recommended.',
-        'type': 'performance_alert',
-        'priority': 'high',
-        'createdAt': now.subtract(const Duration(days: 2)),
-        'read': false,
-        'data': {
-          'subject': 'Physics',
-          'days_since_review': 5,
-          'topics': ['Newton\'s Laws', 'Energy', 'Momentum'],
-        },
-      },
-      {
-        'id': 'mock_4',
-        'title': 'Goal Progress Update',
-        'message': 'Your goal "Master Calculus" is 75% complete. Keep going!',
-        'type': 'goal_reminder',
-        'priority': 'normal',
-        'createdAt': now.subtract(const Duration(days: 3)),
-        'read': true,
-        'data': {
-          'goalName': 'Master Calculus',
-          'progress': 75,
-          'target': 100,
-          'daysLeft': 14,
-        },
-      },
-      {
-        'id': 'mock_5',
-        'title': 'Peak Performance Time Detected',
-        'message':
-            'Your best study time is between 9 AM - 11 AM. Schedule important topics during this window.',
-        'type': 'weekly_summary',
-        'priority': 'normal',
-        'createdAt': now.subtract(const Duration(days: 4)),
-        'read': true,
-        'data': {
-          'peak_time': '9 AM - 11 AM',
-          'avg_accuracy': '92%',
-          'recommendation': 'Schedule complex topics during peak hours',
-        },
-      },
-    ];
   }
 }
 

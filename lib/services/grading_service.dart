@@ -720,23 +720,86 @@ class GradingService {
 
   double _calculatePercentile(
       double userPercentage, GradeDistribution distribution) {
-    // This would need actual grade data to calculate properly
-    // For now, return a mock percentile
-    if (userPercentage >= 90) return 95.0;
-    if (userPercentage >= 80) return 80.0;
-    if (userPercentage >= 70) return 60.0;
-    if (userPercentage >= 60) return 40.0;
-    return 20.0;
+    // Calculate real percentile based on grade distribution
+    if (distribution.totalParticipants == 0) {
+      return 50.0; // Default if no peer data
+    }
+
+    // Count how many participants scored below the user
+    int belowCount = 0;
+    double totalGrades = 0;
+
+    distribution.distribution.forEach((letterGrade, count) {
+      final gradePercentage = _getPercentageForLetterGrade(letterGrade);
+      totalGrades += count;
+
+      if (gradePercentage < userPercentage) {
+        belowCount += count;
+      } else if (gradePercentage == userPercentage) {
+        // For ties, add half the count
+        belowCount += (count / 2).round();
+      }
+    });
+
+    if (totalGrades == 0) return 50.0;
+
+    // Calculate percentile: (number of values below) / (total values) * 100
+    return (belowCount / totalGrades) * 100;
   }
 
   int _calculateRank(double userPercentage, GradeDistribution distribution) {
-    // This would need actual grade data to calculate properly
-    // For now, return a mock rank
-    if (userPercentage >= 90) return 1;
-    if (userPercentage >= 80) return 2;
-    if (userPercentage >= 70) return 3;
-    if (userPercentage >= 60) return 4;
-    return 5;
+    // Calculate real rank based on grade distribution
+    if (distribution.totalParticipants == 0) {
+      return 1; // Default if no peer data
+    }
+
+    // Count how many participants scored above the user
+    int aboveCount = 0;
+
+    distribution.distribution.forEach((letterGrade, count) {
+      final gradePercentage = _getPercentageForLetterGrade(letterGrade);
+
+      if (gradePercentage > userPercentage) {
+        aboveCount += count;
+      }
+    });
+
+    // Rank is the number of people above + 1
+    return aboveCount + 1;
+  }
+
+  /// Helper method to convert letter grade to approximate percentage
+  double _getPercentageForLetterGrade(String letterGrade) {
+    switch (letterGrade) {
+      case 'A+':
+        return 97.0;
+      case 'A':
+        return 93.0;
+      case 'A-':
+        return 90.0;
+      case 'B+':
+        return 87.0;
+      case 'B':
+        return 83.0;
+      case 'B-':
+        return 80.0;
+      case 'C+':
+        return 77.0;
+      case 'C':
+        return 73.0;
+      case 'C-':
+        return 70.0;
+      case 'D+':
+        return 67.0;
+      case 'D':
+        return 63.0;
+      case 'D-':
+        return 60.0;
+      case 'F':
+        return 50.0;
+      default:
+        return 75.0; // Default to C average
+    }
   }
 
   List<GradeRecommendation> generateRecommendations(

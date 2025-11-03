@@ -239,39 +239,15 @@ technical terms for advanced level.'''
                   'Look for real-world applications'
                 ];
         } else {
-          Logger.warning(
-              'OpenAI API error: ${apiResponse.statusCode}, falling back to placeholder');
-          // Fallback to placeholder response
-          response =
-              'Here\'s an explanation for "$question" in $subject at $difficulty level. This is a placeholder response because the API is unavailable.';
-          explanation =
-              'Break the problem down into smaller steps and verify each part.';
-          examples = [
-            'Example 1: Try a simpler version first',
-            'Example 2: Practice with variations',
-          ];
+          Logger.error('OpenAI API error: ${apiResponse.statusCode}');
+          throw Exception(
+              'Failed to get AI response: HTTP ${apiResponse.statusCode}. Please try again later.');
         }
       } else {
-        // No API key configured - use educational placeholder
-        response =
-            'Hello! I\'m FLAIRE AI Tutor. I noticed the API key isn\'t configured yet.\n\n'
-            'For your question about "$question" in $subject:\n\n'
-            'Once the OpenAI API is connected, I\'ll provide:\n'
-            '✓ Detailed explanations\n'
-            '✓ Step-by-step guidance\n'
-            '✓ Practical examples\n'
-            '✓ Visual aids (when helpful)\n\n'
-            'This is running in demo mode. Please configure OPENAI_API_KEY in your .env file.';
-
-        explanation =
-            'The AI tutoring system is ready but needs an API key to provide real responses. '
-            'All features (pin, share, TTS, etc.) work perfectly!';
-
-        examples = [
-          'Feature Demo: Try the "Read Aloud" button below',
-          'Feature Demo: Click "Share" to export this session',
-          'Feature Demo: Use the pin button to save important questions',
-        ];
+        // No API key configured - throw error
+        Logger.error('OpenAI API key not configured');
+        throw Exception(
+            'AI tutoring is currently unavailable. Please configure your OpenAI API key in the .env file.');
       }
 
       final session = TutoringSession(
