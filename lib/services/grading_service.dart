@@ -326,8 +326,12 @@ class GradingService {
     final n = s2.length;
     final dp = List.generate(m + 1, (_) => List<int>.filled(n + 1, 0));
 
-    for (int i = 0; i <= m; i++) dp[i][0] = i;
-    for (int j = 0; j <= n; j++) dp[0][j] = j;
+    for (int i = 0; i <= m; i++) {
+      dp[i][0] = i;
+    }
+    for (int j = 0; j <= n; j++) {
+      dp[0][j] = j;
+    }
 
     for (int i = 1; i <= m; i++) {
       for (int j = 1; j <= n; j++) {
@@ -807,6 +811,9 @@ class GradeResult {
     required this.performanceMetrics,
     required this.modifiers,
     required this.color,
+    this.feedback,
+    this.totalPoints,
+    this.earnedPoints,
   });
   final double percentage;
   final String letterGrade;
@@ -1063,16 +1070,26 @@ class MatchingGradingResult {
 }
 
 /// Enhanced grading result with detailed feedback
-class GradingResult extends GradeResult {
+class GradingResult {
   const GradingResult({
-    required super.percentage,
-    required super.letterGrade,
-    required super.gradePoints,
-    required super.performanceMetrics,
-    required super.modifiers,
-    required super.color,
-    super.feedback,
-    super.totalPoints,
-    super.earnedPoints,
+    required this.percentage,
+    required this.letterGrade,
+    required this.gradePoints,
+    required this.performanceMetrics,
+    required this.modifiers,
+    required this.color,
+    this.feedback,
+    this.totalPoints,
+    this.earnedPoints,
   });
+
+  final double percentage;
+  final String letterGrade;
+  final double gradePoints;
+  final PerformanceMetrics performanceMetrics;
+  final List<GradeModifier> modifiers;
+  final Color color;
+  final List<AnswerFeedback>? feedback;
+  final double? totalPoints;
+  final double? earnedPoints;
 }
