@@ -409,3 +409,11 @@ app.post('/chat', async (req, res) => {
 });
 
 export const api = functions.https.onRequest(app);
+
+// ============================================================================
+// PAYMENT WEBHOOKS
+// ============================================================================
+
+// Import and export webhook handlers
+export { stripeWebhook } from './stripe-webhook';
+export { flutterwaveWebhook } from './flutterwave-webhook';
