@@ -274,6 +274,19 @@ class EnvironmentConfig {
         'FLUTTERWAVE_ENCRYPTION_KEY environment variable is required');
   }
 
+  // Sentry Error Monitoring
+  static String get sentryDsn {
+    final dsn = const String.fromEnvironment('SENTRY_DSN');
+    if (dsn.isNotEmpty) return dsn;
+    final de = dotenv.env['SENTRY_DSN'] ?? '';
+    if (de.isNotEmpty) return de;
+    // Return empty string if not set (optional service)
+    return '';
+  }
+
+  static bool get sendErrorsInDebug =>
+      const bool.fromEnvironment('SEND_ERRORS_IN_DEBUG', defaultValue: false);
+
   // Rate Limiting
   static int get apiRateLimit =>
       const int.fromEnvironment('API_RATE_LIMIT', defaultValue: 100);
