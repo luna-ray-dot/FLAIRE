@@ -1062,4 +1062,336 @@ Return ONLY valid JSON with this structure:
       return Result.error('Failed to get chat completion: $e');
     }
   }
+
+  // ============================================================================
+  // STREAMING METHODS - Real-time token-by-token AI responses
+  // ============================================================================
+
+  /// Stream chat completion with real-time token delivery
+  ///
+  /// Returns a stream of tokens as they arrive from the AI model.
+  /// Use this for real-time chatbot interactions and AI tutor responses.
+  ///
+  /// Example:
+  /// ```dart
+  /// await for (final token in chatService.streamChat(
+  ///   messages: [{'role': 'user', 'content': 'Explain calculus'}],
+  /// )) {
+  ///   print(token); // Displays each token as it arrives
+  /// }
+  /// ```
+  Stream<String> streamChat({
+    required List<Map<String, dynamic>> messages,
+    String? model,
+    double temperature = 0.7,
+    int? maxTokens,
+    void Function(Object error)? onError,
+  }) {
+    if (!_checkRateLimit()) {
+      return Stream.error(Exception('Rate limit exceeded'));
+    }
+
+    final selectedModel = model ?? selectOptimalModel('chat');
+    final tokens = maxTokens ?? maxTokensByTask['chat']!;
+
+    return _streaming.streamCompletion(
+      messages: messages,
+      model: selectedModel,
+      temperature: temperature,
+      maxTokens: tokens,
+      onError: onError,
+    );
+  }
+
+  /// Stream course generation with real-time progress
+  ///
+  /// Streams course outline generation, allowing UI to display
+  /// progress as the AI creates the course structure.
+  Stream<String> streamCourseGeneration({
+    required String subject,
+    required String difficulty,
+    required int weeks,
+    void Function(Object error)? onError,
+  }) {
+    final prompt =
+        '''Create a comprehensive $weeks-week course for $subject at $difficulty level.
+Include:
+1. Course objectives
+2. Weekly topics with learning outcomes
+3. Key concepts and skills
+4. Recommended study materials
+5. Assessment strategies
+
+Format as structured JSON.''';
+
+    return streamChat(
+      messages: [
+        {'role': 'system', 'content': 'You are an expert curriculum designer.'},
+        {'role': 'user', 'content': prompt},
+      ],
+      model: 'gpt-4o', // Use premium model for course generation
+      temperature: 0.8,
+      maxTokens: maxTokensByTask['course_outline']!,
+      onError: onError,
+    );
+  }
+
+  /// Stream lesson plan generation
+  Stream<String> streamLessonPlan({
+    required String topic,
+    required String difficulty,
+    required int duration,
+    void Function(Object error)? onError,
+  }) {
+    final prompt =
+        '''Create a $duration-minute lesson plan for "$topic" at $difficulty level.
+Include:
+1. Learning objectives
+2. Materials needed
+3. Introduction (hook)
+4. Main content with examples
+5. Practice exercises
+6. Summary and review
+7. Assessment questions
+
+Make it engaging and interactive.''';
+
+    return streamChat(
+      messages: [
+        {'role': 'system', 'content': 'You are an expert educator.'},
+        {'role': 'user', 'content': prompt},
+      ],
+      model: 'gpt-4o',
+      temperature: 0.7,
+      maxTokens: maxTokensByTask['lesson_plan']!,
+      onError: onError,
+    );
+  }
+
+  /// Stream document analysis with real-time insights
+  Stream<String> streamDocumentAnalysis({
+    required String documentText,
+    required String analysisType,
+    void Function(Object error)? onError,
+  }) {
+    final prompt = '''Analyze this document for $analysisType:
+
+$documentText
+
+Provide detailed analysis including:
+1. Key themes and concepts
+2. Important points
+3. Summary
+4. Suggested study focus areas''';
+
+    return streamChat(
+      messages: [
+        {'role': 'system', 'content': 'You are an expert document analyzer.'},
+        {'role': 'user', 'content': prompt},
+      ],
+      model: 'gpt-4o',
+      temperature: 0.5,
+      maxTokens: maxTokensByTask['document_analysis']!,
+      onError: onError,
+    );
+  }
+
+  /// Stream explanation with Socratic method
+  ///
+  /// Streams explanations that guide students to understanding
+  /// through questions and hints rather than direct answers.
+  Stream<String> streamSocraticExplanation({
+    required String question,
+    required String context,
+    List<Map<String, dynamic>>? previousMessages,
+    void Function(Object error)? onError,
+  }) {
+    final messages = <Map<String, dynamic>>[
+      {
+        'role': 'system',
+        'content':
+            '''You are a Socratic tutor. Guide students to understanding through:
+1. Asking thoughtful questions
+2. Providing hints, not direct answers
+3. Breaking down complex concepts
+4. Encouraging critical thinking
+5. Validating their reasoning
+
+Context: $context'''
+      },
+      if (previousMessages != null) ...previousMessages,
+      {'role': 'user', 'content': question},
+    ];
+
+    return streamChat(
+      messages: messages,
+      model: 'gpt-4o',
+      temperature: 0.8,
+      maxTokens: maxTokensByTask['explanation']!,
+      onError: onError,
+    );
+  }
+
+  /// Stream quiz question generation
+  Stream<String> streamQuizGeneration({
+    required String topic,
+    required int questionCount,
+    required String difficulty,
+    void Function(Object error)? onError,
+  }) {
+    final prompt =
+        '''Generate $questionCount multiple-choice questions about $topic at $difficulty level.
+
+For each question provide:
+1. Clear question text
+2. 4 answer options (A, B, C, D)
+3. Correct answer
+4. Detailed explanation
+5. Learning objective
+
+Format as JSON array.''';
+
+    return streamChat(
+      messages: [
+        {'role': 'system', 'content': 'You are an expert question writer.'},
+        {'role': 'user', 'content': prompt},
+      ],
+      model: 'gpt-3.5-turbo', // Use cheaper model for quiz generation
+      temperature: 0.9,
+      maxTokens: maxTokensByTask['quiz_question']! * questionCount,
+      onError: onError,
+    );
+  }
+
+  /// Stream with accumulated text (enhanced version with error handling)
+  ///
+  /// Returns stream chunks containing both the new token and
+  /// the full accumulated text so far.
+  Stream<StreamChunk> streamChatWithAccumulation({
+    required List<Map<String, dynamic>> messages,
+    String? model,
+    double temperature = 0.7,
+    int? maxTokens,
+    void Function(Object error)? onError,
+  }) {
+    if (!_checkRateLimit()) {
+      return Stream.error(Exception('Rate limit exceeded'));
+    }
+
+    final selectedModel = model ?? selectOptimalModel('chat');
+    final tokens = maxTokens ?? maxTokensByTask['chat']!;
+
+    return _streaming.streamCompletionWithAccumulation(
+      messages: messages,
+      model: selectedModel,
+      temperature: temperature,
+      maxTokens: tokens,
+      onError: onError,
+    );
+  }
+
+  /// Stream timetable generation
+  Stream<String> streamTimetableGeneration({
+    required Map<String, dynamic> preferences,
+    required List<String> subjects,
+    void Function(Object error)? onError,
+  }) {
+    final prompt = '''Create a personalized study timetable based on:
+
+Preferences: ${jsonEncode(preferences)}
+Subjects: ${subjects.join(', ')}
+
+Generate a weekly schedule with:
+1. Optimal study times for each subject
+2. Break periods
+3. Revision sessions
+4. Practice time
+5. Rest days
+
+Consider learning patterns and subject difficulty.
+Format as structured JSON.''';
+
+    return streamChat(
+      messages: [
+        {'role': 'system', 'content': 'You are an expert study planner.'},
+        {'role': 'user', 'content': prompt},
+      ],
+      model: 'gpt-4o-mini',
+      temperature: 0.7,
+      maxTokens: maxTokensByTask['timetable']!,
+      onError: onError,
+    );
+  }
+
+  /// Stream exam generation
+  Stream<String> streamExamGeneration({
+    required String subject,
+    required String topics,
+    required int duration,
+    required String difficulty,
+    void Function(Object error)? onError,
+  }) {
+    final prompt =
+        '''Create a $duration-minute exam for $subject covering: $topics
+
+Difficulty: $difficulty
+
+Include:
+1. Multiple choice questions (40%)
+2. Short answer questions (30%)
+3. Essay/long-form questions (30%)
+4. Marking scheme
+5. Time allocation per section
+6. Answer key with explanations
+
+Format as structured JSON.''';
+
+    return streamChat(
+      messages: [
+        {'role': 'system', 'content': 'You are an expert exam creator.'},
+        {'role': 'user', 'content': prompt},
+      ],
+      model: 'gpt-4o',
+      temperature: 0.6,
+      maxTokens: maxTokensByTask['exam_generation']!,
+      onError: onError,
+    );
+  }
+
+  /// Stream flashcard generation
+  Stream<String> streamFlashcardGeneration({
+    required String topic,
+    required int cardCount,
+    void Function(Object error)? onError,
+  }) {
+    final prompt = '''Create $cardCount flashcards for studying $topic.
+
+For each flashcard:
+1. Front: Clear question or term
+2. Back: Concise answer or definition
+3. Category/tag
+4. Difficulty level
+
+Make them effective for spaced repetition learning.
+Format as JSON array.''';
+
+    return streamChat(
+      messages: [
+        {
+          'role': 'system',
+          'content': 'You are an expert at creating effective study materials.'
+        },
+        {'role': 'user', 'content': prompt},
+      ],
+      model: 'gpt-4o-mini',
+      temperature: 0.7,
+      maxTokens: maxTokensByTask['flashcard']! * cardCount,
+      onError: onError,
+    );
+  }
+
+  /// Cancel all active streaming operations
+  void cancelAllStreaming() {
+    _streaming.cancelAll();
+  }
 }

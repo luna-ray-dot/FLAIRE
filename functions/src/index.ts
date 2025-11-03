@@ -7,6 +7,10 @@ import * as express from 'express';
 // Initialize Firebase Admin
 admin.initializeApp();
 
+// Import webhook handlers
+export { stripeWebhook } from './stripe-webhook';
+export { flutterwaveWebhook } from './flutterwave-webhook';
+
 // Initialize OpenAI
 const openai = new OpenAI({
   apiKey: functions.config().openai?.api_key || process.env.OPENAI_API_KEY,
