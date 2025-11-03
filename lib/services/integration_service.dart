@@ -7,7 +7,6 @@ import 'ai/ai_router.dart';
 import '../services/database_service.dart';
 import '../services/pdf_processing_service.dart';
 import '../services/subscription_service.dart';
-import '../services/ai_context_memory_service.dart';
 import '../models/student_profile.dart';
 import '../models/course.dart';
 import '../models/flashcard_session.dart';
@@ -95,11 +94,6 @@ class IntegrationService {
       // Debug logging
       print('🔍 saveOnboardingAnswers called for userId: $userId');
       print('📝 Answers received: $answers');
-
-      // 🧠 SAVE TO AI MEMORY SERVICE (PERMANENT RECORD) 🧠
-      final memoryService = AIContextMemoryService();
-      await memoryService.updateOnboardingData(answers);
-      print('✅ Onboarding data saved to AI Memory Service');
 
       // 1. Send answers to AI for intelligent analysis (runs in background)
       // ignore: unawaited_futures

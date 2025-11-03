@@ -8,19 +8,16 @@ import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
 import '../models/group_message.dart';
 import '../services/chatgpt_service_v2.dart';
-import '../services/ai_context_memory_service.dart';
 import '../utils/logger.dart';
 import '../utils/error_messages.dart';
 
 class AITutorProvider extends ChangeNotifier {
   AITutorProvider({required ChatGPTServiceV2 chatGPTService})
-      : _chatGPTService = chatGPTService,
-        _memoryService = AIContextMemoryService() {
+      : _chatGPTService = chatGPTService {
     _loadSettings();
     _initializeUser();
   }
   final ChatGPTServiceV2 _chatGPTService;
-  final AIContextMemoryService _memoryService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -171,16 +168,14 @@ class AITutorProvider extends ChangeNotifier {
       _messages.add(userMessage);
       notifyListeners();
 
-      // 🧠 GET COMPLETE USER CONTEXT TO PREVENT HALLUCINATIONS 🧠
-      final systemMessage = await _memoryService.buildAISystemMessage(
-        specificContext: contextualMessage,
-        includeConversationHistory: true,
-      );
-
-      // Generate AI response with FULL CONTEXT (no hallucinations!)
+      // Generate AI response using contextual message for better responses
       final aiResponseText = await _chatGPTService.sendChatMessage(
         messages: [
-          {'role': 'system', 'content': systemMessage},
+          {
+            'role': 'system',
+            'content':
+                'You are an expert AI tutor for the FLAIRE learning platform. You have access to the student\'s learning materials including flashcards, subjects, and documents. Provide clear, helpful, and encouraging responses based on the provided context. Adapt your teaching style based on student needs.'
+          },
           {'role': 'user', 'content': contextualMessage}
         ],
         model: 'gpt-4o', // Use better model for contextual understanding
@@ -199,20 +194,6 @@ class AITutorProvider extends ChangeNotifier {
       );
 
       _messages.add(aiMessage);
-
-      // 🧠 SAVE CONVERSATION WITH FULL CONTEXT (PERMANENT MEMORY) 🧠
-      await _memoryService.saveConversationWithContext(
-        userMessage: originalMessage,
-        aiResponse: aiResponseText,
-        context: contextualMessage,
-        subject: contextType,
-        topic: contextId,
-        additionalMetadata: {
-          'conversationId': conversationId,
-          'messageType': type.toString(),
-          'hasImage': imagePath != null,
-        },
-      );
 
       // Save to Firestore if enabled with context metadata
       if (_saveChatHistory) {
@@ -268,16 +249,14 @@ class AITutorProvider extends ChangeNotifier {
       _messages.add(userMessage);
       notifyListeners();
 
-      // 🧠 GET COMPLETE USER CONTEXT TO PREVENT HALLUCINATIONS 🧠
-      final systemMessage = await _memoryService.buildAISystemMessage(
-        specificContext: 'User question: $content',
-        includeConversationHistory: true,
-      );
-
-      // Generate AI response with FULL CONTEXT (no hallucinations!)
+      // Generate AI response using the correct method
       final aiResponseText = await _chatGPTService.sendChatMessage(
         messages: [
-          {'role': 'system', 'content': systemMessage},
+          {
+            'role': 'system',
+            'content':
+                'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.'
+          },
           {'role': 'user', 'content': content}
         ],
         model: 'gpt-4o-mini', // Use cost-effective model for chat
@@ -296,18 +275,6 @@ class AITutorProvider extends ChangeNotifier {
       );
 
       _messages.add(aiMessage);
-
-      // 🧠 SAVE CONVERSATION WITH FULL CONTEXT (PERMANENT MEMORY) 🧠
-      await _memoryService.saveConversationWithContext(
-        userMessage: content,
-        aiResponse: aiResponseText,
-        context: 'General chat conversation',
-        additionalMetadata: {
-          'conversationId': conversationId,
-          'messageType': type.toString(),
-          'hasImage': imagePath != null,
-        },
-      );
 
       // Save to Firestore if enabled
       if (_saveChatHistory) {
