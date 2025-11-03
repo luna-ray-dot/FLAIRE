@@ -120,6 +120,17 @@ class TimetableProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Update an existing event
+  void updateEvent(Map<String, dynamic> updatedEvent) {
+    final index = _upcomingSessions
+        .indexWhere((event) => event['id'] == updatedEvent['id']);
+
+    if (index != -1) {
+      _upcomingSessions[index] = updatedEvent;
+      notifyListeners();
+    }
+  }
+
   /// Get events for a specific day and hour (for week view)
   List<Map<String, dynamic>> getEventsForDayAndHour(String day, int hour) {
     // This is a simplified implementation

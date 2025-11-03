@@ -836,6 +836,18 @@ class _TimetableScreenState extends State<TimetableScreen>
     );
   }
 
+  void _showEditEventDialog(Map<String, dynamic> existingEvent) {
+    showDialog(
+      context: context,
+      builder: (context) => _AddEventDialog(
+        existingEvent: existingEvent,
+        onEventAdded: (event) {
+          context.read<TimetableProvider>().updateEvent(event);
+        },
+      ),
+    );
+  }
+
   void _showEventDetails(Map<String, dynamic> event) {
     showDialog(
       context: context,
@@ -882,8 +894,7 @@ class _TimetableScreenState extends State<TimetableScreen>
           TextButton(
             onPressed: () {
               Navigator.pop(context);
-              // TODO: Implement edit functionality
-              _showAddEventDialog();
+              _showEditEventDialog(event);
             },
             child: const Text('Edit'),
           ),
@@ -894,8 +905,13 @@ class _TimetableScreenState extends State<TimetableScreen>
 }
 
 class _AddEventDialog extends StatefulWidget {
-  const _AddEventDialog({required this.onEventAdded});
+  const _AddEventDialog({
+    required this.onEventAdded,
+    this.existingEvent,
+  });
+
   final Function(Map<String, dynamic>) onEventAdded;
+  final Map<String, dynamic>? existingEvent;
 
   @override
   State<_AddEventDialog> createState() => _AddEventDialogState();
@@ -926,6 +942,41 @@ class _AddEventDialogState extends State<_AddEventDialog> {
   final List<String> _recurrenceTypes = ['none', 'daily', 'weekly', 'monthly'];
 
   @override
+  void initState() {
+    super.initState();
+
+    // If editing an existing event, populate the form fields
+    if (widget.existingEvent != null) {
+      final event = widget.existingEvent!;
+
+      _titleController.text = event['title']?.toString() ?? '';
+      _descriptionController.text = event['description']?.toString() ?? '';
+      _locationController.text = event['location']?.toString() ?? '';
+
+      _selectedType = event['type']?.toString() ?? 'study';
+
+      // Handle DateTime for startTime and endTime
+      if (event['startTime'] != null) {
+        final startDateTime = event['startTime'] is DateTime
+            ? event['startTime'] as DateTime
+            : DateTime.parse(event['startTime'].toString());
+        _selectedDate = startDateTime;
+        _startTime = TimeOfDay.fromDateTime(startDateTime);
+      }
+
+      if (event['endTime'] != null) {
+        final endDateTime = event['endTime'] is DateTime
+            ? event['endTime'] as DateTime
+            : DateTime.parse(event['endTime'].toString());
+        _endTime = TimeOfDay.fromDateTime(endDateTime);
+      }
+
+      _isRecurring = event['isRecurring'] as bool? ?? false;
+      _recurrenceType = event['recurrenceType']?.toString() ?? 'none';
+    }
+  }
+
+  @override
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
@@ -935,8 +986,10 @@ class _AddEventDialogState extends State<_AddEventDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final isEditing = widget.existingEvent != null;
+
     return AlertDialog(
-      title: const Text('Add New Event'),
+      title: Text(isEditing ? 'Edit Event' : 'Add New Event'),
       content: SizedBox(
         width: double.maxFinite,
         child: Form(
@@ -1150,7 +1203,8 @@ class _AddEventDialogState extends State<_AddEventDialog> {
       );
 
       final event = {
-        'id': DateTime.now().millisecondsSinceEpoch.toString(),
+        'id': widget.existingEvent?['id'] ??
+            DateTime.now().millisecondsSinceEpoch.toString(),
         'title': _titleController.text,
         'description': _descriptionController.text,
         'type': _selectedType,
@@ -1159,7 +1213,8 @@ class _AddEventDialogState extends State<_AddEventDialog> {
         'location': _locationController.text,
         'isRecurring': _isRecurring,
         'recurrenceType': _recurrenceType,
-        'createdAt': DateTime.now(),
+        'createdAt': widget.existingEvent?['createdAt'] ?? DateTime.now(),
+        'updatedAt': DateTime.now(),
       };
 
       widget.onEventAdded(event);
@@ -1167,7 +1222,11 @@ class _AddEventDialogState extends State<_AddEventDialog> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Event "${_titleController.text}" added successfully!'),
+          content: Text(
+            widget.existingEvent != null
+                ? 'Event "${_titleController.text}" updated successfully!'
+                : 'Event "${_titleController.text}" added successfully!',
+          ),
           backgroundColor: AppTheme.successColor,
         ),
       );
