@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:hive/hive.dart';
 import 'dart:math' as math;
 import '../utils/logger.dart';
 
@@ -8,38 +7,9 @@ import '../utils/logger.dart';
 ///
 /// Provides real statistical analysis and comparison with peers
 /// No mock data - all calculations based on real Firestore data
-/// Enhanced with caching for improved performance
 class PeerAnalyticsService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
-
-  // Cache for analytics results
-  Box? _cacheBox;
-  static const String _cacheBoxName = 'peer_analytics_cache';
-  static const Duration _cacheExpiry = Duration(hours: 1); // Cache for 1 hour
-
-  // In-memory cache for frequently accessed data
-  final Map<String, _CachedData> _memoryCache = {};
-
-  /// Initialize the service with caching
-  Future<void> initialize() async {
-    try {
-      _cacheBox = await Hive.openBox(_cacheBoxName);
-      Logger.info('✅ PeerAnalyticsService cache initialized');
-    } catch (e) {
-      Logger.error(
-          '⚠️ Failed to open analytics cache, caching disabled', null, e);
-    }
-  }
-
-  /// Clear all cached analytics data
-  Future<void> clearCache() async {
-    _memoryCache.clear();
-    if (_cacheBox != null) {
-      await _cacheBox!.clear();
-      Logger.info('✅ Analytics cache cleared');
-    }
-  }
 
   /// Calculate user's percentile rank for a specific metric
   Future<double> calculatePercentile({
@@ -655,136 +625,5 @@ class PeerAnalyticsService {
         'totalXP': 0,
       };
     }
-  }
-
-  /// Get cached data or compute if expired/missing
-  Future<T> _getCached<T>(
-    String key,
-    Future<T> Function() compute, {
-    bool useMemoryCache = true,
-  }) async {
-    // Check memory cache first
-    if (useMemoryCache && _memoryCache.containsKey(key)) {
-      final cached = _memoryCache[key]!;
-      if (!cached.isExpired) {
-        Logger.info('✅ Memory cache hit: $key');
-        return cached.data as T;
-      } else {
-        _memoryCache.remove(key);
-      }
-    }
-
-    // Check persistent cache
-    if (_cacheBox != null) {
-      final cachedJson = _cacheBox!.get(key);
-      if (cachedJson != null) {
-        try {
-          final cached = _CachedData.fromJson(cachedJson as Map);
-          if (!cached.isExpired) {
-            Logger.info('✅ Persistent cache hit: $key');
-            // Update memory cache
-            if (useMemoryCache) {
-              _memoryCache[key] = cached;
-            }
-            return cached.data as T;
-          }
-        } catch (e) {
-          Logger.error('Cache parse error for $key', null, e);
-        }
-      }
-    }
-
-    // Compute fresh data
-    Logger.info('⚙️ Computing fresh data for: $key');
-    final result = await compute();
-
-    // Cache the result
-    final cached = _CachedData(
-      data: result,
-      cachedAt: DateTime.now(),
-    );
-
-    // Store in memory cache
-    if (useMemoryCache) {
-      _memoryCache[key] = cached;
-    }
-
-    // Store in persistent cache
-    if (_cacheBox != null) {
-      try {
-        await _cacheBox!.put(key, cached.toJson());
-      } catch (e) {
-        Logger.error('Failed to cache $key', null, e);
-      }
-    }
-
-    return result;
-  }
-
-  /// Invalidate cache for a specific key or pattern
-  Future<void> invalidateCache({String? key, String? pattern}) async {
-    if (key != null) {
-      _memoryCache.remove(key);
-      if (_cacheBox != null) {
-        await _cacheBox!.delete(key);
-      }
-      Logger.info('✅ Cache invalidated: $key');
-    } else if (pattern != null) {
-      // Remove all keys matching pattern
-      final memoryKeysToRemove =
-          _memoryCache.keys.where((k) => k.contains(pattern)).toList();
-      for (final k in memoryKeysToRemove) {
-        _memoryCache.remove(k);
-      }
-
-      if (_cacheBox != null) {
-        final persistentKeysToRemove = _cacheBox!.keys
-            .where((k) => k.toString().contains(pattern))
-            .toList();
-        for (final k in persistentKeysToRemove) {
-          await _cacheBox!.delete(k);
-        }
-      }
-
-      Logger.info('✅ Cache invalidated with pattern: $pattern');
-    }
-  }
-
-  /// Get cache statistics
-  Map<String, dynamic> getCacheStats() {
-    return {
-      'memoryEntries': _memoryCache.length,
-      'persistentEntries': _cacheBox?.length ?? 0,
-      'cacheEnabled': _cacheBox != null,
-      'expiryDuration': _cacheExpiry.inMinutes,
-    };
-  }
-}
-
-/// Cached data with expiry
-class _CachedData {
-  final dynamic data;
-  final DateTime cachedAt;
-
-  _CachedData({
-    required this.data,
-    required this.cachedAt,
-  });
-
-  bool get isExpired {
-    return DateTime.now().difference(cachedAt) >
-        PeerAnalyticsService._cacheExpiry;
-  }
-
-  Map<String, dynamic> toJson() => {
-        'data': data,
-        'cachedAt': cachedAt.toIso8601String(),
-      };
-
-  factory _CachedData.fromJson(Map json) {
-    return _CachedData(
-      data: json['data'],
-      cachedAt: DateTime.parse(json['cachedAt'] as String),
-    );
   }
 }
