@@ -2,8 +2,13 @@ import 'dart:io';
 import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:path/path.dart' as path;
+import 'package:hive/hive.dart';
+import 'package:crypto/crypto.dart';
 import '../config/environment_config.dart';
 import '../utils/logger.dart';
+
+/// Document processing progress callback
+typedef ProgressCallback = void Function(double progress, String message);
 
 /// Document types supported for upload and processing
 enum DocumentType {
@@ -76,6 +81,14 @@ class DocumentUploadService {
   // API clients
   late final Dio _dio;
 
+  // Cache for processed documents
+  Box<String>? _cacheBox;
+  static const String _cacheBoxName = 'document_cache';
+
+  // Retry configuration
+  static const int _maxRetries = 3;
+  static const Duration _retryDelay = Duration(seconds: 2);
+
   // API endpoints
   static const String _pdfCoBaseUrl = 'https://api.pdf.co/v1';
   static const String _cloudConvertBaseUrl = 'https://api.cloudconvert.com/v2';
@@ -100,6 +113,14 @@ class DocumentUploadService {
         'Content-Type': 'application/json',
       },
     ));
+
+    // Initialize cache
+    try {
+      _cacheBox = await Hive.openBox<String>(_cacheBoxName);
+      Logger.info('✅ Document cache initialized');
+    } catch (e) {
+      Logger.error('⚠️ Failed to open cache box, caching disabled', null, e);
+    }
 
     _isInitialized = true;
     Logger.info('✅ DocumentUploadService initialized');
@@ -138,7 +159,17 @@ class DocumentUploadService {
   }
 
   /// Process a document (upload and extract text)
-  Future<ProcessedDocument> processDocument(File file) async {
+  ///
+  /// [file] - The document file to process
+  /// [onProgress] - Optional callback for progress updates
+  /// [useCache] - Whether to use cached results (default: true)
+  /// [forceOCR] - Force OCR even if text extraction works (for scanned PDFs)
+  Future<ProcessedDocument> processDocument(
+    File file, {
+    ProgressCallback? onProgress,
+    bool useCache = true,
+    bool forceOCR = false,
+  }) async {
     if (!_isInitialized) {
       await initialize();
     }
@@ -147,10 +178,25 @@ class DocumentUploadService {
     final docType = getDocumentType(fileName);
 
     Logger.info('📄 Processing document: $fileName (type: ${docType.name})');
+    onProgress?.call(0.1, 'Validating file...');
+
+    // Check cache first
+    if (useCache && _cacheBox != null) {
+      final cacheKey = await _getCacheKey(file);
+      final cachedJson = _cacheBox!.get(cacheKey);
+
+      if (cachedJson != null) {
+        Logger.info('✅ Using cached result for: $fileName');
+        onProgress?.call(1.0, 'Loaded from cache');
+        return ProcessedDocument.fromJson(jsonDecode(cachedJson));
+      }
+    }
 
     try {
       String extractedText;
       int pageCount = 1;
+
+      onProgress?.call(0.2, 'Processing document...');
 
       switch (docType) {
         case DocumentType.pdf:
@@ -159,9 +205,34 @@ class DocumentUploadService {
                 'PDF extraction not available. PDF_CO_API_KEY not configured. '
                 'Get your API key from https://app.pdf.co/api-keys');
           }
-          final pdfResult = await _extractTextFromPdf(file);
-          extractedText = pdfResult['text'] as String;
-          pageCount = pdfResult['pageCount'] as int;
+
+          onProgress?.call(0.3, 'Extracting text from PDF...');
+
+          // Try standard text extraction first
+          Map<String, dynamic> pdfResult;
+          try {
+            pdfResult = await _extractTextFromPdfWithRetry(file,
+                onProgress: onProgress);
+            extractedText = pdfResult['text'] as String;
+            pageCount = pdfResult['pageCount'] as int;
+
+            // If text is very short or empty, might be scanned - try OCR
+            if (forceOCR || extractedText.trim().length < 100) {
+              Logger.info('⚠️ Low text content detected, attempting OCR...');
+              onProgress?.call(0.5, 'Running OCR (this may take a while)...');
+              pdfResult =
+                  await _extractTextWithOCR(file, onProgress: onProgress);
+              extractedText = pdfResult['text'] as String;
+              pageCount = pdfResult['pageCount'] as int;
+            }
+          } catch (e) {
+            Logger.error(
+                '❌ Standard extraction failed, trying OCR...', null, e);
+            onProgress?.call(0.5, 'Trying OCR extraction...');
+            pdfResult = await _extractTextWithOCR(file, onProgress: onProgress);
+            extractedText = pdfResult['text'] as String;
+            pageCount = pdfResult['pageCount'] as int;
+          }
           break;
 
         case DocumentType.docx:
@@ -171,14 +242,29 @@ class DocumentUploadService {
                 'DOCX conversion not available. CLOUDCONVERT_API_KEY not configured. '
                 'Get your API key from https://cloudconvert.com/dashboard/api/v2/keys');
           }
+
+          onProgress?.call(0.3, 'Converting DOCX to PDF...');
+
           // Convert to PDF first, then extract text
-          final convertedPdf = await _convertDocxToPdf(file);
-          final pdfResult = await _extractTextFromPdf(convertedPdf);
+          final convertedPdf =
+              await _convertDocxToPdfWithRetry(file, onProgress: onProgress);
+
+          onProgress?.call(0.7, 'Extracting text from converted PDF...');
+          final pdfResult = await _extractTextFromPdfWithRetry(convertedPdf,
+              onProgress: onProgress);
           extractedText = pdfResult['text'] as String;
           pageCount = pdfResult['pageCount'] as int;
+
+          // Clean up temp file
+          try {
+            await convertedPdf.delete();
+          } catch (e) {
+            Logger.error('Failed to delete temp file', null, e);
+          }
           break;
 
         case DocumentType.txt:
+          onProgress?.call(0.5, 'Reading text file...');
           extractedText = await file.readAsString();
           pageCount = 1;
           break;
@@ -192,6 +278,8 @@ class DocumentUploadService {
           throw Exception(
               'Unsupported file type. Supported: PDF, DOCX, DOC, TXT');
       }
+
+      onProgress?.call(0.8, 'Analyzing document...');
 
       // Process extracted text
       final wordCount = _countWords(extractedText);
@@ -209,6 +297,19 @@ class DocumentUploadService {
         processedAt: DateTime.now(),
       );
 
+      // Cache the result
+      if (_cacheBox != null) {
+        try {
+          final cacheKey = await _getCacheKey(file);
+          await _cacheBox!.put(cacheKey, jsonEncode(result.toJson()));
+          Logger.info('✅ Document cached successfully');
+        } catch (e) {
+          Logger.error('Failed to cache document', null, e);
+        }
+      }
+
+      onProgress?.call(1.0, 'Processing complete!');
+
       Logger.info('✅ Document processed successfully:');
       Logger.info('   Pages: $pageCount');
       Logger.info('   Words: $wordCount');
@@ -218,8 +319,158 @@ class DocumentUploadService {
     } catch (e, stackTrace) {
       Logger.error(
           '❌ Failed to process document: $fileName', null, e, stackTrace);
+      onProgress?.call(0.0, 'Error: ${e.toString()}');
       rethrow;
     }
+  }
+
+  /// Generate cache key for a file based on its content hash
+  Future<String> _getCacheKey(File file) async {
+    final bytes = await file.readAsBytes();
+    final hash = sha256.convert(bytes);
+    return hash.toString();
+  }
+
+  /// Clear document cache
+  Future<void> clearCache() async {
+    if (_cacheBox != null) {
+      await _cacheBox!.clear();
+      Logger.info('✅ Document cache cleared');
+    }
+  }
+
+  /// Extract text from PDF with retry logic
+  Future<Map<String, dynamic>> _extractTextFromPdfWithRetry(
+    File pdfFile, {
+    ProgressCallback? onProgress,
+  }) async {
+    Exception? lastError;
+
+    for (int attempt = 1; attempt <= _maxRetries; attempt++) {
+      try {
+        return await _extractTextFromPdf(pdfFile);
+      } catch (e) {
+        lastError = e as Exception;
+        Logger.error('⚠️ PDF extraction attempt $attempt failed', null, e);
+
+        if (attempt < _maxRetries) {
+          onProgress?.call(
+            0.3 + (attempt * 0.1),
+            'Retrying... (attempt ${attempt + 1}/$_maxRetries)',
+          );
+          await Future.delayed(_retryDelay * attempt); // Exponential backoff
+        }
+      }
+    }
+
+    throw lastError ??
+        Exception('PDF extraction failed after $_maxRetries attempts');
+  }
+
+  /// Extract text from scanned PDF using OCR (PDF.co)
+  Future<Map<String, dynamic>> _extractTextWithOCR(
+    File pdfFile, {
+    ProgressCallback? onProgress,
+  }) async {
+    Logger.info('🔄 Extracting text from scanned PDF using OCR...');
+
+    try {
+      // Read file as bytes
+      final bytes = await pdfFile.readAsBytes();
+      final base64Pdf = base64Encode(bytes);
+
+      onProgress?.call(0.55, 'Uploading for OCR processing...');
+
+      // Call PDF.co OCR API
+      final response = await _dio.post(
+        '$_pdfCoBaseUrl/pdf/makesearchable',
+        options: Options(
+          headers: {
+            'x-api-key': _pdfCoApiKey,
+          },
+        ),
+        data: {
+          'file': 'data:application/pdf;base64,$base64Pdf',
+          'async': false,
+          'encrypt': false,
+          'language': 'English', // Can be made configurable
+        },
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('PDF.co OCR API error: ${response.statusCode}');
+      }
+
+      final result = response.data as Map<String, dynamic>;
+
+      if (result['error'] == true) {
+        throw Exception('PDF.co OCR error: ${result['message']}');
+      }
+
+      onProgress?.call(0.75, 'Downloading OCR result...');
+
+      // Download the searchable PDF
+      final ocrPdfUrl = result['url'] as String;
+      final ocrPdfResponse = await _dio.get(
+        ocrPdfUrl,
+        options: Options(responseType: ResponseType.bytes),
+      );
+
+      // Save OCR PDF to temp file
+      final tempDir = Directory.systemTemp;
+      final tempOcrPath = path.join(
+        tempDir.path,
+        'ocr_${DateTime.now().millisecondsSinceEpoch}.pdf',
+      );
+      final tempOcrFile = File(tempOcrPath);
+      await tempOcrFile.writeAsBytes(ocrPdfResponse.data as List<int>);
+
+      onProgress?.call(0.85, 'Extracting text from OCR result...');
+
+      // Now extract text from the searchable PDF
+      final textResult = await _extractTextFromPdf(tempOcrFile);
+
+      // Clean up temp file
+      try {
+        await tempOcrFile.delete();
+      } catch (e) {
+        Logger.error('Failed to delete temp OCR file', null, e);
+      }
+
+      Logger.info('✅ OCR extraction successful');
+      return textResult;
+    } catch (e) {
+      Logger.error('❌ OCR extraction failed', null, e);
+      rethrow;
+    }
+  }
+
+  /// Convert DOCX to PDF with retry logic and progress tracking
+  Future<File> _convertDocxToPdfWithRetry(
+    File docxFile, {
+    ProgressCallback? onProgress,
+  }) async {
+    Exception? lastError;
+
+    for (int attempt = 1; attempt <= _maxRetries; attempt++) {
+      try {
+        return await _convertDocxToPdf(docxFile, onProgress: onProgress);
+      } catch (e) {
+        lastError = e as Exception;
+        Logger.error('⚠️ DOCX conversion attempt $attempt failed', null, e);
+
+        if (attempt < _maxRetries) {
+          onProgress?.call(
+            0.3 + (attempt * 0.1),
+            'Retrying conversion... (attempt ${attempt + 1}/$_maxRetries)',
+          );
+          await Future.delayed(_retryDelay * attempt);
+        }
+      }
+    }
+
+    throw lastError ??
+        Exception('DOCX conversion failed after $_maxRetries attempts');
   }
 
   /// Extract text from PDF using PDF.co API
@@ -271,10 +522,31 @@ class DocumentUploadService {
   }
 
   /// Convert DOCX to PDF using CloudConvert API
-  Future<File> _convertDocxToPdf(File docxFile) async {
+  Future<File> _convertDocxToPdf(
+    File docxFile, {
+    ProgressCallback? onProgress,
+  }) async {
     Logger.info('🔄 Converting DOCX to PDF using CloudConvert...');
 
+    // Validate file format before conversion
+    final fileName = path.basename(docxFile.path);
+    final ext = path.extension(fileName).toLowerCase();
+    if (ext != '.docx' && ext != '.doc') {
+      throw Exception(
+          'Invalid file format for conversion: $ext. Expected .docx or .doc');
+    }
+
+    // Check file size (CloudConvert has limits)
+    final fileSizeBytes = docxFile.lengthSync();
+    final fileSizeMB = fileSizeBytes / (1024 * 1024);
+    if (fileSizeMB > 100) {
+      throw Exception(
+          'File too large for conversion: ${fileSizeMB.toStringAsFixed(1)}MB (max: 100MB)');
+    }
+
     try {
+      onProgress?.call(0.35, 'Creating conversion job...');
+
       // Step 1: Create a job
       final createJobResponse = await _dio.post(
         '$_cloudConvertBaseUrl/jobs',
@@ -292,6 +564,8 @@ class DocumentUploadService {
               'operation': 'convert',
               'input': 'upload-docx',
               'output_format': 'pdf',
+              'engine': 'office', // Use office engine for better quality
+              'pdf_a': false,
             },
             'export-pdf': {
               'operation': 'export/url',
@@ -306,6 +580,8 @@ class DocumentUploadService {
         (task) => task['name'] == 'upload-docx',
       );
 
+      onProgress?.call(0.4, 'Uploading document...');
+
       // Step 2: Upload the DOCX file
       final uploadUrl = uploadTask['result']['form']['url'] as String;
       final uploadParameters =
@@ -318,7 +594,9 @@ class DocumentUploadService {
 
       await _dio.post(uploadUrl, data: formData);
 
-      // Step 3: Wait for conversion to complete
+      onProgress?.call(0.5, 'Converting to PDF...');
+
+      // Step 3: Wait for conversion to complete with progress updates
       String jobId = jobData['id'] as String;
       Map<String, dynamic>? completedJob;
 
@@ -338,18 +616,39 @@ class DocumentUploadService {
         completedJob = statusResponse.data['data'] as Map<String, dynamic>;
         final status = completedJob['status'] as String;
 
-        if (status == 'finished') break;
-        if (status == 'error') {
-          throw Exception('CloudConvert job failed');
+        // Update progress based on job status
+        if (status == 'processing') {
+          final progress =
+              0.5 + (i * 0.01); // Gradually increase from 0.5 to 0.8
+          onProgress?.call(progress, 'Converting... ${i * 2}s');
+        } else if (status == 'finished') {
+          onProgress?.call(0.8, 'Conversion complete, downloading...');
+          break;
+        } else if (status == 'error') {
+          final errorMessage =
+              completedJob['message'] as String? ?? 'Unknown error';
+          throw Exception('CloudConvert job failed: $errorMessage');
         }
       }
 
+      if (completedJob == null || completedJob['status'] != 'finished') {
+        throw Exception('CloudConvert job timeout - conversion took too long');
+      }
+
       // Step 4: Download the converted PDF
-      final exportTask = (completedJob!['tasks'] as List).firstWhere(
+      final exportTask = (completedJob['tasks'] as List).firstWhere(
         (task) => task['name'] == 'export-pdf',
       );
 
+      if (exportTask['result'] == null ||
+          exportTask['result']['files'] == null) {
+        throw Exception('No output file in conversion result');
+      }
+
       final pdfUrl = exportTask['result']['files'][0]['url'] as String;
+
+      onProgress?.call(0.85, 'Downloading converted PDF...');
+
       final pdfResponse = await _dio.get(
         pdfUrl,
         options: Options(responseType: ResponseType.bytes),
