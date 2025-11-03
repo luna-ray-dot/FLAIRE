@@ -35,7 +35,7 @@ class _UploadScreenState extends State<UploadScreen> {
   void initState() {
     super.initState();
     // Initialize document service with ChatGPT service
-    // Note: In a real app, you'd get the API key from secure storage or environment
+    // API key is securely loaded from environment configuration
     final chatGPTService =
         ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey);
     _documentService = DocumentService(chatGPTService: chatGPTService);

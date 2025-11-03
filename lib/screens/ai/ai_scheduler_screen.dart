@@ -488,7 +488,7 @@ class _AISchedulerScreenState extends State<AISchedulerScreen> {
   }
 
   Widget _buildWeeklyChart(Color primaryColor) {
-    // Sample data - replace with actual schedule data
+    // Extract actual schedule data from AI-generated weekly schedule
     final schedule = weeklySchedule?['schedule'] as Map<String, dynamic>? ?? {};
     final days = [
       'monday',

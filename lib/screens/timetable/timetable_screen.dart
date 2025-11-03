@@ -232,26 +232,53 @@ class _TimetableScreenState extends State<TimetableScreen>
     final events = provider.getEventsForDayAndHour(day, hour);
 
     if (events.isEmpty) {
-      return Container();
+      return GestureDetector(
+        onTap: () => _showAddEventDialog(),
+        child: Container(
+          margin: const EdgeInsets.all(1),
+          decoration: BoxDecoration(
+            color: Colors.grey.withValues(alpha: 0.05),
+            borderRadius: BorderRadius.circular(4),
+            border: Border.all(
+              color: Colors.grey.withValues(alpha: 0.2),
+              style: BorderStyle.solid,
+            ),
+          ),
+          child: Center(
+            child: Icon(
+              Icons.add,
+              size: 14,
+              color: Colors.grey.withValues(alpha: 0.4),
+            ),
+          ),
+        ),
+      );
     }
 
-    return Container(
-      margin: const EdgeInsets.all(1),
-      decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
-      ),
-      child: Center(
-        child: Text(
-          (events.first['title'] ?? '').toString(),
-          style: const TextStyle(
-            fontSize: 10,
-            fontWeight: FontWeight.bold,
+    return GestureDetector(
+      onTap: () {
+        // Show event details or edit dialog
+        _showEventDetails(events.first);
+      },
+      child: Container(
+        margin: const EdgeInsets.all(1),
+        decoration: BoxDecoration(
+          color: AppTheme.primaryColor.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(4),
+          border:
+              Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.3)),
+        ),
+        child: Center(
+          child: Text(
+            (events.first['title'] ?? '').toString(),
+            style: const TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.bold,
+            ),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
           ),
-          textAlign: TextAlign.center,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
         ),
       ),
     );
@@ -805,6 +832,62 @@ class _TimetableScreenState extends State<TimetableScreen>
         onEventAdded: (event) {
           context.read<TimetableProvider>().addEvent(event);
         },
+      ),
+    );
+  }
+
+  void _showEventDetails(Map<String, dynamic> event) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(event['title']?.toString() ?? 'Event Details'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (event['description'] != null) ...[
+              const Text('Description:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(event['description'].toString()),
+              const SizedBox(height: 12),
+            ],
+            if (event['location'] != null) ...[
+              const Text('Location:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(event['location'].toString()),
+              const SizedBox(height: 12),
+            ],
+            if (event['date'] != null) ...[
+              const Text('Date:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text(event['date'].toString()),
+              const SizedBox(height: 12),
+            ],
+            if (event['startTime'] != null && event['endTime'] != null) ...[
+              const Text('Time:',
+                  style: TextStyle(fontWeight: FontWeight.bold)),
+              const SizedBox(height: 4),
+              Text('${event['startTime']} - ${event['endTime']}'),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              // TODO: Implement edit functionality
+              _showAddEventDialog();
+            },
+            child: const Text('Edit'),
+          ),
+        ],
       ),
     );
   }
