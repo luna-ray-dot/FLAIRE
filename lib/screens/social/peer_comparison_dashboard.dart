@@ -4,6 +4,7 @@ import 'package:fl_chart/fl_chart.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/competitive_leaderboard_service.dart';
 import '../../services/advanced_analytics_service.dart';
+import '../../services/peer_analytics_service.dart';
 
 /// Peer Comparison Dashboard
 ///
@@ -27,12 +28,14 @@ class _PeerComparisonDashboardState extends State<PeerComparisonDashboard>
   final CompetitiveLeaderboardService _leaderboardService =
       CompetitiveLeaderboardService();
   final AdvancedAnalyticsService _analyticsService = AdvancedAnalyticsService();
+  final PeerAnalyticsService _peerAnalyticsService = PeerAnalyticsService();
 
   late TabController _tabController;
   bool _isLoading = true;
   Map<String, dynamic> _userRank = {};
   Map<String, dynamic> _userMetrics = {};
   List<Map<String, dynamic>> _leaderboard = [];
+  Map<String, double> _percentiles = {}; // PRODUCTION: Real percentiles
   String _selectedPeriod = 'all_time';
   String _selectedMetric = 'totalXP';
 
@@ -56,7 +59,7 @@ class _PeerComparisonDashboardState extends State<PeerComparisonDashboard>
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final userId = authProvider.user?.id ?? '';
 
-      // Load user rank and metrics in parallel
+      // PRODUCTION: Load real data including percentiles
       final results = await Future.wait([
         _leaderboardService.getUserRank(
           userId: userId,
@@ -67,12 +70,16 @@ class _PeerComparisonDashboardState extends State<PeerComparisonDashboard>
           period: _selectedPeriod,
           limit: 100,
         ),
+        _peerAnalyticsService
+            .calculateAllPercentiles(), // NEW: Real percentiles
       ]);
 
       setState(() {
         _userRank = results[0] as Map<String, dynamic>;
         _userMetrics = results[1] as Map<String, dynamic>;
         _leaderboard = results[2] as List<Map<String, dynamic>>;
+        _percentiles =
+            results[3] as Map<String, double>; // Store real percentiles
         _isLoading = false;
       });
     } catch (e) {
@@ -377,14 +384,17 @@ class _PeerComparisonDashboardState extends State<PeerComparisonDashboard>
   }
 
   Widget _buildPercentileBreakdown() {
-    // Mock percentile data - would come from actual calculations
-    final percentiles = {
-      'Study Time': 78.0,
-      'Accuracy': 85.0,
-      'Battle Wins': 62.0,
-      'Consistency': 91.0,
-      'Total XP': _userRank['percentile'] ?? 75.0,
-    };
+    // PRODUCTION: Use real percentiles from PeerAnalyticsService
+    // Falls back to default values if percentiles haven't loaded yet
+    final percentiles = _percentiles.isNotEmpty
+        ? _percentiles
+        : {
+            'Study Time': 50.0,
+            'Accuracy': 50.0,
+            'Battle Wins': 50.0,
+            'Consistency': 50.0,
+            'Total XP': _userRank['percentile'] ?? 50.0,
+          };
 
     return Card(
       elevation: 2,

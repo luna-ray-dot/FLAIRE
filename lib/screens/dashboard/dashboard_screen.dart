@@ -24,8 +24,9 @@ import '../../widgets/dashboard/ai_study_plan_card_simple.dart';
 import '../../widgets/dashboard/interventions_alert_card.dart';
 import '../../widgets/dashboard/performance_charts_card.dart';
 import '../../widgets/dashboard/ceat_quick_access_card.dart';
-import '../../services/subscription_management_service.dart';
-import '../../models/subscription_models.dart';
+// import '../../services/subscription_service.dart'; // COMMENTED: For testing mode
+import '../../config/payment_config.dart';
+// import '../../models/subscription_models.dart'; // COMMENTED: For testing mode
 import '../pricing_page.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
@@ -39,8 +40,8 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  final _subscriptionService = SubscriptionManagementService();
-  UserSubscription? _subscription; // Used for subscription state tracking
+  // final _subscriptionService = SubscriptionService(); // COMMENTED: For testing mode
+  // UserSubscription? _subscription; // Used for subscription state tracking
   bool _isCheckingSubscription = true;
   bool _showTrialBanner = false;
   int _trialDaysRemaining = 0;
@@ -162,6 +163,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     ]);
   }
 
+  /* COMMENTED: For testing mode - subscription dialogs disabled
   void _showTrialWelcomeDialog() {
     showDialog(
       context: context,
@@ -252,6 +254,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+  */ // END COMMENTED subscription dialogs (except _showPricingPage which is still used)
 
   void _showPricingPage() {
     final user = firebase_auth.FirebaseAuth.instance.currentUser!;
@@ -268,19 +271,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
       // Recheck subscription after returning
       _initializeSubscription();
     });
-  }
-
-  Widget _bulletPoint(String text) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 8, bottom: 4),
-      child: Row(
-        children: [
-          const Icon(Icons.check_circle, size: 16, color: Colors.green),
-          const SizedBox(width: 8),
-          Expanded(child: Text(text)),
-        ],
-      ),
-    );
   }
 
   @override
@@ -461,6 +451,61 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                     foregroundColor: Colors.orange.shade700,
                                   ),
                                   child: const Text('Upgrade'),
+                                ),
+                              ],
+                            ),
+                          ),
+
+                        // Testing Mode Banner
+                        if (!PaymentConfig.isPaymentsEnabled)
+                          Container(
+                            margin: const EdgeInsets.only(
+                                bottom: AppTheme.spacingM),
+                            padding: const EdgeInsets.all(16),
+                            decoration: BoxDecoration(
+                              gradient: LinearGradient(
+                                colors: [
+                                  Colors.deepOrange.shade600,
+                                  Colors.orange.shade500,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(12),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.orange.withValues(alpha: 0.3),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.science_outlined,
+                                    color: Colors.white, size: 32),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: const [
+                                      Text(
+                                        '🧪 TESTING MODE',
+                                        style: TextStyle(
+                                          color: Colors.white,
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
+                                      ),
+                                      SizedBox(height: 4),
+                                      Text(
+                                        'No payments required • Free premium access for testing',
+                                        style: TextStyle(
+                                          color: Colors.white70,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ],
                             ),

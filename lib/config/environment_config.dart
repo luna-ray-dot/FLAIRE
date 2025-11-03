@@ -171,6 +171,22 @@ class EnvironmentConfig {
     return de;
   }
 
+  /// PDF.co API Key (optional - PDF text extraction)
+  static String? get pdfCoApiKey {
+    final apiKey = const String.fromEnvironment('PDF_CO_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['PDF_CO_API_KEY'] ?? '';
+    return de.isEmpty ? null : de;
+  }
+
+  /// CloudConvert API Key (optional - document conversion)
+  static String? get cloudConvertApiKey {
+    final apiKey = const String.fromEnvironment('CLOUDCONVERT_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['CLOUDCONVERT_API_KEY'] ?? '';
+    return de.isEmpty ? null : de;
+  }
+
   // Security Configuration
   static String get encryptionKey {
     final key = const String.fromEnvironment('ENCRYPTION_KEY');

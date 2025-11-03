@@ -61,32 +61,32 @@ class _VirtualEconomyScreenState extends State<VirtualEconomyScreen> {
       ),
       body: Column(
         children: [
-            // Frosted info banner (uses dart:ui ImageFilter.blur)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
+          // Frosted info banner (uses dart:ui ImageFilter.blur)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.24),
                   ),
-                  child: Text(
-                    'Track your progress and explore features.',
-                    style: glassTextStyle(
-                      ResponsiveTypography.body1(context),
-                      color: Colors.white,
-                    ),
+                ),
+                child: Text(
+                  'Track your progress and explore features.',
+                  style: glassTextStyle(
+                    ResponsiveTypography.body1(context),
+                    color: Colors.white,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
 
           _buildWalletSummary(),
           _buildSearchAndFilters(),
@@ -377,8 +377,8 @@ class _VirtualEconomyScreenState extends State<VirtualEconomyScreen> {
                               vertical: 4,
                             ),
                             decoration: BoxDecoration(
-                              color:
-                                  _getItemColor(item.category).withValues(alpha: 0.1),
+                              color: _getItemColor(item.category)
+                                  .withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Text(
@@ -426,7 +426,10 @@ class _VirtualEconomyScreenState extends State<VirtualEconomyScreen> {
                           size: 20,
                         ),
                         const SizedBox(width: 4),
-                        Text('${item.price}', style: ResponsiveTypography.headline2(context).copyWith(fontWeight: FontWeight.bold),
+                        Text(
+                          '${item.price}',
+                          style: ResponsiveTypography.headline2(context)
+                              .copyWith(fontWeight: FontWeight.bold),
                         ),
                       ],
                     ),
@@ -435,10 +438,9 @@ class _VirtualEconomyScreenState extends State<VirtualEconomyScreen> {
                       onPressed:
                           _isOwned(item) ? null : () => _purchaseItem(item),
                       style: ElevatedButton.styleFrom(
-                        backgroundColor: _isOwned(item)
-                            ? Colors.grey
-                            : Theme.of(context).primaryColor
-                      ),
+                          backgroundColor: _isOwned(item)
+                              ? Colors.grey
+                              : Theme.of(context).primaryColor),
                       child: Text(
                         _isOwned(item) ? 'Owned' : 'Buy',
                       ),
@@ -638,7 +640,7 @@ class _VirtualEconomyScreenState extends State<VirtualEconomyScreen> {
 
     if (confirmed ?? false) {
       try {
-        await service.purchaseItem(item);
+        await service.purchaseItem(item.id, item.price);
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(

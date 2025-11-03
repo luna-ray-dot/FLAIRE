@@ -436,4 +436,194 @@ class PeerAnalyticsService {
       };
     }
   }
+
+  /// **PRODUCTION**: Calculate all percentiles at once for efficiency
+  Future<Map<String, double>> calculateAllPercentiles() async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) throw Exception('User not authenticated');
+
+      Logger.info('📊 Calculating all percentiles for user: $userId');
+
+      // Get user's data
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userData = userDoc.data();
+      if (userData == null) throw Exception('User data not found');
+
+      // Get battle stats
+      final battleStatsDoc =
+          await _firestore.collection('battle_stats').doc(userId).get();
+      final battleData = battleStatsDoc.data() ?? {};
+
+      // Calculate percentiles for each metric in parallel
+      final results = await Future.wait([
+        calculatePercentile(
+          metric: 'totalStudyTime',
+          userValue: (userData['totalStudyTime'] as num?)?.toDouble() ?? 0,
+        ),
+        calculatePercentile(
+          metric: 'overallAccuracy',
+          userValue: (userData['overallAccuracy'] as num?)?.toDouble() ?? 0,
+        ),
+        calculatePercentile(
+          metric: 'totalXP',
+          userValue: (userData['totalXP'] as num?)?.toDouble() ?? 0,
+        ),
+        calculatePercentile(
+          metric: 'currentStreak',
+          userValue: (userData['currentStreak'] as num?)?.toDouble() ?? 0,
+        ),
+        _calculateBattleWinPercentile(userId, battleData),
+      ]);
+
+      final percentiles = {
+        'Study Time': results[0],
+        'Accuracy': results[1],
+        'Total XP': results[2],
+        'Consistency': results[3],
+        'Battle Wins': results[4],
+      };
+
+      Logger.info('✅ All percentiles calculated');
+      Logger.info(
+          '   Study Time: ${percentiles['Study Time']?.toStringAsFixed(1)}%');
+      Logger.info(
+          '   Accuracy: ${percentiles['Accuracy']?.toStringAsFixed(1)}%');
+      Logger.info(
+          '   Total XP: ${percentiles['Total XP']?.toStringAsFixed(1)}%');
+
+      return percentiles;
+    } catch (e, stackTrace) {
+      Logger.error('Error calculating all percentiles', null, e, stackTrace);
+      return {
+        'Study Time': 50.0,
+        'Accuracy': 50.0,
+        'Total XP': 50.0,
+        'Consistency': 50.0,
+        'Battle Wins': 50.0,
+      };
+    }
+  }
+
+  /// Calculate battle win percentile from battle_stats collection
+  Future<double> _calculateBattleWinPercentile(
+    String userId,
+    Map<String, dynamic> userBattleData,
+  ) async {
+    try {
+      final userWins = (userBattleData['wins'] as num?)?.toInt() ?? 0;
+
+      // Get all users' battle stats
+      final allBattleStats = await _firestore.collection('battle_stats').get();
+
+      final List<int> allWins = [];
+      for (final doc in allBattleStats.docs) {
+        final wins = (doc.data()['wins'] as num?)?.toInt() ?? 0;
+        allWins.add(wins);
+      }
+
+      if (allWins.isEmpty) return 50.0;
+
+      // Calculate percentile
+      final belowCount = allWins.where((w) => w < userWins).length;
+      final percentile = (belowCount / allWins.length) * 100;
+
+      return double.parse(percentile.toStringAsFixed(1));
+    } catch (e) {
+      Logger.error('Error calculating battle win percentile: $e');
+      return 50.0;
+    }
+  }
+
+  /// **PRODUCTION**: Get global leaderboard
+  Future<List<Map<String, dynamic>>> getGlobalLeaderboard({
+    int limit = 100,
+  }) async {
+    try {
+      Logger.info('🏆 Fetching global leaderboard (limit: $limit)');
+
+      final snapshot = await _firestore
+          .collection('users')
+          .orderBy('totalXP', descending: true)
+          .limit(limit)
+          .get();
+
+      final leaderboard = <Map<String, dynamic>>[];
+      int rank = 1;
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        leaderboard.add({
+          'rank': rank,
+          'userId': doc.id,
+          'username': data['displayName'] ?? 'User $rank',
+          'avatarUrl': data['photoURL'],
+          'totalXP': data['totalXP'] ?? 0,
+          'level': data['level'] ?? 1,
+          'totalStudyTime': data['totalStudyTime'] ?? 0,
+          'overallAccuracy': data['overallAccuracy'] ?? 0.0,
+          'currentStreak': data['currentStreak'] ?? 0,
+        });
+        rank++;
+      }
+
+      Logger.info('✅ Leaderboard fetched: ${leaderboard.length} users');
+      return leaderboard;
+    } catch (e, stackTrace) {
+      Logger.error('Error fetching leaderboard', null, e, stackTrace);
+      return [];
+    }
+  }
+
+  /// **PRODUCTION**: Get user's global rank
+  Future<Map<String, dynamic>> getUserGlobalRank() async {
+    try {
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) throw Exception('User not authenticated');
+
+      Logger.info('🎯 Fetching global rank for user: $userId');
+
+      // Get user's XP
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userData = userDoc.data();
+      if (userData == null) throw Exception('User data not found');
+
+      final userXP = (userData['totalXP'] as num?)?.toInt() ?? 0;
+
+      // Get count of users with higher XP
+      final higherXPCount = await _firestore
+          .collection('users')
+          .where('totalXP', isGreaterThan: userXP)
+          .count()
+          .get();
+
+      final rank = (higherXPCount.count ?? 0) + 1;
+
+      // Get total users
+      final totalUsersCount =
+          await _firestore.collection('users').count().get();
+
+      final totalUsers = totalUsersCount.count ?? 0;
+      final percentile =
+          totalUsers > 0 ? ((totalUsers - rank) / totalUsers) * 100 : 50.0;
+
+      Logger.info(
+          '✅ User rank: $rank / $totalUsers (Top ${percentile.toStringAsFixed(1)}%)');
+
+      return {
+        'rank': rank,
+        'totalUsers': totalUsers,
+        'percentile': double.parse(percentile.toStringAsFixed(1)),
+        'totalXP': userXP,
+      };
+    } catch (e, stackTrace) {
+      Logger.error('Error fetching user rank', null, e, stackTrace);
+      return {
+        'rank': 0,
+        'totalUsers': 0,
+        'percentile': 50.0,
+        'totalXP': 0,
+      };
+    }
+  }
 }

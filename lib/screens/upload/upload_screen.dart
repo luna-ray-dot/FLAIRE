@@ -10,6 +10,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
 import '../../services/chatgpt_service.dart';
 import '../../services/document_service.dart';
+import '../../config/environment_config.dart';
 import '../../utils/logger.dart';
 import '../../widgets/animations/animated_button.dart';
 import '../../widgets/animations/animated_card.dart';
@@ -40,7 +41,8 @@ class _UploadScreenState extends State<UploadScreen> {
   Future<void> _initializeServices() async {
     try {
       // Initialize ChatGPT service with API key from environment
-      final chatGPTService = ChatGPTService(apiKey: 'your-api-key-here');
+      final chatGPTService =
+          ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey);
       _documentService = DocumentService(chatGPTService: chatGPTService);
     } catch (e) {
       Logger.error('Error initializing services: $e');

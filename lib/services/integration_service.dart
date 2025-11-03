@@ -6,7 +6,7 @@ import '../services/chatgpt_service_v2.dart';
 import 'ai/ai_router.dart';
 import '../services/database_service.dart';
 import '../services/pdf_processing_service.dart';
-import '../services/subscription_management_service.dart';
+import '../services/subscription_service.dart';
 import '../models/student_profile.dart';
 import '../models/course.dart';
 import '../models/flashcard_session.dart';
@@ -41,8 +41,7 @@ class IntegrationService {
   final AnalyticsService _analytics = AnalyticsService();
   final QuestIntegrationService _questIntegration = QuestIntegrationService();
   final XPIntegrationService _xpIntegration = XPIntegrationService();
-  final SubscriptionManagementService _subscriptionService =
-      SubscriptionManagementService();
+  final SubscriptionService _subscriptionService = SubscriptionService();
 
   // Onboarding
   Future<Result<StudentProfile>> completeOnboarding({

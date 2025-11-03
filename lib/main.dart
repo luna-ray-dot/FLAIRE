@@ -7,6 +7,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 
 import 'app.dart';
 import 'config/environment_config.dart';
+import 'config/env_validator.dart';
 import 'config/firebase_config.dart';
 import 'core/error/error_handler.dart';
 import 'core/cache/enhanced_cache_service.dart';
@@ -19,6 +20,7 @@ import 'services/notifications/notification_service.dart'
     as advanced_notifications;
 import 'services/background_notification_scheduler.dart';
 import 'services/journal_service.dart';
+import 'utils/logger.dart';
 
 Future<void> main() async {
   runZonedGuarded<Future<void>>(() async {
@@ -32,7 +34,26 @@ Future<void> main() async {
       // Initialize global error handler
       GlobalErrorHandler().initialize();
 
-      // Validate environment configuration
+      // 🔍 Validate environment configuration (PRODUCTION UPGRADE)
+      final isProduction = EnvironmentConfig.isDevelopment == false;
+      final envValid = await EnvValidator.validateAndPrint(
+        isProduction: isProduction,
+        failOnWarnings: false, // Set to true for strict validation
+      );
+
+      if (!envValid) {
+        Logger.error(
+            '❌ CRITICAL: Environment validation failed. App cannot start.');
+        Logger.error('   Please fix the errors above and restart.');
+        // In production, you might want to show a splash error screen
+        // For now, we'll let it continue to show the error UI
+      }
+
+      // Log environment mode
+      final detectedEnv = EnvValidator.detectEnvironment();
+      Logger.info('🌍 Environment mode: $detectedEnv');
+
+      // Validate environment configuration (legacy)
       EnvironmentConfig.validate(); // can read from dotenv inside
       print('✅ Environment validated');
 

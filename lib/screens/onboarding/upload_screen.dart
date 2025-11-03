@@ -9,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
 import '../../services/chatgpt_service.dart';
 import '../../services/document_service.dart';
+import '../../config/environment_config.dart';
 import '../../widgets/animations/animated_button.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -35,7 +36,8 @@ class _UploadScreenState extends State<UploadScreen> {
     super.initState();
     // Initialize document service with ChatGPT service
     // Note: In a real app, you'd get the API key from secure storage or environment
-    final chatGPTService = ChatGPTService(apiKey: 'your-api-key-here');
+    final chatGPTService =
+        ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey);
     _documentService = DocumentService(chatGPTService: chatGPTService);
   }
 

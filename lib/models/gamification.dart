@@ -683,6 +683,7 @@ class VirtualItem {
     required this.price,
     this.imageUrl,
     this.purchaseCount = 0,
+    this.isAvailable = true,
     DateTime? createdAt,
   }) : createdAt = createdAt ?? DateTime.now();
 
@@ -693,7 +694,48 @@ class VirtualItem {
   final int price;
   final String? imageUrl;
   final int purchaseCount;
+  final bool isAvailable;
   final DateTime createdAt;
+
+  /// Create VirtualItem from Firestore map
+  factory VirtualItem.fromMap(Map<String, dynamic> map) {
+    return VirtualItem(
+      id: map['id'] as String? ?? '',
+      name: map['name'] as String? ?? '',
+      description: map['description'] as String? ?? '',
+      category: map['category'] as String? ?? 'general',
+      price: map['price'] is int
+          ? map['price'] as int
+          : map['price'] is num
+              ? (map['price'] as num).toInt()
+              : 0,
+      imageUrl: map['imageUrl'] as String?,
+      purchaseCount: map['purchaseCount'] is int
+          ? map['purchaseCount'] as int
+          : map['purchaseCount'] is num
+              ? (map['purchaseCount'] as num).toInt()
+              : 0,
+      isAvailable: map['isAvailable'] as bool? ?? true,
+      createdAt: map['createdAt'] != null
+          ? (map['createdAt'] as Timestamp).toDate()
+          : DateTime.now(),
+    );
+  }
+
+  /// Convert VirtualItem to Firestore map
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'description': description,
+      'category': category,
+      'price': price,
+      'imageUrl': imageUrl,
+      'purchaseCount': purchaseCount,
+      'isAvailable': isAvailable,
+      'createdAt': Timestamp.fromDate(createdAt),
+    };
+  }
 }
 
 // Removed fake DocumentSnapshot shim to avoid implementing a sealed class.

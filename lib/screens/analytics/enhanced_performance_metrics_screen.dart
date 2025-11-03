@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/advanced_analytics_service.dart';
+import '../../services/performance_charts_service.dart';
 
 /// Enhanced Performance Metrics Screen
 ///
@@ -25,10 +26,15 @@ class _EnhancedPerformanceMetricsScreenState
     extends State<EnhancedPerformanceMetricsScreen>
     with SingleTickerProviderStateMixin {
   final AdvancedAnalyticsService _analyticsService = AdvancedAnalyticsService();
+  final PerformanceChartsService _chartsService = PerformanceChartsService();
 
   late TabController _tabController;
   bool _isLoading = true;
   Map<String, dynamic> _performanceData = {};
+  List<FlSpot> _weeklyStudyTimeData = []; // PRODUCTION: Real chart data
+  List<FlSpot> _accuracyTrendData = []; // PRODUCTION: Real chart data
+  List<FlSpot> _battleWinRateData = []; // PRODUCTION: Real chart data
+  List<FlSpot> _sessionFrequencyData = []; // PRODUCTION: Real chart data
   String _selectedPeriod = '7days';
   String _selectedSubject = 'all';
 
@@ -52,14 +58,27 @@ class _EnhancedPerformanceMetricsScreenState
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final userId = authProvider.user?.id ?? '';
 
-      final metrics =
-          await _analyticsService.getDetailedPerformanceMetrics(userId: userId);
+      // PRODUCTION: Load both metrics and chart data in parallel
+      final results = await Future.wait([
+        _analyticsService.getDetailedPerformanceMetrics(userId: userId),
+        _chartsService.getWeeklyStudyTime(userId: userId),
+        _chartsService.get30DayTrend(metric: 'accuracy', userId: userId),
+        _chartsService.getBattleWinRateTrend(days: 30, userId: userId),
+        _chartsService.getSessionFrequency(days: 30, userId: userId),
+      ]);
 
       // Apply period-based filtering to the data
-      final filteredMetrics = _applyPeriodFilter(metrics, _selectedPeriod);
+      final filteredMetrics = _applyPeriodFilter(
+        results[0] as Map<String, dynamic>,
+        _selectedPeriod,
+      );
 
       setState(() {
         _performanceData = filteredMetrics;
+        _weeklyStudyTimeData = results[1] as List<FlSpot>;
+        _accuracyTrendData = results[2] as List<FlSpot>;
+        _battleWinRateData = results[3] as List<FlSpot>;
+        _sessionFrequencyData = results[4] as List<FlSpot>;
         _isLoading = false;
       });
     } catch (e) {
@@ -503,13 +522,10 @@ class _EnhancedPerformanceMetricsScreenState
   }
 
   Widget _buildPerformanceChart() {
-    // Mock data for demonstration - replace with actual data
-    final spots = List.generate(7, (index) {
-      return FlSpot(
-        index.toDouble(),
-        50 + (index * 5) + (index % 2 == 0 ? 5 : -2).toDouble(),
-      );
-    });
+    // PRODUCTION: Use real weekly study time data from PerformanceChartsService
+    final spots = _weeklyStudyTimeData.isNotEmpty
+        ? _weeklyStudyTimeData
+        : List.generate(7, (index) => FlSpot(index.toDouble(), 0.0));
 
     return Card(
       elevation: 2,
@@ -537,7 +553,7 @@ class _EnhancedPerformanceMetricsScreenState
                     reservedSize: 40,
                     getTitlesWidget: (value, meta) {
                       return Text(
-                        '${value.toInt()}%',
+                        '${value.toInt()}h',
                         style: const TextStyle(fontSize: 10),
                       );
                     },
@@ -575,7 +591,6 @@ class _EnhancedPerformanceMetricsScreenState
               ),
               borderData: FlBorderData(show: false),
               minY: 0,
-              maxY: 100,
               lineBarsData: [
                 LineChartBarData(
                   spots: spots,
@@ -919,13 +934,10 @@ class _EnhancedPerformanceMetricsScreenState
   }
 
   Widget _buildAccuracyTrendChart() {
-    // Mock 30-day trend data
-    final spots = List.generate(30, (index) {
-      return FlSpot(
-        index.toDouble(),
-        60 + (index * 0.5) + ((index % 5) * 3).toDouble(),
-      );
-    });
+    // PRODUCTION: Use real 30-day accuracy trend data
+    final spots = _accuracyTrendData.isNotEmpty
+        ? _accuracyTrendData
+        : List.generate(7, (index) => FlSpot(index.toDouble(), 0.0));
 
     return Card(
       elevation: 2,
@@ -955,7 +967,7 @@ class _EnhancedPerformanceMetricsScreenState
                 bottomTitles: AxisTitles(
                   sideTitles: SideTitles(
                     showTitles: true,
-                    interval: 5,
+                    interval: spots.length > 10 ? 5 : 1,
                     getTitlesWidget: (value, meta) {
                       return Text(
                         'D${value.toInt() + 1}',
@@ -1076,13 +1088,10 @@ class _EnhancedPerformanceMetricsScreenState
   }
 
   Widget _buildBattlePerformanceChart() {
-    // Mock battle win rate over time
-    final spots = List.generate(10, (index) {
-      return FlSpot(
-        index.toDouble(),
-        40 + (index * 4).toDouble() + ((index % 3) * 5).toDouble(),
-      );
-    });
+    // PRODUCTION: Use real battle win rate data
+    final spots = _battleWinRateData.isNotEmpty
+        ? _battleWinRateData
+        : List.generate(7, (index) => FlSpot(index.toDouble(), 0.0));
 
     return Card(
       elevation: 2,
@@ -1114,7 +1123,7 @@ class _EnhancedPerformanceMetricsScreenState
                     showTitles: true,
                     getTitlesWidget: (value, meta) {
                       return Text(
-                        'W${value.toInt() + 1}',
+                        'D${value.toInt() + 1}',
                         style: const TextStyle(fontSize: 10),
                       );
                     },
@@ -1151,20 +1160,45 @@ class _EnhancedPerformanceMetricsScreenState
   }
 
   Widget _buildSessionFrequencyChart() {
-    // Mock session frequency data
-    final barGroups = List.generate(7, (index) {
-      return BarChartGroupData(
-        x: index,
-        barRods: [
-          BarChartRodData(
-            toY: 2 + (index % 3).toDouble(),
-            color: Colors.indigo,
-            width: 20,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(4)),
-          ),
-        ],
-      );
-    });
+    // PRODUCTION: Use real session frequency data
+    final barGroups = _sessionFrequencyData.isEmpty
+        ? List.generate(
+            7,
+            (index) => BarChartGroupData(
+              x: index,
+              barRods: [
+                BarChartRodData(
+                  toY: 0,
+                  color: Colors.indigo,
+                  width: 20,
+                  borderRadius:
+                      const BorderRadius.vertical(top: Radius.circular(4)),
+                ),
+              ],
+            ),
+          )
+        : _sessionFrequencyData
+            .map((spot) => BarChartGroupData(
+                  x: spot.x.toInt(),
+                  barRods: [
+                    BarChartRodData(
+                      toY: spot.y,
+                      color: Colors.indigo,
+                      width: 20,
+                      borderRadius:
+                          const BorderRadius.vertical(top: Radius.circular(4)),
+                    ),
+                  ],
+                ))
+            .toList();
+
+    // Calculate max Y for dynamic scaling
+    final maxY = _sessionFrequencyData.isEmpty
+        ? 5.0
+        : _sessionFrequencyData
+                .map((s) => s.y)
+                .reduce((a, b) => a > b ? a : b) +
+            1;
 
     return Card(
       elevation: 2,
@@ -1175,7 +1209,7 @@ class _EnhancedPerformanceMetricsScreenState
           child: BarChart(
             BarChartData(
               alignment: BarChartAlignment.spaceAround,
-              maxY: 5,
+              maxY: maxY,
               barGroups: barGroups,
               titlesData: FlTitlesData(
                 leftTitles: AxisTitles(
@@ -1194,19 +1228,28 @@ class _EnhancedPerformanceMetricsScreenState
                   sideTitles: SideTitles(
                     showTitles: true,
                     getTitlesWidget: (value, meta) {
-                      final days = [
-                        'Mon',
-                        'Tue',
-                        'Wed',
-                        'Thu',
-                        'Fri',
-                        'Sat',
-                        'Sun'
-                      ];
-                      if (value.toInt() >= 0 && value.toInt() < days.length) {
+                      if (_sessionFrequencyData.length <= 7) {
+                        // Show day names for weekly view
+                        final days = [
+                          'Mon',
+                          'Tue',
+                          'Wed',
+                          'Thu',
+                          'Fri',
+                          'Sat',
+                          'Sun'
+                        ];
+                        if (value.toInt() >= 0 && value.toInt() < days.length) {
+                          return Text(
+                            days[value.toInt()],
+                            style: const TextStyle(fontSize: 10),
+                          );
+                        }
+                      } else {
+                        // Show day numbers for longer periods
                         return Text(
-                          days[value.toInt()],
-                          style: const TextStyle(fontSize: 10),
+                          'D${value.toInt() + 1}',
+                          style: const TextStyle(fontSize: 9),
                         );
                       }
                       return const Text('');

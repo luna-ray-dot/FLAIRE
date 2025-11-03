@@ -5,6 +5,7 @@ import '../../providers/study_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/analytics_provider.dart';
 import '../../services/chatgpt_service.dart';
+import '../../config/environment_config.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
@@ -65,7 +66,7 @@ class _TimetableGeneratorState extends State<TimetableGenerator> {
   @override
   void initState() {
     super.initState();
-    _chatGPTService = ChatGPTService(apiKey: 'your-api-key-here');
+    _chatGPTService = ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey);
     _loadSubjects();
     _loadOnboardingPreferences();
   }

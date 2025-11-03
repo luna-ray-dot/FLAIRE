@@ -2,9 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../models/subscription_enums.dart';
 import '../models/subscription_models.dart';
-import '../services/subscription_management_service.dart';
-// TODO: Re-enable for production
-// import '../services/flutterwave_payment_service.dart';
+import '../services/subscription_service.dart';
+import '../config/payment_config.dart';
 
 /// Beautiful pricing page with all subscription plans
 class PricingPage extends StatefulWidget {
@@ -25,7 +24,7 @@ class PricingPage extends StatefulWidget {
 
 class _PricingPageState extends State<PricingPage>
     with SingleTickerProviderStateMixin {
-  final _subscriptionService = SubscriptionManagementService();
+  final _subscriptionService = SubscriptionService(); // UPDATED: New service
   PaymentProvider _selectedProvider = PaymentProvider.stripe;
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
@@ -88,6 +87,10 @@ class _PricingPageState extends State<PricingPage>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  // TESTING MODE BANNER
+                  if (PaymentConfig.isTestingMode) _buildTestingModeBanner(),
+                  if (PaymentConfig.isTestingMode) const SizedBox(height: 24),
+
                   // Header
                   _buildHeader(theme),
                   const SizedBox(height: 32),
@@ -116,6 +119,86 @@ class _PricingPageState extends State<PricingPage>
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// **TESTING MODE BANNER**
+  /// Shown when ENABLE_PAYMENTS=false in .env
+  Widget _buildTestingModeBanner() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.orange.shade400,
+            Colors.deepOrange.shade500,
+          ],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.orange.withValues(alpha: 0.3),
+            blurRadius: 12,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.science_outlined,
+              color: Colors.white,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'TESTING MODE',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.2,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'No payments required • Free premium access for testing',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontSize: 13,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Text(
+              'DEV',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -727,16 +810,20 @@ class _PricingPageState extends State<PricingPage>
         showDialog(
           context: context,
           barrierDismissible: false,
-          builder: (context) => const Center(
+          builder: (context) => Center(
             child: Card(
               child: Padding(
-                padding: EdgeInsets.all(24.0),
+                padding: const EdgeInsets.all(24.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 16),
-                    Text('Initializing payment...'),
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    Text(
+                      PaymentConfig.isTestingMode
+                          ? 'Creating test subscription...'
+                          : 'Initializing payment...',
+                    ),
                   ],
                 ),
               ),
@@ -745,20 +832,18 @@ class _PricingPageState extends State<PricingPage>
         );
       }
 
-      // TODO: BACKEND COMMENTED OUT FOR DEVELOPMENT - Re-enable before production
-      // Create Stripe subscription
-      // final subscription = await _subscriptionService.createStripeSubscription(
-      //   userId: widget.userId,
-      //   email: widget.userEmail,
-      //   customerName: widget.userName,
-      //   duration: plan.duration,
-      // );
+      // **PRODUCTION-READY**: Uses real Stripe or test subscription based on config
+      final subscription = await _subscriptionService.createSubscription(
+        userId: widget.userId,
+        email: widget.userEmail,
+        customerName: widget.userName,
+        duration: plan.duration,
+        provider: PaymentProvider.stripe,
+      );
 
-      // FOR NOW: Simulate successful subscription for free trial
-      // Actually start the free trial in Firestore
-      final subscription =
-          await _subscriptionService.startFreeTrial(widget.userId);
-      debugPrint('✅ Free trial started: ${subscription.id}');
+      debugPrint('✅ Subscription created: ${subscription.id}');
+      debugPrint('   Mode: ${PaymentConfig.currentMode}');
+      debugPrint('   Amount: \$${subscription.amountPaid}');
 
       // Close loading dialog
       if (mounted) Navigator.pop(context);
@@ -772,22 +857,49 @@ class _PricingPageState extends State<PricingPage>
               children: [
                 Icon(Icons.check_circle, color: Colors.green, size: 32),
                 SizedBox(width: 12),
-                Text('Success!'),
+                Text(PaymentConfig.isTestingMode
+                    ? 'Test Access Granted!'
+                    : 'Success!'),
               ],
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'Your free trial has been activated!',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                SizedBox(height: 12),
+                if (PaymentConfig.isTestingMode) ...[
+                  Text(
+                    '🧪 Testing Mode: FREE Premium Access',
+                    style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.orange),
+                  ),
+                  SizedBox(height: 8),
+                  Container(
+                    padding: EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.orange.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      'No charges applied. This is a test subscription for development.',
+                      style: TextStyle(
+                          fontSize: 13, color: Colors.orange.shade700),
+                    ),
+                  ),
+                  SizedBox(height: 12),
+                ] else ...[
+                  Text(
+                    'Your subscription has been activated!',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
+                  SizedBox(height: 12),
+                ],
                 Text('Plan: ${plan.duration.displayName}'),
-                Text('Amount: \$${plan.totalPrice.toStringAsFixed(2)}'),
                 Text(
-                  'Trial ends: ${DateTime.now().add(Duration(days: 7)).toString().split(' ')[0]}',
+                    'Amount: \$${subscription.amountPaid.toStringAsFixed(2)}${PaymentConfig.isTestingMode ? ' (FREE)' : ''}'),
+                Text(
+                  'Expires: ${subscription.endDate.toString().split(' ')[0]}',
                 ),
                 SizedBox(height: 12),
                 Text(

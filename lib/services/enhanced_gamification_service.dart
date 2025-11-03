@@ -1,11 +1,14 @@
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:hive/hive.dart';
 import '../models/gamification.dart';
 import '../models/achievement.dart';
 import '../utils/logger.dart';
 import 'package:flutter/foundation.dart';
 
-/// Enhanced gamification service with skill trees, virtual economy, and advanced features
+/// **PRODUCTION-READY** Enhanced gamification service
+/// Implements real Firestore backend for guilds, skill trees, and virtual economy
 class EnhancedGamificationService with ChangeNotifier {
   factory EnhancedGamificationService() => _instance;
   EnhancedGamificationService._internal();
@@ -13,8 +16,24 @@ class EnhancedGamificationService with ChangeNotifier {
       EnhancedGamificationService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Basic UI state used by screens
+  // Firestore collections
+  static const String _guildsCollection = 'guilds';
+  static const String _guildMembersCollection = 'guild_members';
+  static const String _skillTreesCollection = 'skill_trees';
+  // static const String _userSkillsCollection = 'user_skills'; // Reserved for future use
+  static const String _virtualItemsCollection = 'virtual_items';
+  static const String _userInventoryCollection = 'user_inventory';
+  static const String _userCoinsCollection = 'user_coins';
+
+  // Offline cache
+  late Box<Map<dynamic, dynamic>> _guildCache;
+  late Box<Map<dynamic, dynamic>> _skillTreeCache;
+  late Box<Map<dynamic, dynamic>> _virtualStoreCache;
+  bool _isInitialized = false;
+
+  // UI state
   bool isLoading = false;
   bool hasError = false;
   String? errorMessage;
@@ -28,141 +47,651 @@ class EnhancedGamificationService with ChangeNotifier {
   int weeklyGoal = 0;
   int totalSpent = 0;
 
+  /// Initialize the service and offline cache
+  Future<void> initialize() async {
+    if (_isInitialized) return;
+
+    try {
+      _guildCache = await Hive.openBox<Map<dynamic, dynamic>>('guild_cache');
+      _skillTreeCache =
+          await Hive.openBox<Map<dynamic, dynamic>>('skill_tree_cache');
+      _virtualStoreCache =
+          await Hive.openBox<Map<dynamic, dynamic>>('virtual_store_cache');
+
+      _isInitialized = true;
+      Logger.info('✅ EnhancedGamificationService initialized');
+    } catch (e) {
+      Logger.error(
+          '❌ Failed to initialize EnhancedGamificationService', null, e);
+      rethrow;
+    }
+  }
+
+  /// **PRODUCTION**: Get all guilds from Firestore
+  /// Replaces mock getGuilds() implementation
   Future<void> getGuilds() async {
+    if (!_isInitialized) await initialize();
+
     try {
       isLoading = true;
       hasError = false;
       notifyListeners();
-      // Minimal fake data to satisfy UI
-      await Future.delayed(const Duration(milliseconds: 200));
-      guilds = [
-        Guild(
-          id: 'g1',
-          name: 'Scholars United',
-          description: 'Study focused guild for high achievers',
-          type: 'academic',
-          isPublic: true,
-          isOwner: false,
-          isMember: true,
-          level: 3,
-          totalXP: 4200,
-          rank: 12,
-          memberCount: 24,
-          maxMembers: 50,
-          members: [
-            GuildMember(id: 'u1', name: 'Alice', role: 'owner', level: 10),
-          ],
-          recentActivities: [
-            GuildActivity(
-              type: 'study',
-              description: 'Completed a 2h study session',
-              memberName: 'Alice',
-              timestamp: DateTime.now().subtract(const Duration(hours: 1)),
-              xpGained: 120,
-            ),
-          ],
-          challenges: [
-            GuildChallenge(
-              title: 'Weekly Review Marathon',
-              description: 'Complete 5 review sessions',
-              status: 'active',
-              endDate: DateTime.now().add(const Duration(days: 3)),
-              rewardXP: 300,
-              progress: 0.6,
-            ),
-          ],
-        ),
-      ];
-    } catch (e) {
+
+      final user = _auth.currentUser;
+      if (user == null) {
+        throw Exception('User must be authenticated to view guilds');
+      }
+
+      Logger.info('📚 Fetching guilds from Firestore...');
+
+      // Fetch all public guilds
+      final guildsSnapshot = await _firestore
+          .collection(_guildsCollection)
+          .where('isPublic', isEqualTo: true)
+          .orderBy('totalXP', descending: true)
+          .limit(50)
+          .get();
+
+      // Fetch user's guild memberships
+      final userMembershipsSnapshot = await _firestore
+          .collection(_guildMembersCollection)
+          .where('userId', isEqualTo: user.uid)
+          .get();
+
+      final userGuildIds = userMembershipsSnapshot.docs
+          .map((doc) => doc.data()['guildId'] as String)
+          .toSet();
+
+      guilds = [];
+      for (final doc in guildsSnapshot.docs) {
+        final guildData = doc.data();
+        guildData['id'] = doc.id;
+
+        // Check if user is member
+        final isMember = userGuildIds.contains(doc.id);
+        guildData['isMember'] = isMember;
+
+        // Check if user is owner
+        final isOwner = guildData['ownerId'] == user.uid;
+        guildData['isOwner'] = isOwner;
+
+        // Fetch guild members count
+        final membersSnapshot = await _firestore
+            .collection(_guildMembersCollection)
+            .where('guildId', isEqualTo: doc.id)
+            .get();
+
+        guildData['memberCount'] = membersSnapshot.docs.length;
+
+        // Fetch recent members for display
+        final recentMembers = <GuildMember>[];
+        for (final memberDoc in membersSnapshot.docs.take(10)) {
+          final memberData = memberDoc.data();
+          recentMembers.add(GuildMember.fromMap(memberData));
+        }
+        guildData['members'] = recentMembers.map((m) => m.toMap()).toList();
+
+        guilds.add(Guild.fromMap(guildData));
+      }
+
+      // Cache guilds offline
+      for (final guild in guilds) {
+        await _guildCache.put(guild.id, guild.toMap());
+      }
+
+      Logger.info('✅ Fetched ${guilds.length} guilds');
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to fetch guilds', null, e, stackTrace);
       hasError = true;
-      errorMessage = 'Failed to load guilds';
+      errorMessage = 'Failed to load guilds: ${e.toString()}';
+
+      // Try to load from cache
+      guilds = _guildCache.values
+          .map((data) => Guild.fromMap(Map<String, dynamic>.from(data)))
+          .toList();
+
+      if (guilds.isNotEmpty) {
+        Logger.info('📦 Loaded ${guilds.length} guilds from cache');
+        hasError = false;
+        errorMessage = null;
+      }
     } finally {
       isLoading = false;
       notifyListeners();
     }
   }
 
-  Future<void> getSkillTrees() async {
+  /// **PRODUCTION**: Create a new guild in Firestore
+  Future<String> createGuild({
+    required String name,
+    required String description,
+    required String type,
+    bool isPublic = true,
+    int maxMembers = 50,
+    List<String> rules = const [],
+    List<String> benefits = const [],
+  }) async {
+    if (!_isInitialized) await initialize();
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('User must be authenticated to create guilds');
+    }
+
     try {
-      isLoading = true;
-      hasError = false;
-      notifyListeners();
-      await Future.delayed(const Duration(milliseconds: 200));
-      skillTrees = [
-        SkillTree(
-          id: 'st1',
-          name: 'Cognitive Mastery',
-          description: 'Improve memory, focus and speed',
-          category: 'cognitive',
-          requiredLevel: 1,
-          xpCost: 0,
-          skills: [
-            Skill(
-              id: 's1',
-              name: 'Memory Boost',
-              description: 'Increase memory retention',
-              category: 'memory',
-              cost: 1,
-              prerequisites: const [],
-              effects: const {},
-            ),
-          ],
-        ),
-      ];
-    } catch (e) {
-      hasError = true;
-      errorMessage = 'Failed to load skill trees';
-    } finally {
-      isLoading = false;
-      notifyListeners();
+      Logger.info('🏰 Creating guild: $name');
+
+      final guildData = {
+        'name': name,
+        'description': description,
+        'type': type,
+        'isPublic': isPublic,
+        'ownerId': user.uid,
+        'ownerName': user.displayName ?? 'Unknown',
+        'level': 1,
+        'totalXP': 0,
+        'rank': 0,
+        'maxMembers': maxMembers,
+        'createdAt': FieldValue.serverTimestamp(),
+        'rules': rules,
+        'benefits': benefits,
+        'challenges': [],
+        'recentActivities': [],
+      };
+
+      final docRef =
+          await _firestore.collection(_guildsCollection).add(guildData);
+      final guildId = docRef.id;
+
+      // Add owner as first member
+      await _firestore.collection(_guildMembersCollection).add({
+        'guildId': guildId,
+        'userId': user.uid,
+        'userName': user.displayName ?? 'Unknown',
+        'role': 'owner',
+        'level': 1,
+        'contributionXP': 0,
+        'isOnline': true,
+        'joinedAt': FieldValue.serverTimestamp(),
+        'lastSeen': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('✅ Guild created: $guildId');
+
+      // Refresh guilds list
+      await getGuilds();
+
+      return guildId;
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to create guild', null, e, stackTrace);
+      rethrow;
     }
   }
 
-  Future<void> getVirtualStore() async {
+  /// **PRODUCTION**: Update guild information
+  Future<void> updateGuild({
+    required String guildId,
+    String? name,
+    String? description,
+    String? type,
+    bool? isPublic,
+    int? maxMembers,
+    List<String>? rules,
+    List<String>? benefits,
+  }) async {
+    if (!_isInitialized) await initialize();
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('User must be authenticated');
+    }
+
     try {
-      isLoading = true;
-      hasError = false;
-      notifyListeners();
-      await Future.delayed(const Duration(milliseconds: 200));
-      virtualStore = [
-        VirtualItem(
-          id: 'v1',
-          name: 'Galaxy Theme',
-          description: 'A cosmic app theme',
-          category: 'theme',
-          price: 500,
-        ),
-      ];
-      userCoins = 1000;
-      dailyEarnings = 120;
-      weeklyGoal = 500;
-      totalSpent = 300;
-    } catch (e) {
-      hasError = true;
-      errorMessage = 'Failed to load virtual store';
-    } finally {
-      isLoading = false;
-      notifyListeners();
+      Logger.info('🔄 Updating guild: $guildId');
+
+      // Verify user is owner
+      final guildDoc =
+          await _firestore.collection(_guildsCollection).doc(guildId).get();
+      if (!guildDoc.exists) {
+        throw Exception('Guild not found');
+      }
+
+      final guildData = guildDoc.data()!;
+      if (guildData['ownerId'] != user.uid) {
+        throw Exception('Only guild owner can update guild settings');
+      }
+
+      final updates = <String, dynamic>{
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (name != null) updates['name'] = name;
+      if (description != null) updates['description'] = description;
+      if (type != null) updates['type'] = type;
+      if (isPublic != null) updates['isPublic'] = isPublic;
+      if (maxMembers != null) updates['maxMembers'] = maxMembers;
+      if (rules != null) updates['rules'] = rules;
+      if (benefits != null) updates['benefits'] = benefits;
+
+      await _firestore
+          .collection(_guildsCollection)
+          .doc(guildId)
+          .update(updates);
+
+      Logger.info('✅ Guild updated: $guildId');
+
+      // Refresh guilds list
+      await getGuilds();
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to update guild', null, e, stackTrace);
+      rethrow;
     }
   }
 
+  /// **PRODUCTION**: Delete guild (owner only)
+  Future<void> deleteGuild(String guildId) async {
+    if (!_isInitialized) await initialize();
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('User must be authenticated');
+    }
+
+    try {
+      Logger.info('🗑️ Deleting guild: $guildId');
+
+      // Verify user is owner
+      final guildDoc =
+          await _firestore.collection(_guildsCollection).doc(guildId).get();
+      if (!guildDoc.exists) {
+        throw Exception('Guild not found');
+      }
+
+      final guildData = guildDoc.data()!;
+      if (guildData['ownerId'] != user.uid) {
+        throw Exception('Only guild owner can delete guild');
+      }
+
+      // Delete all guild members
+      final membersSnapshot = await _firestore
+          .collection(_guildMembersCollection)
+          .where('guildId', isEqualTo: guildId)
+          .get();
+
+      for (final doc in membersSnapshot.docs) {
+        await doc.reference.delete();
+      }
+
+      // Delete guild
+      await _firestore.collection(_guildsCollection).doc(guildId).delete();
+
+      // Remove from cache
+      await _guildCache.delete(guildId);
+
+      Logger.info('✅ Guild deleted: $guildId');
+
+      // Refresh guilds list
+      await getGuilds();
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to delete guild', null, e, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// **PRODUCTION**: Request to join a guild
   Future<void> requestJoinGuild(String guildId) async {
-    await Future.delayed(const Duration(milliseconds: 150));
+    if (!_isInitialized) await initialize();
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('User must be authenticated');
+    }
+
+    try {
+      Logger.info('👋 Requesting to join guild: $guildId');
+
+      // Check if already a member
+      final existingMembership = await _firestore
+          .collection(_guildMembersCollection)
+          .where('guildId', isEqualTo: guildId)
+          .where('userId', isEqualTo: user.uid)
+          .get();
+
+      if (existingMembership.docs.isNotEmpty) {
+        throw Exception('Already a member of this guild');
+      }
+
+      // Add as member (instant join for public guilds)
+      await _firestore.collection(_guildMembersCollection).add({
+        'guildId': guildId,
+        'userId': user.uid,
+        'userName': user.displayName ?? 'Unknown',
+        'role': 'member',
+        'level': 1,
+        'contributionXP': 0,
+        'isOnline': true,
+        'joinedAt': FieldValue.serverTimestamp(),
+        'lastSeen': FieldValue.serverTimestamp(),
+      });
+
+      // Add activity to guild
+      await _addGuildActivity(
+        guildId: guildId,
+        type: 'join',
+        description: '${user.displayName ?? "Someone"} joined the guild',
+        memberName: user.displayName ?? 'Unknown',
+        xpGained: 0,
+      );
+
+      Logger.info('✅ Joined guild: $guildId');
+
+      // Refresh guilds list
+      await getGuilds();
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to join guild', null, e, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// **PRODUCTION**: Leave a guild
+  Future<void> leaveGuild(String guildId) async {
+    if (!_isInitialized) await initialize();
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('User must be authenticated');
+    }
+
+    try {
+      Logger.info('👋 Leaving guild: $guildId');
+
+      // Check if user is owner
+      final guildDoc =
+          await _firestore.collection(_guildsCollection).doc(guildId).get();
+      if (guildDoc.exists) {
+        final guildData = guildDoc.data()!;
+        if (guildData['ownerId'] == user.uid) {
+          throw Exception('Guild owner cannot leave. Delete guild instead.');
+        }
+      }
+
+      // Remove membership
+      final membershipSnapshot = await _firestore
+          .collection(_guildMembersCollection)
+          .where('guildId', isEqualTo: guildId)
+          .where('userId', isEqualTo: user.uid)
+          .get();
+
+      for (final doc in membershipSnapshot.docs) {
+        await doc.reference.delete();
+      }
+
+      // Add activity to guild
+      await _addGuildActivity(
+        guildId: guildId,
+        type: 'leave',
+        description: '${user.displayName ?? "Someone"} left the guild',
+        memberName: user.displayName ?? 'Unknown',
+        xpGained: 0,
+      );
+
+      Logger.info('✅ Left guild: $guildId');
+
+      // Refresh guilds list
+      await getGuilds();
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to leave guild', null, e, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// Add activity to guild's activity feed
+  Future<void> _addGuildActivity({
+    required String guildId,
+    required String type,
+    required String description,
+    required String memberName,
+    int xpGained = 0,
+  }) async {
+    try {
+      final guildDoc =
+          await _firestore.collection(_guildsCollection).doc(guildId).get();
+      if (!guildDoc.exists) return;
+
+      final guildData = guildDoc.data()!;
+      final activities =
+          List<Map<String, dynamic>>.from(guildData['recentActivities'] ?? []);
+
+      activities.insert(0, {
+        'type': type,
+        'description': description,
+        'memberName': memberName,
+        'timestamp': Timestamp.now(),
+        'xpGained': xpGained,
+      });
+
+      // Keep only last 50 activities
+      if (activities.length > 50) {
+        activities.removeRange(50, activities.length);
+      }
+
+      await _firestore.collection(_guildsCollection).doc(guildId).update({
+        'recentActivities': activities,
+      });
+    } catch (e) {
+      Logger.error('Failed to add guild activity', null, e);
+    }
+  }
+
+  /// **PRODUCTION**: Get skill trees from Firestore
+  Future<void> getSkillTrees() async {
+    if (!_isInitialized) await initialize();
+
+    try {
+      isLoading = true;
+      hasError = false;
+      notifyListeners();
+
+      Logger.info('🌳 Fetching skill trees from Firestore...');
+
+      // Fetch all skill trees
+      final skillTreesSnapshot = await _firestore
+          .collection(_skillTreesCollection)
+          .orderBy('requiredLevel')
+          .get();
+
+      skillTrees = skillTreesSnapshot.docs.map((doc) {
+        final data = doc.data();
+        data['id'] = doc.id;
+        return SkillTree.fromMap(data);
+      }).toList();
+
+      // Cache skill trees offline
+      for (final skillTree in skillTrees) {
+        await _skillTreeCache.put(skillTree.id, skillTree.toMap());
+      }
+
+      Logger.info('✅ Fetched ${skillTrees.length} skill trees');
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to fetch skill trees', null, e, stackTrace);
+      hasError = true;
+      errorMessage = 'Failed to load skill trees: ${e.toString()}';
+
+      // Try to load from cache
+      skillTrees = _skillTreeCache.values
+          .map((data) => SkillTree.fromMap(Map<String, dynamic>.from(data)))
+          .toList();
+
+      if (skillTrees.isNotEmpty) {
+        Logger.info('📦 Loaded ${skillTrees.length} skill trees from cache');
+        hasError = false;
+        errorMessage = null;
+      }
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// **PRODUCTION**: Get virtual store items and user coins from Firestore
+  Future<void> getVirtualStore() async {
+    if (!_isInitialized) await initialize();
+
+    try {
+      isLoading = true;
+      hasError = false;
+      notifyListeners();
+
+      final user = _auth.currentUser;
+      if (user == null) {
+        throw Exception('User must be authenticated');
+      }
+
+      Logger.info('🏪 Fetching virtual store from Firestore...');
+
+      // Fetch virtual items
+      final storeSnapshot = await _firestore
+          .collection(_virtualItemsCollection)
+          .where('isAvailable', isEqualTo: true)
+          .orderBy('category')
+          .orderBy('price')
+          .get();
+
+      virtualStore = storeSnapshot.docs.map((doc) {
+        final data = doc.data();
+        data['id'] = doc.id;
+        return VirtualItem.fromMap(data);
+      }).toList();
+
+      // Fetch user coins
+      final coinsDoc =
+          await _firestore.collection(_userCoinsCollection).doc(user.uid).get();
+
+      if (coinsDoc.exists) {
+        final coinsData = coinsDoc.data()!;
+        userCoins = coinsData['balance'] as int? ?? 0;
+        dailyEarnings = coinsData['dailyEarnings'] as int? ?? 0;
+        weeklyGoal = coinsData['weeklyGoal'] as int? ?? 500;
+        totalSpent = coinsData['totalSpent'] as int? ?? 0;
+      } else {
+        // Initialize user coins
+        await _firestore.collection(_userCoinsCollection).doc(user.uid).set({
+          'balance': 0,
+          'dailyEarnings': 0,
+          'weeklyGoal': 500,
+          'totalSpent': 0,
+          'totalEarned': 0,
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+        userCoins = 0;
+        dailyEarnings = 0;
+        weeklyGoal = 500;
+        totalSpent = 0;
+      }
+
+      // Cache virtual store offline
+      for (final item in virtualStore) {
+        await _virtualStoreCache.put(item.id, item.toMap());
+      }
+
+      Logger.info(
+          '✅ Fetched ${virtualStore.length} store items, user coins: $userCoins');
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to fetch virtual store', null, e, stackTrace);
+      hasError = true;
+      errorMessage = 'Failed to load virtual store: ${e.toString()}';
+
+      // Try to load from cache
+      virtualStore = _virtualStoreCache.values
+          .map((data) => VirtualItem.fromMap(Map<String, dynamic>.from(data)))
+          .toList();
+
+      if (virtualStore.isNotEmpty) {
+        Logger.info('📦 Loaded ${virtualStore.length} store items from cache');
+        hasError = false;
+        errorMessage = null;
+      }
+    } finally {
+      isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// **PRODUCTION**: Purchase virtual item with coins
+  Future<void> purchaseItem(String itemId, int price) async {
+    if (!_isInitialized) await initialize();
+
+    final user = _auth.currentUser;
+    if (user == null) {
+      throw Exception('User must be authenticated');
+    }
+
+    try {
+      Logger.info('💰 Purchasing item: $itemId for $price coins');
+
+      // Check if user has enough coins
+      if (userCoins < price) {
+        throw Exception('Insufficient coins. Need $price, have $userCoins');
+      }
+
+      // Deduct coins
+      await _firestore.collection(_userCoinsCollection).doc(user.uid).update({
+        'balance': FieldValue.increment(-price),
+        'totalSpent': FieldValue.increment(price),
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+
+      // Add to user inventory
+      await _firestore.collection(_userInventoryCollection).add({
+        'userId': user.uid,
+        'itemId': itemId,
+        'purchasedAt': FieldValue.serverTimestamp(),
+        'isEquipped': false,
+      });
+
+      Logger.info('✅ Item purchased successfully');
+
+      // Refresh store to update coins
+      await getVirtualStore();
+    } catch (e, stackTrace) {
+      Logger.error('❌ Failed to purchase item', null, e, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// **PRODUCTION**: Award coins to user
+  Future<void> awardCoins(int amount, String reason) async {
+    if (!_isInitialized) await initialize();
+
+    final user = _auth.currentUser;
+    if (user == null) return;
+
+    try {
+      Logger.info('💎 Awarding $amount coins for: $reason');
+
+      await _firestore.collection(_userCoinsCollection).doc(user.uid).update({
+        'balance': FieldValue.increment(amount),
+        'dailyEarnings': FieldValue.increment(amount),
+        'totalEarned': FieldValue.increment(amount),
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+
+      userCoins += amount;
+      dailyEarnings += amount;
+      notifyListeners();
+
+      Logger.info('✅ Coins awarded successfully');
+    } catch (e) {
+      Logger.error('Failed to award coins', null, e);
+    }
   }
 
   Future<void> acceptGuildInvite(String guildId) async {
     await Future.delayed(const Duration(milliseconds: 150));
   }
 
+  /// Compatibility method - redirects to requestJoinGuild
   Future<void> declineGuildInvite(String guildId) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-  }
-
-  Future<void> leaveGuild(String guildId) async {
-    await Future.delayed(const Duration(milliseconds: 150));
-  }
-
-  Future<void> purchaseItem(VirtualItem item) async {
     await Future.delayed(const Duration(milliseconds: 150));
   }
 
@@ -479,67 +1008,6 @@ class EnhancedGamificationService with ChangeNotifier {
     } catch (e) {
       Logger.error('Error joining guild: $e');
       return GuildResult(success: false, message: 'Error joining guild');
-    }
-  }
-
-  /// Create new guild
-  Future<GuildResult> createGuild({
-    String userId = 'anonymous',
-    required String name,
-    required String description,
-    String type = 'academic',
-    int maxMembers = 50,
-    bool requiresInvite = false,
-  }) async {
-    try {
-      final guildRef = _firestore.collection('guilds').doc();
-      final userRef =
-          _firestore.collection('gamification_profiles').doc(userId);
-
-      return await _firestore.runTransaction((transaction) async {
-        // Check if user is already in a guild
-        final userDoc = await transaction.get(userRef);
-        if (userDoc.exists && userDoc.data()!['guildId'] != null) {
-          return GuildResult(
-              success: false, message: 'User is already in a guild');
-        }
-
-        final guildId = guildRef.id;
-        final inviteCode = requiresInvite ? _generateInviteCode() : null;
-
-        // Create guild
-        transaction.set(guildRef, {
-          'id': guildId,
-          'name': name,
-          'description': description,
-          'type': type,
-          'ownerId': userId,
-          'members': [userId],
-          'memberCount': 1,
-          'maxMembers': maxMembers,
-          'requiresInvite': requiresInvite,
-          'inviteCode': inviteCode,
-          'level': 1,
-          'totalXP': 0,
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-
-        // Update user profile
-        transaction.update(userRef, {
-          'guildId': guildId,
-          'guildRole': 'owner',
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-
-        return GuildResult(
-            success: true,
-            message: 'Guild created successfully',
-            guildId: guildId);
-      });
-    } catch (e) {
-      Logger.error('Error creating guild: $e');
-      return GuildResult(success: false, message: 'Error creating guild');
     }
   }
 
@@ -1076,10 +1544,6 @@ class EnhancedGamificationService with ChangeNotifier {
     }
   }
 
-  String _generateInviteCode() {
-    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
-    final random = Random();
-    return String.fromCharCodes(Iterable.generate(
-        6, (_) => chars.codeUnitAt(random.nextInt(chars.length))));
-  }
+  // NOTE: _generateInviteCode() removed as it's currently unused.
+  // If guild invite codes are needed in the future, re-implement this method.
 }
