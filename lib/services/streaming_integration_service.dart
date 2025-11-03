@@ -4,6 +4,7 @@ import '../config/environment_config.dart';
 import 'chatgpt_service_v2.dart';
 import '../providers/streaming_provider.dart';
 import '../utils/logger.dart';
+import 'user_preferences_service.dart';
 
 /// Centralized streaming integration service
 ///
@@ -25,6 +26,7 @@ class StreamingIntegrationService {
 
   // Services
   late ChatGPTServiceV2 _chatGPTService;
+  final UserPreferencesService _preferencesService = UserPreferencesService();
   bool _initialized = false;
 
   // Streaming state
@@ -401,9 +403,8 @@ class StreamingIntegrationService {
   /// Load streaming preference from storage
   Future<void> _loadStreamingPreference() async {
     try {
-      // TODO: Load from user preferences service or SharedPreferences
-      // For now, default to enabled
-      _streamingEnabled = true;
+      _streamingEnabled = _preferencesService.streamingEnabled;
+      Logger.info('Loaded streaming preference: $_streamingEnabled');
     } catch (e) {
       Logger.error('Failed to load streaming preference', null, e, null);
       _streamingEnabled = true; // Default to enabled
@@ -413,7 +414,7 @@ class StreamingIntegrationService {
   /// Save streaming preference to storage
   Future<void> _saveStreamingPreference(bool enabled) async {
     try {
-      // TODO: Save to user preferences service or SharedPreferences
+      await _preferencesService.setStreamingEnabled(enabled);
       Logger.info('Streaming preference saved: $enabled');
     } catch (e) {
       Logger.error('Failed to save streaming preference', null, e, null);
