@@ -76,8 +76,6 @@ class RateLimitService {
   final Map<String, Queue<DateTime>> _requestHistory = {};
 
   // Default limits
-  static const int _defaultApiLimit = 100; // requests per minute
-  static const int _defaultAILimit = 20; // requests per minute
   static const int _defaultAuthLimit = 5; // requests per minute
   static const int _defaultPaymentLimit = 10; // requests per hour
 
@@ -312,8 +310,6 @@ class RateLimitService {
 
 /// Rate limit mixin for services
 mixin RateLimitedService {
-  final RateLimitService _rateLimiter = RateLimitService();
-
   Future<T> withRateLimit<T>({
     required String userId,
     required Future<T> Function() action,
