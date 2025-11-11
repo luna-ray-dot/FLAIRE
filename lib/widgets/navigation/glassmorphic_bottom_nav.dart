@@ -89,9 +89,9 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 ),
                 _buildNavButton(
                   context,
-                  icon: Icons.person_rounded,
-                  label: 'Profile',
-                  route: AppRouter.profileRoute,
+                  icon: Icons.auto_stories_rounded,
+                  label: 'Review',
+                  route: AppRouter.reviewRoute,
                   gradient: const LinearGradient(
                     colors: [Color(0xFFfa709a), Color(0xFFfee140)],
                   ),

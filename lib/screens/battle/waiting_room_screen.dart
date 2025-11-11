@@ -4,12 +4,18 @@ import 'package:qr_flutter/qr_flutter.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:io';
+import 'dart:async';
+import 'package:file_picker/file_picker.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
+import '../../services/battle_service.dart' as battle_svc;
 import '../../providers/auth_provider.dart';
-import 'enhanced_battle_screen.dart';
+import 'enhanced_battle_flashcard_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/battles/content_approval_widget.dart';
 import '../../config/responsive_typography.dart';
 
 class WaitingRoomScreen extends StatefulWidget {
@@ -25,8 +31,13 @@ class WaitingRoomScreen extends StatefulWidget {
 
 class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
   final EnhancedBattleService _battleService = EnhancedBattleService();
+  final battle_svc.BattleService _contentService = battle_svc.BattleService();
   final TextEditingController _messageController = TextEditingController();
   final ScrollController _chatScrollController = ScrollController();
+  bool _isUploadingContent = false;
+  Timer? _readyCheckTimer;
+  int _readyCheckSecondsRemaining = 30;
+  bool _readyCheckActive = false;
 
   @override
   void initState() {
@@ -38,6 +49,7 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
   void dispose() {
     _messageController.dispose();
     _chatScrollController.dispose();
+    _readyCheckTimer?.cancel();
     super.dispose();
   }
 
@@ -101,6 +113,19 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
               children: [
                 // Battle Info Section
                 _buildBattleInfoSection(battle),
+
+                // Content Approval Section (Fix 2.3)
+                if (battle.contentStatus != BattleContentStatus.noContent ||
+                    battle.creatorId == currentUser?.id)
+                  ContentApprovalWidget(
+                    battleId: widget.battleId,
+                    battle: battle,
+                  ),
+
+                // Upload Content Button (for creator only, when no content)
+                if (battle.contentStatus == BattleContentStatus.noContent &&
+                    battle.creatorId == currentUser?.id)
+                  _buildUploadContentButton(),
 
                 // Player List Section
                 Expanded(
@@ -285,6 +310,9 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
   }
 
   Widget _buildPlayerCard(BattleParticipant participant, bool isCreator) {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final isCurrentUser = participant.userId == authProvider.user?.id;
+
     return Container(
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
@@ -296,80 +324,220 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
           width: isCreator ? 2 : 1,
         ),
       ),
-      child: Row(
+      child: Column(
         children: [
-          // Avatar
-          CircleAvatar(
-            radius: 24,
-            backgroundImage: participant.avatarUrl != null
-                ? CachedNetworkImageProvider(participant.avatarUrl!)
-                : null,
-            child: participant.avatarUrl == null
-                ? Text(
-                    participant.username.isNotEmpty
-                        ? participant.username[0].toUpperCase()
-                        : '?',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: Colors.deepPurple,
-                    ),
-                  )
-                : null,
-          ),
+          Row(
+            children: [
+              // Avatar
+              CircleAvatar(
+                radius: 24,
+                backgroundImage: participant.avatarUrl != null
+                    ? CachedNetworkImageProvider(participant.avatarUrl!)
+                    : null,
+                child: participant.avatarUrl == null
+                    ? Text(
+                        participant.username.isNotEmpty
+                            ? participant.username[0].toUpperCase()
+                            : '?',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.deepPurple,
+                        ),
+                      )
+                    : null,
+              ),
 
-          const SizedBox(width: 12),
+              const SizedBox(width: 12),
 
-          // Player Info
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+              // Player Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
+                    Row(
+                      children: [
+                        Text(
+                          participant.username,
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                          ),
+                        ),
+                        if (isCreator) ...[
+                          const SizedBox(width: 4),
+                          const Icon(
+                            Icons.star,
+                            color: Colors.amber,
+                            size: 16,
+                          ),
+                        ],
+                      ],
+                    ),
                     Text(
-                      participant.username,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
+                      'Level ${participant.level}',
+                      style: TextStyle(
+                        color: Colors.grey.shade600,
+                        fontSize: 12,
                       ),
                     ),
-                    if (isCreator) ...[
-                      const SizedBox(width: 4),
-                      const Icon(
-                        Icons.star,
-                        color: Colors.amber,
-                        size: 16,
-                      ),
-                    ],
                   ],
                 ),
-                Text(
-                  'Level ${participant.level}',
-                  style: TextStyle(
-                    color: Colors.grey.shade600,
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
+              ),
+
+              // Ready Status Indicator
+              TweenAnimationBuilder<double>(
+                tween: Tween(begin: 0.0, end: 1.0),
+                duration: const Duration(milliseconds: 300),
+                builder: (context, value, child) {
+                  return Transform.scale(
+                    scale: participant.isReady ? value : 1.0,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 12, vertical: 6),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: participant.isReady
+                              ? [Colors.green.shade400, Colors.green.shade600]
+                              : [
+                                  Colors.orange.shade400,
+                                  Colors.orange.shade600
+                                ],
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        boxShadow: [
+                          BoxShadow(
+                            color: (participant.isReady
+                                    ? Colors.green
+                                    : Colors.orange)
+                                .withValues(alpha: 0.3),
+                            blurRadius: 8,
+                            spreadRadius: 1,
+                          ),
+                        ],
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            participant.isReady
+                                ? Icons.check_circle
+                                : Icons.schedule,
+                            color: Colors.white,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 4),
+                          Text(
+                            participant.isReady ? 'Ready' : 'Not Ready',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
           ),
 
-          // Ready Status
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: participant.isReady ? Colors.green : Colors.orange,
-              borderRadius: BorderRadius.circular(12),
+          // Ready Button (only for current user)
+          if (isCurrentUser) ...[
+            const SizedBox(height: 12),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 400),
+              curve: Curves.elasticOut,
+              builder: (context, value, child) {
+                return Transform.scale(
+                  scale: value,
+                  child: SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton.icon(
+                      onPressed: () => _toggleReady(participant.isReady),
+                      icon: Icon(
+                        participant.isReady ? Icons.cancel : Icons.check_circle,
+                        size: 20,
+                      ),
+                      label: Text(
+                        participant.isReady ? 'Not Ready' : 'I\'m Ready!',
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: participant.isReady
+                            ? Colors.orange.shade500
+                            : Colors.green.shade500,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        elevation: participant.isReady ? 2 : 6,
+                        shadowColor:
+                            (participant.isReady ? Colors.orange : Colors.green)
+                                .withValues(alpha: 0.5),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
-            child: Text(
-              participant.isReady ? 'Ready' : 'Waiting',
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 12,
-                fontWeight: FontWeight.w500,
-              ),
+          ],
+
+          // Ready Check Timeout (only show when active)
+          if (isCurrentUser && _readyCheckActive && !participant.isReady) ...[
+            const SizedBox(height: 8),
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 500),
+              curve: Curves.easeOutCubic,
+              builder: (context, value, child) {
+                return Transform.translate(
+                  offset: Offset(0, 10 * (1 - value)),
+                  child: Opacity(
+                    opacity: value,
+                    child: Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.red.shade50,
+                        borderRadius: BorderRadius.circular(6),
+                        border: Border.all(
+                          color: Colors.red.shade300,
+                          width: 1,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.warning_amber,
+                            color: Colors.red.shade600,
+                            size: 16,
+                          ),
+                          const SizedBox(width: 6),
+                          Text(
+                            'Ready up in $_readyCheckSecondsRemaining seconds or be kicked!',
+                            style: TextStyle(
+                              color: Colors.red.shade700,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
-          ),
+          ],
         ],
       ),
     );
@@ -585,9 +753,43 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
     );
   }
 
+  Widget _buildUploadContentButton() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: ElevatedButton.icon(
+        onPressed: _isUploadingContent ? null : _uploadContent,
+        icon: _isUploadingContent
+            ? const SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+              )
+            : const Icon(Icons.upload_file),
+        label: Text(
+          _isUploadingContent ? 'Uploading...' : 'Upload Study Material',
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: Colors.deepPurple,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildActionButtons(EnhancedBattle battle, String? currentUserId) {
     final isCreator = battle.creatorId == currentUserId;
-    final canStart = isCreator && battle.participants.length >= 2;
+    final allPlayersReady = battle.participants.length >= 2 &&
+        battle.participants.every((p) => p.isReady);
+    final canStart = isCreator &&
+        allPlayersReady &&
+        battle.contentStatus == BattleContentStatus.ready;
 
     return Container(
       padding: const EdgeInsets.all(16),
@@ -602,38 +804,363 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
           ),
         ],
       ),
-      child: Row(
+      child: Column(
         children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: () => _leaveBattle(),
-              child: const Text('Leave Battle'),
+          // All Players Ready Indicator
+          if (battle.participants.length >= 2 &&
+              battle.contentStatus == BattleContentStatus.ready)
+            TweenAnimationBuilder<double>(
+              tween: Tween(begin: 0.0, end: 1.0),
+              duration: const Duration(milliseconds: 600),
+              curve: Curves.elasticOut,
+              builder: (context, value, child) {
+                return Transform.scale(
+                  scale: allPlayersReady ? value : 0.0,
+                  child: Container(
+                    margin: const EdgeInsets.only(bottom: 12),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [Colors.green.shade400, Colors.green.shade600],
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.green.withValues(alpha: 0.3),
+                          blurRadius: 12,
+                          spreadRadius: 2,
+                        ),
+                      ],
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        const Icon(
+                          Icons.check_circle,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                        const SizedBox(width: 8),
+                        const Text(
+                          'All Players Ready!',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        if (isCreator) ...[
+                          const SizedBox(width: 8),
+                          const Text(
+                            '🚀',
+                            style: TextStyle(fontSize: 20),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                );
+              },
             ),
-          ),
-          const SizedBox(width: 16),
-          Expanded(
-            flex: 2,
-            child: ElevatedButton(
-              onPressed: canStart ? () => _startBattle() : null,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.deepPurple,
-                padding: const EdgeInsets.symmetric(vertical: 12),
+
+          // Not All Ready Warning
+          if (battle.participants.length >= 2 &&
+              !allPlayersReady &&
+              battle.contentStatus == BattleContentStatus.ready &&
+              isCreator &&
+              !_readyCheckActive)
+            Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: Colors.orange.shade50,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: Colors.orange.shade300,
+                  width: 1,
+                ),
               ),
-              child: Text(
-                isCreator
-                    ? canStart
-                        ? 'Start Battle'
-                        : 'Need ${2 - battle.participants.length} more players'
-                    : 'Waiting for host to start...',
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.schedule,
+                        color: Colors.orange.shade700,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Waiting for all players to ready up...',
+                        style: TextStyle(
+                          color: Colors.orange.shade800,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  TextButton.icon(
+                    onPressed: _startReadyCheck,
+                    icon: const Icon(Icons.timer, size: 16),
+                    label: const Text(
+                      'Force Ready Check',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    style: TextButton.styleFrom(
+                      foregroundColor: Colors.orange.shade800,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                    ),
+                  ),
+                ],
               ),
             ),
+
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: () => _leaveBattle(),
+                  child: const Text('Leave Battle'),
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                flex: 2,
+                child: ElevatedButton(
+                  onPressed: canStart ? () => _startBattle() : null,
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.deepPurple,
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                  ),
+                  child: Text(
+                    _getStartButtonText(
+                        battle, isCreator, canStart, allPlayersReady),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
   }
 
+  String _getStartButtonText(EnhancedBattle battle, bool isCreator,
+      bool canStart, bool allPlayersReady) {
+    if (!isCreator) {
+      return 'Waiting for host to start...';
+    }
+
+    if (battle.participants.length < 2) {
+      return 'Need ${2 - battle.participants.length} more players';
+    }
+
+    if (!allPlayersReady) {
+      return 'Waiting for all players to ready up';
+    }
+
+    switch (battle.contentStatus) {
+      case BattleContentStatus.noContent:
+        return 'Upload content first';
+      case BattleContentStatus.uploading:
+        return 'Uploading content...';
+      case BattleContentStatus.uploaded:
+      case BattleContentStatus.pending:
+        final approvedCount =
+            battle.contentApprovals.values.where((v) => v).length;
+        return 'Waiting for approvals ($approvedCount/${battle.participants.length})';
+      case BattleContentStatus.approved:
+        return 'Approved, generating...';
+      case BattleContentStatus.generating:
+        return 'Generating questions...';
+      case BattleContentStatus.ready:
+        return canStart ? 'Start Battle' : 'Battle Ready!';
+      case BattleContentStatus.failed:
+        return 'Generation failed';
+    }
+  }
+
   // Action methods
+  void _toggleReady(bool currentReadyStatus) async {
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final userId = authProvider.user?.id;
+
+      if (userId == null) return;
+
+      // Toggle ready status
+      await _battleService.toggleReadyStatus(
+          widget.battleId, !currentReadyStatus);
+
+      // Show feedback
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                Icon(
+                  !currentReadyStatus ? Icons.check_circle : Icons.cancel,
+                  color: Colors.white,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  !currentReadyStatus
+                      ? 'You\'re ready! Waiting for others...'
+                      : 'Ready status removed',
+                ),
+              ],
+            ),
+            backgroundColor: !currentReadyStatus ? Colors.green : Colors.orange,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error updating ready status: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  void _startReadyCheck() {
+    setState(() {
+      _readyCheckActive = true;
+      _readyCheckSecondsRemaining = 30;
+    });
+
+    // Start countdown timer
+    _readyCheckTimer =
+        Timer.periodic(const Duration(seconds: 1), (timer) async {
+      if (!mounted) {
+        timer.cancel();
+        return;
+      }
+
+      setState(() {
+        _readyCheckSecondsRemaining--;
+      });
+
+      // Time's up - kick unready players
+      if (_readyCheckSecondsRemaining <= 0) {
+        timer.cancel();
+        await _kickUnreadyPlayers();
+        if (mounted) {
+          setState(() {
+            _readyCheckActive = false;
+          });
+        }
+      }
+    });
+
+    // Show dialog to inform users
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.timer, color: Colors.orange.shade600),
+            const SizedBox(width: 8),
+            const Text('Ready Check Started!'),
+          ],
+        ),
+        content: const Text(
+          'All players must ready up within 30 seconds or they will be removed from the battle.',
+          style: TextStyle(fontSize: 16),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Got it!'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _kickUnreadyPlayers() async {
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final currentUserId = authProvider.user?.id;
+
+      // Get current battle state
+      final battleDoc = await FirebaseFirestore.instance
+          .collection('battles')
+          .doc(widget.battleId)
+          .get();
+
+      if (!battleDoc.exists || battleDoc.data() == null) return;
+
+      final battle = EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // Find unready players (excluding creator)
+      final unreadyPlayers = battle.participants
+          .where((p) => !p.isReady && p.userId != battle.creatorId)
+          .toList();
+
+      // Kick unready players
+      for (final player in unreadyPlayers) {
+        await _battleService.leaveBattle(widget.battleId);
+
+        // If current user was kicked, show message and exit
+        if (player.userId == currentUserId && mounted) {
+          Navigator.of(context).pop();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Row(
+                children: [
+                  Icon(Icons.error, color: Colors.white),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'You were removed from the battle for not readying up in time.',
+                    ),
+                  ),
+                ],
+              ),
+              backgroundColor: Colors.red,
+              duration: Duration(seconds: 4),
+            ),
+          );
+          return;
+        }
+      }
+
+      // Show success message if players were kicked
+      if (mounted && unreadyPlayers.isNotEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '${unreadyPlayers.length} player(s) removed for not readying up.',
+            ),
+            backgroundColor: Colors.orange,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error during ready check: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  // Action methods
+
   void _copyBattleCode(String code) async {
     // Implement clipboard copy
     await Clipboard.setData(ClipboardData(text: code));
@@ -699,12 +1226,12 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
         SnackBar(content: Text(result)),
       );
     } else {
-      // Navigate to battle screen
-      // Navigate to EnhancedBattleScreen
+      // Navigate to battle screen with beautiful flashcards
       Navigator.pushReplacement(
         context,
         MaterialPageRoute(
-          builder: (context) => EnhancedBattleScreen(battleId: widget.battleId),
+          builder: (context) =>
+              EnhancedBattleFlashcardScreen(battleId: widget.battleId),
         ),
       );
     }
@@ -731,6 +1258,185 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
         ],
       ),
     );
+  }
+
+  Future<void> _uploadContent() async {
+    setState(() => _isUploadingContent = true);
+
+    try {
+      // Show options dialog: File or Text
+      final option = await showDialog<String>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Upload Study Material'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              ListTile(
+                leading: const Icon(Icons.file_upload),
+                title: const Text('Upload File'),
+                subtitle: const Text('PDF, image, or text file'),
+                onTap: () => Navigator.pop(context, 'file'),
+              ),
+              ListTile(
+                leading: const Icon(Icons.text_fields),
+                title: const Text('Enter Text'),
+                subtitle: const Text('Type or paste content'),
+                onTap: () => Navigator.pop(context, 'text'),
+              ),
+            ],
+          ),
+        ),
+      );
+
+      if (option == null) {
+        setState(() => _isUploadingContent = false);
+        return;
+      }
+
+      Map<String, dynamic>? uploadResult;
+
+      if (option == 'file') {
+        // Pick file
+        final result = await FilePicker.platform.pickFiles(
+          type: FileType.custom,
+          allowedExtensions: ['pdf', 'txt', 'jpg', 'jpeg', 'png'],
+        );
+
+        if (result != null && result.files.single.path != null) {
+          final file = File(result.files.single.path!);
+
+          if (!mounted) return;
+
+          // Show uploading status
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Row(
+                children: [
+                  SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor:
+                            AlwaysStoppedAnimation<Color>(Colors.white)),
+                  ),
+                  SizedBox(width: 16),
+                  Text('Uploading file...'),
+                ],
+              ),
+              duration: Duration(seconds: 10),
+            ),
+          );
+
+          // Upload file
+          uploadResult = await _contentService.uploadBattleContent(
+            userId: Provider.of<AuthProvider>(context, listen: false).user!.id,
+            file: file,
+          );
+
+          // Update battle document
+          await FirebaseFirestore.instance
+              .collection('battles')
+              .doc(widget.battleId)
+              .update({
+            'uploadedContentUrl': uploadResult['url'],
+            'uploadedContentText': uploadResult['text'],
+            'uploadedContentType': uploadResult['type'],
+            'uploadedContentFileName': result.files.single.name,
+            'contentStatus': BattleContentStatus.uploaded.name,
+            'contentUploadedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      } else if (option == 'text') {
+        // Show text input dialog
+        String? textContent;
+        await showDialog(
+          context: context,
+          builder: (context) {
+            final textController = TextEditingController();
+            return AlertDialog(
+              title: const Text('Enter Study Material'),
+              content: TextField(
+                controller: textController,
+                maxLines: 10,
+                decoration: const InputDecoration(
+                  hintText: 'Paste or type your study material here...',
+                  border: OutlineInputBorder(),
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    textContent = textController.text;
+                    Navigator.pop(context);
+                  },
+                  child: const Text('Upload'),
+                ),
+              ],
+            );
+          },
+        );
+
+        if (textContent != null && textContent!.trim().isNotEmpty) {
+          // Upload text
+          uploadResult = await _contentService.uploadBattleContent(
+            userId: Provider.of<AuthProvider>(context, listen: false).user!.id,
+            text: textContent,
+          );
+
+          // Update battle document
+          await FirebaseFirestore.instance
+              .collection('battles')
+              .doc(widget.battleId)
+              .update({
+            'uploadedContentText': uploadResult['text'],
+            'uploadedContentType': 'text',
+            'uploadedContentFileName': 'Text Content',
+            'contentStatus': BattleContentStatus.uploaded.name,
+            'contentUploadedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
+
+      if (mounted && uploadResult != null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 8),
+                Text('Content uploaded! Waiting for team approval.'),
+              ],
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.white),
+                const SizedBox(width: 8),
+                Expanded(child: Text('Error uploading content: $e')),
+              ],
+            ),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isUploadingContent = false);
+      }
+    }
   }
 
   void _showBattleInfo(BuildContext context) {

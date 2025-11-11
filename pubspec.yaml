@@ -84,6 +84,7 @@ dependencies:
   google_mlkit_text_recognition: ^0.13.0
   google_mlkit_face_detection: ^0.11.0
   google_generative_ai: ^0.2.2
+  anthropic_sdk_dart: ^0.2.2  # Claude Sonnet 4.5 integration
 
   # Camera
   camera: ^0.10.5+5
@@ -141,6 +142,7 @@ dependencies:
   url_launcher: ^6.2.1
   fl_chart: ^1.1.1
   share_plus: ^7.2.1
+  screenshot: ^3.0.0
   mime: ^1.0.6
   csv: ^6.0.0
   add_2_calendar: ^2.2.5  # Calendar integration (using older stable version)

@@ -3,9 +3,9 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../screens/upload/upload_screen.dart';
 import '../screens/study/add_subject_screen.dart';
 import '../screens/groups/create_group_screen.dart';
-import '../screens/battle/create_enhanced_battle_screen.dart';
+import '../screens/battle/create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new wizard
 import '../screens/ai_tutor/practice_session_screen.dart';
-import '../screens/ai/ai_tutoring_screen.dart';
+import '../screens/ai_tutor/ai_tutor_main_screen.dart'; // Updated to use main screen
 import '../models/enhanced_battle.dart';
 // Removed quick flashcard creator bottom sheet in favor of timed session quick action
 
@@ -143,7 +143,8 @@ class _QuickActionsFABState extends State<QuickActionsFAB>
           icon: Icons.smart_toy,
           label: 'AI Assistant',
           color: Colors.deepPurple,
-          onTap: () => _navigateToScreen(const AITutoringScreen()),
+          onTap: () => _navigateToScreen(
+              const AITutorMainScreen()), // Updated to main screen
           delay: 0,
         ),
 
@@ -187,7 +188,8 @@ class _QuickActionsFABState extends State<QuickActionsFAB>
           icon: Icons.sports_esports,
           label: 'Start Battle',
           color: Colors.purple,
-          onTap: () => _navigateToScreen(const CreateEnhancedBattleScreen()),
+          onTap: () => _navigateToScreen(
+              const CreateBattleWizardScreen()), // ⭐ P1.1: New wizard
           delay: 400,
         ),
 

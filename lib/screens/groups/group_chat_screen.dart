@@ -41,6 +41,18 @@ import '../../models/message_thread.dart';
 import '../../services/message_thread_service.dart';
 import '../../widgets/groups/thread_preview.dart';
 import 'message_thread_screen.dart';
+// 🚀 PHASE 4.3: Mentions
+import '../../widgets/groups/mention_input_field.dart';
+import '../../widgets/groups/mention_text.dart';
+import '../../models/mention.dart';
+import '../../services/mention_service.dart';
+import 'mention_notifications_screen.dart';
+// 🚀 PHASE 4.4: Read Receipts
+import '../../models/message_status.dart' as status_model;
+import '../../services/message_status_service.dart';
+import '../../widgets/groups/message_status_indicator.dart';
+import '../../widgets/groups/read_receipts_dialog.dart';
+import '../../widgets/groups/last_seen_widget.dart';
 
 class GroupChatScreen extends StatefulWidget {
   const GroupChatScreen({
@@ -101,6 +113,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
       if (widget.highlightMessageId != null) {
         _scrollToMessage(widget.highlightMessageId!);
       }
+
+      // 🚀 PHASE 4.4: Mark visible messages as read
+      _markVisibleMessagesAsRead();
     });
 
     // Listen to text changes for typing indicator
@@ -169,7 +184,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     return _messageTimes.length >= _maxMessagesPerWindow;
   }
 
-  void _sendMessage() {
+  void _sendMessage() async {
     final String message = _messageController.text.trim();
     if (message.isEmpty) return;
 
@@ -212,11 +227,65 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     // Record message time for spam detection
     _messageTimes.add(DateTime.now());
 
+    final user = context.read<AuthProvider>().user;
+    if (user == null) return;
+
     _messageController.clear();
-    context.read<GroupChatProvider>().sendMessage(
-          widget.group.id,
-          sanitizedMessage,
+
+    // 🚀 PHASE 4.3: Parse mentions and create notifications
+    try {
+      // Get group members for mention parsing
+      final members = await MentionService().getGroupMembersForMentions(
+        groupId: widget.group.id,
+      );
+
+      // Parse @mentions from message
+      final mentions =
+          MentionService().parseMentions(sanitizedMessage, members);
+      final mentionedUserIds = mentions.map((m) => m.userId).toList();
+
+      // Send message (provider will handle creating the message)
+      await context.read<GroupChatProvider>().sendMessage(
+            widget.group.id,
+            sanitizedMessage,
+          );
+
+      // Get the message ID (we'll need to update provider to return it)
+      // For now, we'll use a workaround - get the latest message after a delay
+      await Future.delayed(const Duration(milliseconds: 500));
+      final provider = context.read<GroupChatProvider>();
+      if (provider.messages.isNotEmpty) {
+        final latestMessage = provider.messages.first;
+
+        // 🚀 PHASE 4.3: Create mention notifications
+        if (mentionedUserIds.isNotEmpty) {
+          await MentionService().createMentionNotifications(
+            groupId: widget.group.id,
+            groupName: widget.group.name,
+            messageId: latestMessage.id,
+            messageContent: sanitizedMessage,
+            senderId: user.id,
+            senderName: user.displayName,
+            mentionedUserIds: mentionedUserIds,
+          );
+        }
+
+        // 🚀 PHASE 4.4: Mark as delivered for sender
+        await MessageStatusService().markAsDelivered(
+          groupId: widget.group.id,
+          messageId: latestMessage.id,
+          userId: user.id,
+          userName: user.displayName,
         );
+      }
+    } catch (e) {
+      Logger.error('Error sending message with mentions: $e');
+      // Still send the message even if mention notifications fail
+      context.read<GroupChatProvider>().sendMessage(
+            widget.group.id,
+            sanitizedMessage,
+          );
+    }
 
     // Scroll to bottom
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -374,12 +443,42 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               widget.group.name,
               style: ResponsiveTypography.title1(context),
             ),
-            Text(
-              '${widget.group.memberCount} members',
-              style: glassTextStyle(
-                ResponsiveTypography.caption1(context),
-                color: Colors.white70,
+            // 🚀 PHASE 4.4: Show online status
+            StreamBuilder<Map<String, status_model.UserPresence>>(
+              stream: MessageStatusService().streamUserPresence(
+                groupId: widget.group.id,
               ),
+              builder: (context, snapshot) {
+                if (!snapshot.hasData) {
+                  return Text(
+                    '${widget.group.memberCount} members',
+                    style: glassTextStyle(
+                      ResponsiveTypography.caption1(context),
+                      color: Colors.white70,
+                    ),
+                  );
+                }
+
+                final presenceMap = snapshot.data!;
+
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    GroupPresenceSummary(
+                      presenceMap: presenceMap,
+                      totalMembers: widget.group.memberCount,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '· ${widget.group.memberCount} members',
+                      style: glassTextStyle(
+                        ResponsiveTypography.caption1(context),
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                );
+              },
             ),
           ],
         ),
@@ -387,6 +486,56 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
+          // 🚀 PHASE 4.3: Mention notifications badge
+          StreamBuilder<int>(
+            stream: _getUnreadMentionCountStream(),
+            builder: (context, snapshot) {
+              final count = snapshot.data ?? 0;
+              if (count == 0) return const SizedBox.shrink();
+
+              return Stack(
+                children: [
+                  IconButton(
+                    icon:
+                        const Icon(Icons.alternate_email, color: Colors.white),
+                    tooltip: 'Mention Notifications',
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => const MentionNotificationsScreen(),
+                        ),
+                      );
+                    },
+                  ),
+                  Positioned(
+                    right: 8,
+                    top: 8,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: Colors.red,
+                        shape: BoxShape.circle,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 16,
+                        minHeight: 16,
+                      ),
+                      child: Text(
+                        count > 99 ? '99+' : count.toString(),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                        ),
+                        textAlign: TextAlign.center,
+                      ),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.search, color: Colors.white),
             tooltip: 'Search Messages',
@@ -736,21 +885,12 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                     },
                   ),
                   Expanded(
-                    child: TextField(
+                    // 🚀 PHASE 4.3: MentionInputField with autocomplete
+                    child: MentionInputField(
                       controller: _messageController,
-                      decoration: const InputDecoration(
-                        hintText: 'Type a message...',
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(24)),
-                        ),
-                        contentPadding: EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                      ),
-                      maxLines: null,
-                      textCapitalization: TextCapitalization.sentences,
-                      onSubmitted: (_) => _sendMessage(),
+                      groupId: widget.group.id,
+                      hintText: 'Type a message...',
+                      onSend: _sendMessage,
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -919,15 +1059,50 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                           ),
                           const SizedBox(height: 4),
                         ],
-                        Text(
-                          message.content,
-                          style: ResponsiveTypography.body1(context).copyWith(
-                            color: isUser
-                                ? Theme.of(context).colorScheme.onPrimary
-                                : Theme.of(context)
-                                    .colorScheme
-                                    .onSurfaceVariant,
-                          ),
+                        // 🚀 PHASE 4.3: Use MentionText to highlight @mentions
+                        FutureBuilder<List<Mention>>(
+                          future: _parseMentionsFromMessage(message),
+                          builder: (context, snapshot) {
+                            final mentions = snapshot.data ?? [];
+
+                            if (mentions.isEmpty) {
+                              // No mentions, use regular text
+                              return Text(
+                                message.content,
+                                style: ResponsiveTypography.body1(context)
+                                    .copyWith(
+                                  color: isUser
+                                      ? Theme.of(context).colorScheme.onPrimary
+                                      : Theme.of(context)
+                                          .colorScheme
+                                          .onSurfaceVariant,
+                                ),
+                              );
+                            }
+
+                            // Has mentions, use MentionText
+                            return MentionText(
+                              text: message.content,
+                              mentions: mentions,
+                              style:
+                                  ResponsiveTypography.body1(context).copyWith(
+                                color: isUser
+                                    ? Theme.of(context).colorScheme.onPrimary
+                                    : Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                              ),
+                              onMentionTap: (userId, userName) {
+                                // TODO: Show user profile
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  SnackBar(
+                                    content: Text('Tapped on @$userName'),
+                                    duration: const Duration(seconds: 1),
+                                  ),
+                                );
+                              },
+                            );
+                          },
                         ),
                         const SizedBox(height: 4),
                         Row(
@@ -963,6 +1138,22 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                                               .onSurfaceVariant)
                                       .withValues(alpha: 0.7),
                                 ),
+                              ),
+                            ],
+                            // 🚀 PHASE 4.4: Status indicator for own messages
+                            if (isUser) ...[
+                              const SizedBox(width: 6),
+                              MessageStatusIndicator(
+                                status: _convertMessageStatus(message.status),
+                                readCount: message.readCount,
+                                totalRecipients: widget.group.memberCount - 1,
+                                isGroupMessage: true,
+                                iconSize: 14,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onPrimary
+                                    .withValues(alpha: 0.8),
+                                onTap: () => _showReadReceipts(message),
                               ),
                             ],
                           ],
@@ -1770,6 +1961,94 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         );
       },
     );
+  }
+
+  // ============================================================================
+  // 🚀 PHASE 4.4: READ RECEIPTS HELPERS
+  // ============================================================================
+
+  /// Convert GroupMessage status to MessageStatus from read receipts
+  status_model.MessageStatus _convertMessageStatus(MessageStatus status) {
+    switch (status) {
+      case MessageStatus.sending:
+        return status_model.MessageStatus.pending;
+      case MessageStatus.sent:
+        return status_model.MessageStatus.sent;
+      case MessageStatus.delivered:
+        return status_model.MessageStatus.delivered;
+      case MessageStatus.read:
+        return status_model.MessageStatus.read;
+    }
+  }
+
+  /// Show read receipts dialog
+  void _showReadReceipts(GroupMessage message) {
+    showDialog(
+      context: context,
+      builder: (_) => ReadReceiptsDialog(
+        groupId: widget.group.id,
+        messageId: message.id,
+      ),
+    );
+  }
+
+  /// Mark visible messages as read
+  Future<void> _markVisibleMessagesAsRead() async {
+    final user = context.read<AuthProvider>().user;
+    if (user == null) return;
+
+    final provider = context.read<GroupChatProvider>();
+    final messages = provider.messages;
+
+    // Mark messages from other users as read
+    for (final message in messages) {
+      if (message.senderId != user.id && !message.readBy.contains(user.id)) {
+        await MessageStatusService().markAsRead(
+          groupId: widget.group.id,
+          messageId: message.id,
+          userId: user.id,
+          userName: user.displayName,
+        );
+      }
+    }
+  }
+
+  /// Parse mentions from message content
+  /// Returns list of Mention objects for highlighting in MentionText
+  Future<List<Mention>> _parseMentionsFromMessage(GroupMessage message) async {
+    if (message.mentions.isEmpty) return [];
+
+    try {
+      // Get group members to match mentions
+      final members = await MentionService().getGroupMembersForMentions(
+        groupId: widget.group.id,
+      );
+
+      // Parse mentions from message content
+      final mentions = MentionService().parseMentions(
+        message.content,
+        members,
+      );
+
+      return mentions;
+    } catch (e) {
+      Logger.error('Error parsing mentions from message: $e');
+      return [];
+    }
+  }
+
+  /// Get stream of unread mention count for current user
+  Stream<int> _getUnreadMentionCountStream() {
+    final user = context.read<AuthProvider>().user;
+    if (user == null) return Stream.value(0);
+
+    return FirebaseFirestore.instance
+        .collection('users')
+        .doc(user.id)
+        .collection('mention_notifications')
+        .where('isRead', isEqualTo: false)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.length);
   }
 
   String _formatTime(DateTime timestamp) {

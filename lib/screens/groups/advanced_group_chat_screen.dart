@@ -9,6 +9,7 @@ import 'package:record/record.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
@@ -17,6 +18,8 @@ import '../../models/group_message.dart';
 import '../../models/group.dart';
 import '../../services/advanced_group_service.dart';
 import '../../widgets/ui/glass_card.dart';
+import 'group_admin_control_screen.dart';
+import 'group_info_screen.dart';
 
 class AdvancedGroupChatScreen extends StatefulWidget {
   const AdvancedGroupChatScreen({
@@ -366,6 +369,43 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
+          // 🚀 FULLY WIRED: Admin Control Button - Shows only for admins/owners
+          Consumer<GroupChatProvider>(
+            builder: (context, provider, child) {
+              return FutureBuilder<Group?>(
+                future: provider.getGroup(widget.groupId),
+                builder: (context, snapshot) {
+                  final group = snapshot.data;
+                  if (group == null) return const SizedBox.shrink();
+
+                  // Get current user ID from Firebase Auth
+                  final currentUserId = FirebaseAuth.instance.currentUser?.uid;
+                  if (currentUserId == null) return const SizedBox.shrink();
+
+                  // Show admin button ONLY if user is admin or owner
+                  final isAdmin = group.isAdmin(currentUserId);
+                  if (!isAdmin) return const SizedBox.shrink();
+
+                  return IconButton(
+                    icon: const Icon(Icons.admin_panel_settings,
+                        color: Colors.white),
+                    tooltip: 'Admin Control',
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => GroupAdminControlScreen(
+                            group: group,
+                            currentUserId: currentUserId,
+                          ),
+                        ),
+                      );
+                    },
+                  );
+                },
+              );
+            },
+          ),
           IconButton(
             icon: const Icon(Icons.info_outline, color: Colors.white),
             onPressed: _showGroupInfo,
@@ -853,187 +893,22 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
 
   /// Show group information dialog
   void _showGroupInfo() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Consumer<GroupChatProvider>(
-        builder: (context, provider, child) {
-          return FutureBuilder<Group?>(
-            future: provider.getGroup(widget.groupId),
-            builder: (context, snapshot) {
-              final group = snapshot.data;
+    // Navigate to full Group Info Screen
+    final provider = context.read<GroupChatProvider>();
 
-              return DraggableScrollableSheet(
-                initialChildSize: 0.7,
-                minChildSize: 0.5,
-                maxChildSize: 0.95,
-                builder: (context, scrollController) {
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).colorScheme.surface,
-                      borderRadius: const BorderRadius.vertical(
-                        top: Radius.circular(20),
-                      ),
-                    ),
-                    child: ListView(
-                      controller: scrollController,
-                      padding: const EdgeInsets.all(16),
-                      children: [
-                        // Handle bar
-                        Center(
-                          child: Container(
-                            width: 40,
-                            height: 4,
-                            margin: const EdgeInsets.only(bottom: 20),
-                            decoration: BoxDecoration(
-                              color: Colors.grey[300],
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                        ),
-
-                        // Group avatar and name
-                        Center(
-                          child: Column(
-                            children: [
-                              CircleAvatar(
-                                radius: 50,
-                                backgroundColor:
-                                    Theme.of(context).colorScheme.primary,
-                                child: Text(
-                                  widget.groupName[0].toUpperCase(),
-                                  style: const TextStyle(
-                                    fontSize: 36,
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                widget.groupName,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .headlineSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                '${group?.memberCount ?? 0} members',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodyMedium
-                                    ?.copyWith(
-                                      color: Colors.grey,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 32),
-
-                        // Group description
-                        if (group != null && group.description.isNotEmpty) ...[
-                          Text(
-                            'Description',
-                            style: Theme.of(context)
-                                .textTheme
-                                .titleMedium
-                                ?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                          ),
-                          const SizedBox(height: 8),
-                          Text(
-                            group.description,
-                            style: Theme.of(context).textTheme.bodyMedium,
-                          ),
-                          const SizedBox(height: 24),
-                        ],
-
-                        // Group actions
-                        Text(
-                          'Group Actions',
-                          style:
-                              Theme.of(context).textTheme.titleMedium?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                        ),
-                        const SizedBox(height: 12),
-
-                        _buildGroupActionTile(
-                          icon: Icons.people,
-                          title: 'View Members',
-                          onTap: () {
-                            Navigator.pop(context);
-                            _showMembersList();
-                          },
-                        ),
-
-                        _buildGroupActionTile(
-                          icon: Icons.image,
-                          title: 'Media & Files',
-                          onTap: () {
-                            Navigator.pop(context);
-                            _showMediaGallery();
-                          },
-                        ),
-
-                        _buildGroupActionTile(
-                          icon: Icons.push_pin,
-                          title: 'Pinned Messages',
-                          onTap: () {
-                            Navigator.pop(context);
-                            _showPinnedMessages();
-                          },
-                        ),
-
-                        _buildGroupActionTile(
-                          icon: Icons.search,
-                          title: 'Search in Conversation',
-                          onTap: () {
-                            Navigator.pop(context);
-                            _searchInConversation();
-                          },
-                        ),
-
-                        const SizedBox(height: 24),
-
-                        // Danger zone
-                        _buildGroupActionTile(
-                          icon: Icons.notifications_off,
-                          title: 'Mute Notifications',
-                          onTap: () {
-                            Navigator.pop(context);
-                            _toggleMuteNotifications();
-                          },
-                        ),
-
-                        _buildGroupActionTile(
-                          icon: Icons.exit_to_app,
-                          title: 'Leave Group',
-                          color: Colors.red,
-                          onTap: () {
-                            Navigator.pop(context);
-                            _confirmLeaveGroup();
-                          },
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              );
-            },
-          );
-        },
-      ),
-    );
+    provider.getGroup(widget.groupId).then((group) {
+      if (group != null && mounted) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => GroupInfoScreen(group: group),
+          ),
+        );
+      }
+    });
   }
 
+  // ignore: unused_element
   Widget _buildGroupActionTile({
     required IconData icon,
     required String title,
@@ -1052,6 +927,7 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
     );
   }
 
+  // ignore: unused_element
   void _showMembersList() {
     showDialog(
       context: context,
@@ -1116,6 +992,7 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
     );
   }
 
+  // ignore: unused_element
   void _showMediaGallery() {
     showDialog(
       context: context,
@@ -1191,6 +1068,7 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
     );
   }
 
+  // ignore: unused_element
   void _showPinnedMessages() {
     showDialog(
       context: context,
@@ -1233,6 +1111,7 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
     );
   }
 
+  // ignore: unused_element
   void _searchInConversation() {
     final TextEditingController searchController = TextEditingController();
 
@@ -1329,6 +1208,7 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
     );
   }
 
+  // ignore: unused_element
   void _toggleMuteNotifications() async {
     if (!mounted) return;
 
@@ -1370,6 +1250,7 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
     }
   }
 
+  // ignore: unused_element
   void _confirmLeaveGroup() {
     showDialog(
       context: context,

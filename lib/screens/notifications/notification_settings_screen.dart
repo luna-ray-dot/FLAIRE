@@ -7,9 +7,8 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
-import 'smart_notification_settings_screen.dart';
+// import 'smart_notification_settings_screen.dart'; // Removed - duplicate file deleted
 import '../../config/responsive_typography.dart';
-import '../../widgets/ui/glass_card.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -95,17 +94,7 @@ class _NotificationSettingsScreenState
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
-          IconButton(
-            icon: const Icon(Icons.smart_toy),
-            tooltip: 'Smart Notifications',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                    builder: (_) => const SmartNotificationSettingsScreen()),
-              );
-            },
-          ),
+          // Smart notifications button removed - duplicate feature deleted
           if (_isLoading)
             Padding(
               padding: const EdgeInsets.all(16.0),

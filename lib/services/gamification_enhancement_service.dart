@@ -17,7 +17,254 @@ class GamificationEnhancementService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
-  // Standardized point values
+  // 🆕 MASTERY-BASED XP SYSTEM (Replaces activity-based points)
+  // Old system: Fixed point values (document_upload: 50, etc.)
+  // New system: Dynamic XP based on quality, mastery improvement, and learning outcomes
+
+  /// Calculate mastery-based XP for any learning action
+  /// Formula: (quality × multiplier) + (mastery_delta × 100) + bonuses
+  Future<int> calculateMasteryBasedXP({
+    required String action,
+    required String subject,
+    int? avgQuality, // 0-5 from spaced repetition
+    double? masteryDelta, // Change in mastery (0.0-1.0)
+    bool? weakSpotRemoved,
+    bool? passedExam,
+    int? examScore,
+    int? speed, // For battles (questions per minute)
+    int? streakDays,
+    bool? perfectScore,
+  }) async {
+    int baseXP = 0;
+
+    switch (action) {
+      case 'study_session':
+        baseXP = 20; // Base for completing session
+        if (avgQuality != null) {
+          baseXP += (avgQuality * 10); // Quality bonus: 0-50 XP
+        }
+        if (masteryDelta != null && masteryDelta > 0) {
+          baseXP +=
+              (masteryDelta * 100).round(); // Mastery improvement: 0-100 XP
+        }
+        if (weakSpotRemoved == true) {
+          baseXP += 75; // Bonus for fixing weak spot
+        }
+        if (streakDays != null && streakDays > 0) {
+          baseXP += (streakDays * 2); // Streak bonus
+        }
+        break;
+
+      case 'exam_complete':
+        baseXP = 200; // Base for completing exam
+        if (examScore != null) {
+          baseXP += (examScore * 2); // Score bonus (0-200 XP for 0-100%)
+        }
+        if (passedExam == true) {
+          baseXP += 100; // Pass bonus
+        }
+        if (perfectScore == true) {
+          baseXP += 200; // Perfect score mega bonus
+        }
+        if (masteryDelta != null && masteryDelta > 0) {
+          baseXP += (masteryDelta * 150).round(); // Exam mastery improvement
+        }
+        break;
+
+      case 'battle_complete':
+        baseXP = (avgQuality ?? 3) * 30; // Quality-based: 0-150 XP
+        if (speed != null) {
+          baseXP += (speed * 20); // Speed bonus
+        }
+        if (weakSpotRemoved == true) {
+          baseXP += 100; // Battle fixed weak spot
+        }
+        if (perfectScore == true) {
+          baseXP += 150; // Perfect battle
+        }
+        if (masteryDelta != null && masteryDelta > 0) {
+          baseXP += (masteryDelta * 120).round(); // Battle mastery improvement
+        }
+        break;
+
+      case 'document_upload':
+        baseXP = 50; // Base upload
+        // Future: Add quality analysis bonus from Claude
+        break;
+
+      case 'flashcard_review':
+        if (avgQuality != null) {
+          baseXP = 5 + (avgQuality * 3); // 5-20 XP based on quality
+        } else {
+          baseXP = 5;
+        }
+        break;
+
+      case 'weak_spot_fixed':
+        baseXP = 100; // Major achievement
+        if (masteryDelta != null) {
+          baseXP += (masteryDelta * 100).round();
+        }
+        break;
+
+      default:
+        baseXP = 10; // Minimal XP for unknown actions
+    }
+
+    return baseXP;
+  }
+
+  /// Update subject-specific XP and level
+  Future<void> updateSubjectXP({
+    required String userId,
+    required String subject,
+    required int xpEarned,
+  }) async {
+    try {
+      Logger.info('Updating subject XP: $subject +$xpEarned XP');
+
+      final userRef = _firestore.collection('users').doc(userId);
+      final userData = await userRef.get();
+      final data = userData.data();
+
+      // Get current subject XP
+      final subjectXP = Map<String, int>.from(data?['subjectXP'] ?? {});
+      final currentXP = subjectXP[subject] ?? 0;
+      final newXP = currentXP + xpEarned;
+      subjectXP[subject] = newXP;
+
+      // Calculate subject level (every 500 XP = 1 level)
+      final subjectLevels = Map<String, int>.from(data?['subjectLevels'] ?? {});
+      final newLevel = (newXP / 500).floor() + 1;
+      final oldLevel = subjectLevels[subject] ?? 1;
+      subjectLevels[subject] = newLevel;
+
+      // Update Firestore
+      await userRef.update({
+        'subjectXP': subjectXP,
+        'subjectLevels': subjectLevels,
+      });
+
+      // Check for level up
+      if (newLevel > oldLevel) {
+        await _notifySubjectLevelUp(userId, subject, newLevel);
+      }
+
+      // Record XP history
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('xpHistory')
+          .add({
+        'subject': subject,
+        'xpEarned': xpEarned,
+        'totalXP': newXP,
+        'level': newLevel,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('Subject XP updated: $subject is now level $newLevel');
+    } catch (e) {
+      Logger.error('Error updating subject XP: $e');
+    }
+  }
+
+  /// Apply XP decay for inactive users or mastery drops
+  Future<void> applyXPDecay({
+    required String userId,
+    required String subject,
+    required String reason,
+  }) async {
+    try {
+      Logger.info('Applying XP decay: $reason for $subject');
+
+      final userRef = _firestore.collection('users').doc(userId);
+      final userData = await userRef.get();
+      final data = userData.data();
+
+      final subjectXP = Map<String, int>.from(data?['subjectXP'] ?? {});
+      final currentXP = subjectXP[subject] ?? 0;
+
+      // Decay percentages
+      double decayPercent = 0.0;
+      switch (reason) {
+        case 'mastery_drop':
+          decayPercent = 0.05; // 5% loss
+          break;
+        case 'weak_spot_aged':
+          decayPercent = 0.10; // 10% loss
+          break;
+        case 'exam_failed':
+          decayPercent = 0.02; // 2% loss
+          break;
+        case 'inactive':
+          decayPercent = 0.01; // 1% per day
+          break;
+      }
+
+      final xpLost = (currentXP * decayPercent).round();
+      final newXP = (currentXP - xpLost).clamp(0, double.infinity).toInt();
+      subjectXP[subject] = newXP;
+
+      await userRef.update({'subjectXP': subjectXP});
+
+      // Notify user
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('notifications')
+          .add({
+        'title': '⚠️ XP Decay Alert',
+        'message':
+            'Lost $xpLost XP in $subject due to: ${reason.replaceAll('_', ' ')}',
+        'type': 'warning',
+        'read': false,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('XP decay applied: -$xpLost XP from $subject');
+    } catch (e) {
+      Logger.error('Error applying XP decay: $e');
+    }
+  }
+
+  /// Notify user of subject level up
+  Future<void> _notifySubjectLevelUp(
+      String userId, String subject, int newLevel) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('notifications')
+          .add({
+        'title': '📚 Subject Level Up!',
+        'message': 'You\'ve reached Level $newLevel in $subject! Keep it up!',
+        'type': 'achievement',
+        'read': false,
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      // Award level-up achievement
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('achievements')
+          .doc('${subject}_level_$newLevel')
+          .set({
+        'id': '${subject}_level_$newLevel',
+        'title': '$subject Level $newLevel 📚',
+        'description': 'Reached level $newLevel in $subject',
+        'category': 'subject_level',
+        'unlocked': true,
+        'unlockedAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e) {
+      Logger.error('Error notifying subject level up: $e');
+    }
+  }
+
+  // Standardized point values (LEGACY - for backward compatibility)
+  // These will be gradually replaced by mastery-based calculations
   static const Map<String, int> pointValues = {
     'document_upload': 50,
     'flashcard_create': 10,

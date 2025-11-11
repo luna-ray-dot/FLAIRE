@@ -2,14 +2,17 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/group_chat_service.dart';
+import '../services/advanced_group_service.dart';
 import '../models/group_message.dart';
 import '../models/group.dart';
 import '../utils/logger.dart';
 
 class GroupChatProvider extends ChangeNotifier {
   GroupChatProvider({required GroupChatService groupChatService})
-      : _groupChatService = groupChatService;
+      : _groupChatService = groupChatService,
+        _advancedGroupService = AdvancedGroupService();
   final GroupChatService _groupChatService;
+  final AdvancedGroupService _advancedGroupService;
 
   List<GroupMessage> _messages = [];
   List<GroupMessage> _pinnedMessages = [];
@@ -511,38 +514,27 @@ class GroupChatProvider extends ChangeNotifier {
 
       if (_currentUserId == null) return null;
 
-      // Add current user to member list if not already included
-      final allMembers = [...memberIds];
-      if (!allMembers.contains(_currentUserId!)) {
-        allMembers.add(_currentUserId!);
-      }
+      // Get current user's name and profile image
+      final userName = await _getCurrentUserName();
+      final profileImage = await _getCurrentUserProfileImage();
 
-      // Create group document in Firestore
-      final groupRef = _groupChatService.firestore.collection('groups').doc();
-      final group = Group(
-        id: groupRef.id,
+      // Use AdvancedGroupService to create group with full admin capabilities
+      // 🚀 FULLY INTEGRATED: Creator automatically becomes OWNER with all permissions
+      final group = await _advancedGroupService.createAdvancedGroup(
         name: name,
         subject: subject,
         description: 'Study group for $subject',
-        icon: '📚',
-        type: GroupType.public,
-        createdBy: _currentUserId!,
-        createdAt: DateTime.now(),
-        memberCount: allMembers.length,
-        admins: [_currentUserId!],
-        members: allMembers,
-        settings: GroupSettings(
-          whoCanMessage: 'all',
-          whoCanShare: 'all',
-          whoCanInvite: 'all',
-        ),
+        adminId: _currentUserId!,
+        adminName: userName,
+        profileImage: profileImage,
       );
-
-      await groupRef.set(group.toFirestore());
 
       // Add group to local state
       _groups.add(group);
       _userGroups.add(group);
+
+      // Note: Initial members can be added later through admin controls
+      // (invite system, member management, etc.)
 
       return group;
     } catch (e) {
@@ -588,6 +580,24 @@ class GroupChatProvider extends ChangeNotifier {
       return 'Unknown User';
     } catch (e) {
       return 'Unknown User';
+    }
+  }
+
+  Future<String?> _getCurrentUserProfileImage() async {
+    try {
+      if (_currentUserId == null) return null;
+
+      final userDoc = await _groupChatService.firestore
+          .collection('users')
+          .doc(_currentUserId!)
+          .get();
+      if (userDoc.exists) {
+        final userData = userDoc.data();
+        return userData?['profileImage'] ?? userData?['photoURL'];
+      }
+      return null;
+    } catch (e) {
+      return null;
     }
   }
 

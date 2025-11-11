@@ -7,6 +7,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:gal/gal.dart';
 import '../../models/ai_chat_message.dart';
 import '../../services/premium_ai_service.dart';
+import '../../services/gemini_service.dart';
 import '../../utils/logger.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
@@ -162,18 +163,50 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
             '')
         .trim();
 
-    final videoPath = await _aiService.generateVideo(cleanPrompt);
+    // Use GeminiService with Veo 2 for video generation
+    final geminiService = GeminiService();
+    final result = await geminiService.generateVideo(
+      prompt: cleanPrompt,
+      durationSeconds: 5,
+      aspectRatio: VideoAspectRatio.landscape,
+      onProgress: (progress) {
+        debugPrint(
+            'Video generation progress: ${progress.toStringAsFixed(1)}%');
+      },
+    );
 
-    setState(() {
-      _messages.add(AIChatMessage(
-        id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: 'Generated video: $cleanPrompt',
-        type: MessageType.video,
-        isUser: false,
-        timestamp: DateTime.now(),
-        mediaPath: videoPath,
-      ));
-    });
+    if (result.isSuccess && result.data != null) {
+      final videoData = result.data!;
+
+      // Save video data to a temporary file for playback
+      final tempDir = Directory.systemTemp;
+      final videoFile = File(
+          '${tempDir.path}/generated_video_${DateTime.now().millisecondsSinceEpoch}.mp4');
+      await videoFile.writeAsBytes(videoData.bytes);
+
+      setState(() {
+        _messages.add(AIChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          content: 'Generated video: $cleanPrompt',
+          type: MessageType.video,
+          isUser: false,
+          timestamp: DateTime.now(),
+          mediaPath: videoFile.path,
+        ));
+      });
+    } else {
+      // Show error message
+      setState(() {
+        _messages.add(AIChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          content:
+              'Failed to generate video: ${result.error ?? "Unknown error"}',
+          type: MessageType.text,
+          isUser: false,
+          timestamp: DateTime.now(),
+        ));
+      });
+    }
 
     _scrollToBottom();
   }

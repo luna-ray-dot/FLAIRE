@@ -12,11 +12,8 @@ import '../../widgets/animations/animated_button.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../utils/logger.dart';
 import 'two_factor_auth_dialog.dart';
-import 'login_activity_screen.dart';
-import 'connected_devices_screen.dart';
 import 'data_management_screen.dart';
 import '../../config/responsive_typography.dart';
-import '../../widgets/ui/glass_card.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key});
@@ -590,17 +587,37 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   }
 
   void _showLoginActivityDialog(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const LoginActivityScreen(),
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Login Activity'),
+        content: const Text(
+          'Login activity tracking is currently unavailable. This feature has been removed to streamline the app experience.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }
 
   void _showConnectedDevicesDialog(BuildContext context) {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const ConnectedDevicesScreen(),
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Connected Devices'),
+        content: const Text(
+          'Connected devices management is currently unavailable. This feature has been removed to streamline the app experience.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
       ),
     );
   }

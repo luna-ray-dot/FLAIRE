@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'ai_tutor_chat_screen.dart';
-import 'ai_tutor_history_screen.dart';
-import 'ai_tutor_settings_screen.dart';
+// import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
+// import 'ai_tutor_settings_screen.dart'; // Removed - duplicate screen deleted
 import '../../providers/gradient_theme_provider.dart';
 import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
@@ -16,22 +16,7 @@ class AITutorMainScreen extends StatefulWidget {
   State<AITutorMainScreen> createState() => _AITutorMainScreenState();
 }
 
-class _AITutorMainScreenState extends State<AITutorMainScreen>
-    with TickerProviderStateMixin {
-  late TabController _tabController;
-
-  @override
-  void initState() {
-    super.initState();
-    _tabController = TabController(length: 3, vsync: this);
-  }
-
-  @override
-  void dispose() {
-    _tabController.dispose();
-    super.dispose();
-  }
-
+class _AITutorMainScreenState extends State<AITutorMainScreen> {
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
@@ -64,37 +49,15 @@ class _AITutorMainScreenState extends State<AITutorMainScreen>
                   );
                 },
               ),
-              bottom: TabBar(
-                controller: _tabController,
-                tabs: const [
-                  Tab(
-                    icon: Icon(Icons.chat),
-                    text: 'Chat',
-                  ),
-                  Tab(
-                    icon: Icon(Icons.history),
-                    text: 'History',
-                  ),
-                  Tab(
-                    icon: Icon(Icons.settings),
-                    text: 'Settings',
-                  ),
-                ],
-              ),
+              // Removed TabBar - using single chat screen only
             ),
             body: AnimatedContainer(
               duration: const Duration(milliseconds: 500),
               decoration: BoxDecoration(
                 gradient: gradientProvider.currentGradient,
               ),
-              child: TabBarView(
-                controller: _tabController,
-                children: const [
-                  AITutorChatScreen(),
-                  AITutorHistoryScreen(),
-                  AITutorSettingsScreen(),
-                ],
-              ),
+              child:
+                  const AITutorChatScreen(), // Main chat screen only - removed duplicate tabs
             ),
           ),
         ),

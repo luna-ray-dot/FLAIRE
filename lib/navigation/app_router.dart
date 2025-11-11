@@ -1,11 +1,10 @@
 import 'package:flutter/material.dart';
-import '../models/social_learning.dart';
 import '../models/gamification.dart';
 import '../screens/onboarding/optimized_onboarding_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/study/study_screen.dart';
 import '../screens/exams/exams_screen.dart';
-import '../screens/review/review_screen.dart';
+import '../screens/retention/retention_review_screen.dart';
 import '../screens/analytics/analytics_screen.dart';
 import '../screens/chat/chat_screen.dart';
 import '../screens/settings/settings_screen.dart';
@@ -26,17 +25,19 @@ import '../screens/battle/battle_lobby_screen.dart';
 import '../screens/battle/battle_screen.dart';
 import '../screens/battle/battle_results_screen.dart';
 import '../screens/battle/battle_main_screen.dart';
-import '../screens/battle/create_enhanced_battle_screen.dart';
-import '../screens/battle/enhanced_battle_screen.dart';
+import '../screens/battle/create_battle_wizard_screen.dart';
+import '../screens/battle/enhanced_battle_flashcard_screen.dart';
 import '../screens/battle/enhanced_battle_results_screen.dart';
 import '../screens/battle/waiting_room_screen.dart';
+import '../screens/teams/team_formation_screen.dart';
+import '../screens/teams/team_lobby_screen.dart';
+import '../screens/battles/team_queue_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/profile/edit_profile_screen.dart';
 import '../screens/timetable/timetable_screen.dart';
 import '../screens/achievements/achievements_screen.dart';
 import '../screens/help/help_screen.dart';
 import '../screens/help/support_screen.dart';
-import '../screens/adaptive_learning/adaptive_dashboard.dart';
 import '../screens/groups/groups_screen.dart';
 import '../screens/groups/create_group_screen.dart';
 import '../screens/groups/group_chat_screen.dart';
@@ -51,78 +52,53 @@ import '../screens/search/global_search_screen.dart';
 import '../screens/upload/upload_screen.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/legal/privacy_policy_screen.dart';
-import '../screens/ai/ai_tutoring_screen.dart';
 import '../screens/legal/terms_of_service_screen.dart';
 import '../screens/onboarding/upload_screen.dart' as onboarding_upload;
 import '../screens/study/add_subject_screen.dart';
 import '../screens/marketplace/marketplace_home_screen.dart';
 import '../screens/study/flashcard_player_screen.dart';
-import '../screens/study/study_plan_builder_screen.dart';
 import '../screens/study/subjects_screen.dart';
 import '../screens/exams/exam_creation_screen.dart';
 import '../screens/exams/exam_management_screen.dart';
 import '../screens/exams/proctored_exam_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
-import '../screens/ai_tutor/ai_tutor_advanced_screen.dart';
-import '../screens/ai_tutor/ai_tutor_history_screen.dart';
-import '../screens/ai_tutor/ai_tutor_settings_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
 import '../screens/analytics/analytics_dashboard_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/profile/study_stats_screen.dart';
 import '../screens/profile/live_chat_screen.dart';
-import '../screens/profile/privacy_settings_screen.dart';
+import '../screens/settings/privacy_settings_screen.dart'; // Moved to settings folder
 import '../screens/profile/help_support_screen.dart';
 import '../screens/settings/about_screen.dart';
 import '../screens/settings/account_settings_screen.dart';
 import '../screens/settings/appearance_settings_screen.dart';
-import '../screens/settings/battle_invites_screen.dart';
-import '../screens/settings/blocked_users_screen.dart';
-import '../screens/settings/connected_devices_screen.dart';
 import '../screens/settings/data_export_screen.dart';
 import '../screens/settings/data_management_screen.dart';
-import '../screens/settings/login_activity_screen.dart';
 import '../screens/settings/offline_mode_screen.dart';
 import '../screens/settings/study_goals_screen.dart';
 import '../screens/settings/study_preferences_screen.dart';
 import '../screens/settings/study_reminders_screen.dart';
 import '../screens/accessibility/accessibility_settings_screen.dart';
 import '../screens/multilingual/language_settings_screen.dart';
-import '../screens/memory_techniques/memory_techniques_screen.dart';
-import '../screens/advanced_study_tools/research_tools_screen.dart';
 import '../screens/offline/offline_management_screen.dart';
 import '../screens/social/virtual_study_rooms_screen.dart';
-import '../screens/social/collaborative_notes_screen.dart';
-import '../screens/social/collaborative_note_editor_screen.dart';
 import '../screens/social/study_buddy_matching_screen.dart';
 import '../screens/social/peer_comparison_dashboard.dart';
-import '../screens/audio/podcast_integration_screen.dart';
 import '../screens/audio/audio_flashcards_screen.dart';
-import '../screens/audio/text_to_speech_screen.dart';
 import '../screens/gamification/skill_trees_screen.dart';
 import '../screens/gamification/skill_tree_detail_screen.dart';
-import '../screens/gamification/guild_system_screen.dart';
-import '../screens/gamification/guild_detail_screen.dart';
-import '../screens/gamification/virtual_economy_screen.dart';
 import '../screens/ai/smart_study_scheduling_screen.dart';
 import '../screens/ai/personalized_learning_paths_screen.dart';
-import '../screens/mobile/voice_commands_screen.dart';
-import '../screens/mobile/widget_management_screen.dart';
-import '../screens/mobile/gesture_controls_screen.dart';
-import '../screens/analytics/report_export_screen.dart';
 import '../screens/timetable/calendar_integration_screen.dart';
 import '../screens/achievements/gamification_enhancements_screen.dart';
 import '../screens/analytics/advanced_reports_generation_screen.dart'
     show AdvancedReportsGenerationScreen;
 import '../screens/analytics/enhanced_performance_metrics_screen.dart';
-import '../screens/insights/automated_insights_screen.dart';
 import '../screens/ai/ai_scheduler_screen.dart';
 import '../screens/ai/predictive_interventions_screen.dart';
 import '../screens/ai/contextual_study_suggestions_screen.dart';
 import '../screens/ceat/emotion_tracking_screen.dart';
-import '../screens/ceat/memory_graph_visualization_screen.dart';
-import '../screens/ceat/motivation_profile_screen.dart';
 import '../screens/ceat/ceat_dashboard_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
@@ -161,6 +137,13 @@ class AppRouter {
   static const String enhancedBattleRoute = '/battle/enhanced';
   static const String enhancedBattleResultsRoute = '/battle/enhanced-results';
   static const String waitingRoomRoute = '/battle/waiting-room';
+
+  // Team Battle Routes
+  static const String teamFormationRoute = '/teams/formation';
+  static const String teamLobbyRoute = '/teams/lobby';
+  static const String teamQueueRoute = '/teams/queue';
+  static const String teamBattleRoute = '/teams/battle';
+
   static const String profileRoute = '/profile';
   static const String editProfileRoute = '/profile/edit';
   static const String timetableRoute = '/timetable';
@@ -172,7 +155,6 @@ class AppRouter {
   static const String battlesRoute = '/battles';
   static const String createBattleRoute = '/battles/create';
   static const String leaderboardRoute = '/leaderboard';
-  static const String adaptiveLearningRoute = '/adaptive-learning';
   static const String groupsRoute = '/groups';
   static const String createGroupRoute = '/groups/create';
   static const String groupChatRoute = '/groups/chat';
@@ -192,16 +174,12 @@ class AppRouter {
   static const String onboardingUploadRoute = '/onboarding/upload';
   static const String addSubjectRoute = '/study/add-subject';
   static const String flashcardPlayerRoute = '/study/flashcard-player';
-  static const String studyPlanBuilderRoute = '/study/plan-builder';
   static const String subjectsRoute = '/study/subjects';
   static const String examCreationRoute = '/exams/create';
   static const String examManagementRoute = '/exams/manage';
   static const String proctoredExamRoute = '/exams/proctored';
   static const String achievementDetailRoute = '/achievements/detail';
   static const String aiTutorMainRoute = '/ai-tutor/main';
-  static const String aiTutorAdvancedRoute = '/ai-tutor/advanced';
-  static const String aiTutorHistoryRoute = '/ai-tutor/history';
-  static const String aiTutorSettingsRoute = '/ai-tutor/settings';
   static const String organizedAIChatRoute = '/ai/organized-chat';
   static const String practiceSessionRoute = '/practice-session';
   static const String analyticsDashboardRoute = '/analytics/dashboard';
@@ -213,40 +191,26 @@ class AppRouter {
   static const String aboutRoute = '/settings/about';
   static const String accountSettingsRoute = '/settings/account';
   static const String appearanceSettingsRoute = '/settings/appearance';
-  static const String battleInvitesRoute = '/settings/battle-invites';
-  static const String blockedUsersRoute = '/settings/blocked-users';
-  static const String connectedDevicesRoute = '/settings/connected-devices';
   static const String dataExportRoute = '/settings/data-export';
   static const String dataManagementRoute = '/settings/data-management';
-  static const String loginActivityRoute = '/settings/login-activity';
   static const String offlineModeRoute = '/settings/offline-mode';
   static const String studyGoalsRoute = '/settings/study-goals';
   static const String studyPreferencesRoute = '/settings/study-preferences';
   static const String studyRemindersRoute = '/settings/study-reminders';
   static const String accessibilitySettingsRoute = '/settings/accessibility';
   static const String languageSettingsRoute = '/settings/language';
-  static const String memoryTechniquesRoute = '/memory-techniques';
-  static const String researchToolsRoute = '/research-tools';
   static const String offlineManagementRoute = '/offline-management';
 
   // Social Features
   static const String virtualStudyRoomsRoute = '/social/study-rooms';
-  static const String collaborativeNotesRoute = '/social/collaborative-notes';
-  static const String collaborativeNoteEditorRoute =
-      '/collaborative-note-editor';
   static const String studyBuddyMatchingRoute = '/social/study-buddies';
 
   // Audio Learning
-  static const String podcastIntegrationRoute = '/audio/podcasts';
   static const String audioFlashcardsRoute = '/audio/flashcards';
-  static const String textToSpeechRoute = '/audio/text-to-speech';
 
   // Enhanced Gamification
   static const String skillTreesRoute = '/gamification/skill-trees';
   static const String skillTreeDetailRoute = '/skill-tree-detail';
-  static const String guildSystemRoute = '/gamification/guilds';
-  static const String guildDetailRoute = '/guild-detail';
-  static const String virtualEconomyRoute = '/gamification/economy';
 
   // Advanced AI Features
   static const String aiTutoringRoute = '/ai/tutoring';
@@ -254,12 +218,9 @@ class AppRouter {
   static const String personalizedLearningPathsRoute = '/ai/learning-paths';
 
   // Mobile-First Features
-  static const String voiceCommandsRoute = '/mobile/voice-commands';
-  static const String widgetManagementRoute = '/mobile/widgets';
-  static const String gestureControlsRoute = '/mobile/gestures';
+  // (Removed bloated mobile-first features)
 
   // New Feature Routes (Calendar, Reports, Gamification Enhancements)
-  static const String reportExportRoute = '/analytics/report-export';
   static const String calendarIntegrationRoute =
       '/timetable/calendar-integration';
   static const String gamificationEnhancementsRoute =
@@ -268,7 +229,6 @@ class AppRouter {
   // Priority 1 Feature Routes (Days 1-4)
   static const String advancedReportsGenerationRoute =
       '/analytics/advanced-reports';
-  static const String automatedInsightsRoute = '/insights/automated';
   static const String aiSchedulerRoute = '/ai/scheduler';
   static const String predictiveInterventionsRoute = '/ai/interventions';
   static const String contextualStudySuggestionsRoute = '/ai/study-suggestions';
@@ -276,8 +236,6 @@ class AppRouter {
       '/analytics/performance-metrics';
   static const String peerComparisonRoute = '/social/peer-comparison';
   static const String emotionTrackingRoute = '/ceat/emotion-tracking';
-  static const String memoryGraphRoute = '/ceat/memory-graph';
-  static const String motivationProfileRoute = '/ceat/motivation-profile';
   static const String ceatDashboardRoute = '/ceat/dashboard';
   static const String aiScheduleOptimizerRoute = '/ai/schedule-optimizer';
   static const String predictiveInterventionDashboardRoute =
@@ -375,7 +333,7 @@ class AppRouter {
 
       case reviewRoute:
         return MaterialPageRoute(
-          builder: (_) => const ReviewScreen(),
+          builder: (_) => const RetentionReviewScreen(),
           settings: settings,
         );
 
@@ -472,14 +430,14 @@ class AppRouter {
 
       case createEnhancedBattleRoute:
         return MaterialPageRoute(
-          builder: (_) => const CreateEnhancedBattleScreen(),
+          builder: (_) => const CreateBattleWizardScreen(),
           settings: settings,
         );
 
       case enhancedBattleRoute:
         final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
-          builder: (_) => EnhancedBattleScreen(
+          builder: (_) => EnhancedBattleFlashcardScreen(
             battleId: args?['battleId'] ?? '',
           ),
           settings: settings,
@@ -499,6 +457,33 @@ class AppRouter {
         return MaterialPageRoute(
           builder: (_) => WaitingRoomScreen(
             battleId: args?['battleId'] ?? '',
+          ),
+          settings: settings,
+        );
+
+      // Team Battle Routes
+      case teamFormationRoute:
+        return MaterialPageRoute(
+          builder: (_) => const TeamFormationScreen(),
+          settings: settings,
+        );
+
+      case teamLobbyRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => TeamLobbyScreen(
+            teamId: args?['teamId'] ?? '',
+          ),
+          settings: settings,
+        );
+
+      case teamQueueRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => TeamQueueScreen(
+            teamId: args?['teamId'] ?? '',
+            subject: args?['subject'] ?? 'Mathematics',
+            difficulty: args?['difficulty'] ?? 'medium',
           ),
           settings: settings,
         );
@@ -569,19 +554,13 @@ class AppRouter {
 
       case createBattleRoute:
         return MaterialPageRoute(
-          builder: (_) => const CreateEnhancedBattleScreen(),
+          builder: (_) => const CreateBattleWizardScreen(),
           settings: settings,
         );
 
       case leaderboardRoute:
         return MaterialPageRoute(
           builder: (_) => const BattleMainScreen(),
-          settings: settings,
-        );
-
-      case adaptiveLearningRoute:
-        return MaterialPageRoute(
-          builder: (_) => const AdaptiveDashboard(),
           settings: settings,
         );
 
@@ -700,12 +679,6 @@ class AppRouter {
           settings: settings,
         );
 
-      case studyPlanBuilderRoute:
-        return MaterialPageRoute(
-          builder: (_) => const StudyPlanBuilderScreen(),
-          settings: settings,
-        );
-
       case subjectsRoute:
         return MaterialPageRoute(
           builder: (_) => const SubjectsScreen(),
@@ -748,27 +721,10 @@ class AppRouter {
           settings: settings,
         );
 
-      case aiTutorAdvancedRoute:
-        return MaterialPageRoute(
-          builder: (_) => const AITutorAdvancedScreen(),
-          settings: settings,
-        );
-
-      case aiTutorHistoryRoute:
-        return MaterialPageRoute(
-          builder: (_) => const AITutorHistoryScreen(),
-          settings: settings,
-        );
-
-      case aiTutorSettingsRoute:
-        return MaterialPageRoute(
-          builder: (_) => const AITutorSettingsScreen(),
-          settings: settings,
-        );
-
       case organizedAIChatRoute:
+        // Redirect to main AI tutor (no duplicate screens)
         return MaterialPageRoute(
-          builder: (_) => const AITutoringScreen(),
+          builder: (_) => const AITutorMainScreen(),
           settings: settings,
         );
 
@@ -782,12 +738,6 @@ class AppRouter {
       case analyticsDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const AnalyticsDashboardScreen(),
-          settings: settings,
-        );
-
-      case reportExportRoute:
-        return MaterialPageRoute(
-          builder: (_) => const ReportExportScreen(),
           settings: settings,
         );
 
@@ -851,24 +801,6 @@ class AppRouter {
           settings: settings,
         );
 
-      case battleInvitesRoute:
-        return MaterialPageRoute(
-          builder: (_) => const BattleInvitesScreen(),
-          settings: settings,
-        );
-
-      case blockedUsersRoute:
-        return MaterialPageRoute(
-          builder: (_) => const BlockedUsersScreen(),
-          settings: settings,
-        );
-
-      case connectedDevicesRoute:
-        return MaterialPageRoute(
-          builder: (_) => const ConnectedDevicesScreen(),
-          settings: settings,
-        );
-
       case dataExportRoute:
         return MaterialPageRoute(
           builder: (_) => const DataExportScreen(),
@@ -878,12 +810,6 @@ class AppRouter {
       case dataManagementRoute:
         return MaterialPageRoute(
           builder: (_) => const DataManagementScreen(),
-          settings: settings,
-        );
-
-      case loginActivityRoute:
-        return MaterialPageRoute(
-          builder: (_) => const LoginActivityScreen(),
           settings: settings,
         );
 
@@ -923,18 +849,6 @@ class AppRouter {
           settings: settings,
         );
 
-      case memoryTechniquesRoute:
-        return MaterialPageRoute(
-          builder: (_) => const MemoryTechniquesScreen(),
-          settings: settings,
-        );
-
-      case researchToolsRoute:
-        return MaterialPageRoute(
-          builder: (_) => const ResearchToolsScreen(),
-          settings: settings,
-        );
-
       case offlineManagementRoute:
         return MaterialPageRoute(
           builder: (_) => const OfflineManagementScreen(),
@@ -948,20 +862,6 @@ class AppRouter {
           settings: settings,
         );
 
-      case collaborativeNotesRoute:
-        return MaterialPageRoute(
-          builder: (_) => const CollaborativeNotesScreen(),
-          settings: settings,
-        );
-
-      case collaborativeNoteEditorRoute:
-        final noteArg = settings.arguments;
-        return MaterialPageRoute(
-          builder: (_) => CollaborativeNoteEditorScreen(
-              note: noteArg as CollaborativeNote?),
-          settings: settings,
-        );
-
       case studyBuddyMatchingRoute:
         return MaterialPageRoute(
           builder: (_) => const StudyBuddyMatchingScreen(),
@@ -969,21 +869,9 @@ class AppRouter {
         );
 
       // Audio Learning
-      case podcastIntegrationRoute:
-        return MaterialPageRoute(
-          builder: (_) => const PodcastIntegrationScreen(),
-          settings: settings,
-        );
-
       case audioFlashcardsRoute:
         return MaterialPageRoute(
           builder: (_) => const AudioFlashcardsScreen(),
-          settings: settings,
-        );
-
-      case textToSpeechRoute:
-        return MaterialPageRoute(
-          builder: (_) => const TextToSpeechScreen(),
           settings: settings,
         );
 
@@ -1002,29 +890,10 @@ class AppRouter {
           settings: settings,
         );
 
-      case guildSystemRoute:
-        return MaterialPageRoute(
-          builder: (_) => const GuildSystemScreen(),
-          settings: settings,
-        );
-
-      case guildDetailRoute:
-        final guildArg = settings.arguments;
-        return MaterialPageRoute(
-          builder: (_) => GuildDetailScreen(guild: guildArg as Guild),
-          settings: settings,
-        );
-
-      case virtualEconomyRoute:
-        return MaterialPageRoute(
-          builder: (_) => const VirtualEconomyScreen(),
-          settings: settings,
-        );
-
-      // Advanced AI Features
+      // Advanced AI Features - Redirect to main AI tutor
       case aiTutoringRoute:
         return MaterialPageRoute(
-          builder: (_) => const AITutoringScreen(),
+          builder: (_) => const AITutorMainScreen(),
           settings: settings,
         );
 
@@ -1040,35 +909,12 @@ class AppRouter {
           settings: settings,
         );
 
-      // Mobile-First Features
-      case voiceCommandsRoute:
-        return MaterialPageRoute(
-          builder: (_) => const VoiceCommandsScreen(),
-          settings: settings,
-        );
-
-      case widgetManagementRoute:
-        return MaterialPageRoute(
-          builder: (_) => const WidgetManagementScreen(),
-          settings: settings,
-        );
-
-      case gestureControlsRoute:
-        return MaterialPageRoute(
-          builder: (_) => const GestureControlsScreen(),
-          settings: settings,
-        );
+      // Mobile-First Features (Removed bloated features)
 
       // Priority 1 Feature Routes (Days 1-4)
       case advancedReportsGenerationRoute:
         return MaterialPageRoute(
           builder: (_) => const AdvancedReportsGenerationScreen(),
-          settings: settings,
-        );
-
-      case automatedInsightsRoute:
-        return MaterialPageRoute(
-          builder: (_) => const AutomatedInsightsScreen(),
           settings: settings,
         );
 
@@ -1105,18 +951,6 @@ class AppRouter {
       case emotionTrackingRoute:
         return MaterialPageRoute(
           builder: (_) => const EmotionTrackingScreen(),
-          settings: settings,
-        );
-
-      case memoryGraphRoute:
-        return MaterialPageRoute(
-          builder: (_) => const MemoryGraphVisualizationScreen(),
-          settings: settings,
-        );
-
-      case motivationProfileRoute:
-        return MaterialPageRoute(
-          builder: (_) => const MotivationProfileScreen(),
           settings: settings,
         );
 

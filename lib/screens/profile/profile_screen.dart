@@ -14,7 +14,8 @@ import '../../config/responsive_typography.dart';
 import 'edit_profile_screen.dart';
 import 'study_stats_screen.dart';
 import 'achievements_screen.dart';
-import 'privacy_settings_screen.dart';
+import '../battle_statistics_screen.dart';
+import '../settings/privacy_settings_screen.dart'; // Moved to settings folder
 import 'help_support_screen.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
@@ -363,6 +364,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
+                  _buildSettingsTile(
+                    'Battle Statistics',
+                    Icons.bar_chart,
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const BattleStatisticsScreen(),
+                      ),
+                    ),
+                  ),
+                  Divider(
+                      height: 1, color: Colors.white.withValues(alpha: 0.2)),
                   _buildSettingsTile(
                     'Privacy Settings',
                     Icons.privacy_tip,

@@ -1,5 +1,20 @@
 # 🚀 Research Tools - Quick Start
 
+> **⚠️ HISTORICAL DOCUMENT - PRE-CLEANUP**  
+> **Date:** Pre-November 2025  
+> **Status:** Historical reference only  
+>
+> This document describes the **Research Tools feature** that was **removed during Phase 5 cleanup** (November 2025).  
+> This feature is **no longer available** in the current version of FLAIRE.
+>
+> **What was removed:**
+> - Research Tools Screen & Research Dashboard
+> - 8 research services (citation_service, plagiarism_service, source_verification_service, etc.)
+>
+> See `PHASE_5_SCREEN_FILE_DELETION_COMPLETE.md` and `PHASE_6_SERVICE_CLEANUP_COMPLETE.md` for details.
+
+---
+
 ## ✅ What's Been Completed
 
 **ALL** mock/sample data has been replaced with enterprise-grade real implementations:

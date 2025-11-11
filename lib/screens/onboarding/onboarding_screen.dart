@@ -1,0 +1,629 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'dart:ui';
+import '../../controllers/onboarding_controller.dart';
+import '../../models/onboarding/onboarding_question.dart';
+import '../../services/user_session_service.dart';
+import '../../widgets/navigation/main_navigation_wrapper.dart';
+
+/// Beautiful onboarding screen with card-based glassmorphism design
+/// Creates personalized learning profile through 20 comprehensive questions
+/// Shows ONLY on first login after signup, cannot be skipped
+class OnboardingScreen extends StatefulWidget {
+  const OnboardingScreen({Key? key}) : super(key: key);
+
+  @override
+  State<OnboardingScreen> createState() => _OnboardingScreenState();
+}
+
+class _OnboardingScreenState extends State<OnboardingScreen>
+    with SingleTickerProviderStateMixin {
+  late AnimationController _animationController;
+  late Animation<double> _fadeAnimation;
+  late Animation<Offset> _slideAnimation;
+  late PageController _pageController;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageController = PageController();
+
+    _animationController = AnimationController(
+      duration: const Duration(milliseconds: 600),
+      vsync: this,
+    );
+
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeIn),
+    );
+
+    _slideAnimation = Tween<Offset>(
+      begin: const Offset(0.3, 0),
+      end: Offset.zero,
+    ).animate(
+      CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic),
+    );
+
+    _animationController.forward();
+  }
+
+  @override
+  void dispose() {
+    _animationController.dispose();
+    _pageController.dispose();
+    super.dispose();
+  }
+
+  void _onQuestionChanged(int index) {
+    _animationController.reset();
+    _animationController.forward();
+    _pageController.animateToPage(
+      index,
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeInOut,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return ChangeNotifierProvider(
+      create: (_) => OnboardingController(),
+      child: Scaffold(
+        body: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
+          ),
+          child: SafeArea(
+            child: Consumer<OnboardingController>(
+              builder: (context, controller, child) {
+                if (controller.isLoading) {
+                  return _buildLoadingScreen();
+                }
+
+                return Column(
+                  children: [
+                    _buildHeader(controller),
+                    _buildProgressBar(controller),
+                    Expanded(
+                      child: PageView.builder(
+                        physics: const NeverScrollableScrollPhysics(),
+                        controller: PageController(
+                          initialPage: controller.currentQuestionIndex,
+                        ),
+                        itemCount: controller.questions.length,
+                        itemBuilder: (context, index) {
+                          if (index != controller.currentQuestionIndex) {
+                            return const SizedBox.shrink();
+                          }
+                          return FadeTransition(
+                            opacity: _fadeAnimation,
+                            child: SlideTransition(
+                              position: _slideAnimation,
+                              child: _buildQuestionCard(
+                                controller,
+                                controller.currentQuestion,
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
+                    _buildNavigationButtons(controller),
+                  ],
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(OnboardingController controller) {
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Let\'s Personalize Your Learning',
+            style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: Theme.of(context).colorScheme.onSurface,
+                ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Answer these questions to create your optimal study plan',
+            style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
+                ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildProgressBar(OnboardingController controller) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 24.0),
+      child: Column(
+        children: [
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Text(
+                'Question ${controller.currentQuestionIndex + 1}/${controller.questions.length}',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+              ),
+              Text(
+                '${(controller.progress * 100).toInt()}%',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: LinearProgressIndicator(
+              value: controller.progress,
+              minHeight: 8,
+              backgroundColor:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+              valueColor: AlwaysStoppedAnimation<Color>(
+                Theme.of(context).colorScheme.primary,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuestionCard(
+    OnboardingController controller,
+    OnboardingQuestion question,
+  ) {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24.0),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: const EdgeInsets.all(32.0),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.2),
+                    Colors.white.withValues(alpha: 0.1),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 1.5,
+                ),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    question.question,
+                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.bold,
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ),
+                  ),
+                  if (question.hint != null) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      question.hint!,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.6),
+                          ),
+                    ),
+                  ],
+                  const SizedBox(height: 32),
+                  _buildAnswerWidget(controller, question),
+                  if (controller.errorMessage != null) ...[
+                    const SizedBox(height: 16),
+                    Text(
+                      controller.errorMessage!,
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.error,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnswerWidget(
+    OnboardingController controller,
+    OnboardingQuestion question,
+  ) {
+    switch (question.type) {
+      case QuestionType.multiSelect:
+        return _buildMultiSelectAnswer(controller, question);
+      case QuestionType.singleSelect:
+        return _buildSingleSelectAnswer(controller, question);
+      case QuestionType.slider:
+        return _buildSliderAnswer(controller, question);
+      case QuestionType.text:
+        return _buildTextAnswer(controller, question);
+      default:
+        return const SizedBox.shrink();
+    }
+  }
+
+  Widget _buildMultiSelectAnswer(
+    OnboardingController controller,
+    OnboardingQuestion question,
+  ) {
+    final selectedOptions =
+        (controller.getAnswer(question.id) as List?)?.cast<String>() ?? [];
+
+    return Wrap(
+      spacing: 12,
+      runSpacing: 12,
+      children: question.options!.map((option) {
+        final isSelected = selectedOptions.contains(option);
+        return FilterChip(
+          label: Text(option),
+          selected: isSelected,
+          onSelected: (selected) {
+            final newSelection = List<String>.from(selectedOptions);
+            if (selected) {
+              newSelection.add(option);
+            } else {
+              newSelection.remove(option);
+            }
+            controller.saveAnswer(newSelection);
+          },
+          selectedColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+          checkmarkColor: Theme.of(context).colorScheme.primary,
+          backgroundColor: Colors.white.withValues(alpha: 0.1),
+          side: BorderSide(
+            color: isSelected
+                ? Theme.of(context).colorScheme.primary
+                : Colors.white.withValues(alpha: 0.3),
+            width: 1.5,
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildSingleSelectAnswer(
+    OnboardingController controller,
+    OnboardingQuestion question,
+  ) {
+    final selectedOption = controller.getAnswer(question.id) as String?;
+
+    return Column(
+      children: question.options!.map((option) {
+        final isSelected = selectedOption == option;
+        return Padding(
+          padding: const EdgeInsets.only(bottom: 12.0),
+          child: InkWell(
+            onTap: () => controller.saveAnswer(option),
+            borderRadius: BorderRadius.circular(16),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: isSelected
+                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)
+                    : Colors.white.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isSelected
+                      ? Theme.of(context).colorScheme.primary
+                      : Colors.white.withValues(alpha: 0.3),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    isSelected
+                        ? Icons.radio_button_checked
+                        : Icons.radio_button_unchecked,
+                    color: isSelected
+                        ? Theme.of(context).colorScheme.primary
+                        : Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Text(
+                      option,
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            fontWeight: isSelected
+                                ? FontWeight.w600
+                                : FontWeight.normal,
+                            color: Theme.of(context).colorScheme.onSurface,
+                          ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(),
+    );
+  }
+
+  Widget _buildSliderAnswer(
+    OnboardingController controller,
+    OnboardingQuestion question,
+  ) {
+    final value = (controller.getAnswer(question.id) as num?)?.toDouble() ??
+        question.defaultValue!;
+
+    return Column(
+      children: [
+        Text(
+          '${value.toInt()} minutes',
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+        ),
+        const SizedBox(height: 16),
+        Slider(
+          value: value,
+          min: question.minValue!,
+          max: question.maxValue!,
+          divisions: ((question.maxValue! - question.minValue!) / 5).toInt(),
+          label: '${value.toInt()} min',
+          onChanged: (newValue) {
+            controller.saveAnswer(newValue);
+          },
+        ),
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '${question.minValue!.toInt()} min',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.6),
+                  ),
+            ),
+            Text(
+              '${question.maxValue!.toInt()} min',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.6),
+                  ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildTextAnswer(
+    OnboardingController controller,
+    OnboardingQuestion question,
+  ) {
+    final textController = TextEditingController(
+      text: controller.getAnswer(question.id) as String? ?? '',
+    );
+
+    return TextField(
+      controller: textController,
+      maxLines: 3,
+      decoration: InputDecoration(
+        hintText: question.hint ?? 'Type your answer...',
+        filled: true,
+        fillColor: Colors.white.withValues(alpha: 0.1),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(16),
+          borderSide: BorderSide(
+            color: Theme.of(context).colorScheme.primary,
+            width: 2,
+          ),
+        ),
+      ),
+      onChanged: (value) => controller.saveAnswer(value),
+    );
+  }
+
+  Widget _buildNavigationButtons(OnboardingController controller) {
+    final hasAnswer = controller.answers.containsKey(
+      controller.currentQuestion.id,
+    );
+
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Row(
+        children: [
+          if (controller.canGoPrevious)
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () {
+                  controller.previousQuestion();
+                  _onQuestionChanged(controller.currentQuestionIndex);
+                },
+                style: OutlinedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  side: BorderSide(
+                    color: Theme.of(context).colorScheme.primary,
+                    width: 2,
+                  ),
+                ),
+                child: const Text('Back'),
+              ),
+            ),
+          if (controller.canGoPrevious) const SizedBox(width: 16),
+          Expanded(
+            flex: controller.canGoPrevious ? 1 : 2,
+            child: ElevatedButton(
+              onPressed: hasAnswer ? () => _handleNext(controller) : null,
+              style: ElevatedButton.styleFrom(
+                padding: const EdgeInsets.symmetric(vertical: 16),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                disabledBackgroundColor:
+                    Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+              ),
+              child: Text(
+                controller.isLastQuestion ? 'Create Profile' : 'Next',
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _handleNext(OnboardingController controller) async {
+    if (controller.isLastQuestion) {
+      // Submit onboarding
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please sign in to continue')),
+        );
+        return;
+      }
+
+      final success = await controller.submitOnboarding(userId);
+      if (success && mounted) {
+        // Mark onboarding as completed in session
+        await UserSessionService().markOnboardingCompleted();
+
+        // Navigate to dashboard
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute(
+            builder: (context) => const MainNavigationWrapper(),
+          ),
+          (route) => false, // Remove all previous routes
+        );
+      }
+    } else {
+      controller.nextQuestion();
+      _onQuestionChanged(controller.currentQuestionIndex);
+    }
+  }
+
+  Widget _buildLoadingScreen() {
+    return Center(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            padding: const EdgeInsets.all(48.0),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: 0.2),
+                  Colors.white.withValues(alpha: 0.1),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.3),
+                width: 1.5,
+              ),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    Theme.of(context).colorScheme.primary,
+                  ),
+                ),
+                const SizedBox(height: 24),
+                Text(
+                  'Creating Your Learning Profile',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'AI is analyzing your responses...',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                  textAlign: TextAlign.center,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

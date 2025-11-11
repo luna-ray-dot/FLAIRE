@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
+import '../../services/battle_connection_service.dart';
 import '../../services/sound_service.dart';
 import '../../providers/auth_provider.dart';
 import 'enhanced_battle_results_screen.dart';
@@ -26,6 +27,7 @@ class EnhancedBattleScreen extends StatefulWidget {
 class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
     with TickerProviderStateMixin {
   final EnhancedBattleService _battleService = EnhancedBattleService();
+  final BattleConnectionService _connectionService = BattleConnectionService();
   Timer? _questionTimer;
   Timer? _countdownTimer;
 
@@ -39,11 +41,56 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
   final int _timeRemaining = 30;
   final List<String> _activityFeed = [];
 
+  // Connection monitoring
+  StreamSubscription? _connectionStatusSubscription;
+  ConnectionStatus _currentConnectionStatus = ConnectionStatus.online;
+
   @override
   void initState() {
     super.initState();
     _setupAnimations();
     _playBattleStartSound();
+    _initializeConnectionMonitoring();
+  }
+
+  void _initializeConnectionMonitoring() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId != null) {
+      // Start connection monitoring
+      _connectionService.startMonitoring(
+        battleId: widget.battleId,
+        userId: userId,
+      );
+
+      // Listen to connection status changes
+      _connectionStatusSubscription =
+          _connectionService.watchConnectionStatus(userId).listen((status) {
+        if (mounted) {
+          setState(() {
+            _currentConnectionStatus = status;
+          });
+
+          // Handle disconnect
+          if (status == ConnectionStatus.offline) {
+            _handlePlayerDisconnect();
+          }
+        }
+      });
+    }
+  }
+
+  void _handlePlayerDisconnect() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId != null) {
+      _connectionService.handleDisconnect(
+        battleId: widget.battleId,
+        userId: userId,
+      );
+    }
   }
 
   void _playBattleStartSound() async {
@@ -84,6 +131,18 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
 
   @override
   void dispose() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    // Stop connection monitoring
+    if (userId != null) {
+      _connectionService.stopMonitoring(
+        battleId: widget.battleId,
+        userId: userId,
+      );
+    }
+
+    _connectionStatusSubscription?.cancel();
     _questionTimer?.cancel();
     _countdownTimer?.cancel();
     _timerAnimationController.dispose();
@@ -141,6 +200,10 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
 
             return Column(
               children: [
+                // Connection Status Overlay
+                if (_currentConnectionStatus != ConnectionStatus.online)
+                  _buildConnectionStatusBanner(),
+
                 // Live Leaderboard
                 _buildLiveLeaderboard(battle, currentUser?.id),
 
@@ -495,8 +558,243 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
               },
             ),
           ),
+
+          // ⭐ PHASE 2.3: Answer Explanation Display (after submission)
+          if (_hasSubmitted && currentQuestion.explanation.isNotEmpty)
+            _buildExplanationSection(currentQuestion),
         ],
       ),
+    );
+  }
+
+  // ⭐ PHASE 2.3: Explanation section with educational feedback
+  Widget _buildExplanationSection(BattleQuestion question) {
+    final isCorrect = _selectedAnswer == question.correctAnswer;
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 500),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, child) {
+        return Transform.translate(
+          offset: Offset(0, 20 * (1 - value)),
+          child: Opacity(
+            opacity: value,
+            child: Container(
+              margin: const EdgeInsets.only(top: 24, bottom: 16),
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isCorrect
+                      ? [
+                          Colors.green.shade50,
+                          Colors.green.shade100,
+                        ]
+                      : [
+                          Colors.orange.shade50,
+                          Colors.orange.shade100,
+                        ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isCorrect
+                      ? Colors.green.shade300
+                      : Colors.orange.shade300,
+                  width: 2,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: (isCorrect ? Colors.green : Colors.orange)
+                        .withValues(alpha: 0.2),
+                    blurRadius: 12,
+                    offset: const Offset(0, 4),
+                  ),
+                ],
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Header with icon
+                  Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: isCorrect
+                              ? Colors.green.shade600
+                              : Colors.orange.shade600,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Icon(
+                          isCorrect ? Icons.check_circle : Icons.lightbulb,
+                          color: Colors.white,
+                          size: 24,
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              isCorrect
+                                  ? 'Excellent! 🎉'
+                                  : 'Learning Opportunity 📚',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                                color: isCorrect
+                                    ? Colors.green.shade900
+                                    : Colors.orange.shade900,
+                              ),
+                            ),
+                            Text(
+                              isCorrect
+                                  ? 'You got it right!'
+                                  : 'Here\'s what you should know',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: isCorrect
+                                    ? Colors.green.shade700
+                                    : Colors.orange.shade700,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Correct answer (if user was wrong)
+                  if (!isCorrect) ...[
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: Colors.green.shade300),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.check_circle,
+                            color: Colors.green.shade600,
+                            size: 20,
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Correct Answer:',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    color: Colors.grey.shade600,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  question.correctAnswer,
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.bold,
+                                    color: Colors.green.shade900,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
+                  // Explanation
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          Icons.info_outline,
+                          color: isCorrect
+                              ? Colors.green.shade600
+                              : Colors.orange.shade600,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Explanation:',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey.shade600,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                question.explanation,
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: Colors.grey.shade800,
+                                  height: 1.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+
+                  // Next question timer
+                  const SizedBox(height: 16),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.7),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.schedule,
+                          size: 16,
+                          color: Colors.grey.shade600,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          'Next question in 3 seconds...',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey.shade600,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -910,10 +1208,125 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
       _scoreAnimationController.reverse();
     });
 
-    // Auto-advance after showing result
-    Timer(const Duration(seconds: 2), () {
-      // This will be handled by the stream when the battle updates
+    // ⭐ PHASE 2.3: Delay before next question (allow time to read explanation)
+    Timer(const Duration(seconds: 3), () {
+      if (mounted) {
+        // Show transition message
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Moving to next question...'),
+            duration: Duration(milliseconds: 500),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+      // The stream will handle the actual advance when battle updates
     });
+  }
+
+  Widget _buildConnectionStatusBanner() {
+    String message;
+    Color backgroundColor;
+    IconData icon;
+
+    switch (_currentConnectionStatus) {
+      case ConnectionStatus.offline:
+        message = 'Disconnected - Attempting to reconnect...';
+        backgroundColor = Colors.red.shade700;
+        icon = Icons.wifi_off;
+        break;
+      case ConnectionStatus.slow:
+        message = 'Slow connection - Experience may be degraded';
+        backgroundColor = Colors.orange.shade700;
+        icon = Icons.signal_wifi_statusbar_4_bar;
+        break;
+      case ConnectionStatus.reconnecting:
+        message = 'Reconnecting to battle...';
+        backgroundColor = Colors.blue.shade700;
+        icon = Icons.sync;
+        break;
+      default:
+        return const SizedBox.shrink();
+    }
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+      decoration: BoxDecoration(
+        color: backgroundColor,
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.2),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
+          ),
+        ],
+      ),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.white, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              message,
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 14,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (_currentConnectionStatus == ConnectionStatus.offline)
+            TextButton(
+              onPressed: _attemptManualReconnection,
+              child: const Text(
+                'RETRY',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _attemptManualReconnection() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId != null) {
+      setState(() {
+        _currentConnectionStatus = ConnectionStatus.reconnecting;
+      });
+
+      final success = await _connectionService.attemptReconnection(
+        battleId: widget.battleId,
+        userId: userId,
+      );
+
+      if (success) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Reconnected successfully!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('❌ Reconnection failed. Battle may have ended.'),
+            backgroundColor: Colors.red,
+            duration: Duration(seconds: 3),
+          ),
+        );
+
+        // Return to lobby
+        Navigator.of(context).pop();
+      }
+    }
   }
 
   void _leaveBattle() {

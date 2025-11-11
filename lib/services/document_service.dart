@@ -7,15 +7,155 @@ import 'pdf_processing_service.dart';
 import '../models/flashcard.dart';
 import '../utils/logger.dart';
 import 'chatgpt_service.dart';
+import 'ai/claude_service.dart';
 
 class DocumentService {
   DocumentService({required ChatGPTService chatGPTService})
-      : _chatGPTService = chatGPTService;
+      : _chatGPTService = chatGPTService,
+        _claudeService = ClaudeService();
   final FirebaseStorage _storage = FirebaseStorage.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   // ignore: unused_field
   final ChatGPTService _chatGPTService;
+  final ClaudeService _claudeService;
   final Uuid _uuid = const Uuid();
+
+  /// Enhanced upload with progress tracking and structure analysis
+  Future<Map<String, dynamic>> uploadAndProcessDocumentWithProgress({
+    required String userId,
+    required String fileName,
+    required Uint8List fileBytes,
+    required String subjectName,
+    required String subjectId,
+    Function(double progress, String status)? onProgress,
+  }) async {
+    try {
+      onProgress?.call(0.0, 'Starting upload...');
+
+      // Step 1: Extract text (0% - 30%)
+      onProgress?.call(0.1, 'Extracting text from document...');
+      final extractedText = await _extractTextFromDocument(fileBytes, fileName);
+
+      if (extractedText.isEmpty || extractedText.length < 50) {
+        throw Exception('Failed to extract meaningful text from document');
+      }
+
+      onProgress?.call(0.3, 'Text extracted successfully');
+
+      // Step 2: Analyze document structure with Claude (30% - 60%)
+      onProgress?.call(0.35, 'Analyzing document structure with AI...');
+      final structure = await _claudeService.analyzeDocumentStructure(
+        extractedText,
+        subjectName,
+      );
+      onProgress?.call(0.6, 'Document structure analyzed');
+
+      // Step 3: Upload file to storage (60% - 75%)
+      onProgress?.call(0.65, 'Uploading file to cloud storage...');
+      final documentId = _uuid.v4();
+      final fileUrl = await _uploadFileToStorage(
+        userId: userId,
+        documentId: documentId,
+        fileName: fileName,
+        fileBytes: fileBytes,
+      );
+      onProgress?.call(0.75, 'File uploaded successfully');
+
+      // Step 4: Save to Firestore (75% - 90%)
+      onProgress?.call(0.8, 'Saving document metadata...');
+      await _createEnhancedDocumentRecord(
+        userId: userId,
+        documentId: documentId,
+        fileName: fileName,
+        fileUrl: fileUrl,
+        subjectId: subjectId,
+        subjectName: subjectName,
+        extractedText: extractedText,
+        structure: structure,
+      );
+      onProgress?.call(0.9, 'Document saved to database');
+
+      // Step 5: Create study materials metadata (90% - 100%)
+      onProgress?.call(0.95, 'Preparing study materials...');
+      await _createStudyMaterialsMetadata(
+        userId: userId,
+        documentId: documentId,
+        subjectId: subjectId,
+        structure: structure,
+      );
+      onProgress?.call(1.0, 'Complete!');
+
+      return {
+        'success': true,
+        'documentId': documentId,
+        'structure': structure,
+        'extractedText': extractedText,
+        'fileUrl': fileUrl,
+      };
+    } catch (e, stackTrace) {
+      Logger.error('Error in uploadAndProcessDocumentWithProgress: $e');
+      Logger.error('Stack trace: $stackTrace');
+      onProgress?.call(0.0, 'Error: ${e.toString()}');
+      return {
+        'success': false,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// Create enhanced document record with structure analysis
+  Future<void> _createEnhancedDocumentRecord({
+    required String userId,
+    required String documentId,
+    required String fileName,
+    required String fileUrl,
+    required String subjectId,
+    required String subjectName,
+    required String extractedText,
+    required Map<String, dynamic> structure,
+  }) async {
+    await _firestore.collection('documents').doc(documentId).set({
+      'userId': userId,
+      'documentId': documentId,
+      'fileName': fileName,
+      'fileUrl': fileUrl,
+      'subjectId': subjectId,
+      'subjectName': subjectName,
+      'uploadedAt': FieldValue.serverTimestamp(),
+      'rawText': extractedText,
+      'structure': structure,
+      'processingComplete': true,
+      'wordCount': extractedText.split(' ').length,
+      'characterCount': extractedText.length,
+    });
+  }
+
+  /// Create study materials metadata from document structure
+  Future<void> _createStudyMaterialsMetadata({
+    required String userId,
+    required String documentId,
+    required String subjectId,
+    required Map<String, dynamic> structure,
+  }) async {
+    final chapters = structure['chapters'] as List<dynamic>? ?? [];
+
+    // Create a metadata document for study materials generation
+    await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('study_materials_queue')
+        .doc(documentId)
+        .set({
+      'documentId': documentId,
+      'subjectId': subjectId,
+      'totalChapters': chapters.length,
+      'estimatedStudyHours': structure['estimatedStudyHours'] ?? 0,
+      'keyConcepts': structure['keyConcepts'] ?? [],
+      'status': 'pending',
+      'createdAt': FieldValue.serverTimestamp(),
+      'structure': structure,
+    });
+  }
 
   // Upload document and process it
   Future<Map<String, dynamic>> uploadAndProcessDocument({

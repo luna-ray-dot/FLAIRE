@@ -513,6 +513,69 @@ class BattleMatchmakingService {
       Logger.error('Error cleaning up queue: $e');
     }
   }
+
+  /// Get queue status for user
+  Future<Map<String, dynamic>> getQueueStatus(String userId) async {
+    try {
+      // Check if match was found
+      final matchDoc =
+          await _firestore.collection('matchmaking_matches').doc(userId).get();
+
+      if (matchDoc.exists) {
+        final data = matchDoc.data()!;
+        return {
+          'matchFound': true,
+          'opponentId': data['opponentId'],
+          'opponentName': data['opponentName'],
+          'battleId': data['battleId'],
+        };
+      }
+
+      // Get queue position and ETA
+      final queueDoc =
+          await _firestore.collection('matchmaking_queue').doc(userId).get();
+
+      if (!queueDoc.exists) {
+        return {
+          'matchFound': false,
+          'position': null,
+          'eta': null,
+        };
+      }
+
+      final position = _getQueuePosition(userId);
+      final queueTime = _queueTimes[userId];
+      final waitedSeconds = queueTime != null
+          ? DateTime.now().difference(queueTime).inSeconds
+          : 0;
+
+      // Calculate ETA (30s base - waited time)
+      final eta = (30 - waitedSeconds).clamp(1, 30);
+
+      return {
+        'matchFound': false,
+        'position': position,
+        'eta': eta,
+      };
+    } catch (e) {
+      Logger.error('Error getting queue status: $e');
+      return {
+        'matchFound': false,
+        'position': null,
+        'eta': 30,
+      };
+    }
+  }
+
+  /// Cancel search for user
+  Future<void> cancelSearch(String userId) async {
+    try {
+      await removeFromQueue(userId);
+      Logger.info('Cancelled search for user: $userId');
+    } catch (e) {
+      Logger.error('Error cancelling search: $e');
+    }
+  }
 }
 
 /// Matchmaking request model
@@ -539,7 +602,9 @@ class MatchResult {
   final bool success;
   final String? opponentId;
   final String? opponentName;
+  final String? battleId;
   final double? compatibilityScore;
+  final int? queuePosition;
   final String message;
   final bool inQueue;
 
@@ -547,7 +612,9 @@ class MatchResult {
     required this.success,
     this.opponentId,
     this.opponentName,
+    this.battleId,
     this.compatibilityScore,
+    this.queuePosition,
     required this.message,
     this.inQueue = false,
   });

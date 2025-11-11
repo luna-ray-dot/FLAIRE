@@ -2,36 +2,24 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
-import '../../providers/auth_provider.dart' as app_auth;
-import '../../providers/user_provider.dart';
-import '../../providers/study_provider.dart';
-import '../../providers/exam_provider.dart';
-import '../../providers/review_provider.dart';
-import '../../providers/analytics_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/dashboard/dashboard_header.dart';
-import '../../widgets/dashboard/quick_actions_grid.dart';
-import '../../widgets/dashboard/progress_overview_card.dart';
-import '../../widgets/dashboard/recent_activity_card.dart';
-import '../../widgets/dashboard/upcoming_exams_card.dart';
-import '../../widgets/dashboard/study_streak_card.dart';
-import '../../widgets/dashboard/ai_recommendations_card.dart';
-import '../../widgets/dashboard/xp_level_card.dart';
-import '../../widgets/dashboard/upcoming_battles_card.dart';
-import '../../widgets/dashboard/ai_study_plan_card_simple.dart';
-import '../../widgets/dashboard/interventions_alert_card.dart';
-import '../../widgets/dashboard/performance_charts_card.dart';
-import '../../widgets/dashboard/ceat_quick_access_card.dart';
-// import '../../services/subscription_service.dart'; // COMMENTED: For testing mode
-import '../../config/payment_config.dart';
-// import '../../models/subscription_models.dart'; // COMMENTED: For testing mode
-import '../pricing_page.dart';
+import '../../services/dashboard_2_service.dart';
+import '../../services/analytics_service.dart';
+import '../../models/dashboard_widget_data.dart';
+import '../../widgets/dashboard/mastery_visualization_widget.dart';
+import '../../widgets/dashboard/subject_xp_widget.dart';
+import '../../widgets/dashboard/weak_spot_alert_widget.dart';
+import '../../widgets/dashboard/battle_suggestion_widget.dart';
+import '../../widgets/dashboard/friend_activity_feed_widget.dart';
+import '../../widgets/dashboard/xp_decay_warning_widget.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
+import '../../utils/logger.dart';
+import '../../config/payment_config.dart';
 
-/// Main Dashboard Screen with Subscription Integration
+/// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
   const DashboardScreen({super.key});
 
@@ -40,22 +28,49 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  // final _subscriptionService = SubscriptionService(); // COMMENTED: For testing mode
-  // UserSubscription? _subscription; // Used for subscription state tracking
+  final _dashboardService = Dashboard2Service();
+  final _analytics = AnalyticsService();
+  bool _isLoading = true;
   bool _isCheckingSubscription = true;
-  bool _showTrialBanner = false;
-  int _trialDaysRemaining = 0;
+  Map<String, dynamic>? _dashboardData;
+  String? _error;
+
+  // Performance tracking
+  DateTime? _loadStartTime;
+  int _widgetRenderCount = 0;
 
   @override
   void initState() {
     super.initState();
+    _trackScreenView();
     _initializeSubscription();
-    // Schedule data loading after the first frame to avoid setState during build
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) {
-        _loadDashboardData();
-      }
-    });
+  }
+
+  /// Track dashboard screen view
+  void _trackScreenView() {
+    _analytics.logEvent(
+      eventName: 'screen_view',
+      parameters: {
+        'screen_name': 'DashboardScreen',
+        'screen_class': 'DashboardScreen',
+      },
+    );
+  }
+
+  @override
+  void dispose() {
+    // Track session duration
+    if (_loadStartTime != null) {
+      final sessionDuration = DateTime.now().difference(_loadStartTime!);
+      _analytics.logEvent(
+        eventName: 'dashboard_session_end',
+        parameters: {
+          'session_duration_seconds': sessionDuration.inSeconds,
+          'widgets_rendered': _widgetRenderCount,
+        },
+      );
+    }
+    super.dispose();
   }
 
   Future<void> _initializeSubscription() async {
@@ -68,209 +83,73 @@ class _DashboardScreenState extends State<DashboardScreen> {
       return;
     }
 
-    // ==========================================
-    // 🔓 SUBSCRIPTION CHECKING DISABLED FOR DEVELOPMENT
-    // ==========================================
-    // Skip all subscription checks - allow free access
+    // Skip subscription checks - allow free access in testing mode
     if (mounted) {
       setState(() {
         _isCheckingSubscription = false;
       });
     }
-    return;
-    // ==========================================
 
-    /* COMMENTED OUT - SUBSCRIPTION CHECKING
-    try {
-      // Initialize subscription service
-      await _subscriptionService.initialize();
-
-      // Check if user has any subscription
-      final subscription =
-          await _subscriptionService.getCurrentSubscription(user.uid);
-
-      if (subscription == null) {
-        // NEW USER - Start free trial automatically
-        final isEligible =
-            await _subscriptionService.isEligibleForTrial(user.uid);
-
-        if (isEligible) {
-          // Auto-start 7-day trial
-          final newTrial = await _subscriptionService.startFreeTrial(user.uid);
-
-          if (mounted) {
-            setState(() {
-              _subscription = newTrial;
-              _isCheckingSubscription = false;
-            });
-
-            // Show welcome message
-            _showTrialWelcomeDialog();
-          }
-        } else {
-          // User already had trial, show paywall
-          if (mounted) {
-            setState(() => _isCheckingSubscription = false);
-            _showSubscriptionRequired();
-          }
-        }
-      } else {
-        // Existing user - check subscription status
-        if (mounted) {
-          setState(() {
-            _subscription = subscription;
-            _isCheckingSubscription = false;
-          });
-
-          // Log subscription info for debugging
-          debugPrint(
-              'Subscription loaded: ${_subscription?.duration} (Active: ${_subscription?.isActive})');
-        }
-
-        // Check if trial/subscription is expired
-        if (!subscription.isActive) {
-          if (mounted) {
-            _showSubscriptionRequired();
-          }
-        } else if (subscription.isTrial && subscription.daysRemaining <= 2) {
-          // Show trial ending warning
-          if (mounted) {
-            setState(() {
-              _showTrialBanner = true;
-              _trialDaysRemaining = subscription.daysRemaining;
-            });
-          }
-        }
-      }
-    } catch (e) {
-      debugPrint('Error checking subscription: $e');
-      if (mounted) {
-        setState(() => _isCheckingSubscription = false);
-      }
-    }
-    */ // END COMMENTED OUT SUBSCRIPTION CHECKING
+    // Load dashboard data after subscription check
+    await _loadDashboardData();
   }
 
   Future<void> _loadDashboardData() async {
-    // Load all dashboard data in parallel
-    await Future.wait([
-      context.read<UserProvider>().loadUserProfile(
-          context.read<app_auth.AuthProvider>().user?.id ?? ''),
-      context.read<StudyProvider>().loadRecentSessions(),
-      context.read<ExamProvider>().loadUpcomingExams(),
-      context.read<ReviewProvider>().loadFailedQuestions(),
-      context.read<AnalyticsProvider>().loadPerformanceData(),
-    ]);
-  }
+    _loadStartTime = DateTime.now();
 
-  /* COMMENTED: For testing mode - subscription dialogs disabled
-  void _showTrialWelcomeDialog() {
-    showDialog(
-      context: context,
-      barrierDismissible: true,
-      builder: (context) => AlertDialog(
-        title: Row(
-          children: const [
-            Icon(Icons.celebration, color: Colors.green, size: 32),
-            SizedBox(width: 12),
-            Text('Welcome to FLAIRE!'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              '🎉 Your 7-day free trial has started!',
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
-            const SizedBox(height: 12),
-            const Text('Enjoy full access to:'),
-            const SizedBox(height: 8),
-            _bulletPoint('Unlimited AI tutoring'),
-            _bulletPoint('Advanced analytics'),
-            _bulletPoint('Battle mode & gamification'),
-            _bulletPoint('Group study features'),
-            _bulletPoint('All premium content'),
-            const SizedBox(height: 12),
-            const Text(
-              'No credit card required!',
-              style:
-                  TextStyle(color: Colors.green, fontWeight: FontWeight.bold),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Start Exploring'),
-          ),
-        ],
-      ),
-    );
-  }
+    try {
+      setState(() {
+        _isLoading = true;
+        _error = null;
+      });
 
-  void _showSubscriptionRequired() {
-    // Show BLOCKING dialog - user MUST subscribe
-    showDialog(
-      context: context,
-      barrierDismissible: false, // Can't dismiss
-      builder: (context) => PopScope(
-        canPop: false,
-        child: AlertDialog(
-          title: Row(
-            children: const [
-              Icon(Icons.lock, color: Colors.red, size: 32),
-              SizedBox(width: 12),
-              Expanded(child: Text('Subscription Required')),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Text(
-                'Your free trial has ended.',
-                style: TextStyle(fontSize: 16),
-              ),
-              SizedBox(height: 12),
-              Text(
-                'Subscribe to continue using FLAIRE and unlock all premium features!',
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-          actions: [
-            ElevatedButton(
-              onPressed: _showPricingPage,
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.blue,
-                foregroundColor: Colors.white,
-                minimumSize: const Size(double.infinity, 48),
-              ),
-              child: const Text('View Plans'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-  */ // END COMMENTED subscription dialogs (except _showPricingPage which is still used)
+      final user = firebase_auth.FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        Navigator.pushReplacementNamed(context, AppRouter.loginRoute);
+        return;
+      }
 
-  void _showPricingPage() {
-    final user = firebase_auth.FirebaseAuth.instance.currentUser!;
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => PricingPage(
-          userId: user.uid,
-          userEmail: user.email ?? '',
-          userName: user.displayName ?? 'User',
-        ),
-      ),
-    ).then((_) {
-      // Recheck subscription after returning
-      _initializeSubscription();
-    });
+      // Load dashboard data using Dashboard2Service
+      final data = await _dashboardService.getDashboardData(user.uid);
+
+      // Calculate load time
+      final loadDuration = DateTime.now().difference(_loadStartTime!);
+      Logger.info('Dashboard loaded in ${loadDuration.inMilliseconds}ms');
+
+      // Track performance
+      _analytics.logEvent(
+        eventName: 'dashboard_load_complete',
+        parameters: {
+          'load_time_ms': loadDuration.inMilliseconds,
+          'user_id': user.uid,
+        },
+      );
+
+      if (mounted) {
+        setState(() {
+          _dashboardData = data;
+          _isLoading = false;
+          _widgetRenderCount = 0; // Reset counter
+        });
+      }
+    } catch (e) {
+      Logger.error('Dashboard load error: $e');
+
+      // Track error
+      _analytics.logEvent(
+        eventName: 'dashboard_load_error',
+        parameters: {
+          'error': e.toString(),
+        },
+      );
+
+      if (mounted) {
+        setState(() {
+          _error = e.toString();
+          _isLoading = false;
+        });
+      }
+    }
   }
 
   @override
@@ -278,7 +157,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
     // Show loading screen while checking subscription
-    if (_isCheckingSubscription) {
+    if (_isCheckingSubscription || _isLoading) {
       return Scaffold(
         backgroundColor: AppTheme.backgroundColor,
         body: AnimatedContainer(
@@ -293,7 +172,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 CircularProgressIndicator(color: Colors.white),
                 SizedBox(height: 16),
                 Text(
-                  'Checking subscription...',
+                  'Loading your dashboard...',
                   style: TextStyle(color: Colors.white, fontSize: 16),
                 ),
               ],
@@ -313,10 +192,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               gradient: gradientProvider.currentGradient,
             ),
             child: RefreshIndicator(
-              onRefresh: () async {
-                await _initializeSubscription();
-                await _loadDashboardData();
-              },
+              onRefresh: _loadDashboardData,
               child: CustomScrollView(
                 slivers: [
                   // App Bar
@@ -326,11 +202,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     pinned: true,
                     backgroundColor: Colors.transparent,
                     leading: IconButton(
-                      icon: const Icon(Icons.storefront_outlined,
-                          color: Colors.white),
+                      icon: const Icon(Icons.menu, color: Colors.white),
                       onPressed: () {
-                        AppRouter.pushNamed(
-                            context, AppRouter.marketplaceRoute);
+                        Scaffold.of(context).openDrawer();
                       },
                     ),
                     flexibleSpace: FlexibleSpaceBar(
@@ -348,34 +222,34 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
                     ),
                     actions: [
-                      // Study Rooms Quick Access
+                      // Battle Arena
+                      IconButton(
+                        icon: const Icon(Icons.sports_esports,
+                            color: Colors.white),
+                        tooltip: 'Battle Arena',
+                        onPressed: () {
+                          AppRouter.pushNamed(context, AppRouter.battleRoute);
+                        },
+                      ),
+                      // Friends
+                      IconButton(
+                        icon: const Icon(Icons.people_outline,
+                            color: Colors.white),
+                        tooltip: 'Friends',
+                        onPressed: () {
+                          AppRouter.pushNamed(context, '/social/friends');
+                        },
+                      ),
+                      // Groups
                       IconButton(
                         icon: const Icon(Icons.groups_outlined,
                             color: Colors.white),
-                        tooltip: 'Study Rooms',
+                        tooltip: 'Groups',
                         onPressed: () {
-                          AppRouter.pushNamed(
-                              context, AppRouter.studyRoomsRoute);
+                          AppRouter.pushNamed(context, '/social/groups');
                         },
                       ),
-                      // Research Tools Quick Access
-                      IconButton(
-                        icon: const Icon(Icons.menu_book_outlined,
-                            color: Colors.white),
-                        tooltip: 'Research Tools',
-                        onPressed: () {
-                          AppRouter.pushNamed(
-                              context, AppRouter.researchToolsRoute);
-                        },
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.notifications_outlined,
-                            color: Colors.white),
-                        onPressed: () {
-                          AppRouter.pushNamed(
-                              context, AppRouter.notificationsRoute);
-                        },
-                      ),
+                      // Settings
                       IconButton(
                         icon: const Icon(Icons.settings_outlined,
                             color: Colors.white),
@@ -387,80 +261,46 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   ),
 
                   // Dashboard Content
-                  SliverPadding(
-                    padding: const EdgeInsets.all(AppTheme.spacingM),
-                    sliver: SliverList(
+                  if (_error != null)
+                    SliverFillRemaining(
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            const Icon(Icons.error_outline,
+                                color: Colors.red, size: 64),
+                            const SizedBox(height: 16),
+                            const Text(
+                              'Error loading dashboard',
+                              style:
+                                  TextStyle(color: Colors.white, fontSize: 18),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              _error!,
+                              style: const TextStyle(
+                                  color: Colors.white70, fontSize: 14),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 24),
+                            ElevatedButton(
+                              onPressed: _loadDashboardData,
+                              child: const Text('Retry'),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )
+                  else
+                    SliverList(
                       delegate: SliverChildListDelegate([
-                        // Trial Warning Banner (if applicable)
-                        if (_showTrialBanner)
-                          Container(
-                            margin: const EdgeInsets.only(
-                                bottom: AppTheme.spacingM),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.orange.shade700,
-                                  Colors.red.shade700
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.orange.withValues(alpha: 0.3),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.warning_amber_rounded,
-                                    color: Colors.white, size: 32),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        _trialDaysRemaining == 0
-                                            ? 'Trial ends today!'
-                                            : 'Trial ends in $_trialDaysRemaining day${_trialDaysRemaining > 1 ? 's' : ''}',
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      const SizedBox(height: 4),
-                                      const Text(
-                                        'Subscribe now to keep access',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                ElevatedButton(
-                                  onPressed: _showPricingPage,
-                                  style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.white,
-                                    foregroundColor: Colors.orange.shade700,
-                                  ),
-                                  child: const Text('Upgrade'),
-                                ),
-                              ],
-                            ),
-                          ),
+                        const SizedBox(height: 16),
 
                         // Testing Mode Banner
                         if (!PaymentConfig.isPaymentsEnabled)
                           Container(
-                            margin: const EdgeInsets.only(
-                                bottom: AppTheme.spacingM),
+                            margin: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 8),
                             padding: const EdgeInsets.all(16),
                             decoration: BoxDecoration(
                               gradient: LinearGradient(
@@ -511,74 +351,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                           ),
 
-                        // Header with Greeting
-                        const DashboardHeader(),
+                        // === PRIORITY 1: XP DECAY WARNINGS (CRITICAL) ===
+                        ..._buildXPDecayWarnings(),
 
-                        const SizedBox(height: AppTheme.spacingL),
+                        // === PRIORITY 2: WEAK SPOT ALERTS (HIGH) ===
+                        ..._buildWeakSpotAlerts(),
 
-                        // Quick Actions
-                        const QuickActionsGrid(),
+                        // === PRIORITY 3: MASTERY VISUALIZATION (CORE) ===
+                        _buildMasteryVisualization(),
 
-                        const SizedBox(height: AppTheme.spacingL),
+                        const SizedBox(height: 16),
 
-                        // CEAT Quick Access
-                        const CEATQuickAccessCard(),
+                        // === PRIORITY 4: BATTLE SUGGESTIONS (HIGH) ===
+                        ..._buildBattleSuggestions(),
 
-                        const SizedBox(height: AppTheme.spacingL),
+                        // === PRIORITY 5: SUBJECT XP CARDS (MEDIUM) ===
+                        ..._buildSubjectXPCards(),
 
-                        // Smart Alerts (Interventions)
-                        const InterventionsAlertCard(),
+                        const SizedBox(height: 16),
 
-                        const SizedBox(height: AppTheme.spacingL),
+                        // === PRIORITY 6: FRIEND ACTIVITY (MEDIUM) ===
+                        _buildFriendActivity(),
 
-                        // XP and Level Progress
-                        const XPLevelCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // Progress Overview
-                        const ProgressOverviewCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // Performance Charts
-                        const PerformanceChartsCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // Study Streak
-                        const StudyStreakCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // Upcoming Battles
-                        const UpcomingBattlesCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // AI Study Plan
-                        const AIStudyPlanCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // AI Recommendations
-                        const AIRecommendationsCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // Upcoming Exams
-                        const UpcomingExamsCard(),
-
-                        const SizedBox(height: AppTheme.spacingL),
-
-                        // Recent Activity
-                        const RecentActivityCard(),
-
-                        // Bottom padding for glassmorphic nav bar
+                        // Bottom padding for nav bar
                         const SizedBox(height: 100),
                       ]),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -597,5 +395,279 @@ class _DashboardScreenState extends State<DashboardScreen> {
         const FloatingJournalButton(),
       ],
     );
+  }
+
+  // === XP DECAY WARNINGS ===
+  List<Widget> _buildXPDecayWarnings() {
+    if (_dashboardData == null) return [];
+
+    final warnings =
+        _dashboardData!['xpDecayWarnings'] as List<Map<String, dynamic>>? ?? [];
+
+    // Track rendering of critical widgets
+    if (warnings.isNotEmpty) {
+      _analytics.logEvent(
+        eventName: 'dashboard_xp_decay_warnings_shown',
+        parameters: {
+          'warning_count': warnings.length,
+        },
+      );
+    }
+
+    return warnings.map((warning) {
+      _widgetRenderCount++;
+      final data = XPDecayWarningWidgetData(
+        subject: warning['subject'] ?? '',
+        reason: warning['reason'] ?? '',
+        decayAmount: warning['decayAmount'] ?? 0,
+        urgency: warning['urgency'] ?? 'medium',
+        recommendation: warning['recommendation'] ?? '',
+        daysUntilDecay: warning['daysUntilDecay'] ?? 0,
+      );
+
+      return XPDecayWarningWidget(
+        data: data,
+        onTakeAction: () {
+          // Track action
+          _analytics.logEvent(
+            eventName: 'dashboard_xp_decay_action_taken',
+            parameters: {
+              'subject': warning['subject'],
+              'urgency': warning['urgency'],
+            },
+          );
+          // Navigate to study page for this subject
+          AppRouter.pushNamed(context, '/study/${warning['subject']}');
+        },
+      );
+    }).toList();
+  }
+
+  // === WEAK SPOT ALERTS ===
+  List<Widget> _buildWeakSpotAlerts() {
+    if (_dashboardData == null) return [];
+
+    final weakSpots =
+        (_dashboardData!['weakSpotAlerts'] as List<WeakSpotAlert>?) ?? [];
+
+    // Track weak spot alerts shown
+    if (weakSpots.isNotEmpty) {
+      _analytics.logEvent(
+        eventName: 'dashboard_weak_spots_shown',
+        parameters: {
+          'weak_spot_count': weakSpots.length,
+          'critical_count':
+              weakSpots.where((w) => w.urgency == 'critical').length,
+        },
+      );
+    }
+
+    return weakSpots.take(3).map((weakSpot) {
+      _widgetRenderCount++;
+      final data = WeakSpotAlertWidgetData(
+        subject: weakSpot.subject,
+        topic: weakSpot.topic,
+        masteryLevel: weakSpot.masteryLevel,
+        daysSinceReview: weakSpot.daysSinceReview,
+        urgency: weakSpot.urgency,
+        recommendation: _getWeakSpotRecommendation(weakSpot),
+        hasDecayed: weakSpot.hasDecayed,
+      );
+
+      return WeakSpotAlertWidget(
+        data: data,
+        onReviewNow: () {
+          // Track action
+          _analytics.logEvent(
+            eventName: 'dashboard_weak_spot_review_started',
+            parameters: {
+              'subject': weakSpot.subject,
+              'topic': weakSpot.topic,
+              'urgency': weakSpot.urgency,
+            },
+          );
+          // Navigate to review for this topic
+          AppRouter.pushNamed(
+              context, '/review/${weakSpot.subject}/${weakSpot.topic}');
+        },
+      );
+    }).toList();
+  }
+
+  // === MASTERY VISUALIZATION ===
+  Widget _buildMasteryVisualization() {
+    if (_dashboardData == null) return const SizedBox.shrink();
+
+    final snapshot = _dashboardData!['masterySnapshot'] as MasterySnapshot?;
+    if (snapshot == null) return const SizedBox.shrink();
+
+    _widgetRenderCount++;
+    final data = MasteryWidgetData(
+      overallMastery: snapshot.overallMastery,
+      subjectMastery: snapshot.subjectMastery,
+      improvingSubjects: snapshot.improvingSubjects,
+      decliningSubjects: snapshot.decliningSubjects,
+      lastUpdated: snapshot.timestamp,
+    );
+
+    return MasteryVisualizationWidget(
+      data: data,
+      onTap: () {
+        // Track navigation to analytics
+        _analytics.logEvent(
+          eventName: 'dashboard_mastery_visualization_tapped',
+          parameters: {
+            'overall_mastery': snapshot.overallMastery,
+          },
+        );
+        // Navigate to detailed analytics
+        AppRouter.pushNamed(context, AppRouter.analyticsRoute);
+      },
+    );
+  }
+
+  // === BATTLE SUGGESTIONS ===
+  List<Widget> _buildBattleSuggestions() {
+    if (_dashboardData == null) return [];
+
+    final suggestions =
+        (_dashboardData!['battleSuggestions'] as List<BattleSuggestion>?) ?? [];
+
+    return suggestions.take(2).map((suggestion) {
+      _widgetRenderCount++;
+      final data = BattleSuggestionWidgetData(
+        subject: suggestion.subject,
+        reason: suggestion.reason,
+        targetTopics: suggestion.targetTopics,
+        battleMode: suggestion.battleMode,
+        estimatedXP: suggestion.estimatedXP,
+        masteryImpact: suggestion.masteryImpact,
+        difficulty: 'medium', // Default difficulty
+      );
+
+      return BattleSuggestionWidget(
+        data: data,
+        onStartBattle: () {
+          // Track battle start from suggestion
+          _analytics.logEvent(
+            eventName: 'dashboard_battle_suggestion_started',
+            parameters: {
+              'subject': suggestion.subject,
+              'battle_mode': suggestion.battleMode,
+              'estimated_xp': suggestion.estimatedXP,
+            },
+          );
+          // Navigate to battle creation with pre-filled data
+          AppRouter.pushNamed(
+            context,
+            '/battle/create',
+            arguments: {
+              'subject': suggestion.subject,
+              'topics': suggestion.targetTopics,
+              'mode': suggestion.battleMode,
+            },
+          );
+        },
+      );
+    }).toList();
+  }
+
+  // === SUBJECT XP CARDS ===
+  List<Widget> _buildSubjectXPCards() {
+    if (_dashboardData == null) return [];
+
+    final snapshot = _dashboardData!['masterySnapshot'] as MasterySnapshot?;
+    if (snapshot == null) return [];
+
+    return snapshot.subjectMastery.entries.map((entry) {
+      _widgetRenderCount++;
+      final subject = entry.key;
+      final mastery = entry.value;
+      final xp = snapshot.subjectXP[subject] ?? 0;
+      final level = snapshot.subjectLevels[subject] ?? 1;
+      final xpForNext = SubjectXPWidgetData.calculateXPForLevel(level + 1);
+      final progress = (xp % 1000) / 1000.0; // Progress to next level
+
+      // Determine trend
+      String trend = 'stable';
+      if (snapshot.improvingSubjects.contains(subject)) {
+        trend = 'up';
+      } else if (snapshot.decliningSubjects.contains(subject)) {
+        trend = 'down';
+      }
+
+      final data = SubjectXPWidgetData(
+        subject: subject,
+        currentXP: xp,
+        level: level,
+        xpForNextLevel: xpForNext,
+        progress: progress,
+        mastery: mastery,
+        trend: trend,
+      );
+
+      return SubjectXPWidget(
+        data: data,
+        onTap: () {
+          // Track subject card tap
+          _analytics.logEvent(
+            eventName: 'dashboard_subject_card_tapped',
+            parameters: {
+              'subject': subject,
+              'level': level,
+              'xp': xp,
+              'mastery': mastery,
+            },
+          );
+          // Navigate to subject details
+          AppRouter.pushNamed(context, '/subject/$subject');
+        },
+      );
+    }).toList();
+  }
+
+  // === FRIEND ACTIVITY ===
+  Widget _buildFriendActivity() {
+    if (_dashboardData == null) return const SizedBox.shrink();
+
+    final activities =
+        _dashboardData!['friendActivity'] as List<Map<String, dynamic>>? ?? [];
+
+    final activityData = activities.map((activity) {
+      return FriendActivityWidgetData(
+        friendId: activity['friendId'] ?? '',
+        friendUsername: activity['friendUsername'] ?? 'Unknown',
+        friendAvatarUrl: activity['friendAvatarUrl'] ?? '',
+        activityType: activity['type'] ?? 'unknown',
+        description: activity['description'] ?? '',
+        timestamp: activity['timestamp'] as DateTime? ?? DateTime.now(),
+        metadata: activity['metadata'] as Map<String, dynamic>? ?? {},
+      );
+    }).toList();
+
+    return FriendActivityFeedWidget(
+      activities: activityData,
+      onViewAll: () {
+        // Track friend activity view
+        _analytics.logEvent(
+          eventName: 'dashboard_friend_activity_view_all',
+          parameters: {
+            'activity_count': activities.length,
+          },
+        );
+        AppRouter.pushNamed(context, '/social/friends');
+      },
+    );
+  }
+
+  // === HELPER: Get weak spot recommendation ===
+  String _getWeakSpotRecommendation(WeakSpotAlert weakSpot) {
+    if (weakSpot.urgency == 'critical') {
+      return 'Review immediately! This topic needs urgent attention.';
+    } else if (weakSpot.urgency == 'high') {
+      return 'Schedule a review session soon to prevent further decay.';
+    } else {
+      return 'Consider reviewing this topic when you have time.';
+    }
   }
 }

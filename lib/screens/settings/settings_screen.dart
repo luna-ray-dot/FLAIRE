@@ -229,19 +229,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onTap: _openLanguageSettings,
                         ),
                         SettingsTileWidget(
-                          icon: Icons.psychology,
-                          title: 'Memory Techniques',
-                          subtitle:
-                              'Spaced repetition, active recall, Pomodoro',
-                          onTap: _openMemoryTechniques,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.search,
-                          title: 'Research Tools',
-                          subtitle: 'Citations, sources, bibliography',
-                          onTap: _openResearchTools,
-                        ),
-                        SettingsTileWidget(
                           icon: Icons.offline_bolt,
                           title: 'Offline Management',
                           subtitle: 'Manage offline data and sync',
@@ -250,58 +237,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       ],
                     ),
 
-                    // Social Features
-                    SettingsSectionWidget(
-                      title: 'Social Learning',
-                      children: [
-                        SettingsTileWidget(
-                          icon: Icons.meeting_room,
-                          title: 'Virtual Study Rooms',
-                          subtitle: 'Join or create study rooms',
-                          onTap: _openVirtualStudyRooms,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.note_add,
-                          title: 'Collaborative Notes',
-                          subtitle: 'Share and edit notes together',
-                          onTap: _openCollaborativeNotes,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.people,
-                          title: 'Study Buddy Matching',
-                          subtitle: 'Find study partners',
-                          onTap: _openStudyBuddyMatching,
-                        ),
-                      ],
-                    ),
-
-                    // Audio Learning
-                    SettingsSectionWidget(
-                      title: 'Audio Learning',
-                      children: [
-                        SettingsTileWidget(
-                          icon: Icons.library_music,
-                          title: 'Podcast Integration',
-                          subtitle:
-                              'Discover and listen to educational podcasts',
-                          onTap: _openPodcastIntegration,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.headphones,
-                          title: 'Audio Flashcards',
-                          subtitle: 'Learn with sound-based flashcards',
-                          onTap: _openAudioFlashcards,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.record_voice_over,
-                          title: 'Text-to-Speech',
-                          subtitle: 'Convert text to speech for learning',
-                          onTap: _openTextToSpeech,
-                        ),
-                      ],
-                    ),
-
-                    // Enhanced Gamification
+                    // Gamification
                     SettingsSectionWidget(
                       title: 'Gamification',
                       children: [
@@ -311,18 +247,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           subtitle: 'Track your learning progress',
                           onTap: _openSkillTrees,
                         ),
-                        SettingsTileWidget(
-                          icon: Icons.groups,
-                          title: 'Guild System',
-                          subtitle: 'Join or create study guilds',
-                          onTap: _openGuildSystem,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.store,
-                          title: 'Virtual Economy',
-                          subtitle: 'Buy items with Study Coins',
-                          onTap: _openVirtualEconomy,
-                        ),
                       ],
                     ),
 
@@ -330,12 +254,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SettingsSectionWidget(
                       title: 'AI Features',
                       children: [
-                        SettingsTileWidget(
-                          icon: Icons.school,
-                          title: 'AI Tutoring',
-                          subtitle: 'Get personalized help from AI',
-                          onTap: _openAITutoring,
-                        ),
                         SettingsTileWidget(
                           icon: Icons.schedule,
                           title: 'Smart Study Scheduling',
@@ -347,31 +265,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           title: 'Learning Paths',
                           subtitle: 'Personalized learning journeys',
                           onTap: _openPersonalizedLearningPaths,
-                        ),
-                      ],
-                    ),
-
-                    // Mobile-First Features
-                    SettingsSectionWidget(
-                      title: 'Mobile Features',
-                      children: [
-                        SettingsTileWidget(
-                          icon: Icons.mic,
-                          title: 'Voice Commands',
-                          subtitle: 'Control the app with your voice',
-                          onTap: _openVoiceCommands,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.widgets,
-                          title: 'Widget Management',
-                          subtitle: 'Manage home screen widgets',
-                          onTap: _openWidgetManagement,
-                        ),
-                        SettingsTileWidget(
-                          icon: Icons.touch_app,
-                          title: 'Gesture Controls',
-                          subtitle: 'Navigate with touch gestures',
-                          onTap: _openGestureControls,
                         ),
                       ],
                     ),
@@ -594,56 +487,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     AppRouter.pushNamed(context, AppRouter.languageSettingsRoute);
   }
 
-  void _openMemoryTechniques() {
-    AppRouter.pushNamed(context, AppRouter.memoryTechniquesRoute);
-  }
-
-  void _openResearchTools() {
-    AppRouter.pushNamed(context, AppRouter.researchToolsRoute);
-  }
-
   void _openOfflineManagement() {
     AppRouter.pushNamed(context, AppRouter.offlineManagementRoute);
   }
 
-  void _openVirtualStudyRooms() {
-    AppRouter.pushNamed(context, AppRouter.virtualStudyRoomsRoute);
-  }
-
-  void _openCollaborativeNotes() {
-    AppRouter.pushNamed(context, AppRouter.collaborativeNotesRoute);
-  }
-
-  void _openStudyBuddyMatching() {
-    AppRouter.pushNamed(context, AppRouter.studyBuddyMatchingRoute);
-  }
-
-  void _openPodcastIntegration() {
-    AppRouter.pushNamed(context, AppRouter.podcastIntegrationRoute);
-  }
-
-  void _openAudioFlashcards() {
-    AppRouter.pushNamed(context, AppRouter.audioFlashcardsRoute);
-  }
-
-  void _openTextToSpeech() {
-    AppRouter.pushNamed(context, AppRouter.textToSpeechRoute);
-  }
-
   void _openSkillTrees() {
     AppRouter.pushNamed(context, AppRouter.skillTreesRoute);
-  }
-
-  void _openGuildSystem() {
-    AppRouter.pushNamed(context, AppRouter.guildSystemRoute);
-  }
-
-  void _openVirtualEconomy() {
-    AppRouter.pushNamed(context, AppRouter.virtualEconomyRoute);
-  }
-
-  void _openAITutoring() {
-    AppRouter.pushNamed(context, AppRouter.aiTutoringRoute);
   }
 
   void _openSmartStudyScheduling() {
@@ -652,17 +501,5 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _openPersonalizedLearningPaths() {
     AppRouter.pushNamed(context, AppRouter.personalizedLearningPathsRoute);
-  }
-
-  void _openVoiceCommands() {
-    AppRouter.pushNamed(context, AppRouter.voiceCommandsRoute);
-  }
-
-  void _openWidgetManagement() {
-    AppRouter.pushNamed(context, AppRouter.widgetManagementRoute);
-  }
-
-  void _openGestureControls() {
-    AppRouter.pushNamed(context, AppRouter.gestureControlsRoute);
   }
 }

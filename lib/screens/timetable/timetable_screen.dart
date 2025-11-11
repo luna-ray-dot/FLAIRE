@@ -12,6 +12,7 @@ import '../../widgets/loading/app_loading_screen.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
+import 'ai_timetable_generation_screen.dart';
 
 class TimetableScreen extends StatefulWidget {
   const TimetableScreen({super.key});
@@ -58,6 +59,11 @@ class _TimetableScreenState extends State<TimetableScreen>
             iconTheme: IconThemeData(color: context.onPrimaryColor),
             backgroundColor: AppTheme.primaryColor,
             actions: [
+              IconButton(
+                icon: const Icon(Icons.auto_awesome),
+                tooltip: 'AI Generate Timetable',
+                onPressed: _showAIGenerationDialog,
+              ),
               IconButton(
                 icon: const Icon(Icons.add),
                 onPressed: _showAddEventDialog,
@@ -823,6 +829,15 @@ class _TimetableScreenState extends State<TimetableScreen>
     setState(() {
       _currentWeek++;
     });
+  }
+
+  /// Show AI timetable generation dialog
+  void _showAIGenerationDialog() {
+    Navigator.of(context).push(
+      MaterialPageRoute(
+        builder: (context) => const AITimetableGenerationScreen(),
+      ),
+    );
   }
 
   void _showAddEventDialog() {

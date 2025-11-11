@@ -17,6 +17,7 @@ import 'services/accessibility_service.dart';
 import 'services/multilingual_service.dart';
 import 'services/offline_mode_service.dart';
 import 'services/mobile_first_service.dart';
+import 'services/user_session_service.dart';
 
 // Commented out unused imports - uncomment as needed
 // import 'providers/gradient_theme_provider.dart';
@@ -69,7 +70,7 @@ import 'core/error/error_handler.dart';
 import 'widgets/loading/app_loading_screen.dart';
 import 'widgets/error/error_boundary.dart';
 import 'widgets/navigation/main_navigation_wrapper.dart';
-import 'screens/onboarding/optimized_onboarding_screen.dart';
+import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/email_verification_screen.dart';
 
@@ -235,7 +236,7 @@ class _AppInitializerState extends State<AppInitializer> {
   }
 }
 
-/// App Navigator - Handles navigation based on auth state
+/// App Navigator - Handles navigation based on auth state and session
 class AppNavigator extends StatelessWidget {
   const AppNavigator({super.key});
 
@@ -257,35 +258,59 @@ class AppNavigator extends StatelessWidget {
         }
 
         // 🔐 SECURITY: Check email verification status
-        // Users must verify email before accessing the app (prevents fake emails)
+        // Users must verify email before accessing the app
         if (!authProvider.isEmailVerified) {
           return const EmailVerificationScreen();
         }
 
-        // 🎯 STRICT AUTH RULE: Onboarding is ONLY shown ONCE after account creation
-        // If user is authenticated + email verified, they should ALWAYS go to dashboard
-        // Even if onboardingCompleted is false (which should only happen on first login)
-        // After first login, onboarding is saved and user always returns to dashboard
+        // 🎯 SMART SESSION ROUTING with UserSessionService
+        // This provides intelligent routing based on user state
+        return FutureBuilder<bool>(
+          future: _checkOnboardingStatus(),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const AppLoadingScreen(
+                message: 'Loading your profile...',
+                backgroundColor: Colors.blue,
+              );
+            }
 
-        // Show onboarding ONLY if:
-        // 1. User has explicitly NOT completed onboarding (checked from Firestore)
-        // 2. This is genuinely their first time (account just created)
-        final hasCompletedOnboarding =
-            authProvider.user?.onboardingCompleted ?? true;
+            final needsOnboarding = snapshot.data ?? false;
 
-        // If onboardingCompleted is explicitly false, show onboarding
-        // Otherwise, ALWAYS go to dashboard (user experience priority)
-        if (!hasCompletedOnboarding) {
-          return const OptimizedOnboardingScreen();
-        }
+            // Show onboarding ONLY on first login after signup
+            // All subsequent logins go directly to dashboard
+            if (needsOnboarding) {
+              return const OnboardingScreen();
+            }
 
-        // 🏠 DEFAULT: Always return to dashboard for authenticated users
-        // This ensures:
-        // - Closing and reopening app → Dashboard
-        // - No repeated onboarding screens
-        // - Login screen only appears after manual logout
-        return const MainNavigationWrapper();
+            // 🏠 DEFAULT: Always return to dashboard for returning users
+            // This ensures:
+            // - App closure + reopening → Dashboard (session persists)
+            // - Background + foreground → Same screen (state preserved)
+            // - Logout required to see login screen again
+            // - Onboarding only shown once after signup
+            return const MainNavigationWrapper();
+          },
+        );
       },
     );
+  }
+
+  /// Check if user needs onboarding
+  /// Returns true ONLY if this is first login AND onboarding not completed
+  Future<bool> _checkOnboardingStatus() async {
+    final sessionService = UserSessionService();
+
+    // Check if user has completed onboarding
+    final hasCompleted = await sessionService.hasCompletedOnboarding();
+
+    // If already completed, never show onboarding again
+    if (hasCompleted) {
+      return false;
+    }
+
+    // Only show onboarding on first time login
+    final isFirstTime = await sessionService.isFirstTimeLogin();
+    return isFirstTime;
   }
 }

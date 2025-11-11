@@ -318,12 +318,89 @@ class _UploadScreenState extends State<UploadScreen> {
                               child: Text('Other'),
                             ),
                           ],
-                          onChanged: (value) {
-                            setState(() {
-                              _fileSubjects[file.name] = value!;
-                            });
-                          },
+                          onChanged: file.isProcessing || file.isComplete
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    _fileSubjects[file.name] = value!;
+                                  });
+                                },
                         ),
+
+                        // Progress indicator
+                        if (file.isProcessing ||
+                            file.isComplete ||
+                            file.hasError) ...[
+                          const SizedBox(height: 12),
+                          Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
+                                children: [
+                                  Text(
+                                    file.status,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          color: file.hasError
+                                              ? Theme.of(context)
+                                                  .colorScheme
+                                                  .error
+                                              : file.isComplete
+                                                  ? Colors.green
+                                                  : Theme.of(context)
+                                                      .colorScheme
+                                                      .primary,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                  Text(
+                                    '${(file.progress * 100).toInt()}%',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodySmall
+                                        ?.copyWith(
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 4),
+                              LinearProgressIndicator(
+                                value: file.progress,
+                                backgroundColor: Theme.of(context)
+                                    .colorScheme
+                                    .primary
+                                    .withValues(alpha: 0.2),
+                                valueColor: AlwaysStoppedAnimation<Color>(
+                                  file.hasError
+                                      ? Theme.of(context).colorScheme.error
+                                      : file.isComplete
+                                          ? Colors.green
+                                          : Theme.of(context)
+                                              .colorScheme
+                                              .primary,
+                                ),
+                              ),
+                              if (file.errorMessage != null) ...[
+                                const SizedBox(height: 4),
+                                Text(
+                                  file.errorMessage!,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .bodySmall
+                                      ?.copyWith(
+                                        color:
+                                            Theme.of(context).colorScheme.error,
+                                      ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
                       ],
                     ),
                   ),
@@ -422,77 +499,75 @@ class _UploadScreenState extends State<UploadScreen> {
     setState(() => _isProcessing = true);
 
     try {
-      // Show processing dialog with enhanced animations
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => Center(
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.upload_file, size: 48, color: Colors.blue)
-                      .animate(onPlay: (c) => c.repeat())
-                      .rotate(duration: 1200.ms),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Processing your files...',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-                  const LinearProgressIndicator(),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Creating flashcards and study materials',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final studyProvider = Provider.of<StudyProvider>(context, listen: false);
 
       if (authProvider.user == null) return;
 
-      // Track processing if needed later
+      // Process each uploaded file with progress tracking
+      int completedFiles = 0;
+      final totalFiles = _uploadedFiles.length;
 
-      // Process each uploaded file
-      for (final file in _uploadedFiles) {
+      for (int i = 0; i < _uploadedFiles.length; i++) {
+        final file = _uploadedFiles[i];
         final subjectName = _fileSubjects[file.name] ?? 'General';
+
+        // Update file status
+        setState(() {
+          _uploadedFiles[i] = file.copyWith(
+            isProcessing: true,
+            status: 'Processing...',
+          );
+        });
 
         // Create subject if it doesn't exist
         final subject =
             await _createOrGetSubject(subjectName, authProvider.user!.id);
 
-        // Process document
-        final result = await _documentService.uploadAndProcessDocument(
+        // Process document with progress tracking
+        final result =
+            await _documentService.uploadAndProcessDocumentWithProgress(
           userId: authProvider.user!.id,
           fileName: file.name,
           fileBytes: Uint8List.fromList(file.bytes),
           subjectName: subjectName,
           subjectId: subject.id,
+          onProgress: (progress, status) {
+            setState(() {
+              _uploadedFiles[i] = _uploadedFiles[i].copyWith(
+                progress: progress,
+                status: status,
+              );
+            });
+          },
         );
 
-        // Processed one file successfully
-
         if (result['success']) {
+          completedFiles++;
+          setState(() {
+            _uploadedFiles[i] = _uploadedFiles[i].copyWith(
+              isProcessing: false,
+              isComplete: true,
+              progress: 1.0,
+              status: 'Complete!',
+              documentId: result['documentId'],
+              structure: result['structure'],
+            );
+          });
+
           // Update study provider with new subject
           await studyProvider.fetchSubjects(userId: authProvider.user!.id);
         } else {
+          setState(() {
+            _uploadedFiles[i] = _uploadedFiles[i].copyWith(
+              isProcessing: false,
+              hasError: true,
+              progress: 0.0,
+              status: 'Error',
+              errorMessage: result['error'],
+            );
+          });
+
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -506,11 +581,12 @@ class _UploadScreenState extends State<UploadScreen> {
       }
 
       if (mounted) {
-        Navigator.of(context).pop(); // Close processing dialog
         setState(() => _isProcessing = false);
 
-        // Show success animation
-        _showSuccessAnimation();
+        // Show success animation if all files processed
+        if (completedFiles == totalFiles) {
+          _showSuccessAnimation();
+        }
 
         // Navigate to dashboard after a short delay
         await Future.delayed(const Duration(milliseconds: 1500));
@@ -610,9 +686,52 @@ class UploadedFile {
     required this.size,
     required this.extension,
     required this.bytes,
+    this.progress = 0.0,
+    this.status = 'Pending',
+    this.isProcessing = false,
+    this.isComplete = false,
+    this.hasError = false,
+    this.errorMessage,
+    this.documentId,
+    this.structure,
   });
+
   final String name;
   final int size;
   final String extension;
   final List<int> bytes;
+  double progress;
+  String status;
+  bool isProcessing;
+  bool isComplete;
+  bool hasError;
+  String? errorMessage;
+  String? documentId;
+  Map<String, dynamic>? structure;
+
+  UploadedFile copyWith({
+    double? progress,
+    String? status,
+    bool? isProcessing,
+    bool? isComplete,
+    bool? hasError,
+    String? errorMessage,
+    String? documentId,
+    Map<String, dynamic>? structure,
+  }) {
+    return UploadedFile(
+      name: name,
+      size: size,
+      extension: extension,
+      bytes: bytes,
+      progress: progress ?? this.progress,
+      status: status ?? this.status,
+      isProcessing: isProcessing ?? this.isProcessing,
+      isComplete: isComplete ?? this.isComplete,
+      hasError: hasError ?? this.hasError,
+      errorMessage: errorMessage ?? this.errorMessage,
+      documentId: documentId ?? this.documentId,
+      structure: structure ?? this.structure,
+    );
+  }
 }

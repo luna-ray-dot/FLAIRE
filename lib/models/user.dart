@@ -27,7 +27,19 @@ class User {
     this.role = UserRole.student,
     required this.permissions,
     this.updatedAt,
-  });
+    // 🆕 Social/Competitive System Fields
+    this.username,
+    List<String>? usernameHistory,
+    this.usernameChangeCount = 0,
+    this.usernameChangedAt,
+    Map<String, int>? subjectXP,
+    Map<String, int>? subjectLevels,
+    this.location,
+    Map<String, bool>? friendSettings,
+  })  : usernameHistory = usernameHistory ?? [],
+        subjectXP = subjectXP ?? {},
+        subjectLevels = subjectLevels ?? {},
+        friendSettings = friendSettings ?? {'shareWeakSpots': false};
 
   // Getter for type-safe access to statistics
   UserStats get stats => UserStats(statistics);
@@ -83,6 +95,22 @@ class User {
               ? (data['updatedAt'] as Timestamp).toDate()
               : DateTime.parse(data['updatedAt']))
           : null,
+      // 🆕 Social/Competitive System Fields
+      username: data['username'],
+      usernameHistory: List<String>.from(data['usernameHistory'] ?? []),
+      usernameChangeCount: data['usernameChangeCount'] ?? 0,
+      usernameChangedAt: data['usernameChangedAt'] != null
+          ? (data['usernameChangedAt'] is Timestamp
+              ? (data['usernameChangedAt'] as Timestamp).toDate()
+              : DateTime.parse(data['usernameChangedAt']))
+          : null,
+      subjectXP: Map<String, int>.from(data['subjectXP'] ?? {}),
+      subjectLevels: Map<String, int>.from(data['subjectLevels'] ?? {}),
+      location: data['location'] != null
+          ? Map<String, String>.from(data['location'])
+          : null,
+      friendSettings: Map<String, bool>.from(
+          data['friendSettings'] ?? {'shareWeakSpots': false}),
     );
   }
   final String id;
@@ -104,6 +132,30 @@ class User {
   final UserRole role;
   final List<String> permissions;
   final DateTime? updatedAt;
+
+  // 🆕 SOCIAL/COMPETITIVE SYSTEM ADDITIONS
+  /// Unique username for social features (3-20 chars)
+  final String? username;
+
+  /// History of previous usernames
+  final List<String> usernameHistory;
+
+  /// Number of username changes this year
+  final int usernameChangeCount;
+
+  /// Last time username was changed
+  final DateTime? usernameChangedAt;
+
+  /// Subject-specific XP tracking
+  final Map<String, int> subjectXP;
+
+  /// Subject-specific levels
+  final Map<String, int> subjectLevels;
+
+  /// User's location for regional rankings
+  final Map<String, String>? location; // {country, state, city}
+  /// Friend settings (e.g., weak spot sharing)
+  final Map<String, bool> friendSettings;
 
   /// Convert to Map
   Map<String, dynamic> toMap() {
@@ -127,6 +179,15 @@ class User {
       'role': role.toString().split('.').last,
       'permissions': permissions,
       'updatedAt': updatedAt?.toIso8601String(),
+      // 🆕 Social/Competitive System Fields
+      'username': username,
+      'usernameHistory': usernameHistory,
+      'usernameChangeCount': usernameChangeCount,
+      'usernameChangedAt': usernameChangedAt?.toIso8601String(),
+      'subjectXP': subjectXP,
+      'subjectLevels': subjectLevels,
+      'location': location,
+      'friendSettings': friendSettings,
     };
   }
 
@@ -151,6 +212,17 @@ class User {
       'role': role.toString().split('.').last,
       'permissions': permissions,
       'updatedAt': updatedAt != null ? Timestamp.fromDate(updatedAt!) : null,
+      // 🆕 Social/Competitive System Fields
+      'username': username,
+      'usernameHistory': usernameHistory,
+      'usernameChangeCount': usernameChangeCount,
+      'usernameChangedAt': usernameChangedAt != null
+          ? Timestamp.fromDate(usernameChangedAt!)
+          : null,
+      'subjectXP': subjectXP,
+      'subjectLevels': subjectLevels,
+      'location': location,
+      'friendSettings': friendSettings,
     };
   }
 
@@ -174,6 +246,15 @@ class User {
     UserRole? role,
     List<String>? permissions,
     DateTime? updatedAt,
+    // 🆕 Social/Competitive System Fields
+    String? username,
+    List<String>? usernameHistory,
+    int? usernameChangeCount,
+    DateTime? usernameChangedAt,
+    Map<String, int>? subjectXP,
+    Map<String, int>? subjectLevels,
+    Map<String, String>? location,
+    Map<String, bool>? friendSettings,
   }) {
     return User(
       id: id ?? this.id,
@@ -195,6 +276,15 @@ class User {
       role: role ?? this.role,
       permissions: permissions ?? this.permissions,
       updatedAt: updatedAt ?? this.updatedAt,
+      // 🆕 Social/Competitive System Fields
+      username: username ?? this.username,
+      usernameHistory: usernameHistory ?? this.usernameHistory,
+      usernameChangeCount: usernameChangeCount ?? this.usernameChangeCount,
+      usernameChangedAt: usernameChangedAt ?? this.usernameChangedAt,
+      subjectXP: subjectXP ?? this.subjectXP,
+      subjectLevels: subjectLevels ?? this.subjectLevels,
+      location: location ?? this.location,
+      friendSettings: friendSettings ?? this.friendSettings,
     );
   }
 }
@@ -223,5 +313,79 @@ class UserStats {
     if (date is Timestamp) return date.toDate();
     if (date is DateTime) return date;
     return null;
+  }
+}
+
+/// Username validation helpers
+class UsernameValidator {
+  static const int minLength = 3;
+  static const int maxLength = 20;
+  static const int maxChangesPerYear = 3;
+
+  /// Validate username format
+  static String? validateFormat(String? username) {
+    if (username == null || username.isEmpty) {
+      return 'Username is required';
+    }
+
+    if (username.length < minLength) {
+      return 'Username must be at least $minLength characters';
+    }
+
+    if (username.length > maxLength) {
+      return 'Username must be at most $maxLength characters';
+    }
+
+    // Only allow alphanumeric and underscores
+    final regex = RegExp(r'^[a-zA-Z0-9_]+$');
+    if (!regex.hasMatch(username)) {
+      return 'Username can only contain letters, numbers, and underscores';
+    }
+
+    // Can't start with number
+    if (RegExp(r'^[0-9]').hasMatch(username)) {
+      return 'Username cannot start with a number';
+    }
+
+    // Check for profanity (basic list)
+    final profanityList = ['fuck', 'shit', 'damn', 'ass', 'bitch'];
+    final lowerUsername = username.toLowerCase();
+    for (final word in profanityList) {
+      if (lowerUsername.contains(word)) {
+        return 'Username contains inappropriate language';
+      }
+    }
+
+    return null; // Valid
+  }
+
+  /// Check if user can change username (max 3 times per year)
+  static bool canChangeUsername(User user) {
+    final now = DateTime.now();
+    final oneYearAgo = now.subtract(const Duration(days: 365));
+
+    // If never changed or last change was over a year ago, can change
+    if (user.usernameChangedAt == null ||
+        user.usernameChangedAt!.isBefore(oneYearAgo)) {
+      return true;
+    }
+
+    // Check if under limit
+    return user.usernameChangeCount < maxChangesPerYear;
+  }
+
+  /// Get remaining username changes this year
+  static int getRemainingChanges(User user) {
+    if (!canChangeUsername(user)) return 0;
+
+    final now = DateTime.now();
+    final oneYearAgo = now.subtract(const Duration(days: 365));
+
+    if (user.usernameChangedAt == null ||
+        user.usernameChangedAt!.isBefore(oneYearAgo)) {
+      return maxChangesPerYear;
+    }
+
+    return maxChangesPerYear - user.usernameChangeCount;
   }
 }

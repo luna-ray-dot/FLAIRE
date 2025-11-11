@@ -1,6 +1,7 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
 import '../../providers/enhanced_battle_provider.dart';
@@ -8,7 +9,9 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../models/enhanced_battle.dart' as eb;
 import 'battle_screen.dart';
-import '../battle/create_enhanced_battle_screen.dart';
+import '../battle/create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new wizard
+import '../../widgets/battle/quick_match_button.dart'; // ⭐ P3.1: Quick Match
+import 'matchmaking_queue_screen.dart'; // ⭐ P3.1: Matchmaking Queue
 
 class BattleLobbyScreen extends StatefulWidget {
   const BattleLobbyScreen({super.key});
@@ -61,7 +64,8 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => const CreateEnhancedBattleScreen(),
+                  builder: (context) =>
+                      const CreateBattleWizardScreen(), // ⭐ P1.1: New wizard
                 ),
               );
             },
@@ -106,24 +110,42 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
   Widget _buildAvailableBattlesTab(EnhancedBattleProvider provider) {
     final availableBattles = provider.publicBattles;
-    if (availableBattles.isEmpty) {
-      return _buildEmptyState(
-        'No Available Battles',
-        'Create a new battle or wait for others to join!',
-        Icons.sports_esports_outlined,
-        () => _createNewBattle(),
-      );
-    }
 
     return RefreshIndicator(
       onRefresh: () => provider.loadPublicBattles(),
-      child: ListView.builder(
-        padding: const EdgeInsets.all(16),
-        itemCount: availableBattles.length,
-        itemBuilder: (context, index) {
-          final battle = availableBattles[index];
-          return _buildBattleCard(battle, index, isAvailable: true);
-        },
+      child: CustomScrollView(
+        slivers: [
+          // ⭐ P3.1: Quick Match button at top
+          SliverToBoxAdapter(
+            child: QuickMatchButton(
+              onPressed: _startQuickMatch,
+            ),
+          ),
+
+          // Available battles or empty state
+          if (availableBattles.isEmpty)
+            SliverFillRemaining(
+              child: _buildEmptyState(
+                'No Available Battles',
+                'Use Quick Match or create a new battle!',
+                Icons.sports_esports_outlined,
+                () => _createNewBattle(),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              sliver: SliverList(
+                delegate: SliverChildBuilderDelegate(
+                  (context, index) {
+                    final battle = availableBattles[index];
+                    return _buildBattleCard(battle, index, isAvailable: true);
+                  },
+                  childCount: availableBattles.length,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -569,20 +591,208 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
   }
 
   void _joinBattle(eb.EnhancedBattle battle) {
+    // ⭐ PHASE 2.2: Enhanced join feedback with loading states
+
+    // Show loading dialog with animated progress
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: Dialog(
+          backgroundColor: Colors.transparent,
+          child: Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.black87,
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Animated loading spinner
+                const SizedBox(
+                  width: 60,
+                  height: 60,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 4,
+                    valueColor:
+                        AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                // Progress message
+                const Text(
+                  'Joining Battle...',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Connecting to ${battle.name}',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 14,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 16),
+                // Animated dots
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(seconds: 2),
+                  builder: (context, value, child) {
+                    return Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: List.generate(3, (index) {
+                        final delay = index * 0.33;
+                        final dotValue = (value - delay).clamp(0.0, 1.0);
+                        return Container(
+                          margin: const EdgeInsets.symmetric(horizontal: 4),
+                          width: 8,
+                          height: 8,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.white.withValues(alpha: dotValue),
+                          ),
+                        );
+                      }),
+                    );
+                  },
+                  onEnd: () {
+                    // Loop animation
+                    if (mounted) {
+                      setState(() {});
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    // Attempt to join battle
     context.read<EnhancedBattleProvider>().joinBattle(battle.id).then((result) {
       if (!mounted) return;
+
+      // Close loading dialog
+      Navigator.of(context).pop();
+
       if (result == null) {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => BattleScreen(
-              battleId: battle.id,
-              subject: battle.subject,
-              difficulty: battle.difficulty.name,
+        // ⭐ SUCCESS: Show match found confirmation
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (context) => Dialog(
+            backgroundColor: Colors.transparent,
+            child: Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.black87,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Success icon with animation
+                  TweenAnimationBuilder<double>(
+                    tween: Tween(begin: 0.0, end: 1.0),
+                    duration: const Duration(milliseconds: 500),
+                    curve: Curves.elasticOut,
+                    builder: (context, value, child) {
+                      return Transform.scale(
+                        scale: value,
+                        child: Container(
+                          width: 80,
+                          height: 80,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.green.withValues(alpha: 0.2),
+                            border: Border.all(color: Colors.green, width: 3),
+                          ),
+                          child: const Icon(
+                            Icons.check_circle,
+                            color: Colors.green,
+                            size: 50,
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                  const SizedBox(height: 20),
+                  const Text(
+                    '🎉 Battle Joined!',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Entering "${battle.name}"...',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 16,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
             ),
           ),
         );
+
+        // Wait 1.5 seconds to show success, then navigate
+        Future.delayed(const Duration(milliseconds: 1500), () {
+          if (!mounted) return;
+          Navigator.of(context).pop(); // Close success dialog
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => BattleScreen(
+                battleId: battle.id,
+                subject: battle.subject,
+                difficulty: battle.difficulty.name,
+              ),
+            ),
+          );
+        });
+      } else {
+        // ⭐ ERROR: Show error message
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(result),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
       }
+    }).catchError((error) {
+      if (!mounted) return;
+      Navigator.of(context).pop(); // Close loading dialog
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to join battle: $error'),
+          backgroundColor: Colors.red,
+          duration: const Duration(seconds: 4),
+        ),
+      );
     });
   }
 
@@ -603,7 +813,73 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => const CreateEnhancedBattleScreen(),
+        builder: (context) =>
+            const CreateBattleWizardScreen(), // ⭐ P1.1: New wizard
+      ),
+    );
+  }
+
+  /// ⭐ P3.1: Start quick match
+  void _startQuickMatch() {
+    // Show subject selection dialog first
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Quick Match'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Select a subject for quick match:'),
+            const SizedBox(height: 16),
+            _buildSubjectOption('Mathematics'),
+            _buildSubjectOption('Science'),
+            _buildSubjectOption('History'),
+            _buildSubjectOption('English'),
+            _buildSubjectOption('Geography'),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSubjectOption(String subject) {
+    return ListTile(
+      title: Text(subject),
+      trailing: const Icon(Icons.arrow_forward_ios, size: 16),
+      onTap: () {
+        Navigator.pop(context); // Close dialog
+        _navigateToQuickMatch(subject);
+      },
+    );
+  }
+
+  void _navigateToQuickMatch(String subject) {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to use Quick Match'),
+          backgroundColor: Colors.red,
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => MatchmakingQueueScreen(
+          subject: subject,
+          difficulty: eb.BattleDifficulty.medium, // Default to medium
+          userId: userId,
+        ),
       ),
     );
   }

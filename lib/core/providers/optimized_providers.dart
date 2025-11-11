@@ -47,7 +47,6 @@ import '../../services/enhanced_gamification_service.dart';
 import '../../services/audio_learning_service.dart';
 import '../../services/enhanced_social_service.dart';
 import '../../services/advanced_study_tools_service.dart';
-import '../../services/memory_techniques_service.dart';
 import '../../services/journal_service.dart';
 
 /// Optimized provider setup with lazy loading and better organization
@@ -257,10 +256,6 @@ class OptimizedProviders {
       ),
       Provider<AdvancedStudyToolsService>(
         create: (_) => AdvancedStudyToolsService(),
-        lazy: true,
-      ),
-      Provider<MemoryTechniquesService>(
-        create: (_) => MemoryTechniquesService(),
         lazy: true,
       ),
 

@@ -1,0 +1,493 @@
+import 'package:flutter/foundation.dart';
+import 'package:google_generative_ai/google_generative_ai.dart';
+import 'package:dio/dio.dart';
+import '../config/ai_config.dart';
+import '../core/result/result.dart';
+
+/// Gemini Service for media generation using Google's Imagen 3 and Veo 3
+///
+/// Features:
+/// - Image generation via Imagen 3 Fast
+/// - Video generation via Veo 2 (latest stable version)
+/// - Multimodal chat and vision capabilities
+/// - Cost-effective media generation
+class GeminiService {
+  GeminiService({String? apiKey})
+      : _apiKey = apiKey ?? AIConfig.geminiAPIKey,
+        _dio = Dio(BaseOptions(
+          connectTimeout: const Duration(seconds: 30),
+          receiveTimeout: const Duration(minutes: 5), // Video gen takes time
+          validateStatus: (status) => status != null && status < 500,
+        ));
+
+  final String _apiKey;
+  final Dio _dio;
+
+  // =========================================================================
+  // IMAGEN 3 - IMAGE GENERATION
+  // =========================================================================
+
+  /// Generate image using Imagen 3 Fast model
+  ///
+  /// Example:
+  /// ```dart
+  /// final result = await geminiService.generateImage(
+  ///   prompt: "A futuristic classroom with holographic displays",
+  ///   aspectRatio: ImageAspectRatio.landscape,
+  /// );
+  /// ```
+  Future<Result<ImageGenerationResult>> generateImage({
+    required String prompt,
+    ImageAspectRatio aspectRatio = ImageAspectRatio.square,
+    int numberOfImages = 1,
+    ImageSafetyLevel safetyLevel = ImageSafetyLevel.medium,
+  }) async {
+    try {
+      debugPrint('🎨 Generating image with Imagen 3: $prompt');
+
+      if (_apiKey.isEmpty || _apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
+        return Result.error(
+          'Gemini API key not configured. Add GEMINI_API_KEY to .env.development',
+        );
+      }
+
+      // Use Google AI Studio REST API for Imagen 3
+      // Note: Imagen 3 is currently in preview, API may change
+      final response = await _dio.post(
+        'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:generateImages',
+        queryParameters: {'key': _apiKey},
+        data: {
+          'prompt': prompt,
+          'numberOfImages': numberOfImages.clamp(1, 4),
+          'aspectRatio': _getAspectRatioString(aspectRatio),
+          'safetyFilterLevel': _getSafetyLevelString(safetyLevel),
+        },
+      );
+
+      if (response.statusCode != 200) {
+        final error =
+            response.data?['error']?['message'] ?? 'Image generation failed';
+        return Result.error(error);
+      }
+
+      // Parse response
+      final images = <GeneratedImage>[];
+      final generatedImages = response.data['generatedImages'] as List? ?? [];
+
+      for (final img in generatedImages) {
+        if (img is Map<String, dynamic>) {
+          // Image is returned as base64 encoded data
+          final imageData = img['imageData'] as String?;
+          final mimeType = img['mimeType'] as String? ?? 'image/png';
+
+          if (imageData != null) {
+            images.add(GeneratedImage(
+              base64Data: imageData,
+              mimeType: mimeType,
+              prompt: prompt,
+            ));
+          }
+        }
+      }
+
+      if (images.isEmpty) {
+        return Result.error('No images generated');
+      }
+
+      debugPrint('✅ Generated ${images.length} image(s) with Imagen 3');
+
+      return Result.success(ImageGenerationResult(
+        images: images,
+        model: AIConfig.geminiImageModel,
+        prompt: prompt,
+        cost:
+            images.length * (AIConfig.costPerToken['gemini-imagen-3'] ?? 0.02),
+      ));
+    } catch (e, stackTrace) {
+      debugPrint('❌ Imagen 3 generation error: $e\n$stackTrace');
+      return Result.error('Image generation failed: ${e.toString()}');
+    }
+  }
+
+  // =========================================================================
+  // VEO 2 - VIDEO GENERATION
+  // =========================================================================
+
+  /// Generate video using Veo 2 model (Google's latest video generation AI)
+  ///
+  /// Note: Video generation can take 2-10 minutes. Consider:
+  /// - Running in background with progress updates
+  /// - Implementing webhook callbacks for completion
+  /// - Showing estimated time to users
+  ///
+  /// Example:
+  /// ```dart
+  /// final result = await geminiService.generateVideo(
+  ///   prompt: "A student studying with AI hologram assistant",
+  ///   durationSeconds: 5,
+  ///   aspectRatio: VideoAspectRatio.landscape,
+  ///   onProgress: (progress) => print('Progress: $progress%'),
+  /// );
+  /// ```
+  Future<Result<VideoGenerationResult>> generateVideo({
+    required String prompt,
+    int durationSeconds = 5,
+    VideoAspectRatio aspectRatio = VideoAspectRatio.landscape,
+    VideoQuality quality = VideoQuality.standard,
+    void Function(double progress)? onProgress,
+  }) async {
+    try {
+      debugPrint('🎬 Generating video with Veo 2: $prompt');
+      debugPrint('   Duration: ${durationSeconds}s, Quality: ${quality.name}');
+
+      if (_apiKey.isEmpty || _apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
+        return Result.error(
+          'Gemini API key not configured. Add GEMINI_API_KEY to .env.development',
+        );
+      }
+
+      // Validate duration (Veo 2 supports up to 8 seconds in current release)
+      final validDuration = durationSeconds.clamp(2, 8);
+      if (validDuration != durationSeconds) {
+        debugPrint(
+            '⚠️ Duration clamped to $validDuration seconds (Veo 2 limit)');
+      }
+
+      onProgress?.call(0.1);
+
+      // Use Google AI Studio REST API for Veo 2
+      // Note: Veo 2 API is in preview, endpoint may change
+      final response = await _dio.post(
+        'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiVideoModel}:generateVideo',
+        queryParameters: {'key': _apiKey},
+        data: {
+          'prompt': prompt,
+          'duration': validDuration,
+          'aspectRatio': _getVideoAspectRatioString(aspectRatio),
+          'quality': quality.name,
+        },
+      );
+
+      onProgress?.call(0.3);
+
+      if (response.statusCode == 202) {
+        // Video generation started, poll for completion
+        final operationId = response.data['name'] as String;
+        return _pollVideoGeneration(
+          operationId: operationId,
+          prompt: prompt,
+          onProgress: onProgress,
+        );
+      } else if (response.statusCode == 200) {
+        // Immediate response (rare for video generation)
+        return _parseVideoResponse(response.data, prompt);
+      } else {
+        final error =
+            response.data?['error']?['message'] ?? 'Video generation failed';
+        return Result.error(error);
+      }
+    } catch (e, stackTrace) {
+      debugPrint('❌ Veo 2 generation error: $e\n$stackTrace');
+      return Result.error('Video generation failed: ${e.toString()}');
+    }
+  }
+
+  /// Poll video generation status (videos take 2-10 minutes to generate)
+  Future<Result<VideoGenerationResult>> _pollVideoGeneration({
+    required String operationId,
+    required String prompt,
+    void Function(double progress)? onProgress,
+  }) async {
+    const maxAttempts = 120; // 10 minutes with 5-second intervals
+    const pollInterval = Duration(seconds: 5);
+
+    for (var attempt = 0; attempt < maxAttempts; attempt++) {
+      await Future.delayed(pollInterval);
+
+      final progress = 0.3 + (0.6 * (attempt / maxAttempts));
+      onProgress?.call(progress);
+
+      try {
+        final response = await _dio.get(
+          'https://generativelanguage.googleapis.com/v1beta/$operationId',
+          queryParameters: {'key': _apiKey},
+        );
+
+        if (response.statusCode != 200) continue;
+
+        final done = response.data['done'] as bool? ?? false;
+        if (!done) continue;
+
+        // Check for errors
+        if (response.data.containsKey('error')) {
+          final error =
+              response.data['error']['message'] ?? 'Video generation failed';
+          return Result.error(error);
+        }
+
+        // Success! Parse video response
+        onProgress?.call(0.9);
+        return _parseVideoResponse(response.data['response'], prompt);
+      } catch (e) {
+        debugPrint('⚠️ Poll attempt $attempt failed: $e');
+        // Continue polling
+      }
+    }
+
+    return Result.error('Video generation timeout (10 minutes exceeded)');
+  }
+
+  /// Parse video generation response
+  Result<VideoGenerationResult> _parseVideoResponse(
+    Map<String, dynamic>? data,
+    String prompt,
+  ) {
+    if (data == null) {
+      return Result.error('Invalid video response');
+    }
+
+    try {
+      final videoData = data['videoData'] as String?;
+      final mimeType = data['mimeType'] as String? ?? 'video/mp4';
+      final durationSeconds = data['duration'] as int? ?? 5;
+
+      if (videoData == null) {
+        return Result.error('No video data in response');
+      }
+
+      debugPrint('✅ Video generated successfully (${durationSeconds}s)');
+
+      return Result.success(VideoGenerationResult(
+        base64Data: videoData,
+        mimeType: mimeType,
+        prompt: prompt,
+        durationSeconds: durationSeconds,
+        model: AIConfig.geminiVideoModel,
+        cost: AIConfig.costPerToken['gemini-veo-3'] ?? 0.05,
+      ));
+    } catch (e) {
+      return Result.error('Failed to parse video response: $e');
+    }
+  }
+
+  // =========================================================================
+  // MULTIMODAL CHAT & VISION
+  // =========================================================================
+
+  /// Chat with Gemini Pro for general queries
+  Future<Result<String>> chat({
+    required String message,
+    List<String>? conversationHistory,
+  }) async {
+    try {
+      final model = GenerativeModel(
+        model: 'gemini-pro',
+        apiKey: _apiKey,
+      );
+
+      final content = [Content.text(message)];
+      final response = await model.generateContent(content);
+
+      return Result.success(response.text ?? '');
+    } catch (e, stackTrace) {
+      debugPrint('❌ Gemini chat error: $e\n$stackTrace');
+      return Result.error('Chat failed: ${e.toString()}');
+    }
+  }
+
+  /// Analyze image with Gemini Pro Vision
+  Future<Result<String>> analyzeImage({
+    required Uint8List imageBytes,
+    required String prompt,
+    String mimeType = 'image/jpeg',
+  }) async {
+    try {
+      final model = GenerativeModel(
+        model: 'gemini-pro-vision',
+        apiKey: _apiKey,
+      );
+
+      final content = [
+        Content.multi([
+          TextPart(prompt),
+          DataPart(mimeType, imageBytes),
+        ])
+      ];
+
+      final response = await model.generateContent(content);
+      return Result.success(response.text ?? '');
+    } catch (e, stackTrace) {
+      debugPrint('❌ Gemini vision error: $e\n$stackTrace');
+      return Result.error('Image analysis failed: ${e.toString()}');
+    }
+  }
+
+  // =========================================================================
+  // HELPER METHODS
+  // =========================================================================
+
+  String _getAspectRatioString(ImageAspectRatio ratio) {
+    switch (ratio) {
+      case ImageAspectRatio.square:
+        return '1:1';
+      case ImageAspectRatio.landscape:
+        return '16:9';
+      case ImageAspectRatio.portrait:
+        return '9:16';
+      case ImageAspectRatio.widescreen:
+        return '21:9';
+    }
+  }
+
+  String _getVideoAspectRatioString(VideoAspectRatio ratio) {
+    switch (ratio) {
+      case VideoAspectRatio.square:
+        return '1:1';
+      case VideoAspectRatio.landscape:
+        return '16:9';
+      case VideoAspectRatio.portrait:
+        return '9:16';
+    }
+  }
+
+  String _getSafetyLevelString(ImageSafetyLevel level) {
+    switch (level) {
+      case ImageSafetyLevel.none:
+        return 'BLOCK_NONE';
+      case ImageSafetyLevel.low:
+        return 'BLOCK_ONLY_HIGH';
+      case ImageSafetyLevel.medium:
+        return 'BLOCK_MEDIUM_AND_ABOVE';
+      case ImageSafetyLevel.high:
+        return 'BLOCK_LOW_AND_ABOVE';
+    }
+  }
+
+  /// Get service capabilities
+  Map<String, dynamic> getCapabilities() {
+    return {
+      'imageGeneration': true,
+      'videoGeneration': true,
+      'multimodal': true,
+      'vision': true,
+      'models': {
+        'image': AIConfig.geminiImageModel,
+        'video': AIConfig.geminiVideoModel,
+        'chat': 'gemini-pro',
+        'vision': 'gemini-pro-vision',
+      },
+      'costs': {
+        'image': AIConfig.costPerToken['gemini-imagen-3'],
+        'video': AIConfig.costPerToken['gemini-veo-3'],
+      },
+      'limits': {
+        'maxVideoDuration': 8, // seconds
+        'maxImagesPerRequest': 4,
+        'videoGenerationTime': '2-10 minutes',
+      },
+    };
+  }
+
+  void dispose() {
+    _dio.close();
+  }
+}
+
+// =========================================================================
+// DATA MODELS
+// =========================================================================
+
+/// Image generation result
+class ImageGenerationResult {
+  final List<GeneratedImage> images;
+  final String model;
+  final String prompt;
+  final double cost;
+
+  ImageGenerationResult({
+    required this.images,
+    required this.model,
+    required this.prompt,
+    required this.cost,
+  });
+}
+
+/// Generated image data
+class GeneratedImage {
+  final String base64Data;
+  final String mimeType;
+  final String prompt;
+
+  GeneratedImage({
+    required this.base64Data,
+    required this.mimeType,
+    required this.prompt,
+  });
+
+  /// Convert to bytes for display
+  Uint8List get bytes {
+    // Remove data URL prefix if present
+    final cleanData =
+        base64Data.startsWith('data:') ? base64Data.split(',')[1] : base64Data;
+    return Uint8List.fromList(
+      cleanData.codeUnits.map((c) => c & 0xFF).toList(),
+    );
+  }
+}
+
+/// Video generation result
+class VideoGenerationResult {
+  final String base64Data;
+  final String mimeType;
+  final String prompt;
+  final int durationSeconds;
+  final String model;
+  final double cost;
+
+  VideoGenerationResult({
+    required this.base64Data,
+    required this.mimeType,
+    required this.prompt,
+    required this.durationSeconds,
+    required this.model,
+    required this.cost,
+  });
+
+  /// Convert to bytes for playback
+  Uint8List get bytes {
+    final cleanData =
+        base64Data.startsWith('data:') ? base64Data.split(',')[1] : base64Data;
+    return Uint8List.fromList(
+      cleanData.codeUnits.map((c) => c & 0xFF).toList(),
+    );
+  }
+}
+
+// =========================================================================
+// ENUMS
+// =========================================================================
+
+enum ImageAspectRatio {
+  square, // 1:1
+  landscape, // 16:9
+  portrait, // 9:16
+  widescreen, // 21:9
+}
+
+enum VideoAspectRatio {
+  square, // 1:1
+  landscape, // 16:9
+  portrait, // 9:16
+}
+
+enum ImageSafetyLevel {
+  none, // No filtering
+  low, // Block only high-risk content
+  medium, // Block medium and high-risk (recommended)
+  high, // Block low, medium, and high-risk
+}
+
+enum VideoQuality {
+  standard, // 720p, faster generation
+  high, // 1080p, slower generation
+}

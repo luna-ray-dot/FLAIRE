@@ -4,13 +4,14 @@ import 'package:dio/dio.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import '../utils/logger.dart';
-import '../config/ai_config.dart';
+// import '../config/ai_config.dart'; // Removed - using hardcoded deprecated value
 
-/// Free Voice Chat Service using Hugging Face LLM
+/// Free Voice Chat Service using Hugging Face LLM (DEPRECATED)
 /// - Local STT (speech_to_text)
 /// - Free Hugging Face AI (Mistral)
 /// - Local TTS (flutter_tts)
 /// - No cloud costs!
+/// NOTE: Consider migrating to Gemini for better quality
 class FreeVoiceChatService {
   static final FreeVoiceChatService _instance =
       FreeVoiceChatService._internal();
@@ -149,7 +150,8 @@ class FreeVoiceChatService {
         'https://api-inference.huggingface.co/models/mistralai/Mistral-7B-Instruct-v0.1',
         options: Options(
           headers: {
-            'Authorization': 'Bearer ${AIConfig.huggingFaceKey}',
+            'Authorization':
+                'Bearer deprecated-use-gemini', // Deprecated: Use Gemini instead
             'Content-Type': 'application/json',
           },
           sendTimeout: const Duration(seconds: 30),

@@ -1,5 +1,32 @@
 # 🎯 Research Tools - Final 100% Completion Report
 
+> **⚠️ HISTORICAL DOCUMENT - PRE-CLEANUP**  
+> **Date:** Pre-November 2025  
+> **Status:** Historical reference only  
+>
+> This document describes the **Research Tools feature** that was **removed during Phase 5 cleanup** (November 2025).  
+> This feature is **no longer available** in the current version of FLAIRE.
+>
+> **What was removed:**
+> - Research Tools Screen
+> - Research Dashboard Screen
+> - Citation Manager Screen
+> - 8 research-related services (citation, plagiarism detection, source verification, etc.)
+>
+> **Why removed:**
+> - Feature bloat reduction (197+ → ~100 features)
+> - Focus on core educational features
+> - Simplified app architecture
+>
+> **This document is preserved for:**
+> - Historical reference and implementation knowledge
+> - Potential future re-implementation
+> - Documentation of development decisions
+>
+> See `PHASE_5_SCREEN_FILE_DELETION_COMPLETE.md` and `PHASE_6_SERVICE_CLEANUP_COMPLETE.md` for cleanup details.
+
+---
+
 ## Executive Summary
 
 **All features previously marked as "Future Enhancements" have been implemented with production-ready code.**

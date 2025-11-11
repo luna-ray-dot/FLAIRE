@@ -776,6 +776,257 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // TEAM BATTLES
+    // ============================================================================
+    
+    // Helper function to check if user is a team member
+    function isTeamMember(teamId) {
+      return isAuthenticated() &&
+        request.auth.uid in get(/databases/$(database)/documents/teams/$(teamId)).data.memberIds;
+    }
+    
+    // Helper function to check if user is team captain
+    function isTeamCaptain(teamId) {
+      return isAuthenticated() &&
+        request.auth.uid == get(/databases/$(database)/documents/teams/$(teamId)).data.captainId;
+    }
+    
+    // Teams - members can read, captain can manage
+    match /teams/{teamId} {
+      // Any authenticated user can read to discover teams (for invitations)
+      allow read: if isAuthenticated();
+      
+      // Any authenticated user can create a team (they become captain)
+      allow create: if isAuthenticated() && 
+                       request.resource.data.captainId == request.auth.uid &&
+                       request.auth.uid in request.resource.data.memberIds;
+      
+      // Team members can update (join, leave, ready check)
+      // Captain can update team settings (name, status)
+      allow update: if isAuthenticated() && 
+                       (isTeamMember(teamId) || 
+                        request.auth.uid in request.resource.data.memberIds ||
+                        resource.data.captainId == request.auth.uid);
+      
+      // Only captain can delete (disband) team
+      allow delete: if isAuthenticated() && 
+                       resource.data.captainId == request.auth.uid;
+    }
+    
+    // Team Invitations - sender and recipient can access
+    match /teamInvitations/{invitationId} {
+      // Sender and recipient can read
+      allow read: if isAuthenticated() && 
+                     (resource.data.fromUserId == request.auth.uid ||
+                      resource.data.toUserId == request.auth.uid);
+      
+      // Only team members can send invitations
+      allow create: if isAuthenticated() && 
+                       request.resource.data.fromUserId == request.auth.uid;
+      
+      // Recipient can update (accept/decline)
+      // Sender can update (cancel)
+      allow update: if isAuthenticated() && 
+                       (resource.data.fromUserId == request.auth.uid ||
+                        resource.data.toUserId == request.auth.uid);
+      
+      // Sender can delete
+      allow delete: if isAuthenticated() && 
+                       resource.data.fromUserId == request.auth.uid;
+    }
+    
+    // Team Queues - team members can access
+    match /teamQueues/{queueId} {
+      // Any authenticated user can read queue (for matchmaking display)
+      allow read: if isAuthenticated();
+      
+      // Team captain can create queue entry
+      allow create: if isAuthenticated() && 
+                       isTeamCaptain(request.resource.data.teamId);
+      
+      // Team members can update queue status
+      allow update: if isAuthenticated() && 
+                       isTeamMember(resource.data.teamId);
+      
+      // Team captain or system can delete queue entry
+      allow delete: if isAuthenticated() && 
+                       (isTeamCaptain(resource.data.teamId) || isAdmin());
+    }
+    
+    // Team Battles - team members can access
+    match /teamBattles/{battleId} {
+      // Team members from both teams can read
+      allow read: if isAuthenticated() && 
+                     (resource.data.team1Id != null && isTeamMember(resource.data.team1Id)) ||
+                     (resource.data.team2Id != null && isTeamMember(resource.data.team2Id));
+      
+      // System/matchmaking creates team battles
+      allow create: if isAuthenticated();
+      
+      // Team members can update (submit answers, update scores)
+      allow update: if isAuthenticated() && 
+                       ((resource.data.team1Id != null && isTeamMember(resource.data.team1Id)) ||
+                        (resource.data.team2Id != null && isTeamMember(resource.data.team2Id)));
+      
+      // No direct deletion - battles are permanent records
+      allow delete: if false;
+    }
+    
+    // Team Battle Results - team members can access
+    match /teamBattleResults/{resultId} {
+      // Team members can read their results
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      
+      // System creates results
+      allow create: if isAuthenticated();
+      
+      // Results are immutable after creation
+      allow update, delete: if false;
+    }
+    
+    // Team Statistics - team members can access
+    match /teamStatistics/{statId} {
+      // Team members can read their team stats
+      allow read: if isAuthenticated() && 
+                     resource.data.teamId != null && 
+                     isTeamMember(resource.data.teamId);
+      
+      // System updates statistics
+      allow create, update: if isAuthenticated();
+      
+      // Statistics are permanent
+      allow delete: if false;
+    }
+    
+    // Team Chat Messages - team members only
+    match /teamMessages/{messageId} {
+      // Team members can read messages
+      allow read: if isAuthenticated() && 
+                     resource.data.teamId != null && 
+                     isTeamMember(resource.data.teamId);
+      
+      // Team members can send messages
+      allow create: if isAuthenticated() && 
+                       request.resource.data.senderId == request.auth.uid &&
+                       request.resource.data.teamId != null &&
+                       isTeamMember(request.resource.data.teamId);
+      
+      // Sender can update/delete their own messages
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.senderId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // QUESTION DEDUPLICATION & PERFORMANCE TRACKING
+    // ============================================================================
+    
+    // Question History - users can only access their own
+    match /questionHistory/{historyId} {
+      // Users can read their own question history
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      
+      // System creates and updates question history
+      allow create, update: if isAuthenticated() && 
+                              request.resource.data.userId == request.auth.uid;
+      
+      // Users can delete old history (cleanup)
+      allow delete: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+    }
+    
+    // Enhanced Battles - extended battle collection for team battles
+    match /enhancedBattles/{battleId} {
+      // Participants can read battle data
+      allow read: if isAuthenticated() && 
+                     exists(/databases/$(database)/documents/enhancedBattles/$(battleId)) &&
+                     (resource.data.participants[request.auth.uid] != null ||
+                      resource.data.creatorId == request.auth.uid);
+      
+      // Creator can create battle
+      allow create: if isAuthenticated() && 
+                       request.resource.data.creatorId == request.auth.uid;
+      
+      // Participants can update (join, submit answers, performance metrics)
+      allow update: if isAuthenticated() && 
+                       (resource.data.participants[request.auth.uid] != null ||
+                        resource.data.creatorId == request.auth.uid ||
+                        request.resource.data.participants[request.auth.uid] != null);
+      
+      // Creator can delete before battle starts
+      allow delete: if isAuthenticated() && 
+                       resource.data.creatorId == request.auth.uid &&
+                       resource.data.status == 'waiting';
+    }
+    
+    // Battle Content Uploads - participants can upload and approve
+    match /battleContentUploads/{uploadId} {
+      // Battle participants can read uploads
+      allow read: if isAuthenticated() && 
+                     exists(/databases/$(database)/documents/enhancedBattles/$(resource.data.battleId)) &&
+                     get(/databases/$(database)/documents/enhancedBattles/$(resource.data.battleId)).data.participants[request.auth.uid] != null;
+      
+      // Any participant can upload content
+      allow create: if isAuthenticated() && 
+                       request.resource.data.uploaderId == request.auth.uid &&
+                       exists(/databases/$(database)/documents/enhancedBattles/$(request.resource.data.battleId)) &&
+                       get(/databases/$(database)/documents/enhancedBattles/$(request.resource.data.battleId)).data.participants[request.auth.uid] != null;
+      
+      // Participants can approve content
+      allow update: if isAuthenticated() && 
+                       exists(/databases/$(database)/documents/enhancedBattles/$(resource.data.battleId)) &&
+                       get(/databases/$(database)/documents/enhancedBattles/$(resource.data.battleId)).data.participants[request.auth.uid] != null;
+      
+      // Uploader can delete before approval
+      allow delete: if isAuthenticated() && 
+                       resource.data.uploaderId == request.auth.uid &&
+                       resource.data.approvalStatus == 'pending';
+    }
+    
+    // Essay Grading Results - users can read their own
+    match /essayGradings/{gradingId} {
+      // User can read their own essay grading
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      
+      // System creates grading results
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      
+      // Grading results are immutable
+      allow update, delete: if false;
+    }
+    
+    // Performance Metrics - users can read their own
+    match /performanceMetrics/{metricId} {
+      // User can read their own performance metrics
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      
+      // System creates and updates performance metrics
+      allow create, update: if isAuthenticated() && 
+                              request.resource.data.userId == request.auth.uid;
+      
+      // Metrics are permanent records
+      allow delete: if false;
+    }
+    
+    // Difficulty Adjustments - users can read their own
+    match /difficultyAdjustments/{adjustmentId} {
+      // User can read their own difficulty adjustments
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      
+      // System creates difficulty adjustments
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      
+      // Adjustments are immutable records
+      allow update, delete: if false;
+    }
+    
+    // ============================================================================
     // CATCH-ALL DENY
     // ============================================================================
     

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../widgets/battle/flashcard_deck.dart';
@@ -9,6 +10,10 @@ import 'enhanced_battle_results_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+// Real-time gameplay widgets
+import '../../widgets/battle/connection_indicator.dart';
+import '../../widgets/battle/reconnection_overlay.dart';
+import '../../widgets/battle/reaction_button.dart';
 
 class EnhancedBattleFlashcardScreen extends StatefulWidget {
   const EnhancedBattleFlashcardScreen({
@@ -33,6 +38,14 @@ class _EnhancedBattleFlashcardScreenState
   late AnimationController _scoreAnimationController;
   late Animation<double> _scoreAnimation;
 
+  // Real-time gameplay state
+  Timer? _heartbeatTimer;
+  ConnectionStatus _myConnectionStatus = ConnectionStatus.online;
+  int _reconnectAttempts = 0;
+  // ignore: unused_field
+  bool _isReconnecting = false;
+  final EnhancedBattleService _battleService = EnhancedBattleService();
+
   @override
   void initState() {
     super.initState();
@@ -51,11 +64,13 @@ class _EnhancedBattleFlashcardScreenState
     ));
 
     _loadBattle();
+    _startConnectionMonitoring();
   }
 
   @override
   void dispose() {
     _battleTimer?.cancel();
+    _heartbeatTimer?.cancel();
     _scoreAnimationController.dispose();
     super.dispose();
   }
@@ -137,6 +152,7 @@ class _EnhancedBattleFlashcardScreenState
 
   void _handleBattleCompleted() {
     _battleTimer?.cancel();
+    _heartbeatTimer?.cancel();
 
     // Navigate to results screen
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -149,6 +165,84 @@ class _EnhancedBattleFlashcardScreenState
         ),
       );
     });
+  }
+
+  // Real-time gameplay methods
+  void _startConnectionMonitoring() {
+    // Set initial status as online
+    _battleService.updateConnectionStatus(
+      battleId: widget.battleId,
+      status: ConnectionStatus.online,
+    );
+
+    // Start heartbeat timer (update every 10 seconds)
+    _heartbeatTimer = Timer.periodic(const Duration(seconds: 10), (timer) {
+      if (mounted && battle != null) {
+        _battleService.updateLastSeen(widget.battleId);
+      }
+    });
+  }
+
+  void _handleReaction(String emoji) {
+    if (battle == null) return;
+
+    // Send reaction to Firestore
+    _battleService.sendReaction(
+      battleId: widget.battleId,
+      reaction: emoji,
+    );
+
+    // Auto-clear after 3 seconds
+    Future.delayed(const Duration(seconds: 3), () {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user != null && mounted) {
+        _battleService.clearReaction(
+          battleId: widget.battleId,
+          userId: user.uid,
+        );
+      }
+    });
+  }
+
+  Future<void> _attemptReconnection() async {
+    setState(() {
+      _isReconnecting = true;
+      _reconnectAttempts++;
+      _myConnectionStatus = ConnectionStatus.reconnecting;
+    });
+
+    try {
+      // Update status to reconnecting
+      await _battleService.updateConnectionStatus(
+        battleId: widget.battleId,
+        status: ConnectionStatus.reconnecting,
+      );
+
+      // Simulate reconnection attempt (check if we can reach Firestore)
+      await _battleService.updateLastSeen(widget.battleId);
+
+      // Success! Update to online
+      await _battleService.updateConnectionStatus(
+        battleId: widget.battleId,
+        status: ConnectionStatus.online,
+      );
+
+      if (mounted) {
+        setState(() {
+          _myConnectionStatus = ConnectionStatus.online;
+          _isReconnecting = false;
+          _reconnectAttempts = 0;
+        });
+      }
+    } catch (e) {
+      // Reconnection failed
+      if (mounted) {
+        setState(() {
+          _myConnectionStatus = ConnectionStatus.offline;
+          _isReconnecting = false;
+        });
+      }
+    }
   }
 
   @override
@@ -201,20 +295,49 @@ class _EnhancedBattleFlashcardScreenState
           ),
         ],
       ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.getGradientForType(GradientType.battle),
-        ),
-        child: Column(
-          children: [
-            _buildBattleInfo(),
-            Expanded(
-              child: _buildQuestionArea(),
+      body: Stack(
+        children: [
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 500),
+            decoration: BoxDecoration(
+              gradient:
+                  gradientProvider.getGradientForType(GradientType.battle),
             ),
-            _buildLeaderboard(),
-          ],
-        ),
+            child: Column(
+              children: [
+                _buildBattleInfo(),
+                Expanded(
+                  child: _buildQuestionArea(),
+                ),
+                _buildLeaderboard(),
+                // Reaction buttons
+                if (battle!.status == BattleStatus.active)
+                  Container(
+                    padding: const EdgeInsets.symmetric(vertical: 12),
+                    child: ReactionButtonRow(
+                      onReaction: _handleReaction,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          // Reconnection overlay
+          if (_myConnectionStatus == ConnectionStatus.offline)
+            ReconnectionOverlay(
+              onReconnect: _attemptReconnection,
+              attemptCount: _reconnectAttempts,
+            ),
+          // Compact reconnection indicator
+          if (_myConnectionStatus == ConnectionStatus.reconnecting)
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: CompactReconnectionIndicator(
+                attemptCount: _reconnectAttempts,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -352,25 +475,46 @@ class _EnhancedBattleFlashcardScreenState
                       ),
                       const SizedBox(height: 4),
 
-                      // Avatar
-                      CircleAvatar(
-                        radius: 16,
-                        backgroundColor: Colors.grey.shade100,
-                        backgroundImage: participant.avatarUrl != null
-                            ? CachedNetworkImageProvider(participant.avatarUrl!)
-                            : null,
-                        child: participant.avatarUrl == null
-                            ? Text(
-                                participant.username.isNotEmpty
-                                    ? participant.username[0].toUpperCase()
-                                    : '?',
-                                style: const TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: Colors.deepPurple,
-                                ),
-                              )
-                            : null,
+                      // Avatar with connection indicator and reaction
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          CircleAvatar(
+                            radius: 16,
+                            backgroundColor: Colors.grey.shade100,
+                            backgroundImage: participant.avatarUrl != null
+                                ? CachedNetworkImageProvider(
+                                    participant.avatarUrl!)
+                                : null,
+                            child: participant.avatarUrl == null
+                                ? Text(
+                                    participant.username.isNotEmpty
+                                        ? participant.username[0].toUpperCase()
+                                        : '?',
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                      color: Colors.deepPurple,
+                                    ),
+                                  )
+                                : null,
+                          ),
+                          // Connection indicator
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: ConnectionIndicator(
+                              status: participant.connectionStatus,
+                              size: 10,
+                            ),
+                          ),
+                          // Reaction display
+                          if (participant.hasRecentReaction)
+                            PlayerReactionDisplay(
+                              reaction: participant.currentReaction!,
+                              timestamp: participant.reactionTimestamp!,
+                            ),
+                        ],
                       ),
                       const SizedBox(height: 4),
 

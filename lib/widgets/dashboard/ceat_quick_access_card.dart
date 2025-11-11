@@ -90,9 +90,9 @@ class CEATQuickAccessCard extends StatelessWidget {
                 Expanded(
                   child: _buildQuickButton(
                     context,
-                    'Memory',
-                    Icons.memory,
-                    AppRouter.memoryGraphRoute,
+                    'Emotions',
+                    Icons.sentiment_satisfied_alt,
+                    AppRouter.emotionTrackingRoute,
                   ),
                 ),
               ],
@@ -103,9 +103,9 @@ class CEATQuickAccessCard extends StatelessWidget {
                 Expanded(
                   child: _buildQuickButton(
                     context,
-                    'Motivation',
-                    Icons.emoji_events,
-                    AppRouter.motivationProfileRoute,
+                    'CEAT Analytics',
+                    Icons.analytics,
+                    AppRouter.ceatDashboardRoute,
                   ),
                 ),
                 const SizedBox(width: 12),

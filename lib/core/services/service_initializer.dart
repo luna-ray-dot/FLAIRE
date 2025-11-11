@@ -45,7 +45,6 @@ class ServiceInitializer {
       'OfflineModeService',
       'MobileFirstService',
       'AdvancedStudyToolsService',
-      'MemoryTechniquesService',
     ];
 
     for (final serviceName in coreServices) {

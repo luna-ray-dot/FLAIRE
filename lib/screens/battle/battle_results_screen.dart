@@ -10,6 +10,8 @@ import 'battle_lobby_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/theme_helper.dart';
+import '../battle_statistics_screen.dart';
+import '../battle_replay_screen.dart';
 
 class BattleResultsScreen extends StatefulWidget {
   const BattleResultsScreen({
@@ -492,25 +494,70 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
   }
 
   Widget _buildActionButtons() {
-    return Row(
+    return Column(
       children: [
-        Expanded(
+        // View Replay button (featured)
+        SizedBox(
+          width: double.infinity,
           child: ElevatedButton.icon(
-            onPressed: () => Navigator.pushReplacement(
+            onPressed: () => Navigator.push(
               context,
               MaterialPageRoute(
-                  builder: (context) => const BattleLobbyScreen()),
+                builder: (context) =>
+                    BattleReplayScreen(battleId: widget.battleId),
+              ),
             ),
-            icon: const Icon(Icons.replay),
-            label: const Text('Battle Again'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.accentColor,
+              foregroundColor: context.onPrimaryColor,
+              padding: const EdgeInsets.symmetric(vertical: 16),
+            ),
+            icon: const Icon(Icons.replay_outlined, size: 24),
+            label: Text(
+              'View Replay',
+              style: ResponsiveTypography.title3(context).copyWith(
+                color: context.onPrimaryColor,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
           ),
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: OutlinedButton.icon(
-            onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.home),
-            label: const Text('Back Home'),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            Expanded(
+              child: ElevatedButton.icon(
+                onPressed: () => Navigator.pushReplacement(
+                  context,
+                  MaterialPageRoute(
+                      builder: (context) => const BattleLobbyScreen()),
+                ),
+                icon: const Icon(Icons.replay),
+                label: const Text('Battle Again'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.home),
+                label: const Text('Back Home'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: TextButton.icon(
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const BattleStatisticsScreen(),
+              ),
+            ),
+            icon: const Icon(Icons.analytics_outlined),
+            label: const Text('View Detailed Statistics'),
           ),
         ),
       ],

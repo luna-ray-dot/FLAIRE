@@ -5,7 +5,7 @@ import 'package:share_plus/share_plus.dart';
 import 'dart:math';
 // Removed unnecessary dart:ui import
 import '../../models/enhanced_battle.dart';
-import 'create_enhanced_battle_screen.dart';
+import 'create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new wizard
 import '../../services/enhanced_battle_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -1361,7 +1361,8 @@ class _EnhancedBattleResultsScreenState
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(
-        builder: (context) => const CreateEnhancedBattleScreen(),
+        builder: (context) =>
+            const CreateBattleWizardScreen(), // ⭐ P1.1: New wizard
       ),
     );
   }

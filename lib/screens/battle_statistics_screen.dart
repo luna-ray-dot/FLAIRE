@@ -1,0 +1,808 @@
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:screenshot/screenshot.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'dart:io';
+import '../models/battle_statistics.dart';
+import '../services/battle_statistics_service.dart';
+import '../widgets/stats/stat_card.dart';
+import '../widgets/stats/performance_chart.dart';
+import '../widgets/stats/battle_history_card.dart';
+import 'battle_replay_screen.dart';
+
+/// Battle statistics dashboard with 4 tabs
+class BattleStatisticsScreen extends StatefulWidget {
+  const BattleStatisticsScreen({super.key});
+
+  @override
+  State<BattleStatisticsScreen> createState() => _BattleStatisticsScreenState();
+}
+
+class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  final BattleStatisticsService _service = BattleStatisticsService();
+  final ScreenshotController _screenshotController = ScreenshotController();
+
+  // Data
+  BattleStatistics? _stats;
+  List<BattleHistoryItem> _history = [];
+  List<SubjectStatistics> _subjectStats = [];
+  List<PerformanceTrend> _trends = [];
+  List<BattleAchievement> _achievements = [];
+
+  // State
+  bool _isLoading = true;
+  String? _error;
+
+  // Filters
+  String? _selectedSubject;
+  BattleResult? _selectedResult;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+    _loadData();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadData() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final user = FirebaseAuth.instance.currentUser;
+      if (user == null) {
+        setState(() {
+          _error = 'Please sign in to view statistics';
+          _isLoading = false;
+        });
+        return;
+      }
+
+      final userId = user.uid;
+
+      // Load all data in parallel
+      final results = await Future.wait([
+        _service.getBattleStatistics(userId),
+        _service.getBattleHistory(userId, limit: 20),
+        _service.getSubjectStatistics(userId),
+        _service.getPerformanceTrends(userId, days: 30),
+        _service.getAchievements(userId),
+      ]);
+
+      setState(() {
+        _stats = results[0] as BattleStatistics;
+        _history = results[1] as List<BattleHistoryItem>;
+        _subjectStats = results[2] as List<SubjectStatistics>;
+        _trends = results[3] as List<PerformanceTrend>;
+        _achievements = results[4] as List<BattleAchievement>;
+        _isLoading = false;
+      });
+    } catch (e) {
+      setState(() {
+        _error = 'Failed to load statistics: $e';
+        _isLoading = false;
+      });
+    }
+  }
+
+  Future<void> _refreshData() async {
+    await _loadData();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Battle Statistics'),
+        actions: [
+          if (!_isLoading && _error == null)
+            IconButton(
+              icon: const Icon(Icons.share),
+              onPressed: _shareStatistics,
+              tooltip: 'Share Statistics',
+            ),
+        ],
+        bottom: TabBar(
+          controller: _tabController,
+          tabs: const [
+            Tab(icon: Icon(Icons.dashboard), text: 'Overview'),
+            Tab(icon: Icon(Icons.trending_up), text: 'Trends'),
+            Tab(icon: Icon(Icons.history), text: 'History'),
+            Tab(icon: Icon(Icons.emoji_events), text: 'Achievements'),
+          ],
+        ),
+      ),
+      body: Screenshot(
+        controller: _screenshotController,
+        child: _isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : _error != null
+                ? _buildError()
+                : RefreshIndicator(
+                    onRefresh: _refreshData,
+                    child: TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildOverviewTab(),
+                        _buildTrendsTab(),
+                        _buildHistoryTab(),
+                        _buildAchievementsTab(),
+                      ],
+                    ),
+                  ),
+      ),
+    );
+  }
+
+  /// Overview tab with summary statistics
+  Widget _buildOverviewTab() {
+    if (_stats == null) {
+      return const Center(child: Text('No data available'));
+    }
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Tier badge
+        Center(
+          child: TierBadge(
+            tier: _stats!.performanceTier,
+            rating: _stats!.performanceRating,
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        // Stats grid
+        GridView.count(
+          crossAxisCount: 2,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          mainAxisSpacing: 12,
+          crossAxisSpacing: 12,
+          childAspectRatio: 1.3,
+          children: [
+            AnimatedStatCard(
+              title: 'Total Battles',
+              value: _stats!.totalBattles.toString(),
+              icon: Icons.sports_esports,
+              color: Colors.blue,
+              delay: const Duration(milliseconds: 100),
+            ),
+            AnimatedStatCard(
+              title: 'Win Rate',
+              value: '${_stats!.winRate.toStringAsFixed(1)}%',
+              icon: Icons.trending_up,
+              color: Colors.green,
+              delay: const Duration(milliseconds: 200),
+            ),
+            AnimatedStatCard(
+              title: 'Current Streak',
+              value: _stats!.currentStreak.toString(),
+              icon: Icons.local_fire_department,
+              color: Colors.orange,
+              delay: const Duration(milliseconds: 300),
+            ),
+            AnimatedStatCard(
+              title: 'Longest Streak',
+              value: _stats!.longestStreak.toString(),
+              icon: Icons.military_tech,
+              color: Colors.purple,
+              delay: const Duration(milliseconds: 400),
+            ),
+            AnimatedStatCard(
+              title: 'Avg Accuracy',
+              value: '${_stats!.averageAccuracy.toStringAsFixed(1)}%',
+              icon: Icons.percent,
+              color: Colors.teal,
+              delay: const Duration(milliseconds: 500),
+            ),
+            AnimatedStatCard(
+              title: 'Perfect Games',
+              value: _stats!.perfectGames.toString(),
+              icon: Icons.stars,
+              color: Colors.amber,
+              delay: const Duration(milliseconds: 600),
+            ),
+          ],
+        ),
+        const SizedBox(height: 24),
+
+        // Record section
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Battle Record',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    _buildRecordItem(
+                      context,
+                      '🏆',
+                      'Wins',
+                      _stats!.wins.toString(),
+                      Colors.green,
+                    ),
+                    _buildRecordItem(
+                      context,
+                      '😢',
+                      'Losses',
+                      _stats!.losses.toString(),
+                      Colors.red,
+                    ),
+                    _buildRecordItem(
+                      context,
+                      '🤝',
+                      'Draws',
+                      _stats!.draws.toString(),
+                      Colors.orange,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Subject performance
+        if (_subjectStats.isNotEmpty) ...[
+          Text(
+            'Performance by Subject',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+          ),
+          const SizedBox(height: 12),
+          ..._subjectStats.map((subject) => Card(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: ListTile(
+                  leading: Text(
+                    subject.subjectIcon,
+                    style: const TextStyle(fontSize: 32),
+                  ),
+                  title: Text(subject.subject),
+                  subtitle: Text(
+                    '${subject.totalBattles} battles • ${subject.wins}W-${subject.losses}L',
+                  ),
+                  trailing: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${subject.winRate.toStringAsFixed(1)}%',
+                        style:
+                            Theme.of(context).textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.bold,
+                                  color: _getWinRateColor(subject.winRate),
+                                ),
+                      ),
+                      Text(
+                        'win rate',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                    ],
+                  ),
+                ),
+              )),
+        ],
+      ],
+    );
+  }
+
+  /// Trends tab with charts
+  Widget _buildTrendsTab() {
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Win rate chart
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Win Rate Trend',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                WinRateChart(trends: _trends, height: 200),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Accuracy chart
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Accuracy Trend',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                AccuracyChart(trends: _trends, height: 200),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+
+        // Subject comparison
+        if (_subjectStats.isNotEmpty) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Subject Comparison',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  SubjectComparisonChart(
+                    subjects: _subjectStats,
+                    height: 250,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+
+        // Score distribution
+        if (_history.isNotEmpty) ...[
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Score Distribution',
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
+                  const SizedBox(height: 8),
+                  ScoreDistributionChart(
+                    battles: _history,
+                    height: 200,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// History tab with battle list
+  Widget _buildHistoryTab() {
+    // Get unique subjects for filter
+    final subjects = _subjectStats.map((s) => s.subject).toList();
+
+    // Filter history
+    var filteredHistory = _history;
+    if (_selectedSubject != null) {
+      filteredHistory =
+          filteredHistory.where((b) => b.subject == _selectedSubject).toList();
+    }
+    if (_selectedResult != null) {
+      filteredHistory =
+          filteredHistory.where((b) => b.result == _selectedResult).toList();
+    }
+
+    return Column(
+      children: [
+        // Filters
+        BattleFilterChips(
+          selectedSubject: _selectedSubject,
+          selectedResult: _selectedResult,
+          subjects: subjects,
+          onSubjectChanged: (subject) {
+            setState(() => _selectedSubject = subject);
+          },
+          onResultChanged: (result) {
+            setState(() => _selectedResult = result);
+          },
+        ),
+
+        // Battle list
+        Expanded(
+          child: BattleHistoryList(
+            battles: filteredHistory,
+            isLoading: false,
+            onBattleTap: (battle) {
+              // Navigate to battle replay
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => BattleReplayScreen(
+                    battleId: battle.battleId,
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Achievements tab
+  Widget _buildAchievementsTab() {
+    if (_achievements.isEmpty) {
+      return const Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.emoji_events, size: 64, color: Colors.grey),
+            SizedBox(height: 16),
+            Text(
+              'No achievements yet',
+              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 8),
+            Text('Play battles to unlock achievements!'),
+          ],
+        ),
+      );
+    }
+
+    // Separate unlocked and locked achievements
+    final unlocked = _achievements.where((a) => a.isUnlocked).toList();
+    final locked = _achievements.where((a) => !a.isUnlocked).toList();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        // Unlocked achievements
+        if (unlocked.isNotEmpty) ...[
+          Text(
+            'Unlocked (${unlocked.length}/${_achievements.length})',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+          ),
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.85,
+            ),
+            itemCount: unlocked.length,
+            itemBuilder: (context, index) {
+              return _buildAchievementCard(unlocked[index], unlocked: true);
+            },
+          ),
+          const SizedBox(height: 24),
+        ],
+
+        // Locked achievements
+        if (locked.isNotEmpty) ...[
+          Text(
+            'Locked',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.bold,
+                ),
+          ),
+          const SizedBox(height: 12),
+          GridView.builder(
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: 2,
+              mainAxisSpacing: 12,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.85,
+            ),
+            itemCount: locked.length,
+            itemBuilder: (context, index) {
+              return _buildAchievementCard(locked[index], unlocked: false);
+            },
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// Achievement card widget
+  Widget _buildAchievementCard(BattleAchievement achievement,
+      {required bool unlocked}) {
+    final rarityColor = _getRarityColor(achievement.rarity);
+
+    return Card(
+      elevation: unlocked ? 4 : 1,
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: unlocked ? rarityColor : Colors.grey.withValues(alpha: 0.3),
+            width: 2,
+          ),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              // Icon
+              Text(
+                achievement.icon,
+                style: TextStyle(
+                  fontSize: 48,
+                  color: unlocked ? null : Colors.grey,
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Name
+              Text(
+                achievement.name,
+                style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: unlocked ? null : Colors.grey,
+                    ),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 4),
+
+              // Rarity
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                decoration: BoxDecoration(
+                  color: rarityColor.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  achievement.rarity.toString().split('.').last.toUpperCase(),
+                  style: TextStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.bold,
+                    color: rarityColor,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+
+              // Description
+              Text(
+                achievement.description,
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: unlocked
+                          ? Theme.of(context).textTheme.bodySmall?.color
+                          : Colors.grey,
+                    ),
+                textAlign: TextAlign.center,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 8),
+
+              // Progress
+              if (!unlocked) ...[
+                LinearProgressIndicator(
+                  value: achievement.progressPercentage / 100,
+                  backgroundColor: Colors.grey.withValues(alpha: 0.2),
+                  valueColor: AlwaysStoppedAnimation(rarityColor),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${achievement.progress}/${achievement.target}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ] else ...[
+                Text(
+                  '✓ Unlocked',
+                  style: TextStyle(
+                    color: rarityColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Error widget
+  Widget _buildError() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.error_outline, size: 64, color: Colors.red),
+            const SizedBox(height: 16),
+            Text(
+              'Error',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              _error ?? 'Unknown error',
+              textAlign: TextAlign.center,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 24),
+            ElevatedButton.icon(
+              onPressed: _loadData,
+              icon: const Icon(Icons.refresh),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Record item widget
+  Widget _buildRecordItem(
+    BuildContext context,
+    String emoji,
+    String label,
+    String value,
+    Color color,
+  ) {
+    return Column(
+      children: [
+        Text(emoji, style: const TextStyle(fontSize: 32)),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                fontWeight: FontWeight.bold,
+                color: color,
+              ),
+        ),
+        Text(
+          label,
+          style: Theme.of(context).textTheme.bodySmall,
+        ),
+      ],
+    );
+  }
+
+  /// Share statistics with screenshot
+  Future<void> _shareStatistics() async {
+    try {
+      // Show loading indicator
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+              SizedBox(width: 16),
+              Text('Creating screenshot...'),
+            ],
+          ),
+          duration: Duration(seconds: 2),
+        ),
+      );
+
+      // Capture screenshot
+      final imageBytes = await _screenshotController.capture(
+        pixelRatio: 2.0, // Higher quality
+      );
+
+      if (imageBytes == null) {
+        throw Exception('Failed to capture screenshot');
+      }
+
+      // Save to temporary file
+      final directory = await getTemporaryDirectory();
+      final imagePath =
+          '${directory.path}/battle_stats_${DateTime.now().millisecondsSinceEpoch}.png';
+      final imageFile = File(imagePath);
+      await imageFile.writeAsBytes(imageBytes);
+
+      // Share the image with text
+      final user = FirebaseAuth.instance.currentUser;
+      final userName = user?.displayName ?? 'Player';
+
+      await Share.shareXFiles(
+        [XFile(imagePath)],
+        text: 'Check out my battle statistics on FLAIRE!\n\n'
+            '🎮 Total Battles: ${_stats?.totalBattles ?? 0}\n'
+            '🏆 Win Rate: ${_stats?.winRate.toStringAsFixed(1) ?? '0'}%\n'
+            '🔥 Current Streak: ${_stats?.currentStreak ?? 0}\n'
+            '⚡ Avg Accuracy: ${_stats?.averageAccuracy.toStringAsFixed(1) ?? '0'}%\n\n'
+            'Join me on FLAIRE!',
+        subject: '$userName\'s Battle Statistics',
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Statistics shared successfully!'),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to share: $e'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Get win rate color
+  Color _getWinRateColor(double winRate) {
+    if (winRate >= 70) return Colors.green;
+    if (winRate >= 50) return Colors.orange;
+    return Colors.red;
+  }
+
+  /// Get rarity color
+  Color _getRarityColor(AchievementRarity rarity) {
+    switch (rarity) {
+      case AchievementRarity.common:
+        return Colors.grey;
+      case AchievementRarity.uncommon:
+        return Colors.green;
+      case AchievementRarity.rare:
+        return Colors.blue;
+      case AchievementRarity.epic:
+        return Colors.purple;
+      case AchievementRarity.legendary:
+        return Colors.orange;
+    }
+  }
+}

@@ -24,6 +24,8 @@ import '../../services/ai/ai_backend.dart';
 import '../../services/ai/openai_backend.dart';
 import '../../services/ai/gemini_backend.dart';
 import '../../services/ai/claude_backend.dart';
+import '../../services/ai/claude_service.dart';
+import '../../services/gemini_service.dart';
 import '../../services/sound_service.dart';
 import '../../services/accessibility_service.dart';
 import '../../services/multilingual_service.dart';
@@ -32,6 +34,9 @@ import '../../services/mobile_first_service.dart';
 import '../../services/notifications/notification_service.dart'
     as notifications;
 import '../../services/ai_translation_service.dart';
+import '../../services/ai_timetable_service.dart';
+import '../../services/document_service.dart';
+import '../../services/chatgpt_service.dart';
 
 /// Service Registry for centralized service management and discovery
 /// Provides lazy loading, dependency injection, and service organization
@@ -263,6 +268,24 @@ class ServiceRegistry {
       factory: (_) => AdvancedAIService(),
     );
 
+    register<GeminiService>(
+      factory: (_) => GeminiService(),
+      lazy: false, // Initialize early for media generation
+    );
+
+    // Register AI Timetable Service (Task 9)
+    register<AITimetableService>(
+      factory: (_) => AITimetableService(
+        claudeService: ClaudeService(),
+        documentService: DocumentService(
+          chatGPTService: ChatGPTService(
+            apiKey: EnvironmentConfig.openAIApiKey,
+          ),
+        ),
+      ),
+      lazy: true,
+    );
+
     register<AIRouter>(
       factory: (_) => _createAIRouter(),
     );
@@ -303,24 +326,54 @@ class ServiceRegistry {
   AIRouter _createAIRouter() {
     final backends = <AIBackend>[];
 
-    // OpenAI backend (always available if key is set)
-    final openAIKey = EnvironmentConfig.openAIApiKey;
-    if (openAIKey.isNotEmpty) {
-      backends.add(OpenAIBackend(get<ChatGPTServiceV2>()));
-    }
+    // =========================================================================
+    // AI BACKEND PRIORITY ORDER (Primary → Fallback)
+    // =========================================================================
+    // 1. CLAUDE SONNET 4.5 - Primary AI core (70% of requests)
+    //    - Best for: reasoning, tutoring, creative writing, explanations
+    //    - Cost: $3/1M input, $15/1M output tokens
+    //
+    // 2. GEMINI - Media generation (20% of requests)
+    //    - Best for: image generation (Imagen 3), video (Veo 3), multimodal
+    //    - Cost: ~$0.02/image, ~$0.05/video
+    //
+    // 3. OPENAI GPT-4 - Fallback (10% of requests)
+    //    - Best for: quick factual queries, when Claude unavailable
+    //    - Cost: $10/1M input, $30/1M output tokens
+    // =========================================================================
 
-    // Gemini backend (if API key available)
-    final geminiApiKey = EnvironmentConfig.geminiApiKey;
-    if (geminiApiKey.isNotEmpty) {
-      backends.add(GeminiBackend(apiKey: geminiApiKey));
-    }
-
-    // Claude backend (if API key available)
+    // 1. Claude backend (PRIMARY - if API key available)
     final claudeApiKey = EnvironmentConfig.claudeApiKey;
     if (claudeApiKey.isNotEmpty) {
       backends.add(ClaudeBackend(apiKey: claudeApiKey));
+      debugPrint('✅ Claude Sonnet 4.5 initialized as PRIMARY AI core');
+    } else {
+      debugPrint(
+          '⚠️ Claude API key not found - add CLAUDE_API_KEY to .env.development');
     }
 
+    // 2. Gemini backend (MEDIA - if API key available)
+    final geminiApiKey = EnvironmentConfig.geminiApiKey;
+    if (geminiApiKey.isNotEmpty) {
+      backends.add(GeminiBackend(apiKey: geminiApiKey));
+      debugPrint(
+          '✅ Gemini initialized for media generation (Imagen 3 + Veo 3)');
+    } else {
+      debugPrint(
+          '⚠️ Gemini API key not found - add GEMINI_API_KEY to .env.development');
+    }
+
+    // 3. OpenAI backend (FALLBACK - if API key available)
+    final openAIKey = EnvironmentConfig.openAIApiKey;
+    if (openAIKey.isNotEmpty) {
+      backends.add(OpenAIBackend(get<ChatGPTServiceV2>()));
+      debugPrint('✅ OpenAI GPT-4 initialized as FALLBACK');
+    } else {
+      debugPrint(
+          '⚠️ OpenAI API key not found - add OPENAI_API_KEY to .env.development');
+    }
+
+    debugPrint('🎯 AI Router initialized with ${backends.length} backend(s)');
     return AIRouter(backends: backends);
   }
 

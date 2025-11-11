@@ -412,11 +412,11 @@ class GroupChatService {
         throw Exception('Can only edit your own messages');
       }
 
-      // Check if message is within edit time limit (15 minutes)
+      // Check if message is within edit time limit (5 minutes)
       final Duration timeSinceSent =
           DateTime.now().difference(message.timestamp);
-      if (timeSinceSent.inMinutes > 15) {
-        throw Exception('Message can only be edited within 15 minutes');
+      if (timeSinceSent.inMinutes > 5) {
+        throw Exception('Message can only be edited within 5 minutes');
       }
 
       await _firestore

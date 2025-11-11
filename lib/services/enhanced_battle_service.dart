@@ -4,6 +4,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/enhanced_battle.dart' as eb;
 import '../services/ai_service.dart';
+import '../services/claude_ai_service.dart';
+import '../services/battle_security_service.dart';
+import '../services/battle_fairness_service.dart';
 import '../utils/logger.dart';
 import '../services/quest_integration_service.dart';
 import '../services/xp_integration_service.dart';
@@ -17,6 +20,11 @@ class EnhancedBattleService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final AIService _aiService = AIService();
+  final ClaudeAIService _claudeAI = ClaudeAIService(); // ⭐ NEW: Claude AI
+  final BattleSecurityService _securityService =
+      BattleSecurityService(); // ⭐ NEW: Security
+  final BattleFairnessService _fairnessService =
+      BattleFairnessService(); // ⭐ NEW: Fairness
   final QuestIntegrationService _questIntegration = QuestIntegrationService();
   final XPIntegrationService _xpIntegration = XPIntegrationService();
 
@@ -191,6 +199,185 @@ class EnhancedBattleService {
     }
   }
 
+  // 🚀 P1.1 Task 2: Wrapper methods that return battle data for QR display
+  /// Creates a quick battle and returns the battle data including battleId and battleCode
+  Future<Map<String, dynamic>?> createQuickBattleWithData({
+    required String name,
+    required String documentText,
+    required String subject,
+    required int questionCount,
+    required eb.BattleDifficulty difficulty,
+    required int timePerQuestion,
+    required int maxPlayers,
+    required eb.BattleAccess access,
+    required bool enableGrading,
+    required List<eb.BattleModifier> modifiers,
+    String? battleCode,
+    eb.BattleMode mode = eb.BattleMode.turnBased,
+  }) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return {'error': 'User not authenticated'};
+
+      // Generate questions from document
+      final questions = await _generateQuestionsFromText(
+        documentText: documentText,
+        questionCount: questionCount,
+        difficulty: difficulty,
+        subject: subject,
+      );
+
+      if (questions.isEmpty) return {'error': 'Failed to generate questions'};
+
+      // Generate battle code if private
+      final code = access == eb.BattleAccess.private
+          ? _generateBattleCode()
+          : battleCode;
+
+      // Create battle document
+      final battle = eb.EnhancedBattle(
+        id: '',
+        name: name,
+        type: eb.BattleType.quick,
+        creatorId: user.uid,
+        subject: subject,
+        questionCount: questionCount,
+        difficulty: difficulty,
+        timePerQuestion: timePerQuestion,
+        maxPlayers: maxPlayers,
+        access: access,
+        battleCode: code,
+        status: eb.BattleStatus.waiting,
+        questions: questions,
+        participants: [],
+        settings: eb.BattleSettings(
+          enableGrading: enableGrading,
+          modifiers: modifiers,
+          allowLateJoins: false,
+          enableHandicap: false,
+        ),
+        createdAt: DateTime.now(),
+        startedAt: null,
+        completedAt: null,
+        mode: mode,
+        turnOrder: [],
+        currentTurnIndex: 0,
+        turnStartedAt: null,
+        turnTimeoutSeconds: timePerQuestion,
+      );
+
+      final docRef = await _firestore.collection('battles').add(battle.toMap());
+
+      // Update battle with ID
+      await docRef.update({'id': docRef.id});
+
+      // Store battle code if private
+      if (code != null) {
+        await _storeBattleCode(code, docRef.id);
+      }
+
+      // Return battle data
+      return {
+        'battleId': docRef.id,
+        'battleCode': code ?? '',
+        'battleName': name,
+      };
+    } catch (e) {
+      return {'error': 'Failed to create battle: $e'};
+    }
+  }
+
+  /// Creates a library battle and returns the battle data including battleId and battleCode
+  Future<Map<String, dynamic>?> createLibraryBattleWithData({
+    required String name,
+    required List<String> materialIds,
+    required int questionCount,
+    required eb.BattleDifficulty difficulty,
+    required int timePerQuestion,
+    required int maxPlayers,
+    required eb.BattleAccess access,
+    required bool enableGrading,
+    required List<eb.BattleModifier> modifiers,
+    String? battleCode,
+    eb.BattleMode mode = eb.BattleMode.turnBased,
+  }) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return {'error': 'User not authenticated'};
+
+      // Get questions from material pools
+      final questions = await _selectQuestionsFromPools(
+        materialIds: materialIds,
+        questionCount: questionCount,
+        difficulty: difficulty,
+        userId: user.uid,
+      );
+
+      if (questions.isEmpty) {
+        return {'error': 'No questions available from selected materials'};
+      }
+
+      // Generate battle code if private
+      final code = access == eb.BattleAccess.private
+          ? _generateBattleCode()
+          : battleCode;
+
+      // Get subject from materials
+      final subject = await _getSubjectFromMaterials(materialIds);
+
+      // Create battle document
+      final battle = eb.EnhancedBattle(
+        id: '',
+        name: name,
+        type: eb.BattleType.library,
+        creatorId: user.uid,
+        subject: subject,
+        questionCount: questionCount,
+        difficulty: difficulty,
+        timePerQuestion: timePerQuestion,
+        maxPlayers: maxPlayers,
+        access: access,
+        battleCode: code,
+        status: eb.BattleStatus.waiting,
+        questions: questions,
+        participants: [],
+        settings: eb.BattleSettings(
+          enableGrading: enableGrading,
+          modifiers: modifiers,
+          allowLateJoins: false,
+          enableHandicap: false,
+        ),
+        createdAt: DateTime.now(),
+        startedAt: null,
+        completedAt: null,
+        mode: mode,
+        turnOrder: [],
+        currentTurnIndex: 0,
+        turnStartedAt: null,
+        turnTimeoutSeconds: timePerQuestion,
+      );
+
+      final docRef = await _firestore.collection('battles').add(battle.toMap());
+
+      // Update battle with ID
+      await docRef.update({'id': docRef.id});
+
+      // Store battle code if private
+      if (code != null) {
+        await _storeBattleCode(code, docRef.id);
+      }
+
+      // Return battle data
+      return {
+        'battleId': docRef.id,
+        'battleCode': code ?? '',
+        'battleName': name,
+      };
+    } catch (e) {
+      return {'error': 'Failed to create battle: $e'};
+    }
+  }
+
   // Battle joining methods
   Future<String?> joinBattle(String battleId) async {
     try {
@@ -243,10 +430,12 @@ class EnhancedBattleService {
 
   Future<String?> joinBattleWithCode(String code) async {
     try {
-      // Find battle by code
+      // ⭐ UPDATED: Find battle by code with expiry and active status check
       final codeDoc = await _firestore
           .collection('battle_codes')
           .where('code', isEqualTo: code.toUpperCase())
+          .where('isActive',
+              isEqualTo: true) // ⭐ NEW: Check if code is still active
           .where('expiresAt', isGreaterThan: DateTime.now())
           .limit(1)
           .get();
@@ -263,7 +452,7 @@ class EnhancedBattleService {
           .doc(codeDoc.docs.first.id)
           .update({
         'usageCount': FieldValue.increment(1),
-        'lastUsedAt': DateTime.now(),
+        'lastUsedAt': FieldValue.serverTimestamp(),
       });
 
       return joinBattle(battleId);
@@ -319,6 +508,10 @@ class EnhancedBattleService {
       // Start battle
       await _firestore.collection('battles').doc(battleId).update(updateData);
 
+      // ⭐ NEW: Initialize fairness tracking
+      final playerIds = battle.participants.map((p) => p.userId).toList();
+      await _fairnessService.initializeBattle(battleId, playerIds);
+
       return null; // Success
     } catch (e) {
       return 'Failed to start battle: $e';
@@ -340,6 +533,26 @@ class EnhancedBattleService {
       if (!battleDoc.exists) return 'Battle not found';
 
       final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // ⭐ NEW: Security validation
+      final questionStartTime =
+          battle.turnStartedAt ?? battle.startedAt ?? DateTime.now();
+      final answerSubmitTime = DateTime.now();
+
+      final validation = await _securityService.validateAnswer(
+        battleId: battleId,
+        userId: user.uid,
+        questionIndex: questionIndex,
+        answer: answer,
+        questionStartTime: questionStartTime,
+        answerSubmitTime: answerSubmitTime,
+      );
+
+      if (!validation.isValid) {
+        Logger.warning(
+            'Answer validation failed for ${user.uid}: ${validation.reason}');
+        return validation.reason ?? 'Answer validation failed';
+      }
 
       // Check if battle is active
       if (battle.status != eb.BattleStatus.active) {
@@ -398,14 +611,23 @@ class EnhancedBattleService {
 
       final question = battle.questions[questionIndex];
       final isCorrect = answer == question.correctAnswer;
-      final points = isCorrect ? 10 : 0;
+
+      // ⭐ NEW: Calculate fair score with connection compensation
+      final responseTime = answerSubmitTime.difference(questionStartTime);
+      final basePoints = isCorrect ? 10 : 0;
+      final fairPoints = _fairnessService.calculateFairScore(
+        userId: user.uid,
+        baseScore: basePoints,
+        responseTime: responseTime,
+        isCorrect: isCorrect,
+      );
 
       // Update participant
       final updatedParticipants =
           List<eb.BattleParticipant>.from(battle.participants);
       updatedParticipants[participantIndex] =
           updatedParticipants[participantIndex].copyWith(
-        score: updatedParticipants[participantIndex].score + points,
+        score: updatedParticipants[participantIndex].score + fairPoints,
         answers: [...updatedParticipants[participantIndex].answers, answer],
       );
 
@@ -478,8 +700,55 @@ class EnhancedBattleService {
         return 'Battle is not active';
       }
 
+      // ⭐ NEW: Generate security report before completing
+      final securityReport =
+          await _securityService.generateSecurityReport(battleId);
+      Logger.info(
+          'Security report generated: ${securityReport.totalFlaggedPlayers} flagged players');
+
+      // ⭐ NEW: Store security report in Firestore for admin review
+      if (securityReport.totalFlaggedPlayers > 0 ||
+          securityReport.playerReports.isNotEmpty) {
+        await _firestore
+            .collection('battles')
+            .doc(battleId)
+            .collection('metadata')
+            .doc('security_report')
+            .set({
+          'totalFlaggedPlayers': securityReport.totalFlaggedPlayers,
+          'generatedAt': securityReport.generatedAt.toIso8601String(),
+          'playerReports': securityReport.playerReports
+              .map((pr) => {
+                    'userId': pr.userId,
+                    'username': pr.username,
+                    'totalAnswers': pr.totalAnswers,
+                    'averageResponseTime':
+                        pr.averageResponseTime.inMilliseconds,
+                    'accuracy': pr.accuracy,
+                    'suspiciousActivityCount': pr.suspiciousActivityCount,
+                    'suspiciousActivities': pr.suspiciousActivities
+                        .map((sa) => {
+                              'type': sa.type.toString(),
+                              'details': sa.details,
+                              'timestamp': sa.timestamp.toIso8601String(),
+                            })
+                        .toList(),
+                    'isFlagged': pr.isFlagged,
+                  })
+              .toList(),
+        });
+        Logger.warning(
+            '⚠️ Battle $battleId had ${securityReport.totalFlaggedPlayers} flagged players - report stored for admin review');
+      }
+
       // Calculate final results
       final results = await _calculateBattleResults(battle);
+
+      // ⭐ NEW: Generate fairness report
+      final fairnessReport =
+          await _fairnessService.generateFairnessReport(battleId);
+      Logger.info(
+          'Fairness report generated: ${fairnessReport.totalPlayersWithHandicap} players with handicap');
 
       // Update battle status
       await _firestore.collection('battles').doc(battleId).update({
@@ -490,6 +759,12 @@ class EnhancedBattleService {
 
       // Award XP to participants
       await _awardXP(battleId, results);
+
+      // ⭐ NEW: Clean up security data for all participants
+      for (final participant in battle.participants) {
+        _securityService.clearPlayerData(participant.userId);
+        _fairnessService.clearPlayerData(participant.userId);
+      }
 
       return null; // Success
     } catch (e) {
@@ -516,6 +791,149 @@ class EnhancedBattleService {
         .map((snapshot) => snapshot.docs
             .map((doc) => eb.BattleMessage.fromMap(doc.data()))
             .toList());
+  }
+
+  // Real-time gameplay methods
+  /// Send a reaction emoji for the current question
+  Future<String?> sendReaction({
+    required String battleId,
+    required String reaction,
+  }) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return 'User not authenticated';
+
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) return 'Battle not found';
+
+      final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // Find participant
+      final participantIndex =
+          battle.participants.indexWhere((p) => p.userId == user.uid);
+      if (participantIndex == -1) return 'User not in battle';
+
+      // Update participant's reaction
+      final updatedParticipant = battle.participants[participantIndex].copyWith(
+        currentReaction: reaction,
+        reactionTimestamp: DateTime.now(),
+      );
+
+      final participants = List<eb.BattleParticipant>.from(battle.participants);
+      participants[participantIndex] = updatedParticipant;
+
+      await _firestore.collection('battles').doc(battleId).update({
+        'participants': participants.map((p) => p.toMap()).toList(),
+      });
+
+      return null; // Success
+    } catch (e) {
+      return 'Failed to send reaction: $e';
+    }
+  }
+
+  /// Update connection status for current user
+  Future<String?> updateConnectionStatus({
+    required String battleId,
+    required eb.ConnectionStatus status,
+  }) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return 'User not authenticated';
+
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) return 'Battle not found';
+
+      final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // Find participant
+      final participantIndex =
+          battle.participants.indexWhere((p) => p.userId == user.uid);
+      if (participantIndex == -1) return 'User not in battle';
+
+      // Update participant's connection status
+      final updatedParticipant = battle.participants[participantIndex].copyWith(
+        connectionStatus: status,
+        lastSeen: DateTime.now(),
+      );
+
+      final participants = List<eb.BattleParticipant>.from(battle.participants);
+      participants[participantIndex] = updatedParticipant;
+
+      await _firestore.collection('battles').doc(battleId).update({
+        'participants': participants.map((p) => p.toMap()).toList(),
+      });
+
+      return null; // Success
+    } catch (e) {
+      return 'Failed to update connection status: $e';
+    }
+  }
+
+  /// Update last seen timestamp (for connection monitoring)
+  Future<void> updateLastSeen(String battleId) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return;
+
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) return;
+
+      final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+      final participantIndex =
+          battle.participants.indexWhere((p) => p.userId == user.uid);
+      if (participantIndex == -1) return;
+
+      final updatedParticipant = battle.participants[participantIndex].copyWith(
+        lastSeen: DateTime.now(),
+      );
+
+      final participants = List<eb.BattleParticipant>.from(battle.participants);
+      participants[participantIndex] = updatedParticipant;
+
+      await _firestore.collection('battles').doc(battleId).update({
+        'participants': participants.map((p) => p.toMap()).toList(),
+      });
+    } catch (e) {
+      // Silently fail for heartbeat updates
+      // ignore: avoid_print
+      print('Failed to update last seen: $e');
+    }
+  }
+
+  /// Clear a participant's reaction (called after 3 seconds)
+  Future<void> clearReaction({
+    required String battleId,
+    required String userId,
+  }) async {
+    try {
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) return;
+
+      final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+      final participantIndex =
+          battle.participants.indexWhere((p) => p.userId == userId);
+      if (participantIndex == -1) return;
+
+      final updatedParticipant = battle.participants[participantIndex].copyWith(
+        currentReaction: '',
+        reactionTimestamp: null,
+      );
+
+      final participants = List<eb.BattleParticipant>.from(battle.participants);
+      participants[participantIndex] = updatedParticipant;
+
+      await _firestore.collection('battles').doc(battleId).update({
+        'participants': participants.map((p) => p.toMap()).toList(),
+      });
+    } catch (e) {
+      // ignore: avoid_print
+      print('Failed to clear reaction: $e');
+    }
   }
 
   Future<String?> sendChatMessage({
@@ -599,32 +1017,64 @@ class EnhancedBattleService {
     required String subject,
   }) async {
     try {
-      final questions = await _aiService.generateQuestions(
-        text: documentText,
+      // 🚀 Use Claude Sonnet 4.5 for high-quality question generation
+      Logger.info('Generating $questionCount questions using Claude AI...');
+
+      final questions = await _claudeAI.generateQuestionsFromDocument(
+        documentText: documentText,
         count: questionCount,
         difficulty: difficulty.name,
         subject: subject,
       );
 
+      Logger.info('✅ Generated ${questions.length} questions with Claude AI');
+
+      // Convert to EnhancedBattle format (already in BattleQuestion format)
       return questions
           .map((q) => eb.BattleQuestion(
-                id: q['id'] ?? '',
-                question: q['question'] ?? '',
-                options: List<String>.from(q['options'] ?? []),
-                correctAnswer: q['correctAnswer'] ?? '',
-                explanation: q['explanation'] ?? '',
-                difficulty: eb.BattleDifficulty.values.firstWhere(
-                  (d) => d.name == q['difficulty'],
-                  orElse: () => difficulty,
-                ),
-                subject: subject,
-                timeLimit: 30,
-                points: 10,
-                hint: q['hint'],
+                id: q.id,
+                question: q.question,
+                options: q.options,
+                correctAnswer: q.correctAnswer,
+                explanation: q.explanation,
+                difficulty: difficulty,
+                subject: q.subject,
+                timeLimit: q.timeLimit,
+                points: 10, // Default points
               ))
           .toList();
     } catch (e) {
-      return [];
+      Logger.error('❌ Claude AI failed, falling back to basic AI: $e');
+
+      // Fallback to existing AI service if Claude fails
+      try {
+        final questions = await _aiService.generateQuestions(
+          text: documentText,
+          count: questionCount,
+          difficulty: difficulty.name,
+          subject: subject,
+        );
+
+        return questions
+            .map((q) => eb.BattleQuestion(
+                  id: q['id'] ?? '',
+                  question: q['question'] ?? '',
+                  options: List<String>.from(q['options'] ?? []),
+                  correctAnswer: q['correctAnswer'] ?? '',
+                  explanation: q['explanation'] ?? '',
+                  difficulty: eb.BattleDifficulty.values.firstWhere(
+                    (d) => d.name == q['difficulty'],
+                    orElse: () => difficulty,
+                  ),
+                  subject: subject,
+                  timeLimit: 30,
+                  points: 10,
+                ))
+            .toList();
+      } catch (e2) {
+        Logger.error('❌ All AI services failed: $e2');
+        return [];
+      }
     }
   }
 
@@ -674,13 +1124,16 @@ class EnhancedBattleService {
   }
 
   Future<void> _storeBattleCode(String code, String battleId) async {
+    // ⭐ UPDATED: 15-minute expiry for private battle codes
     await _firestore.collection('battle_codes').add({
       'code': code,
       'battleId': battleId,
-      'createdAt': DateTime.now(),
-      'expiresAt': DateTime.now().add(const Duration(days: 7)),
+      'createdAt': FieldValue.serverTimestamp(),
+      'expiresAt': DateTime.now()
+          .add(const Duration(minutes: 15)), // ⭐ NEW: 15-minute expiry
       'usageCount': 0,
       'lastUsedAt': null,
+      'isActive': true, // ⭐ NEW: Track if code is still active
     });
   }
 
@@ -941,6 +1394,72 @@ class EnhancedBattleService {
     }
 
     await batch.commit();
+  }
+
+  // Ready status management
+  Future<void> toggleReadyStatus(String battleId, bool isReady) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return;
+
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) return;
+
+      final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // Find participant index
+      final participantIndex =
+          battle.participants.indexWhere((p) => p.userId == user.uid);
+      if (participantIndex == -1) return;
+
+      // Update ready status
+      battle.participants[participantIndex] = eb.BattleParticipant(
+        userId: battle.participants[participantIndex].userId,
+        username: battle.participants[participantIndex].username,
+        avatarUrl: battle.participants[participantIndex].avatarUrl,
+        level: battle.participants[participantIndex].level,
+        score: battle.participants[participantIndex].score,
+        answers: battle.participants[participantIndex].answers,
+        xpEarned: battle.participants[participantIndex].xpEarned,
+        grade: battle.participants[participantIndex].grade,
+        joinedAt: battle.participants[participantIndex].joinedAt,
+        isReady: isReady,
+      );
+
+      await _firestore.collection('battles').doc(battleId).update({
+        'participants': battle.participants.map((p) => p.toMap()).toList(),
+      });
+    } catch (e) {
+      print('Error toggling ready status: $e');
+    }
+  }
+
+  Future<void> leaveBattle(String battleId) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return;
+
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) return;
+
+      final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // Remove participant
+      battle.participants.removeWhere((p) => p.userId == user.uid);
+
+      await _firestore.collection('battles').doc(battleId).update({
+        'participants': battle.participants.map((p) => p.toMap()).toList(),
+      });
+
+      // If battle is empty, delete it
+      if (battle.participants.isEmpty) {
+        await _firestore.collection('battles').doc(battleId).delete();
+      }
+    } catch (e) {
+      print('Error leaving battle: $e');
+    }
   }
 
   // Cleanup methods

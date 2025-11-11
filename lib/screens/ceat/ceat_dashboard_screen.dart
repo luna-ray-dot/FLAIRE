@@ -408,14 +408,14 @@ class _CEATDashboardScreenState extends State<CEATDashboardScreen>
           children: [
             Expanded(
               child: _buildQuickAccessCard(
-                title: 'Memory Graph',
-                subtitle: 'Visualize retention',
-                icon: Icons.memory,
+                title: 'Emotion Tracking',
+                subtitle: 'Monitor emotions',
+                icon: Icons.sentiment_satisfied_alt,
                 gradient: [Colors.purple.shade400, Colors.purple.shade700],
                 onTap: () {
                   Navigator.pushNamed(
                     context,
-                    AppRouter.memoryGraphRoute,
+                    AppRouter.emotionTrackingRoute,
                   );
                 },
               ),
@@ -423,14 +423,15 @@ class _CEATDashboardScreenState extends State<CEATDashboardScreen>
             const SizedBox(width: 12),
             Expanded(
               child: _buildQuickAccessCard(
-                title: 'Motivation',
-                subtitle: 'Profile insights',
-                icon: Icons.psychology,
+                title: 'CEAT Overview',
+                subtitle: 'Full dashboard',
+                icon: Icons.analytics,
                 gradient: [Colors.blue.shade400, Colors.blue.shade700],
                 onTap: () {
-                  Navigator.pushNamed(
-                    context,
-                    AppRouter.motivationProfileRoute,
+                  // Already on CEAT dashboard - could scroll to top or show message
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('You are already on the CEAT Dashboard')),
                   );
                 },
               ),
@@ -439,14 +440,15 @@ class _CEATDashboardScreenState extends State<CEATDashboardScreen>
         ),
         const SizedBox(height: 12),
         _buildQuickAccessCard(
-          title: 'Emotion Tracking',
-          subtitle: 'Monitor your emotional journey and cognitive load',
-          icon: Icons.sentiment_satisfied_alt,
+          title: 'Full Analytics',
+          subtitle: 'View comprehensive CEAT metrics and insights',
+          icon: Icons.assessment,
           gradient: [Colors.green.shade400, Colors.green.shade700],
           onTap: () {
-            Navigator.pushNamed(
-              context,
-              AppRouter.emotionTrackingRoute,
+            // Scroll to analytics section or stay on dashboard
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(
+                  content: Text('Viewing full CEAT analytics on this page')),
             );
           },
           isFullWidth: true,

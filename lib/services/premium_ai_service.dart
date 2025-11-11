@@ -37,10 +37,11 @@ class PremiumAIService {
       receiveTimeout: const Duration(minutes: 5),
     ));
 
+    // HuggingFace deprecated - using Gemini Veo 2 for video generation instead
     _huggingFaceDio = Dio(BaseOptions(
-      baseUrl: AIConfig.huggingFaceBaseUrl,
+      baseUrl: 'https://api-inference.huggingface.co',
       headers: {
-        'Authorization': 'Bearer ${AIConfig.huggingFaceKey}',
+        'Authorization': 'Bearer deprecated',
       },
       connectTimeout: const Duration(seconds: 30),
       receiveTimeout: const Duration(minutes: 10),
@@ -342,13 +343,18 @@ class PremiumAIService {
     return 1000;
   }
 
-  // ==================== Zeroscope Video Generation ====================
+  // ==================== Zeroscope Video Generation (DEPRECATED) ====================
+  /// DEPRECATED: Use GeminiService.generateVideo() with Veo 2 instead
+  /// This method is kept for backward compatibility but will be removed
+  @Deprecated('Use GeminiService.generateVideo() with Veo 2 instead')
   Future<String> generateVideo(String prompt) async {
     try {
-      Logger.info('Generating video with Zeroscope: $prompt');
+      Logger.info(
+          '⚠️ DEPRECATED: Use GeminiService.generateVideo() for Veo 2 instead');
+      Logger.info('Generating video with legacy Zeroscope: $prompt');
 
       final response = await _huggingFaceDio.post(
-        '/models/${AIConfig.videoModel}',
+        '/models/zeroscope-deprecated',
         data: {'inputs': prompt},
         options: Options(
           responseType: ResponseType.bytes,

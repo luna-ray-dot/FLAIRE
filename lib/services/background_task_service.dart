@@ -1,6 +1,8 @@
+import 'dart:io';
 import 'package:workmanager/workmanager.dart';
 import '../utils/logger.dart';
 import 'premium_ai_service.dart';
+import 'gemini_service.dart';
 import 'notifications/notification_service.dart';
 
 class BackgroundTaskService {
@@ -114,8 +116,26 @@ void callbackDispatcher() {
         await NotificationService.notifyImageGenerated(imagePath);
       } else if (type == 'video') {
         await NotificationService.notifyGenerationStarted('video');
-        final videoPath = await aiService.generateVideo(prompt);
-        await NotificationService.notifyVideoGenerated(videoPath);
+
+        // Use GeminiService with Veo 2 for video generation
+        final geminiService = GeminiService();
+        final result = await geminiService.generateVideo(
+          prompt: prompt,
+          durationSeconds: 5,
+          aspectRatio: VideoAspectRatio.landscape,
+        );
+
+        if (result.isSuccess && result.data != null) {
+          // Save video to temp file for notification
+          final tempDir = Directory.systemTemp;
+          final videoFile = File(
+              '${tempDir.path}/bg_video_${DateTime.now().millisecondsSinceEpoch}.mp4');
+          await videoFile.writeAsBytes(result.data!.bytes);
+          await NotificationService.notifyVideoGenerated(videoFile.path);
+        } else {
+          await NotificationService.notifyGenerationError(
+              result.error?.toString() ?? 'Video generation failed');
+        }
       }
 
       Logger.info('Background task completed: $task');

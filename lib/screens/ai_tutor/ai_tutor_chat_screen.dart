@@ -22,7 +22,7 @@ import 'live_voice_chat_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
-import 'ai_tutor_history_screen.dart';
+// import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
 class AITutorChatScreen extends StatefulWidget {
   const AITutorChatScreen({super.key});
@@ -1867,10 +1867,11 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
   }
 
   void _navigateToHistory() {
-    Navigator.of(context).push(
-      MaterialPageRoute(
-        builder: (context) => const AITutorHistoryScreen(),
-      ),
+    // History screen removed - duplicate feature
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+          content:
+              Text('Chat history is available in the main AI Tutor screen')),
     );
   }
 

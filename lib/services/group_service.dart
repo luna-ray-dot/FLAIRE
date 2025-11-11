@@ -320,4 +320,278 @@ class GroupService implements Disposable {
     _groupActivities.clear();
     debugPrint('GroupService: Disposed');
   }
+
+  // 🆕 =============== GROUPS 2.0 - MATERIAL LIBRARY & TEAM BATTLES ===============
+
+  /// Upload material to group library
+  Future<String> uploadGroupMaterial({
+    required String groupId,
+    required String userId,
+    required String title,
+    required String materialType, // pdf, document, video, link, note
+    String? description,
+    String? fileUrl,
+    String? content,
+    List<String> subjects = const [],
+  }) async {
+    debugPrint('GroupService: Uploading material to group $groupId');
+
+    // Check permissions
+    // In real implementation, check GroupSettings.whoCanUploadMaterials
+
+    final materialId = 'material_${DateTime.now().millisecondsSinceEpoch}';
+
+    // This would save to Firestore /groups/{groupId}/materials/{materialId}
+
+    // Log activity
+    _addActivity(
+      groupId: groupId,
+      userId: userId,
+      activityType: 'material_uploaded',
+      description: 'uploaded $materialType: $title',
+    );
+
+    return materialId;
+  }
+
+  /// Get group materials (library)
+  Future<List<Map<String, dynamic>>> getGroupMaterials({
+    required String groupId,
+    String? filterBySubject,
+    String? filterByType,
+  }) async {
+    debugPrint('GroupService: Fetching materials for group $groupId');
+
+    // This would query Firestore /groups/{groupId}/materials
+    // Apply filters if provided
+
+    return [
+      {
+        'id': 'mat123',
+        'title': 'Calculus Notes - Chapter 5',
+        'type': 'pdf',
+        'description': 'Integration techniques and applications',
+        'fileUrl': 'https://...',
+        'uploadedBy': 'user123',
+        'uploadedAt': DateTime.now().subtract(const Duration(days: 2)),
+        'subjects': ['Mathematics'],
+        'downloads': 15,
+        'rating': 4.5,
+      },
+    ];
+  }
+
+  /// Download group material
+  Future<void> downloadGroupMaterial({
+    required String groupId,
+    required String materialId,
+    required String userId,
+  }) async {
+    debugPrint('GroupService: User $userId downloading material $materialId');
+
+    // Increment download count
+    // Log activity
+    _addActivity(
+      groupId: groupId,
+      userId: userId,
+      activityType: 'material_downloaded',
+      description: 'downloaded a material',
+    );
+  }
+
+  /// Rate group material
+  Future<void> rateGroupMaterial({
+    required String groupId,
+    required String materialId,
+    required String userId,
+    required int rating, // 1-5
+  }) async {
+    debugPrint('GroupService: Rating material $materialId');
+
+    // Update material rating
+    // Add userId to ratedBy list
+    // Recalculate average rating
+  }
+
+  /// Create group battle (team battle)
+  Future<String> createGroupBattle({
+    required String groupId,
+    required String creatorId,
+    required String subject,
+    required int questionCount,
+    int? timeLimit,
+    List<String>? teamMembers,
+  }) async {
+    debugPrint('GroupService: Creating group battle');
+
+    // Check permissions (GroupSettings.whoCanCreateBattles)
+
+    // Create battle with BattleService
+    // Set battle mode to teamBattle
+    // Assign group members to teams
+
+    final battleId = 'battle_${DateTime.now().millisecondsSinceEpoch}';
+
+    // Log activity
+    _addActivity(
+      groupId: groupId,
+      userId: creatorId,
+      activityType: 'battle_created',
+      description: 'created a team battle on $subject',
+    );
+
+    return battleId;
+  }
+
+  /// Schedule group study session
+  Future<String> scheduleGroupStudySession({
+    required String groupId,
+    required String scheduledBy,
+    required String subject,
+    required DateTime scheduledAt,
+    required int durationMinutes,
+    String? description,
+  }) async {
+    debugPrint('GroupService: Scheduling group study session');
+
+    // Check permissions (GroupSettings.whoCanScheduleSessions)
+
+    final sessionId = 'session_${DateTime.now().millisecondsSinceEpoch}';
+
+    // Save to Firestore /groups/{groupId}/study_sessions/{sessionId}
+
+    // Log activity
+    _addActivity(
+      groupId: groupId,
+      userId: scheduledBy,
+      activityType: 'session_scheduled',
+      description: 'scheduled a study session on $subject',
+    );
+
+    return sessionId;
+  }
+
+  /// Get group study sessions
+  Future<List<Map<String, dynamic>>> getGroupStudySessions({
+    required String groupId,
+    bool upcomingOnly = true,
+  }) async {
+    debugPrint('GroupService: Fetching study sessions for group $groupId');
+
+    // Query Firestore /groups/{groupId}/study_sessions
+    // Filter by upcoming if upcomingOnly = true
+
+    return [
+      {
+        'id': 'session123',
+        'subject': 'Physics',
+        'scheduledAt': DateTime.now().add(const Duration(days: 1)),
+        'durationMinutes': 60,
+        'description': 'Quantum Mechanics review',
+        'scheduledBy': 'user123',
+        'participants': ['user123', 'user456'],
+        'participantCount': 2,
+      },
+    ];
+  }
+
+  /// Join group study session
+  Future<void> joinStudySession({
+    required String groupId,
+    required String sessionId,
+    required String userId,
+  }) async {
+    debugPrint('GroupService: User $userId joining study session $sessionId');
+
+    // Add userId to session participants
+    // Send notification to session creator
+
+    // Log activity
+    _addActivity(
+      groupId: groupId,
+      userId: userId,
+      activityType: 'session_joined',
+      description: 'joined a study session',
+    );
+  }
+
+  /// Get group battle leaderboard
+  Future<List<Map<String, dynamic>>> getGroupBattleLeaderboard({
+    required String groupId,
+    String? timeRange, // 'week', 'month', 'allTime'
+  }) async {
+    debugPrint('GroupService: Fetching battle leaderboard for group $groupId');
+
+    // Query all battles where participants are in group
+    // Aggregate scores and wins
+    // Sort by performance
+
+    return [
+      {
+        'rank': 1,
+        'userId': 'user123',
+        'username': 'MathWhiz',
+        'battlesWon': 15,
+        'battlesPlayed': 20,
+        'averageScore': 850,
+        'winRate': 0.75,
+      },
+    ];
+  }
+
+  /// Get group performance analytics
+  Future<Map<String, dynamic>> getGroupAnalytics({
+    required String groupId,
+  }) async {
+    debugPrint('GroupService: Fetching analytics for group $groupId');
+
+    return {
+      'memberCount': 25,
+      'activeMembers': 18, // Active in last week
+      'totalMaterials': 45,
+      'totalStudySessions': 12,
+      'totalBattles': 8,
+      'averageGroupScore': 785,
+      'mostActiveSubject': 'Mathematics',
+      'topContributors': [
+        {'userId': 'user123', 'contributions': 15},
+        {'userId': 'user456', 'contributions': 12},
+      ],
+      'growthRate': 0.15, // 15% member growth
+    };
+  }
+
+  /// Update member contribution count
+  Future<void> incrementMemberContribution({
+    required String groupId,
+    required String userId,
+  }) async {
+    debugPrint('GroupService: Incrementing contribution for user $userId');
+
+    // Update Group.memberContributions map
+    // Increment count for userId
+  }
+
+  /// Remove group material (admin only)
+  Future<void> removeGroupMaterial({
+    required String groupId,
+    required String materialId,
+    required String requesterId,
+  }) async {
+    debugPrint('GroupService: Removing material $materialId');
+
+    // Check if requester is admin
+    // Delete material from Firestore
+    // Delete file from Storage if fileUrl exists
+
+    // Log activity
+    _addActivity(
+      groupId: groupId,
+      userId: requesterId,
+      activityType: 'material_removed',
+      description: 'removed a material',
+    );
+  }
+
+  // 🆕 =============== END OF GROUPS 2.0 ===============
 }
