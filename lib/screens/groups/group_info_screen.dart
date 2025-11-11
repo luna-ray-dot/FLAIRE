@@ -19,6 +19,9 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
 import '../../utils/logger.dart';
+import 'group_settings_screen.dart';
+import 'group_notification_settings_screen.dart';
+import '../../widgets/report_member_dialog.dart';
 
 /// 🚀 PHASE 1: Group Info Screen - WhatsApp-Level Group Details
 ///
@@ -894,8 +897,34 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
       padding: const EdgeInsets.all(16),
       children: [
         if (_isAdmin) ...[
+          // 🚀 NEW: Full Settings Screen Button
+          AnimatedCard(
+            child: ListTile(
+              leading: const Icon(Icons.settings, color: Colors.blue),
+              title: const Text(
+                'Group Settings',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text('Configure all group settings'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () async {
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        GroupSettingsScreen(group: widget.group),
+                  ),
+                );
+                if (result == true && mounted) {
+                  // Refresh group data
+                  _initializeScreen();
+                }
+              },
+            ),
+          ),
+          const SizedBox(height: 16),
           _buildSettingsSection(
-            title: 'Admin Settings',
+            title: 'Quick Settings',
             children: [
               _buildInviteLinkTile(),
               _buildGroupPermissionsTile(),
@@ -907,6 +936,30 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
         _buildSettingsSection(
           title: 'Notifications',
           children: [
+            // Prominent "Manage Notifications" button
+            Container(
+              margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => GroupNotificationSettingsScreen(
+                        group: widget.group,
+                      ),
+                    ),
+                  );
+                },
+                icon: const Icon(Icons.notifications_active),
+                label: const Text('Manage Notifications'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+            ),
             _buildNotificationsTile(),
             _buildMuteDurationTile(),
           ],
@@ -1122,7 +1175,8 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
   }
 
   void _showMemberActions(EnhancedGroupMember member) {
-    if (!_isAdmin || member.userId == _currentUserId) return;
+    // Don't allow actions on yourself
+    final bool isSelf = member.userId == _currentUserId;
 
     showModalBottomSheet(
       context: context,
@@ -1130,54 +1184,98 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ListTile(
-              leading: const Icon(Icons.admin_panel_settings),
-              title: Text(member.role == MemberRole.admin
-                  ? 'Demote from Admin'
-                  : 'Promote to Admin'),
-              onTap: () {
-                Navigator.pop(context);
-                _toggleAdminStatus(member);
-              },
-            ),
-            if (member.role != MemberRole.muted)
+            // Admin-only actions
+            if (_isAdmin && !isSelf) ...[
               ListTile(
-                leading: const Icon(Icons.volume_off),
-                title: const Text('Mute Member'),
+                leading: const Icon(Icons.admin_panel_settings),
+                title: Text(member.role == MemberRole.admin
+                    ? 'Demote from Admin'
+                    : 'Promote to Admin'),
                 onTap: () {
                   Navigator.pop(context);
-                  _muteMember(member);
-                },
-              )
-            else
-              ListTile(
-                leading: const Icon(Icons.volume_up),
-                title: const Text('Unmute Member'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _unmuteMember(member);
+                  _toggleAdminStatus(member);
                 },
               ),
-            ListTile(
-              leading: const Icon(Icons.remove_circle, color: Colors.orange),
-              title: const Text('Remove from Group'),
-              onTap: () {
-                Navigator.pop(context);
-                _removeMember(member);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.block, color: Colors.red),
-              title: const Text('Ban Member'),
-              onTap: () {
-                Navigator.pop(context);
-                _banMember(member);
-              },
-            ),
+              if (member.role != MemberRole.muted)
+                ListTile(
+                  leading: const Icon(Icons.volume_off),
+                  title: const Text('Mute Member'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _muteMember(member);
+                  },
+                )
+              else
+                ListTile(
+                  leading: const Icon(Icons.volume_up),
+                  title: const Text('Unmute Member'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _unmuteMember(member);
+                  },
+                ),
+              ListTile(
+                leading: const Icon(Icons.remove_circle, color: Colors.orange),
+                title: const Text('Remove from Group'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _removeMember(member);
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.block, color: Colors.red),
+                title: const Text('Ban Member'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _banMember(member);
+                },
+              ),
+              const Divider(),
+            ],
+
+            // Available to all members (report abuse)
+            if (!isSelf)
+              ListTile(
+                leading: const Icon(Icons.report, color: Colors.red),
+                title: const Text('Report Member'),
+                subtitle: const Text('Report abusive behavior'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _reportMember(member);
+                },
+              ),
+
+            // If not admin and clicking self, show message
+            if (isSelf && !_isAdmin)
+              const Padding(
+                padding: EdgeInsets.all(16),
+                child: Text(
+                  'No actions available',
+                  style: TextStyle(color: Colors.grey),
+                ),
+              ),
           ],
         ),
       ),
     );
+  }
+
+  Future<void> _reportMember(EnhancedGroupMember member) async {
+    if (_currentUserId == null) return;
+
+    final result = await showReportMemberDialog(
+      context: context,
+      groupId: widget.group.id,
+      reportedUserId: member.userId,
+      reportedUserName: member.userName,
+      reporterUserId: _currentUserId!,
+      reporterUserName: _authService.currentUser?.displayName ?? 'User',
+    );
+
+    if (result == true && mounted) {
+      // Report was submitted successfully
+      // Optionally refresh data or show confirmation
+    }
   }
 
   Future<void> _toggleAdminStatus(EnhancedGroupMember member) async {
@@ -1666,66 +1764,299 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
   }
 
   void _confirmDeleteGroup() {
+    final TextEditingController confirmController = TextEditingController();
+    bool canDelete = false;
+
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Group'),
-        content: const Text(
-          'Are you sure you want to delete this group? This action cannot be undone.',
+      barrierDismissible: false,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.warning, color: Colors.red),
+              SizedBox(width: 8),
+              Text('Delete Group'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Text(
+                  '⚠️ This action is permanent and CANNOT be undone!',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.red,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text('Consequences of deleting this group:'),
+                const SizedBox(height: 8),
+                _buildConsequenceItem(
+                    '🗑️ All messages will be permanently deleted'),
+                _buildConsequenceItem('📁 All shared files will be removed'),
+                _buildConsequenceItem('📊 All study materials will be lost'),
+                _buildConsequenceItem(
+                    '👥 ${widget.group.memberCount} members will lose access'),
+                _buildConsequenceItem(
+                    '📈 All progress and statistics will be erased'),
+                _buildConsequenceItem('🎯 Study sessions and battles will end'),
+                const SizedBox(height: 16),
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red, width: 2),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'Type DELETE to confirm:',
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: confirmController,
+                        decoration: const InputDecoration(
+                          hintText: 'DELETE',
+                          border: OutlineInputBorder(),
+                          isDense: true,
+                        ),
+                        onChanged: (value) {
+                          setState(() {
+                            canDelete = value.trim().toUpperCase() == 'DELETE';
+                          });
+                        },
+                        textCapitalization: TextCapitalization.characters,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                confirmController.dispose();
+                Navigator.pop(context);
+              },
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: canDelete
+                  ? () async {
+                      try {
+                        // Show loading
+                        showDialog(
+                          context: context,
+                          barrierDismissible: false,
+                          builder: (context) => const Center(
+                            child: CircularProgressIndicator(),
+                          ),
+                        );
+
+                        await _groupService.deleteGroup(
+                          groupId: widget.group.id,
+                          userId: _currentUserId!,
+                        );
+
+                        confirmController.dispose();
+
+                        if (mounted) {
+                          Navigator.pop(context); // Close loading
+                          Navigator.pop(context); // Close dialog
+                          Navigator.pop(context); // Close group info
+                          Navigator.pop(context); // Close chat
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Group deleted successfully'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        confirmController.dispose();
+                        if (mounted) {
+                          Navigator.pop(context); // Close loading
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Failed to delete group: $e'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      }
+                    }
+                  : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: canDelete ? Colors.red : Colors.grey,
+              ),
+              child: const Text('Delete Forever'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                await _groupService.deleteGroup(
-                  groupId: widget.group.id,
-                  userId: _currentUserId!,
-                );
+      ),
+    );
+  }
 
-                if (mounted) {
-                  Navigator.pop(context); // Close dialog
-                  Navigator.pop(context); // Close group info
-                  Navigator.pop(context); // Close chat
-
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Group deleted')),
-                  );
-                }
-              } catch (e) {
-                if (mounted) {
-                  Navigator.pop(context);
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Error: $e')),
-                  );
-                }
-              }
-            },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete'),
-          ),
+  Widget _buildConsequenceItem(String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('  • ', style: TextStyle(fontSize: 16)),
+          Expanded(child: Text(text)),
         ],
       ),
     );
   }
 
   void _confirmExitGroup() {
+    final bool isOwner = _isOwner;
+    final bool isLastMember = widget.group.memberCount <= 1;
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Exit Group'),
-        content: const Text('Are you sure you want to leave this group?'),
+        title: Row(
+          children: [
+            Icon(
+              isOwner ? Icons.warning : Icons.exit_to_app,
+              color: isOwner ? Colors.orange : Colors.blue,
+            ),
+            const SizedBox(width: 8),
+            Text(isOwner ? 'Leave as Owner' : 'Leave Group'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isOwner) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.orange.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.orange, width: 2),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '⚠️ You are the group owner!',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.orange,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Before leaving, you must either:',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        '  • Transfer ownership to another member',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                      Text(
+                        '  • Delete the group entirely',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Text(
+                  'What happens when you leave:',
+                  style: TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 8),
+                _buildConsequenceItem('👑 Oldest admin becomes new owner'),
+                _buildConsequenceItem('📊 You lose all admin privileges'),
+                _buildConsequenceItem('💬 You won\'t see future messages'),
+                _buildConsequenceItem('🔙 You can\'t rejoin without an invite'),
+              ] else if (isLastMember) ...[
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: Colors.red.withOpacity(0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: Colors.red, width: 2),
+                  ),
+                  child: const Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        '🗑️ You are the last member!',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          color: Colors.red,
+                        ),
+                      ),
+                      SizedBox(height: 8),
+                      Text(
+                        'Leaving will automatically DELETE this group permanently.',
+                        style: TextStyle(fontSize: 14),
+                      ),
+                    ],
+                  ),
+                ),
+              ] else ...[
+                const Text('What happens when you leave:'),
+                const SizedBox(height: 8),
+                _buildConsequenceItem('💬 You won\'t see future messages'),
+                _buildConsequenceItem('📊 Your progress will be saved'),
+                _buildConsequenceItem('🔙 You can rejoin with an invite link'),
+                _buildConsequenceItem('👥 Other members will see you left'),
+                if (_isAdmin) ...[
+                  const SizedBox(height: 8),
+                  _buildConsequenceItem('👑 You will lose admin privileges'),
+                ],
+              ],
+            ],
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
             child: const Text('Cancel'),
           ),
+          if (isOwner)
+            TextButton(
+              onPressed: () {
+                Navigator.pop(context); // Close dialog
+                // Navigate to transfer ownership screen (future feature)
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Transfer ownership feature coming soon'),
+                    backgroundColor: Colors.blue,
+                  ),
+                );
+              },
+              child: const Text('Transfer Ownership'),
+            ),
           ElevatedButton(
             onPressed: () async {
               try {
+                // Show loading
+                showDialog(
+                  context: context,
+                  barrierDismissible: false,
+                  builder: (context) => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                );
+
                 await _groupService.leaveGroup(
                   groupId: widget.group.id,
                   userId: _currentUserId!,
@@ -1733,25 +2064,39 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
                 );
 
                 if (mounted) {
+                  Navigator.pop(context); // Close loading
                   Navigator.pop(context); // Close dialog
                   Navigator.pop(context); // Close group info
                   Navigator.pop(context); // Close chat
 
                   ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Left group')),
+                    SnackBar(
+                      content: Text(
+                        isLastMember
+                            ? 'Group deleted (you were the last member)'
+                            : 'Left group successfully',
+                      ),
+                      backgroundColor: Colors.green,
+                    ),
                   );
                 }
               } catch (e) {
                 if (mounted) {
-                  Navigator.pop(context);
+                  Navigator.pop(context); // Close loading
                   ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(content: Text('Error: $e')),
+                    SnackBar(
+                      content: Text('Failed to leave group: $e'),
+                      backgroundColor: Colors.red,
+                    ),
                   );
                 }
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.orange),
-            child: const Text('Exit'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor:
+                  isOwner || isLastMember ? Colors.red : Colors.orange,
+            ),
+            child: Text(isLastMember ? 'Delete Group' : 'Leave'),
           ),
         ],
       ),
