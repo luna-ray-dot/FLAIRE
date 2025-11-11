@@ -1,0 +1,1056 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../models/user.dart';
+import '../../providers/auth_provider.dart';
+import '../../config/responsive_typography.dart';
+import '../../utils/logger.dart';
+import '../../providers/gradient_theme_provider.dart';
+import '../messages/direct_message_screen.dart';
+import 'package:share_plus/share_plus.dart';
+
+/// User Profile Screen
+/// Shows detailed information about a user including:
+/// - Profile picture and basic info
+/// - Statistics (battles, wins, XP)
+/// - Recent activity
+/// - Friend status and actions
+/// - Study groups in common
+///
+/// 🚀 PHASE 4.3: Integrated with Mentions System
+class UserProfileScreen extends StatefulWidget {
+  final String userId;
+  final String? userName;
+
+  const UserProfileScreen({
+    super.key,
+    required this.userId,
+    this.userName,
+  });
+
+  @override
+  State<UserProfileScreen> createState() => _UserProfileScreenState();
+}
+
+class _UserProfileScreenState extends State<UserProfileScreen>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  bool _isLoading = true;
+  User? _user;
+  bool _isFriend = false;
+  bool _isPendingRequest = false;
+  Map<String, dynamic>? _stats;
+  List<Map<String, dynamic>> _commonGroups = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 3, vsync: this);
+    _loadUserData();
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadUserData() async {
+    setState(() => _isLoading = true);
+
+    try {
+      // Load user data
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.userId)
+          .get();
+
+      if (userDoc.exists) {
+        _user = User.fromFirestore(userDoc);
+      }
+
+      // Load friendship status
+      final currentUser = context.read<AuthProvider>().user;
+      if (currentUser != null) {
+        await _loadFriendshipStatus(currentUser.id);
+        await _loadUserStats();
+        await _loadCommonGroups(currentUser.id);
+      }
+    } catch (e) {
+      Logger.error('Error loading user profile: $e');
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
+  }
+
+  Future<void> _loadFriendshipStatus(String currentUserId) async {
+    try {
+      // Check if already friends
+      final friendDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUserId)
+          .collection('friends')
+          .doc(widget.userId)
+          .get();
+
+      _isFriend = friendDoc.exists;
+
+      // Check for pending friend request
+      if (!_isFriend) {
+        final requestDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(widget.userId)
+            .collection('friend_requests')
+            .doc(currentUserId)
+            .get();
+
+        _isPendingRequest = requestDoc.exists;
+      }
+    } catch (e) {
+      Logger.error('Error loading friendship status: $e');
+    }
+  }
+
+  Future<void> _loadUserStats() async {
+    try {
+      // Load battle statistics
+      final battlesQuery = await FirebaseFirestore.instance
+          .collection('battles')
+          .where('participants', arrayContains: widget.userId)
+          .get();
+
+      int totalBattles = battlesQuery.docs.length;
+      int wins = 0;
+      int totalXP = 0;
+
+      for (var doc in battlesQuery.docs) {
+        final data = doc.data();
+        if (data['winnerId'] == widget.userId) {
+          wins++;
+        }
+        if (data['participants'] != null) {
+          final participants = data['participants'] as Map<String, dynamic>;
+          if (participants[widget.userId] != null) {
+            totalXP += (participants[widget.userId]['xpEarned'] as int?) ?? 0;
+          }
+        }
+      }
+
+      setState(() {
+        _stats = {
+          'totalBattles': totalBattles,
+          'wins': wins,
+          'losses': totalBattles - wins,
+          'winRate': totalBattles > 0 ? (wins / totalBattles * 100) : 0,
+          'totalXP': totalXP,
+        };
+      });
+    } catch (e) {
+      Logger.error('Error loading user stats: $e');
+    }
+  }
+
+  Future<void> _loadCommonGroups(String currentUserId) async {
+    try {
+      // Get current user's groups
+      final currentUserGroups = await FirebaseFirestore.instance
+          .collection('study_groups')
+          .where('members', arrayContains: currentUserId)
+          .get();
+
+      final currentUserGroupIds =
+          currentUserGroups.docs.map((doc) => doc.id).toSet();
+
+      // Get other user's groups
+      final otherUserGroups = await FirebaseFirestore.instance
+          .collection('study_groups')
+          .where('members', arrayContains: widget.userId)
+          .get();
+
+      // Find common groups
+      final common = <Map<String, dynamic>>[];
+      for (var doc in otherUserGroups.docs) {
+        if (currentUserGroupIds.contains(doc.id)) {
+          common.add({
+            'id': doc.id,
+            'name': doc.data()['name'] ?? 'Unknown Group',
+            'memberCount': (doc.data()['members'] as List?)?.length ?? 0,
+          });
+        }
+      }
+
+      setState(() {
+        _commonGroups = common;
+      });
+    } catch (e) {
+      Logger.error('Error loading common groups: $e');
+    }
+  }
+
+  Future<void> _sendFriendRequest() async {
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null) return;
+
+    try {
+      // Create friend request
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.userId)
+          .collection('friend_requests')
+          .doc(currentUser.id)
+          .set({
+        'fromUserId': currentUser.id,
+        'fromUserName': currentUser.displayName,
+        'fromUserPhotoUrl': currentUser.profilePhoto,
+        'timestamp': FieldValue.serverTimestamp(),
+        'status': 'pending',
+      });
+
+      setState(() {
+        _isPendingRequest = true;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Friend request sent!')),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error sending friend request: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to send friend request')),
+        );
+      }
+    }
+  }
+
+  Future<void> _removeFriend() async {
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remove Friend'),
+        content:
+            Text('Remove ${_user?.displayName ?? 'this user'} from friends?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Remove'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      // Remove from both users' friend lists
+      final batch = FirebaseFirestore.instance.batch();
+
+      batch.delete(
+        FirebaseFirestore.instance
+            .collection('users')
+            .doc(currentUser.id)
+            .collection('friends')
+            .doc(widget.userId),
+      );
+
+      batch.delete(
+        FirebaseFirestore.instance
+            .collection('users')
+            .doc(widget.userId)
+            .collection('friends')
+            .doc(currentUser.id),
+      );
+
+      await batch.commit();
+
+      setState(() {
+        _isFriend = false;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Friend removed')),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error removing friend: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to remove friend')),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final currentUser = context.watch<AuthProvider>().user;
+    final isOwnProfile = currentUser?.id == widget.userId;
+    final gradientProvider = context.watch<GradientThemeProvider>();
+
+    return Scaffold(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: gradientProvider.currentGradient,
+        ),
+        child: SafeArea(
+          child: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : _user == null
+                  ? _buildErrorState()
+                  : CustomScrollView(
+                      slivers: [
+                        _buildAppBar(isOwnProfile),
+                        SliverToBoxAdapter(
+                          child: Column(
+                            children: [
+                              _buildProfileHeader(isOwnProfile),
+                              const SizedBox(height: 16),
+                              if (!isOwnProfile) _buildActionButtons(),
+                              const SizedBox(height: 16),
+                              _buildStatsSection(),
+                              const SizedBox(height: 16),
+                              if (_commonGroups.isNotEmpty)
+                                _buildCommonGroupsSection(),
+                            ],
+                          ),
+                        ),
+                        SliverFillRemaining(
+                          child: _buildTabContent(),
+                        ),
+                      ],
+                    ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.person_off, size: 64, color: Colors.white54),
+          const SizedBox(height: 16),
+          Text(
+            'User not found',
+            style: ResponsiveTypography.title1(context),
+          ),
+          const SizedBox(height: 8),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Go Back'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAppBar(bool isOwnProfile) {
+    return SliverAppBar(
+      expandedHeight: 200,
+      pinned: true,
+      backgroundColor: Colors.transparent,
+      flexibleSpace: FlexibleSpaceBar(
+        background: Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                Colors.blue.withValues(alpha: 0.3),
+                Colors.transparent,
+              ],
+            ),
+          ),
+        ),
+      ),
+      title: Text(
+        isOwnProfile ? 'My Profile' : _user?.displayName ?? 'User Profile',
+        style: ResponsiveTypography.title1(context),
+      ),
+      actions: [
+        if (!isOwnProfile)
+          IconButton(
+            icon: const Icon(Icons.more_vert),
+            onPressed: _showMoreOptions,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildProfileHeader(bool isOwnProfile) {
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        children: [
+          // Profile Picture
+          Hero(
+            tag: 'profile_${widget.userId}',
+            child: Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 3),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    blurRadius: 10,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: ClipOval(
+                child: _user?.profilePhoto != null
+                    ? Image.network(
+                        _user!.profilePhoto!,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            _buildDefaultAvatar(),
+                      )
+                    : _buildDefaultAvatar(),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Display Name
+          Text(
+            _user?.displayName ?? 'Unknown User',
+            style: ResponsiveTypography.title1(context).copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 28,
+            ),
+          ),
+          const SizedBox(height: 4),
+
+          // Email
+          Text(
+            _user?.email ?? '',
+            style: ResponsiveTypography.body2(context).copyWith(
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDefaultAvatar() {
+    return Container(
+      color: Colors.blue,
+      child: Center(
+        child: Text(
+          (_user != null && _user!.displayName.isNotEmpty)
+              ? _user!.displayName.substring(0, 1).toUpperCase()
+              : '?',
+          style: const TextStyle(
+            fontSize: 48,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButtons() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Row(
+        children: [
+          Expanded(
+            child: ElevatedButton.icon(
+              onPressed: _isFriend
+                  ? _removeFriend
+                  : _isPendingRequest
+                      ? null
+                      : _sendFriendRequest,
+              icon: Icon(
+                _isFriend
+                    ? Icons.person_remove
+                    : _isPendingRequest
+                        ? Icons.hourglass_empty
+                        : Icons.person_add,
+              ),
+              label: Text(
+                _isFriend
+                    ? 'Remove Friend'
+                    : _isPendingRequest
+                        ? 'Request Sent'
+                        : 'Add Friend',
+              ),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: _isFriend
+                    ? Colors.red.withValues(alpha: 0.3)
+                    : Colors.blue.withValues(alpha: 0.3),
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          ElevatedButton.icon(
+            onPressed: () {
+              // 🚀 Navigate to direct message screen
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => DirectMessageScreen(
+                    otherUserId: widget.userId,
+                    otherUserName:
+                        _user?.displayName ?? widget.userName ?? 'User',
+                    otherUserPhoto: _user?.profilePhoto,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.message),
+            label: const Text('Message'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.green.withValues(alpha: 0.3),
+              padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStatsSection() {
+    if (_stats == null) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Statistics',
+              style: ResponsiveTypography.title2(context).copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildStatItem(
+                  'Battles',
+                  _stats!['totalBattles'].toString(),
+                  Icons.military_tech,
+                  Colors.orange,
+                ),
+                _buildStatItem(
+                  'Wins',
+                  _stats!['wins'].toString(),
+                  Icons.emoji_events,
+                  Colors.yellow,
+                ),
+                _buildStatItem(
+                  'Win Rate',
+                  '${_stats!['winRate'].toStringAsFixed(0)}%',
+                  Icons.trending_up,
+                  Colors.green,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Center(
+              child: _buildStatItem(
+                'Total XP',
+                _stats!['totalXP'].toString(),
+                Icons.stars,
+                Colors.purple,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatItem(
+      String label, String value, IconData icon, Color color) {
+    return Column(
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.2),
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, color: color, size: 32),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          value,
+          style: ResponsiveTypography.title1(context).copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          label,
+          style: ResponsiveTypography.caption1(context).copyWith(
+            color: Colors.white70,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCommonGroupsSection() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Groups in Common (${_commonGroups.length})',
+              style: ResponsiveTypography.title2(context).copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            ...(_commonGroups.take(3).map((group) => Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.group, color: Colors.white70, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          group['name'],
+                          style: ResponsiveTypography.body2(context).copyWith(
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        '${group['memberCount']} members',
+                        style: ResponsiveTypography.caption1(context).copyWith(
+                          color: Colors.white70,
+                        ),
+                      ),
+                    ],
+                  ),
+                ))),
+            if (_commonGroups.length > 3)
+              TextButton(
+                onPressed: () {
+                  // Show all common groups
+                },
+                child: Text('Show all ${_commonGroups.length} groups'),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabContent() {
+    return Column(
+      children: [
+        TabBar(
+          controller: _tabController,
+          indicatorColor: Colors.white,
+          labelColor: Colors.white,
+          unselectedLabelColor: Colors.white54,
+          tabs: const [
+            Tab(text: 'Activity'),
+            Tab(text: 'Achievements'),
+            Tab(text: 'Friends'),
+          ],
+        ),
+        Expanded(
+          child: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildActivityTab(),
+              _buildAchievementsTab(),
+              _buildFriendsTab(),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActivityTab() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.history, size: 64, color: Colors.white54),
+          const SizedBox(height: 16),
+          Text(
+            'Recent Activity',
+            style: ResponsiveTypography.title2(context).copyWith(
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Coming soon!',
+            style: ResponsiveTypography.body2(context).copyWith(
+              color: Colors.white54,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAchievementsTab() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.emoji_events, size: 64, color: Colors.white54),
+          const SizedBox(height: 16),
+          Text(
+            'Achievements',
+            style: ResponsiveTypography.title2(context).copyWith(
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Coming soon!',
+            style: ResponsiveTypography.body2(context).copyWith(
+              color: Colors.white54,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFriendsTab() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Icon(Icons.people, size: 64, color: Colors.white54),
+          const SizedBox(height: 16),
+          Text(
+            'Friends List',
+            style: ResponsiveTypography.title2(context).copyWith(
+              color: Colors.white70,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Coming soon!',
+            style: ResponsiveTypography.body2(context).copyWith(
+              color: Colors.white54,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showMoreOptions() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.block),
+              title: const Text('Block User'),
+              onTap: () {
+                Navigator.pop(context);
+                _blockUser();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.report),
+              title: const Text('Report User'),
+              onTap: () {
+                Navigator.pop(context);
+                _reportUser();
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.share),
+              title: const Text('Share Profile'),
+              onTap: () {
+                Navigator.pop(context);
+                _shareProfile();
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _blockUser() async {
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null) return;
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Block User'),
+        content: Text(
+          'Are you sure you want to block ${_user?.displayName ?? 'this user'}? '
+          'They will not be able to message you or see your activity.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: TextButton.styleFrom(foregroundColor: Colors.red),
+            child: const Text('Block'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      // Add to blocked users list
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUser.id)
+          .collection('blocked_users')
+          .doc(widget.userId)
+          .set({
+        'blockedUserId': widget.userId,
+        'blockedUserName': _user?.displayName ?? 'Unknown',
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      // Remove from friends if they are friends
+      if (_isFriend) {
+        final batch = FirebaseFirestore.instance.batch();
+
+        batch.delete(
+          FirebaseFirestore.instance
+              .collection('users')
+              .doc(currentUser.id)
+              .collection('friends')
+              .doc(widget.userId),
+        );
+
+        batch.delete(
+          FirebaseFirestore.instance
+              .collection('users')
+              .doc(widget.userId)
+              .collection('friends')
+              .doc(currentUser.id),
+        );
+
+        await batch.commit();
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('${_user?.displayName ?? 'User'} has been blocked'),
+          ),
+        );
+        Navigator.pop(context); // Go back to previous screen
+      }
+    } catch (e) {
+      Logger.error('Error blocking user: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to block user')),
+        );
+      }
+    }
+  }
+
+  Future<void> _reportUser() async {
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null) return;
+
+    final reasons = [
+      'Spam or misleading',
+      'Harassment or bullying',
+      'Inappropriate content',
+      'Impersonation',
+      'Other',
+    ];
+
+    String? selectedReason;
+    final TextEditingController detailsController = TextEditingController();
+
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          title: const Text('Report User'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Why are you reporting ${_user?.displayName ?? 'this user'}?',
+                  style: ResponsiveTypography.body2(context),
+                ),
+                const SizedBox(height: 16),
+                // Use Radio with ListTile instead of deprecated RadioListTile
+                ...reasons.map((reason) => InkWell(
+                      onTap: () {
+                        setState(() => selectedReason = reason);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Radio<String>(
+                              value: reason,
+                              groupValue: selectedReason,
+                              onChanged: (value) {
+                                setState(() => selectedReason = value);
+                              },
+                            ),
+                            Expanded(
+                              child: Text(
+                                reason,
+                                style: ResponsiveTypography.body2(context),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    )),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: detailsController,
+                  decoration: const InputDecoration(
+                    labelText: 'Additional details (optional)',
+                    hintText: 'Provide more information...',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            TextButton(
+              onPressed: selectedReason != null
+                  ? () => Navigator.pop(context, true)
+                  : null,
+              style: TextButton.styleFrom(foregroundColor: Colors.red),
+              child: const Text('Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirm != true || selectedReason == null) {
+      detailsController.dispose();
+      return;
+    }
+
+    try {
+      // Create report
+      await FirebaseFirestore.instance.collection('user_reports').add({
+        'reportedUserId': widget.userId,
+        'reportedUserName': _user?.displayName ?? 'Unknown',
+        'reportedByUserId': currentUser.id,
+        'reportedByUserName': currentUser.displayName,
+        'reason': selectedReason,
+        'details': detailsController.text.trim(),
+        'timestamp': FieldValue.serverTimestamp(),
+        'status': 'pending',
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+                'Report submitted. Thank you for helping keep our community safe.'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error reporting user: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to submit report')),
+        );
+      }
+    } finally {
+      detailsController.dispose();
+    }
+  }
+
+  Future<void> _shareProfile() async {
+    try {
+      // Create shareable profile link
+      final profileUrl = 'https://flaire.app/profile/${widget.userId}';
+      final shareText =
+          'Check out ${_user?.displayName ?? 'this user'}\'s profile on FLAIRE!\n$profileUrl';
+
+      // Use share_plus package to share
+      await Share.share(
+        shareText,
+        subject: '${_user?.displayName ?? 'User'} on FLAIRE',
+      );
+    } catch (e) {
+      Logger.error('Error sharing profile: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Failed to share profile')),
+        );
+      }
+    }
+  }
+}

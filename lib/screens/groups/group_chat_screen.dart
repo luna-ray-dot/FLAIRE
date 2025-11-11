@@ -47,6 +47,7 @@ import '../../widgets/groups/mention_text.dart';
 import '../../models/mention.dart';
 import '../../services/mention_service.dart';
 import 'mention_notifications_screen.dart';
+import '../profile/user_profile_screen.dart';
 // 🚀 PHASE 4.4: Read Receipts
 import '../../models/message_status.dart' as status_model;
 import '../../services/message_status_service.dart';
@@ -1093,11 +1094,14 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                                         .onSurfaceVariant,
                               ),
                               onMentionTap: (userId, userName) {
-                                // TODO: Show user profile
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
-                                    content: Text('Tapped on @$userName'),
-                                    duration: const Duration(seconds: 1),
+                                // 🚀 PHASE 4.3: Navigate to user profile
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (_) => UserProfileScreen(
+                                      userId: userId,
+                                      userName: userName,
+                                    ),
                                   ),
                                 );
                               },
