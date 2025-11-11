@@ -1,11 +1,14 @@
 // Removed unnecessary dart:ui import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/learning_paths_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/loading_button.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../utils/logger.dart';
 
 class LearningPathDetailScreen extends StatefulWidget {
   const LearningPathDetailScreen({
@@ -24,12 +27,15 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen>
   late TabController _tabController;
   bool _isEnrolled = false;
   bool _isLoading = false;
+  double _progress = 0.0;
+  int _completedSteps = 0;
+  int _totalSteps = 0;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _checkEnrollmentStatus();
+    _loadEnrollmentStatus();
   }
 
   @override
@@ -38,12 +44,161 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen>
     super.dispose();
   }
 
-  void _checkEnrollmentStatus() {
-    // Check if user is enrolled in this learning path
-    // This would typically come from the provider
-    setState(() {
-      _isEnrolled = false; // Placeholder
-    });
+  /// Load enrollment status and progress from Firestore
+  Future<void> _loadEnrollmentStatus() async {
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null) {
+      setState(() {
+        _isEnrolled = false;
+        _progress = 0.0;
+      });
+      return;
+    }
+
+    try {
+      final pathId = widget.path['id'] as String?;
+      if (pathId == null) {
+        Logger.error('Learning path ID is null');
+        return;
+      }
+
+      // Load enrollment document
+      final doc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUser.id)
+          .collection('enrolled_paths')
+          .doc(pathId)
+          .get();
+
+      if (doc.exists && mounted) {
+        final data = doc.data();
+
+        // Calculate progress from completed steps
+        final completedSteps = (data?['completed_steps'] as List?)?.length ?? 0;
+        final totalSteps = _getTotalSteps();
+        final progress = totalSteps > 0 ? completedSteps / totalSteps : 0.0;
+
+        setState(() {
+          _isEnrolled = true;
+          _completedSteps = completedSteps;
+          _totalSteps = totalSteps;
+          _progress = progress;
+        });
+
+        Logger.info(
+            'Loaded enrollment: ${(progress * 100).toStringAsFixed(0)}% complete');
+      } else if (mounted) {
+        setState(() {
+          _isEnrolled = false;
+          _progress = 0.0;
+          _completedSteps = 0;
+          _totalSteps = _getTotalSteps();
+        });
+      }
+    } catch (e) {
+      Logger.error('Error loading enrollment status: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error loading progress: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Get total number of steps in the learning path
+  int _getTotalSteps() {
+    final steps = widget.path['steps'] as List?;
+    if (steps != null && steps.isNotEmpty) {
+      return steps.length;
+    }
+
+    // Fallback: count modules and their items
+    final modules = widget.path['modules'] as List?;
+    if (modules != null) {
+      int count = 0;
+      for (var module in modules) {
+        final items = (module as Map<String, dynamic>?)?['items'] as List?;
+        count += items?.length ?? 1;
+      }
+      return count > 0 ? count : 10; // Default to 10 if no data
+    }
+
+    return 10; // Default fallback
+  }
+
+  /// Enroll user in the learning path
+  Future<void> _enrollInPath() async {
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Please log in to enroll')),
+        );
+      }
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final pathId = widget.path['id'] as String?;
+      if (pathId == null) throw Exception('Path ID is required');
+
+      // Create enrollment document
+      await FirebaseFirestore.instance
+          .collection('users')
+          .doc(currentUser.id)
+          .collection('enrolled_paths')
+          .doc(pathId)
+          .set({
+        'path_id': pathId,
+        'path_title': widget.path['title'] ?? 'Untitled Path',
+        'enrolled_at': FieldValue.serverTimestamp(),
+        'completed_steps': [],
+        'last_accessed': FieldValue.serverTimestamp(),
+        'progress': 0.0,
+      });
+
+      // Also use the provider for any additional logic
+      try {
+        final learningPathProvider = context.read<LearningPathsProvider>();
+        await learningPathProvider.joinLearningPath(pathId, currentUser.id);
+      } catch (providerError) {
+        Logger.warning(
+            'Provider enrollment failed (non-critical): $providerError');
+      }
+
+      // Reload enrollment status to update UI
+      await _loadEnrollmentStatus();
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Successfully enrolled!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+
+      Logger.info('User enrolled in learning path: $pathId');
+    } catch (e) {
+      Logger.error('Error enrolling in learning path: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error enrolling: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   @override
@@ -425,6 +580,8 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen>
   }
 
   Widget _buildProgressOverview() {
+    final progressPercent = (_progress * 100).toInt();
+
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spacingL),
@@ -439,18 +596,29 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen>
             ),
             const SizedBox(height: AppTheme.spacingM),
             LinearProgressIndicator(
-              value: 0.3, // Placeholder progress,
+              value: _progress,
               backgroundColor: Colors.grey[300],
               valueColor:
                   const AlwaysStoppedAnimation<Color>(AppTheme.primaryColor),
             ),
             const SizedBox(height: AppTheme.spacingS),
-            Text(
-              '30% Complete',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: AppTheme.primaryColor,
-                    fontWeight: FontWeight.bold,
-                  ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '$progressPercent% Complete',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: AppTheme.primaryColor,
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                Text(
+                  '$_completedSteps / $_totalSteps steps',
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: Colors.grey[600],
+                      ),
+                ),
+              ],
             ),
           ],
         ),
@@ -589,46 +757,6 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen>
         return Icons.computer;
       default:
         return Icons.school;
-    }
-  }
-
-  Future<void> _enrollInPath() async {
-    setState(() {
-      _isLoading = true;
-    });
-
-    try {
-      final learningPathProvider = context.read<LearningPathsProvider>();
-      await learningPathProvider.joinLearningPath(
-          widget.path['id'] ?? '', 'current_user_id');
-
-      setState(() {
-        _isEnrolled = true;
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Successfully enrolled in learning path!'),
-            backgroundColor: AppTheme.successColor,
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error enrolling: $e'),
-            backgroundColor: AppTheme.errorColor,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
     }
   }
 }

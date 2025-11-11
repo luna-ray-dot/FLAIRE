@@ -41,6 +41,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   bool _isPendingRequest = false;
   Map<String, dynamic>? _stats;
   List<Map<String, dynamic>> _commonGroups = [];
+  List<Map<String, dynamic>> _recentActivity = [];
+  List<Map<String, dynamic>> _achievements = [];
+  List<Map<String, dynamic>> _friends = [];
 
   @override
   void initState() {
@@ -75,6 +78,9 @@ class _UserProfileScreenState extends State<UserProfileScreen>
         await _loadFriendshipStatus(currentUser.id);
         await _loadUserStats();
         await _loadCommonGroups(currentUser.id);
+        await _loadRecentActivity();
+        await _loadAchievements();
+        await _loadFriends();
       }
     } catch (e) {
       Logger.error('Error loading user profile: $e');
@@ -186,6 +192,214 @@ class _UserProfileScreenState extends State<UserProfileScreen>
       });
     } catch (e) {
       Logger.error('Error loading common groups: $e');
+    }
+  }
+
+  Future<void> _loadRecentActivity() async {
+    try {
+      // Load recent battles
+      final battlesQuery = await FirebaseFirestore.instance
+          .collection('battles')
+          .where('participants', arrayContains: widget.userId)
+          .orderBy('createdAt', descending: true)
+          .limit(10)
+          .get();
+
+      final activities = <Map<String, dynamic>>[];
+
+      for (var doc in battlesQuery.docs) {
+        final data = doc.data();
+        final isWinner = data['winnerId'] == widget.userId;
+
+        activities.add({
+          'type': 'battle',
+          'title': isWinner ? 'Won a Battle!' : 'Battle Completed',
+          'description': 'Subject: ${data['subject'] ?? 'Unknown'}',
+          'timestamp': data['createdAt'],
+          'icon': isWinner ? Icons.emoji_events : Icons.military_tech,
+          'iconColor': isWinner ? Colors.yellow : Colors.blue,
+        });
+      }
+
+      // Load recent study sessions (if available)
+      try {
+        final studyQuery = await FirebaseFirestore.instance
+            .collection('study_sessions')
+            .where('userId', isEqualTo: widget.userId)
+            .orderBy('endTime', descending: true)
+            .limit(5)
+            .get();
+
+        for (var doc in studyQuery.docs) {
+          final data = doc.data();
+          final duration = data['duration'] as int? ?? 0;
+
+          activities.add({
+            'type': 'study',
+            'title': 'Study Session',
+            'description':
+                '${(duration ~/ 60)} minutes - ${data['subject'] ?? 'General'}',
+            'timestamp': data['endTime'],
+            'icon': Icons.menu_book,
+            'iconColor': Colors.green,
+          });
+        }
+      } catch (e) {
+        Logger.warning('Study sessions not available: $e');
+      }
+
+      // Sort all activities by timestamp
+      activities.sort((a, b) {
+        final aTime = a['timestamp'] as Timestamp?;
+        final bTime = b['timestamp'] as Timestamp?;
+        if (aTime == null || bTime == null) return 0;
+        return bTime.compareTo(aTime);
+      });
+
+      setState(() {
+        _recentActivity = activities.take(15).toList();
+      });
+    } catch (e) {
+      Logger.error('Error loading recent activity: $e');
+    }
+  }
+
+  Future<void> _loadAchievements() async {
+    try {
+      // Check if user has achievements collection
+      final achievementsQuery = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.userId)
+          .collection('achievements')
+          .get();
+
+      final achievementsList = <Map<String, dynamic>>[];
+
+      // Add earned achievements
+      for (var doc in achievementsQuery.docs) {
+        final data = doc.data();
+        achievementsList.add({
+          'id': doc.id,
+          'title': data['title'] ?? 'Achievement',
+          'description': data['description'] ?? '',
+          'icon': _getAchievementIcon(data['type'] as String?),
+          'earnedAt': data['earnedAt'],
+          'progress': 1.0,
+          'isEarned': true,
+        });
+      }
+
+      // Add default achievements if none exist
+      if (achievementsList.isEmpty) {
+        achievementsList.addAll([
+          {
+            'id': 'first_battle',
+            'title': 'First Battle',
+            'description': 'Complete your first battle',
+            'icon': Icons.military_tech,
+            'progress':
+                _stats != null && _stats!['totalBattles'] > 0 ? 1.0 : 0.0,
+            'isEarned': _stats != null && _stats!['totalBattles'] > 0,
+          },
+          {
+            'id': 'first_win',
+            'title': 'First Victory',
+            'description': 'Win your first battle',
+            'icon': Icons.emoji_events,
+            'progress': _stats != null && _stats!['wins'] > 0 ? 1.0 : 0.0,
+            'isEarned': _stats != null && _stats!['wins'] > 0,
+          },
+          {
+            'id': 'battle_veteran',
+            'title': 'Battle Veteran',
+            'description': 'Complete 10 battles',
+            'icon': Icons.shield,
+            'progress': _stats != null
+                ? (_stats!['totalBattles'] / 10).clamp(0.0, 1.0)
+                : 0.0,
+            'isEarned': _stats != null && _stats!['totalBattles'] >= 10,
+          },
+          {
+            'id': 'champion',
+            'title': 'Champion',
+            'description': 'Win 5 battles',
+            'icon': Icons.star,
+            'progress':
+                _stats != null ? (_stats!['wins'] / 5).clamp(0.0, 1.0) : 0.0,
+            'isEarned': _stats != null && _stats!['wins'] >= 5,
+          },
+          {
+            'id': 'xp_master',
+            'title': 'XP Master',
+            'description': 'Earn 1000 XP',
+            'icon': Icons.trending_up,
+            'progress': _stats != null
+                ? (_stats!['totalXP'] / 1000).clamp(0.0, 1.0)
+                : 0.0,
+            'isEarned': _stats != null && _stats!['totalXP'] >= 1000,
+          },
+        ]);
+      }
+
+      setState(() {
+        _achievements = achievementsList;
+      });
+    } catch (e) {
+      Logger.error('Error loading achievements: $e');
+    }
+  }
+
+  IconData _getAchievementIcon(String? type) {
+    switch (type) {
+      case 'battle':
+        return Icons.military_tech;
+      case 'win':
+        return Icons.emoji_events;
+      case 'study':
+        return Icons.menu_book;
+      case 'social':
+        return Icons.people;
+      default:
+        return Icons.star;
+    }
+  }
+
+  Future<void> _loadFriends() async {
+    try {
+      final friendsQuery = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.userId)
+          .collection('friends')
+          .get();
+
+      final friendsList = <Map<String, dynamic>>[];
+
+      for (var doc in friendsQuery.docs) {
+        final friendId = doc.id;
+
+        // Load friend's user data
+        final friendDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(friendId)
+            .get();
+
+        if (friendDoc.exists) {
+          final friendData = friendDoc.data()!;
+          friendsList.add({
+            'id': friendId,
+            'name': friendData['displayName'] ?? 'Unknown',
+            'email': friendData['email'] ?? '',
+            'photo': friendData['profilePhoto'],
+            'since': doc.data()['timestamp'],
+          });
+        }
+      }
+
+      setState(() {
+        _friends = friendsList;
+      });
+    } catch (e) {
+      Logger.error('Error loading friends: $e');
     }
   }
 
@@ -709,76 +923,363 @@ class _UserProfileScreenState extends State<UserProfileScreen>
   }
 
   Widget _buildActivityTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.history, size: 64, color: Colors.white54),
-          const SizedBox(height: 16),
-          Text(
-            'Recent Activity',
-            style: ResponsiveTypography.title2(context).copyWith(
-              color: Colors.white70,
+    if (_recentActivity.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.history, size: 64, color: Colors.white54),
+            const SizedBox(height: 16),
+            Text(
+              'No Recent Activity',
+              style: ResponsiveTypography.title2(context).copyWith(
+                color: Colors.white70,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Coming soon!',
-            style: ResponsiveTypography.body2(context).copyWith(
-              color: Colors.white54,
+            const SizedBox(height: 8),
+            Text(
+              'Activities will appear here',
+              style: ResponsiveTypography.body2(context).copyWith(
+                color: Colors.white54,
+              ),
             ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: _recentActivity.length,
+      itemBuilder: (context, index) {
+        final activity = _recentActivity[index];
+        final timestamp = activity['timestamp'] as Timestamp?;
+        final timeAgo =
+            timestamp != null ? _formatTimeAgo(timestamp.toDate()) : 'Recently';
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
           ),
-        ],
-      ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color:
+                      (activity['iconColor'] as Color).withValues(alpha: 0.2),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  activity['icon'] as IconData,
+                  color: activity['iconColor'] as Color,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      activity['title'],
+                      style: ResponsiveTypography.body1(context).copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      activity['description'],
+                      style: ResponsiveTypography.body2(context).copyWith(
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Text(
+                timeAgo,
+                style: ResponsiveTypography.caption1(context).copyWith(
+                  color: Colors.white54,
+                ),
+              ),
+            ],
+          ),
+        );
+      },
     );
   }
 
+  String _formatTimeAgo(DateTime dateTime) {
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+
+    if (difference.inDays > 7) {
+      return '${dateTime.day}/${dateTime.month}/${dateTime.year}';
+    } else if (difference.inDays > 0) {
+      return '${difference.inDays}d ago';
+    } else if (difference.inHours > 0) {
+      return '${difference.inHours}h ago';
+    } else if (difference.inMinutes > 0) {
+      return '${difference.inMinutes}m ago';
+    } else {
+      return 'Just now';
+    }
+  }
+
   Widget _buildAchievementsTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.emoji_events, size: 64, color: Colors.white54),
-          const SizedBox(height: 16),
-          Text(
-            'Achievements',
-            style: ResponsiveTypography.title2(context).copyWith(
-              color: Colors.white70,
+    if (_achievements.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.emoji_events, size: 64, color: Colors.white54),
+            const SizedBox(height: 16),
+            Text(
+              'No Achievements Yet',
+              style: ResponsiveTypography.title2(context).copyWith(
+                color: Colors.white70,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Coming soon!',
-            style: ResponsiveTypography.body2(context).copyWith(
-              color: Colors.white54,
+            const SizedBox(height: 8),
+            Text(
+              'Complete battles to earn achievements',
+              style: ResponsiveTypography.body2(context).copyWith(
+                color: Colors.white54,
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
+      );
+    }
+
+    return GridView.builder(
+      padding: const EdgeInsets.all(16),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: 1.0,
+        crossAxisSpacing: 12,
+        mainAxisSpacing: 12,
       ),
+      itemCount: _achievements.length,
+      itemBuilder: (context, index) {
+        final achievement = _achievements[index];
+        final isEarned = achievement['isEarned'] as bool;
+        final progress = achievement['progress'] as double;
+
+        return Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: isEarned
+                ? Colors.yellow.withValues(alpha: 0.2)
+                : Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: isEarned
+                  ? Colors.yellow.withValues(alpha: 0.5)
+                  : Colors.white.withValues(alpha: 0.2),
+              width: 2,
+            ),
+          ),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(
+                achievement['icon'] as IconData,
+                size: 48,
+                color: isEarned ? Colors.yellow : Colors.white54,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                achievement['title'],
+                textAlign: TextAlign.center,
+                style: ResponsiveTypography.body1(context).copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                achievement['description'],
+                textAlign: TextAlign.center,
+                style: ResponsiveTypography.caption1(context).copyWith(
+                  color: Colors.white70,
+                ),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              if (!isEarned) ...[
+                const SizedBox(height: 8),
+                LinearProgressIndicator(
+                  value: progress,
+                  backgroundColor: Colors.white.withValues(alpha: 0.2),
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.yellow),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  '${(progress * 100).toInt()}%',
+                  style: ResponsiveTypography.caption1(context).copyWith(
+                    color: Colors.white54,
+                  ),
+                ),
+              ],
+              if (isEarned && achievement['earnedAt'] != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  'Earned ${_formatTimeAgo((achievement['earnedAt'] as Timestamp).toDate())}',
+                  style: ResponsiveTypography.caption1(context).copyWith(
+                    color: Colors.yellow,
+                  ),
+                ),
+              ],
+            ],
+          ),
+        );
+      },
     );
   }
 
   Widget _buildFriendsTab() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(Icons.people, size: 64, color: Colors.white54),
-          const SizedBox(height: 16),
-          Text(
-            'Friends List',
-            style: ResponsiveTypography.title2(context).copyWith(
-              color: Colors.white70,
+    if (_friends.isEmpty) {
+      return Center(
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.people, size: 64, color: Colors.white54),
+            const SizedBox(height: 16),
+            Text(
+              'No Friends Yet',
+              style: ResponsiveTypography.title2(context).copyWith(
+                color: Colors.white70,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Coming soon!',
-            style: ResponsiveTypography.body2(context).copyWith(
-              color: Colors.white54,
+            const SizedBox(height: 8),
+            Text(
+              'Add friends to see them here',
+              style: ResponsiveTypography.body2(context).copyWith(
+                color: Colors.white54,
+              ),
             ),
+          ],
+        ),
+      );
+    }
+
+    return ListView.builder(
+      padding: const EdgeInsets.all(16),
+      itemCount: _friends.length,
+      itemBuilder: (context, index) {
+        final friend = _friends[index];
+        final since = friend['since'] as Timestamp?;
+
+        return Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
           ),
-        ],
+          child: Row(
+            children: [
+              // Friend avatar
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(color: Colors.white, width: 2),
+                ),
+                child: ClipOval(
+                  child: friend['photo'] != null
+                      ? Image.network(
+                          friend['photo'],
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              _buildFriendAvatar(friend['name']),
+                        )
+                      : _buildFriendAvatar(friend['name']),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      friend['name'],
+                      style: ResponsiveTypography.body1(context).copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      since != null
+                          ? 'Friends since ${_formatTimeAgo(since.toDate())}'
+                          : 'Friends',
+                      style: ResponsiveTypography.caption1(context).copyWith(
+                        color: Colors.white70,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                icon: const Icon(Icons.chat, color: Colors.white),
+                onPressed: () {
+                  // Navigate to direct message
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => DirectMessageScreen(
+                        otherUserId: friend['id'],
+                        otherUserName: friend['name'],
+                        otherUserPhoto: friend['photo'],
+                      ),
+                    ),
+                  );
+                },
+              ),
+              IconButton(
+                icon: const Icon(Icons.person, color: Colors.white),
+                onPressed: () {
+                  // Navigate to friend's profile
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => UserProfileScreen(
+                        userId: friend['id'],
+                        userName: friend['name'],
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildFriendAvatar(String name) {
+    return Container(
+      color: Colors.blue,
+      child: Center(
+        child: Text(
+          name.isNotEmpty ? name.substring(0, 1).toUpperCase() : '?',
+          style: const TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
+        ),
       ),
     );
   }
@@ -937,32 +1438,37 @@ class _UserProfileScreenState extends State<UserProfileScreen>
                   style: ResponsiveTypography.body2(context),
                 ),
                 const SizedBox(height: 16),
-                // Use Radio with ListTile instead of deprecated RadioListTile
-                ...reasons.map((reason) => InkWell(
-                      onTap: () {
-                        setState(() => selectedReason = reason);
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 4),
-                        child: Row(
-                          children: [
-                            Radio<String>(
-                              value: reason,
-                              groupValue: selectedReason,
-                              onChanged: (value) {
-                                setState(() => selectedReason = value);
-                              },
-                            ),
-                            Expanded(
-                              child: Text(
-                                reason,
-                                style: ResponsiveTypography.body2(context),
+                // Use RadioGroup to manage radio buttons (Flutter 3.32+)
+                RadioGroup<String>(
+                  groupValue: selectedReason,
+                  onChanged: (value) {
+                    setState(() => selectedReason = value);
+                  },
+                  child: Column(
+                    children: reasons
+                        .map((reason) => Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 4),
+                              child: Row(
+                                children: [
+                                  Radio<String>(value: reason),
+                                  Expanded(
+                                    child: GestureDetector(
+                                      onTap: () {
+                                        setState(() => selectedReason = reason);
+                                      },
+                                      child: Text(
+                                        reason,
+                                        style:
+                                            ResponsiveTypography.body2(context),
+                                      ),
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    )),
+                            ))
+                        .toList(),
+                  ),
+                ),
                 const SizedBox(height: 16),
                 TextField(
                   controller: detailsController,

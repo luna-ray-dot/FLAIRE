@@ -682,9 +682,138 @@ class _MessageThreadScreenState extends State<MessageThreadScreen> {
     );
   }
 
-  void _editReply(ThreadReply reply) {
-    // Implementation for editing reply
-    _showSuccessMessage('Edit feature coming soon');
+  void _editReply(ThreadReply reply) async {
+    final currentUser = context.read<AuthProvider>().user;
+    if (currentUser == null || reply.senderId != currentUser.id) {
+      _showErrorMessage('You can only edit your own messages');
+      return;
+    }
+
+    // Check if message is within 5-minute edit window
+    final now = DateTime.now();
+    final timeSincePost = now.difference(reply.timestamp);
+    final isEdited = reply.metadata?['isEdited'] == true;
+
+    if (timeSincePost.inMinutes > 5 && !isEdited) {
+      _showErrorMessage(
+          'Messages can only be edited within 5 minutes of posting');
+      return;
+    }
+
+    // Show edit dialog
+    final TextEditingController editController = TextEditingController(
+      text: reply.content,
+    );
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.edit, size: 20),
+            const SizedBox(width: 8),
+            const Text('Edit Reply'),
+            const Spacer(),
+            Text(
+              '${5 - timeSincePost.inMinutes} min left',
+              style: ResponsiveTypography.caption1(context).copyWith(
+                color: timeSincePost.inMinutes >= 4 ? Colors.red : Colors.grey,
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Edit your message:',
+              style: ResponsiveTypography.body2(context),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: editController,
+              autofocus: true,
+              maxLines: 5,
+              maxLength: 500,
+              decoration: InputDecoration(
+                hintText: 'Type your message...',
+                border: const OutlineInputBorder(),
+                counterText: '${editController.text.length}/500',
+              ),
+              onChanged: (text) {
+                // Update counter dynamically
+                (context as Element).markNeedsBuild();
+              },
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '💡 Tip: Edited messages will show an "edited" indicator',
+              style: ResponsiveTypography.caption1(context).copyWith(
+                color: Colors.grey,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              editController.dispose();
+              Navigator.pop(context, false);
+            },
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              if (editController.text.trim().isEmpty) {
+                return;
+              }
+              Navigator.pop(context, true);
+            },
+            icon: const Icon(Icons.check, size: 18),
+            label: const Text('Save'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.blue,
+              foregroundColor: Colors.white,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true) {
+      editController.dispose();
+      return;
+    }
+
+    final newContent = editController.text.trim();
+    editController.dispose();
+
+    if (newContent.isEmpty || newContent == reply.content) {
+      _showErrorMessage('No changes made');
+      return;
+    }
+
+    try {
+      final success = await _threadService.editReply(
+        groupId: widget.groupId,
+        threadId: widget.threadId,
+        replyId: reply.id,
+        newContent: newContent,
+      );
+
+      if (success && mounted) {
+        _showSuccessMessage('Reply edited successfully');
+      } else if (mounted) {
+        _showErrorMessage('Failed to edit reply');
+      }
+    } catch (e) {
+      Logger.error('Error editing reply: $e');
+      if (mounted) {
+        _showErrorMessage('Error editing reply');
+      }
+    }
   }
 
   void _deleteReply(ThreadReply reply) async {
