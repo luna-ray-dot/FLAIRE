@@ -313,6 +313,28 @@ class ExamQuestion {
     this.isCorrect,
     this.timeSpent,
     this.answeredAt,
+    // Essay question fields
+    this.rubric,
+    this.minWords,
+    this.maxWords,
+    this.keyPoints,
+    // Code question fields
+    this.programmingLanguage,
+    this.starterCode,
+    this.testCases,
+    this.expectedOutput,
+    // Math question fields
+    this.latexFormula,
+    this.requiresWorkShown,
+    this.acceptableFormats,
+    this.workShown,
+    // Matching question fields
+    this.matchingPairs,
+    this.matchingOptions,
+    // Partial credit fields
+    this.allowPartialCredit,
+    this.partialCreditRubric,
+    this.pointsEarned,
   });
 
   /// Create from map
@@ -333,10 +355,44 @@ class ExamQuestion {
       timeSpent: map['timeSpent'],
       answeredAt:
           map['answeredAt'] != null ? DateTime.parse(map['answeredAt']) : null,
+      // Essay fields
+      rubric: map['rubric'],
+      minWords: map['minWords'],
+      maxWords: map['maxWords'],
+      keyPoints:
+          map['keyPoints'] != null ? List<String>.from(map['keyPoints']) : null,
+      // Code fields
+      programmingLanguage: map['programmingLanguage'],
+      starterCode: map['starterCode'],
+      testCases: map['testCases'] != null
+          ? List<Map<String, dynamic>>.from(map['testCases'])
+          : null,
+      expectedOutput: map['expectedOutput'],
+      // Math fields
+      latexFormula: map['latexFormula'],
+      requiresWorkShown: map['requiresWorkShown'],
+      acceptableFormats: map['acceptableFormats'] != null
+          ? List<String>.from(map['acceptableFormats'])
+          : null,
+      workShown: map['workShown'],
+      // Matching fields
+      matchingPairs: map['matchingPairs'] != null
+          ? Map<String, String>.from(map['matchingPairs'])
+          : null,
+      matchingOptions: map['matchingOptions'] != null
+          ? List<String>.from(map['matchingOptions'])
+          : null,
+      // Partial credit
+      allowPartialCredit: map['allowPartialCredit'] ?? false,
+      partialCreditRubric: map['partialCreditRubric'] != null
+          ? Map<String, int>.from(map['partialCreditRubric'])
+          : null,
+      pointsEarned: map['pointsEarned']?.toDouble(),
     );
   }
   final String id;
-  final String type; // 'multiple_choice', 'short_answer', 'problem_solving'
+  final String
+      type; // 'multiple_choice', 'true_false', 'short_answer', 'essay', 'code', 'math', 'matching', 'fill_blank'
   final String question;
   final List<String> options;
   final String correctAnswer;
@@ -349,6 +405,36 @@ class ExamQuestion {
   final bool? isCorrect;
   final int? timeSpent; // in seconds
   final DateTime? answeredAt;
+
+  // Essay question specific fields
+  final String? rubric; // Grading rubric in markdown format
+  final int? minWords; // Minimum word count
+  final int? maxWords; // Maximum word count
+  final List<String>? keyPoints; // Key points that should be covered
+
+  // Code question specific fields
+  final String? programmingLanguage; // e.g., 'python', 'java', 'javascript'
+  final String? starterCode; // Template code for students
+  final List<Map<String, dynamic>>?
+      testCases; // Test cases: [{'input': ..., 'expectedOutput': ...}]
+  final String? expectedOutput; // Expected output for validation
+
+  // Math question specific fields
+  final String? latexFormula; // LaTeX formula for rendering
+  final bool? requiresWorkShown; // Whether work must be shown
+  final List<String>? acceptableFormats; // Acceptable answer formats
+  final String? workShown; // Student's work (if required)
+
+  // Matching question specific fields
+  final Map<String, String>?
+      matchingPairs; // Correct pairs: {'term1': 'def1', ...}
+  final List<String>? matchingOptions; // All options to match from
+
+  // Partial credit fields
+  final bool? allowPartialCredit; // Whether partial credit is allowed
+  final Map<String, int>?
+      partialCreditRubric; // Points breakdown: {'criterion1': 2, 'criterion2': 3}
+  final double? pointsEarned; // Actual points earned (can be fractional)
 
   /// Convert to map
   Map<String, dynamic> toMap() {
@@ -367,6 +453,30 @@ class ExamQuestion {
       'isCorrect': isCorrect,
       'timeSpent': timeSpent,
       'answeredAt': answeredAt?.toIso8601String(),
+      // Essay fields
+      if (rubric != null) 'rubric': rubric,
+      if (minWords != null) 'minWords': minWords,
+      if (maxWords != null) 'maxWords': maxWords,
+      if (keyPoints != null) 'keyPoints': keyPoints,
+      // Code fields
+      if (programmingLanguage != null)
+        'programmingLanguage': programmingLanguage,
+      if (starterCode != null) 'starterCode': starterCode,
+      if (testCases != null) 'testCases': testCases,
+      if (expectedOutput != null) 'expectedOutput': expectedOutput,
+      // Math fields
+      if (latexFormula != null) 'latexFormula': latexFormula,
+      if (requiresWorkShown != null) 'requiresWorkShown': requiresWorkShown,
+      if (acceptableFormats != null) 'acceptableFormats': acceptableFormats,
+      if (workShown != null) 'workShown': workShown,
+      // Matching fields
+      if (matchingPairs != null) 'matchingPairs': matchingPairs,
+      if (matchingOptions != null) 'matchingOptions': matchingOptions,
+      // Partial credit
+      if (allowPartialCredit != null) 'allowPartialCredit': allowPartialCredit,
+      if (partialCreditRubric != null)
+        'partialCreditRubric': partialCreditRubric,
+      if (pointsEarned != null) 'pointsEarned': pointsEarned,
     };
   }
 
@@ -386,6 +496,28 @@ class ExamQuestion {
     bool? isCorrect,
     int? timeSpent,
     DateTime? answeredAt,
+    // Essay fields
+    String? rubric,
+    int? minWords,
+    int? maxWords,
+    List<String>? keyPoints,
+    // Code fields
+    String? programmingLanguage,
+    String? starterCode,
+    List<Map<String, dynamic>>? testCases,
+    String? expectedOutput,
+    // Math fields
+    String? latexFormula,
+    bool? requiresWorkShown,
+    List<String>? acceptableFormats,
+    String? workShown,
+    // Matching fields
+    Map<String, String>? matchingPairs,
+    List<String>? matchingOptions,
+    // Partial credit
+    bool? allowPartialCredit,
+    Map<String, int>? partialCreditRubric,
+    double? pointsEarned,
   }) {
     return ExamQuestion(
       id: id ?? this.id,
@@ -402,6 +534,28 @@ class ExamQuestion {
       isCorrect: isCorrect ?? this.isCorrect,
       timeSpent: timeSpent ?? this.timeSpent,
       answeredAt: answeredAt ?? this.answeredAt,
+      // Essay fields
+      rubric: rubric ?? this.rubric,
+      minWords: minWords ?? this.minWords,
+      maxWords: maxWords ?? this.maxWords,
+      keyPoints: keyPoints ?? this.keyPoints,
+      // Code fields
+      programmingLanguage: programmingLanguage ?? this.programmingLanguage,
+      starterCode: starterCode ?? this.starterCode,
+      testCases: testCases ?? this.testCases,
+      expectedOutput: expectedOutput ?? this.expectedOutput,
+      // Math fields
+      latexFormula: latexFormula ?? this.latexFormula,
+      requiresWorkShown: requiresWorkShown ?? this.requiresWorkShown,
+      acceptableFormats: acceptableFormats ?? this.acceptableFormats,
+      workShown: workShown ?? this.workShown,
+      // Matching fields
+      matchingPairs: matchingPairs ?? this.matchingPairs,
+      matchingOptions: matchingOptions ?? this.matchingOptions,
+      // Partial credit
+      allowPartialCredit: allowPartialCredit ?? this.allowPartialCredit,
+      partialCreditRubric: partialCreditRubric ?? this.partialCreditRubric,
+      pointsEarned: pointsEarned ?? this.pointsEarned,
     );
   }
 
