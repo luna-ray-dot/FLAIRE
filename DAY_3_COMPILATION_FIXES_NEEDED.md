@@ -97,3 +97,6 @@ StaticMapsHelper().generateStaticMapUrl(...)  // ✅ Create instance
 
 **Estimated Time**: 10-15 minutes  
 **Priority**: HIGH - Blocks testing
+
+
+

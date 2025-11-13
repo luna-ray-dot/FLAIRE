@@ -24,8 +24,9 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
   Future<void> _loadGoals() async {
     try {
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      final goalsProvider = Provider.of<StudyGoalsProvider>(context, listen: false);
-      
+      final goalsProvider =
+          Provider.of<StudyGoalsProvider>(context, listen: false);
+
       if (authProvider.user != null) {
         await goalsProvider.loadGoals(authProvider.user!.id);
       }
@@ -42,11 +43,16 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
           return const SizedBox.shrink();
         }
 
-        final activeGoals = goalsProvider.goals.where((goal) => !goal.isCompleted).take(3).toList();
-        final completedToday = goalsProvider.goals.where((goal) => 
-          goal.isCompleted && 
-          goal.updatedAt.isAfter(DateTime.now().subtract(const Duration(days: 1)))
-        ).length;
+        final activeGoals = goalsProvider.goals
+            .where((goal) => !goal.isCompleted)
+            .take(3)
+            .toList();
+        final completedToday = goalsProvider.goals
+            .where((goal) =>
+                goal.isCompleted &&
+                goal.updatedAt
+                    .isAfter(DateTime.now().subtract(const Duration(days: 1))))
+            .length;
 
         return Card(
           child: Padding(
@@ -61,8 +67,8 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
                     Text(
                       'Study Goals',
                       style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
+                            fontWeight: FontWeight.w600,
+                          ),
                     ),
                     const Spacer(),
                     TextButton(
@@ -78,9 +84,9 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
                     ),
                   ],
                 ),
-                
+
                 const SizedBox(height: 16),
-                
+
                 // Quick stats
                 Row(
                   children: [
@@ -103,9 +109,9 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
                     ),
                   ],
                 ),
-                
+
                 const SizedBox(height: 16),
-                
+
                 // Active goals list
                 if (activeGoals.isEmpty)
                   _buildEmptyState()
@@ -123,7 +129,8 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
     );
   }
 
-  Widget _buildStatItem(String label, String value, IconData icon, Color color) {
+  Widget _buildStatItem(
+      String label, String value, IconData icon, Color color) {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
@@ -138,15 +145,15 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
           Text(
             value,
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.bold,
-              color: color,
-            ),
+                  fontWeight: FontWeight.bold,
+                  color: color,
+                ),
           ),
           Text(
             label,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: color,
-            ),
+                  color: color,
+                ),
           ),
         ],
       ),
@@ -157,7 +164,10 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        color: Theme.of(context)
+            .colorScheme
+            .surfaceContainerHighest
+            .withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -165,21 +175,28 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
           Icon(
             Icons.flag_outlined,
             size: 32,
-            color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+            color:
+                Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
           ),
           const SizedBox(height: 8),
           Text(
             'No active goals',
             style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.6),
+                ),
           ),
           const SizedBox(height: 4),
           Text(
             'Set your first study goal to stay motivated!',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.6),
+                ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: 12),
@@ -204,14 +221,18 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
   }
 
   Widget _buildGoalItem(StudyGoal goal, int index) {
-    final progress = goal.targetValue > 0 ? goal.currentValue / goal.targetValue : 0.0;
+    final progress =
+        goal.targetValue > 0 ? goal.currentValue / goal.targetValue : 0.0;
     final daysLeft = goal.endDate.difference(DateTime.now()).inDays;
-    
+
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        color: Theme.of(context)
+            .colorScheme
+            .surfaceContainerHighest
+            .withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.2),
@@ -226,44 +247,50 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
                 child: Text(
                   goal.title,
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                        fontWeight: FontWeight.w600,
+                      ),
                 ),
               ),
               if (daysLeft > 0)
                 Text(
                   '$daysLeft days left',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                    color: daysLeft <= 3 ? Colors.red : Colors.orange,
-                    fontWeight: FontWeight.w500,
-                  ),
+                        color: daysLeft <= 3 ? Colors.red : Colors.orange,
+                        fontWeight: FontWeight.w500,
+                      ),
                 ),
             ],
           ),
-          
+
           if (goal.description.isNotEmpty) ...[
             const SizedBox(height: 4),
             Text(
               goal.description,
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.7),
-              ),
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.7),
+                  ),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
             ),
           ],
-          
+
           const SizedBox(height: 8),
-          
+
           // Progress bar
           Row(
             children: [
               Expanded(
                 child: LinearProgressIndicator(
                   value: progress.clamp(0.0, 1.0),
-                  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHighest,
+                  backgroundColor:
+                      Theme.of(context).colorScheme.surfaceContainerHighest,
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    progress >= 1.0 ? Colors.green : Theme.of(context).colorScheme.primary,
+                    progress >= 1.0
+                        ? Colors.green
+                        : Theme.of(context).colorScheme.primary,
                   ),
                 ),
               ),
@@ -271,24 +298,28 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
               Text(
                 '${goal.currentValue}/${goal.targetValue} ${goal.unit}',
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  fontWeight: FontWeight.w500,
-                ),
+                      fontWeight: FontWeight.w500,
+                    ),
               ),
             ],
           ),
-          
+
           const SizedBox(height: 8),
-          
+
           // Progress percentage
           Text(
             '${(progress * 100).round()}% complete',
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-            ),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.6),
+                ),
           ),
         ],
       ),
-    ).animate(delay: Duration(milliseconds: index * 100))
+    )
+        .animate(delay: Duration(milliseconds: index * 100))
         .fadeIn(duration: 300.ms)
         .slideX(begin: 0.3, end: 0, duration: 300.ms);
   }
