@@ -15,6 +15,7 @@ class Exam {
   Exam({
     required this.id,
     required this.userId,
+    this.type = 'weekly_auto_generated', // Default to AI-generated
     required this.title,
     required this.subject,
     required this.totalPoints,
@@ -42,6 +43,7 @@ class Exam {
     return Exam(
       id: doc.id,
       userId: data['userId'] ?? '',
+      type: data['type'] ?? 'weekly_auto_generated',
       title: data['title'] ?? '',
       subject: data['subject'] ?? '',
       totalPoints: data['totalPoints'] ?? 0,
@@ -79,6 +81,7 @@ class Exam {
     return Exam(
       id: data['id'] ?? '',
       userId: data['userId'] ?? '',
+      type: data['type'] ?? 'weekly_auto_generated',
       title: data['title'] ?? '',
       subject: data['subject'] ?? '',
       totalPoints: data['totalPoints'] ?? 0,
@@ -124,6 +127,7 @@ class Exam {
   }
   final String id;
   final String userId;
+  final String type; // 'weekly_auto_generated', 'practice', 'manual' (legacy)
   final String title;
   final String subject;
   final int totalPoints;
@@ -148,6 +152,7 @@ class Exam {
   Map<String, dynamic> toFirestore() {
     return {
       'userId': userId,
+      'type': type,
       'title': title,
       'subject': subject,
       'totalPoints': totalPoints,
@@ -174,6 +179,7 @@ class Exam {
   Exam copyWith({
     String? id,
     String? userId,
+    String? type,
     String? title,
     String? subject,
     int? totalPoints,
@@ -197,6 +203,7 @@ class Exam {
     return Exam(
       id: id ?? this.id,
       userId: userId ?? this.userId,
+      type: type ?? this.type,
       title: title ?? this.title,
       subject: subject ?? this.subject,
       totalPoints: totalPoints ?? this.totalPoints,
@@ -244,6 +251,7 @@ class Exam {
     return {
       'id': id,
       'userId': userId,
+      'type': type,
       'title': title,
       'subject': subject,
       'totalPoints': totalPoints,

@@ -34,10 +34,11 @@ class ExamService extends ChangeNotifier {
         return;
       }
 
-      // Fetch exams from Firestore
+      // Fetch exams from Firestore - ONLY AI-GENERATED EXAMS
       final snapshot = await _firestore
           .collection('exams')
           .where('userId', isEqualTo: user.uid)
+          .where('type', isEqualTo: 'weekly_auto_generated') // AI-only filter
           .orderBy('createdAt', descending: true)
           .limit(50)
           .get();

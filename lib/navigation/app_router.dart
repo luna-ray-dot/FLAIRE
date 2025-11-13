@@ -59,10 +59,8 @@ import '../screens/study/add_subject_screen.dart';
 import '../screens/marketplace/marketplace_home_screen.dart';
 import '../screens/study/flashcard_player_screen.dart';
 import '../screens/study/subjects_screen.dart';
-import '../screens/exams/exam_creation_screen.dart';
 import '../screens/exams/exam_management_screen.dart';
 import '../screens/exams/proctored_exam_screen.dart';
-import '../screens/teacher/exam_template_library_screen.dart';
 import '../screens/teacher/question_bank_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
@@ -180,10 +178,10 @@ class AppRouter {
   static const String addSubjectRoute = '/study/add-subject';
   static const String flashcardPlayerRoute = '/study/flashcard-player';
   static const String subjectsRoute = '/study/subjects';
-  static const String examCreationRoute = '/exams/create';
+  // Removed examCreationRoute - AI auto-generates all exams
   static const String examManagementRoute = '/exams/manage';
   static const String proctoredExamRoute = '/exams/proctored';
-  static const String examTemplateLibraryRoute = '/exams/templates';
+  // Removed examTemplateLibraryRoute - AI-only architecture
   static const String questionBankRoute = '/exams/question-bank';
   static const String achievementDetailRoute = '/achievements/detail';
   static const String aiTutorMainRoute = '/ai-tutor/main';
@@ -699,11 +697,7 @@ class AppRouter {
           settings: settings,
         );
 
-      case examCreationRoute:
-        return MaterialPageRoute(
-          builder: (_) => const ExamCreationScreen(),
-          settings: settings,
-        );
+      // Removed examCreationRoute - AI auto-generates all exams
 
       case examManagementRoute:
         return MaterialPageRoute(
@@ -720,11 +714,7 @@ class AppRouter {
           settings: settings,
         );
 
-      case examTemplateLibraryRoute:
-        return MaterialPageRoute(
-          builder: (_) => const ExamTemplateLibraryScreen(),
-          settings: settings,
-        );
+      // Removed examTemplateLibraryRoute - AI-only architecture
 
       case questionBankRoute:
         return MaterialPageRoute(
