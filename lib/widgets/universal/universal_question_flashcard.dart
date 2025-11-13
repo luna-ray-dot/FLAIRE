@@ -21,6 +21,20 @@ class UniversalQuestionFlashcard extends StatefulWidget {
     this.isFlipped = false,
     this.mode = 'study',
     this.allowFlip = true,
+    this.questionType = 'multiple_choice',
+    // Essay question fields
+    this.minWords,
+    this.maxWords,
+    this.rubric,
+    // Code question fields
+    this.programmingLanguage,
+    this.starterCode,
+    // Math question fields
+    this.latexFormula,
+    this.requiresWorkShown,
+    // Matching question fields
+    this.matchingPairs,
+    this.matchingOptions,
   });
   final String question;
   final List<String> options;
@@ -39,6 +53,25 @@ class UniversalQuestionFlashcard extends StatefulWidget {
   final bool isFlipped;
   final String mode; // 'battle', 'exam', 'study', 'practice'
   final bool allowFlip;
+  final String
+      questionType; // 'multiple_choice', 'true_false', 'essay', 'code', 'math', 'matching', 'fill_blank'
+
+  // Essay question fields
+  final int? minWords;
+  final int? maxWords;
+  final String? rubric;
+
+  // Code question fields
+  final String? programmingLanguage;
+  final String? starterCode;
+
+  // Math question fields
+  final String? latexFormula;
+  final bool? requiresWorkShown;
+
+  // Matching question fields
+  final Map<String, String>? matchingPairs;
+  final List<String>? matchingOptions;
 
   @override
   State<UniversalQuestionFlashcard> createState() =>
@@ -53,6 +86,19 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   late Animation<double> _flipAnimation;
   late Animation<double> _pulseAnimation;
   late Animation<double> _shimmerAnimation;
+
+  // Controllers for new question types
+  final TextEditingController _essayController = TextEditingController();
+  final TextEditingController _codeController = TextEditingController();
+  final TextEditingController _mathAnswerController = TextEditingController();
+  final TextEditingController _mathWorkController = TextEditingController();
+  final TextEditingController _fillBlankController = TextEditingController();
+
+  // State for word count
+  int _wordCount = 0;
+
+  // State for matching questions
+  Map<String, String> _matchingAnswers = {};
 
   @override
   void initState() {
@@ -110,6 +156,11 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     _flipController.dispose();
     _pulseController.dispose();
     _shimmerController.dispose();
+    _essayController.dispose();
+    _codeController.dispose();
+    _mathAnswerController.dispose();
+    _mathWorkController.dispose();
+    _fillBlankController.dispose();
     super.dispose();
   }
 
@@ -371,6 +422,28 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   }
 
   Widget _buildAnswerOptions() {
+    // Route to appropriate answer widget based on question type
+    switch (widget.questionType) {
+      case 'essay':
+        return _buildEssayInput();
+      case 'code':
+        return _buildCodeInput();
+      case 'math':
+        return _buildMathInput();
+      case 'matching':
+        return _buildMatchingInput();
+      case 'fill_blank':
+      case 'fill_in_blank':
+        return _buildFillBlankInput();
+      case 'true_false':
+        return _buildTrueFalseOptions();
+      case 'multiple_choice':
+      default:
+        return _buildMultipleChoiceOptions();
+    }
+  }
+
+  Widget _buildMultipleChoiceOptions() {
     return Column(
       children: widget.options.asMap().entries.map((entry) {
         final index = entry.key;
@@ -751,6 +824,614 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           ),
         ],
       ),
+    );
+  }
+
+  // ========== NEW QUESTION TYPE WIDGETS ==========
+
+  /// Essay question input with word counter
+  Widget _buildEssayInput() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Your Essay (${widget.minWords ?? 0}-${widget.maxWords ?? 500} words):',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Container(
+                constraints:
+                    const BoxConstraints(minHeight: 150, maxHeight: 200),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: TextField(
+                  controller: _essayController,
+                  maxLines: null,
+                  enabled: !widget.isAnswered,
+                  style: const TextStyle(
+                    color: Colors.black87,
+                    fontSize: 15,
+                  ),
+                  decoration: const InputDecoration(
+                    hintText: 'Type your essay here...',
+                    border: InputBorder.none,
+                    contentPadding: EdgeInsets.all(12),
+                  ),
+                  onChanged: (text) {
+                    setState(() {
+                      _wordCount = text
+                          .trim()
+                          .split(RegExp(r'\s+'))
+                          .where((w) => w.isNotEmpty)
+                          .length;
+                    });
+                  },
+                ),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Words: $_wordCount',
+                    style: TextStyle(
+                      color: _wordCount < (widget.minWords ?? 0)
+                          ? Colors.red.shade300
+                          : _wordCount > (widget.maxWords ?? 500)
+                              ? Colors.orange.shade300
+                              : Colors.green.shade300,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 13,
+                    ),
+                  ),
+                  if (!widget.isAnswered)
+                    ElevatedButton.icon(
+                      onPressed: _wordCount >= (widget.minWords ?? 0) &&
+                              _wordCount <= (widget.maxWords ?? 500)
+                          ? () => widget.onAnswerSelected(_essayController.text)
+                          : null,
+                      icon: const Icon(Icons.check, size: 18),
+                      label: const Text('Submit'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.green,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Code question input with syntax highlighting placeholder
+  Widget _buildCodeInput() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              Icons.code,
+              color: Colors.white.withValues(alpha: 0.8),
+              size: 20,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Language: ${widget.programmingLanguage ?? "Python"}',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.9),
+                fontWeight: FontWeight.bold,
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF1E1E1E), // VS Code dark theme color
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Line numbers and code editor
+              Container(
+                constraints:
+                    const BoxConstraints(minHeight: 150, maxHeight: 250),
+                child: TextField(
+                  controller: _codeController,
+                  maxLines: null,
+                  enabled: !widget.isAnswered,
+                  style: const TextStyle(
+                    color: Color(0xFFD4D4D4), // VS Code text color
+                    fontSize: 14,
+                    fontFamily: 'monospace',
+                  ),
+                  decoration: InputDecoration(
+                    hintText: widget.starterCode ?? '# Write your code here...',
+                    hintStyle: TextStyle(
+                      color: Colors.grey.shade600,
+                    ),
+                    border: InputBorder.none,
+                    contentPadding: const EdgeInsets.all(12),
+                  ),
+                ),
+              ),
+              const Divider(color: Colors.white24),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    '💡 Tip: Test your code before submitting',
+                    style: TextStyle(
+                      color: Colors.amber.shade300,
+                      fontSize: 12,
+                    ),
+                  ),
+                  if (!widget.isAnswered)
+                    ElevatedButton.icon(
+                      onPressed: () =>
+                          widget.onAnswerSelected(_codeController.text),
+                      icon: const Icon(Icons.play_arrow, size: 18),
+                      label: const Text('Submit Code'),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.blue,
+                        foregroundColor: Colors.white,
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Math question input with LaTeX display placeholder
+  Widget _buildMathInput() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (widget.latexFormula != null) ...[
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.3),
+              ),
+            ),
+            child: Column(
+              children: [
+                Text(
+                  widget.latexFormula!,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontFamily: 'monospace',
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '(LaTeX rendering will be available with flutter_math_fork)',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.6),
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+        ],
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Your Answer:',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 14,
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _mathAnswerController,
+                enabled: !widget.isAnswered,
+                style: const TextStyle(color: Colors.white, fontSize: 16),
+                decoration: InputDecoration(
+                  hintText: 'Enter your answer (e.g., x = 5, y = 3)',
+                  hintStyle:
+                      TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: 0.1),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.all(12),
+                ),
+              ),
+              if (widget.requiresWorkShown == true) ...[
+                const SizedBox(height: 16),
+                const Text(
+                  'Show Your Work (Optional but Recommended):',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                TextField(
+                  controller: _mathWorkController,
+                  maxLines: 4,
+                  enabled: !widget.isAnswered,
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Explain your steps...',
+                    hintStyle:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                    filled: true,
+                    fillColor: Colors.white.withValues(alpha: 0.1),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(8),
+                      borderSide: BorderSide.none,
+                    ),
+                    contentPadding: const EdgeInsets.all(12),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (!widget.isAnswered)
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      final answer = _mathAnswerController.text;
+                      final work = _mathWorkController.text;
+                      widget.onAnswerSelected(
+                          work.isNotEmpty ? '$answer|||$work' : answer);
+                    },
+                    icon: const Icon(Icons.check, size: 18),
+                    label: const Text('Submit Answer'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.green,
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Matching question with drag-drop placeholder
+  Widget _buildMatchingInput() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          'Drag to match each term with its definition:',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.9),
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+          ),
+        ),
+        const SizedBox(height: 16),
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.3),
+            ),
+          ),
+          child: Column(
+            children: [
+              // Simple matching UI (drag-drop will be enhanced with reorderable package)
+              ...widget.options.asMap().entries.map((entry) {
+                final term = entry.value;
+                return Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        flex: 2,
+                        child: Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.blue.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(8),
+                            border: Border.all(color: Colors.blue),
+                          ),
+                          child: Text(
+                            term,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const Padding(
+                        padding: EdgeInsets.symmetric(horizontal: 8),
+                        child: Icon(Icons.arrow_forward, color: Colors.white70),
+                      ),
+                      Expanded(
+                        flex: 2,
+                        child: DropdownButton<String>(
+                          value: _matchingAnswers[term],
+                          hint: const Text('Select match'),
+                          isExpanded: true,
+                          dropdownColor: Colors.grey.shade800,
+                          items: widget.matchingOptions?.map((option) {
+                            return DropdownMenuItem(
+                              value: option,
+                              child: Text(
+                                option,
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: widget.isAnswered
+                              ? null
+                              : (value) {
+                                  setState(() {
+                                    if (value != null) {
+                                      _matchingAnswers[term] = value;
+                                    }
+                                  });
+                                },
+                        ),
+                      ),
+                    ],
+                  ),
+                );
+              }),
+              const SizedBox(height: 16),
+              if (!widget.isAnswered)
+                ElevatedButton.icon(
+                  onPressed: _matchingAnswers.length == widget.options.length
+                      ? () => widget.onAnswerSelected(
+                            _matchingAnswers.entries
+                                .map((e) => '${e.key}:${e.value}')
+                                .join('|'),
+                          )
+                      : null,
+                  icon: const Icon(Icons.check, size: 18),
+                  label: Text(
+                      'Submit Matches (${_matchingAnswers.length}/${widget.options.length})'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: Colors.green,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16, vertical: 10),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Fill in the blank input
+  Widget _buildFillBlankInput() {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Fill in the blank:',
+            style: TextStyle(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _fillBlankController,
+            enabled: !widget.isAnswered,
+            style: const TextStyle(color: Colors.white, fontSize: 16),
+            decoration: InputDecoration(
+              hintText: 'Type your answer here...',
+              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.1),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide.none,
+              ),
+              contentPadding: const EdgeInsets.all(12),
+            ),
+            onSubmitted: (value) => widget.onAnswerSelected(value),
+          ),
+          const SizedBox(height: 12),
+          if (!widget.isAnswered)
+            Align(
+              alignment: Alignment.centerRight,
+              child: ElevatedButton.icon(
+                onPressed: () =>
+                    widget.onAnswerSelected(_fillBlankController.text),
+                icon: const Icon(Icons.check, size: 18),
+                label: const Text('Submit'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  /// True/False options
+  Widget _buildTrueFalseOptions() {
+    return Column(
+      children: [
+        // True option
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: widget.isAnswered
+                  ? null
+                  : () => widget.onAnswerSelected('true'),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: widget.selectedAnswer == 'true'
+                      ? Colors.green.withValues(alpha: 0.3)
+                      : Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: widget.selectedAnswer == 'true'
+                        ? Colors.green
+                        : Colors.white.withValues(alpha: 0.3),
+                    width: 2,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.check_circle,
+                      color: widget.selectedAnswer == 'true'
+                          ? Colors.green
+                          : Colors.white,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'TRUE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        // False option
+        Container(
+          margin: const EdgeInsets.only(bottom: 12),
+          child: Material(
+            color: Colors.transparent,
+            child: InkWell(
+              onTap: widget.isAnswered
+                  ? null
+                  : () => widget.onAnswerSelected('false'),
+              borderRadius: BorderRadius.circular(12),
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  color: widget.selectedAnswer == 'false'
+                      ? Colors.red.withValues(alpha: 0.3)
+                      : Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: widget.selectedAnswer == 'false'
+                        ? Colors.red
+                        : Colors.white.withValues(alpha: 0.3),
+                    width: 2,
+                  ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.cancel,
+                      color: widget.selectedAnswer == 'false'
+                          ? Colors.red
+                          : Colors.white,
+                      size: 32,
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'FALSE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
