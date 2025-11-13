@@ -106,6 +106,9 @@ import '../screens/ceat/ceat_dashboard_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
 import '../screens/features/all_features_menu_screen.dart';
+import '../screens/podcast/podcast_generator_screen.dart';
+import '../screens/podcast/podcast_player_screen.dart';
+import '../screens/podcast/podcast_library_screen.dart';
 
 /// Main app router for navigation management
 class AppRouter {
@@ -246,6 +249,11 @@ class AppRouter {
   static const String predictiveInterventionDashboardRoute =
       '/analytics/predictive-intervention';
   static const String aiAnalyticsDashboardRoute = '/analytics/ai-dashboard';
+
+  // 🎙️ Podcast Generator Routes
+  static const String podcastGeneratorRoute = '/podcast';
+  static const String podcastPlayerRoute = '/podcast/player';
+  static const String podcastLibraryRoute = '/podcast/library';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -987,6 +995,26 @@ class AppRouter {
       case aiAnalyticsDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const AIAnalyticsDashboard(),
+          settings: settings,
+        );
+
+      // 🎙️ Podcast Generator Routes
+      case podcastGeneratorRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PodcastGeneratorScreen(),
+          settings: settings,
+        );
+
+      case podcastPlayerRoute:
+        final podcastId = settings.arguments as String;
+        return MaterialPageRoute(
+          builder: (_) => PodcastPlayerScreen(podcastId: podcastId),
+          settings: settings,
+        );
+
+      case podcastLibraryRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PodcastLibraryScreen(),
           settings: settings,
         );
 

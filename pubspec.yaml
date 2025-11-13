@@ -63,6 +63,7 @@ dependencies:
   # Audio
   audioplayers: ^6.5.1
   just_audio: ^0.9.36  # Streaming audio playback for GPT-4o responses
+  audio_service: ^0.18.12  # Background audio playback with system controls
 
   # Connectivity & Notifications
   connectivity_plus: ^5.0.2
@@ -98,6 +99,10 @@ dependencies:
   flutter_pdfview: ^1.3.2
   syncfusion_flutter_pdf: ^28.1.33  # Modern PDF text extraction with null safety
   printing: ^5.11.0  # PDF preview, print, and share functionality
+  docx_to_text: ^1.0.1  # DOCX text extraction
+  
+  # Audio Processing
+  ffmpeg_kit_flutter_min: ^6.0.3  # FFmpeg for professional audio processing (minimal build)
 
   # Voice & Speech
   speech_to_text: ^7.0.0
@@ -114,7 +119,7 @@ dependencies:
   highlight: ^0.7.0  # Core highlighting engine (50+ languages)
   
   # Rich Text Editing (for essays)
-  flutter_quill: ^9.3.18  # Rich text editor with formatting toolbar
+  flutter_quill: ^11.5.0  # Rich text editor with formatting toolbar
   
   # Excel Export (for exam results)
   excel: ^4.0.3  # Create and read Excel files

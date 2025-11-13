@@ -1,0 +1,1044 @@
+import 'dart:ui';
+import 'package:flutter/material.dart';
+import 'package:just_audio/just_audio.dart';
+import 'package:share_plus/share_plus.dart';
+import '../../models/podcast/podcast.dart';
+import '../../services/podcast/podcast_service.dart';
+import '../../utils/logger.dart';
+
+class PodcastPlayerScreen extends StatefulWidget {
+  final String podcastId;
+
+  const PodcastPlayerScreen({super.key, required this.podcastId});
+
+  @override
+  State<PodcastPlayerScreen> createState() => _PodcastPlayerScreenState();
+}
+
+class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
+    with SingleTickerProviderStateMixin {
+  final PodcastService _podcastService = PodcastService();
+  final AudioPlayer _audioPlayer = AudioPlayer();
+
+  Podcast? _podcast;
+  bool _isLoading = true;
+  bool _isPlaying = false;
+  bool _isDownloaded = false;
+  double _playbackSpeed = 1.0;
+  Duration _currentPosition = Duration.zero;
+  Duration _totalDuration = Duration.zero;
+
+  late AnimationController _successAnimationController;
+  late Animation<double> _successAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+
+    _successAnimationController = AnimationController(
+      duration: const Duration(milliseconds: 1500),
+      vsync: this,
+    );
+
+    _successAnimation = CurvedAnimation(
+      parent: _successAnimationController,
+      curve: Curves.elasticOut,
+    );
+
+    _loadPodcast();
+    _setupAudioPlayer();
+  }
+
+  @override
+  void dispose() {
+    _audioPlayer.dispose();
+    _successAnimationController.dispose();
+    super.dispose();
+  }
+
+  void _setupAudioPlayer() {
+    // Listen to player state changes
+    _audioPlayer.playerStateStream.listen((state) {
+      if (mounted) {
+        setState(() {
+          _isPlaying = state.playing;
+        });
+      }
+    });
+
+    // Listen to position changes
+    _audioPlayer.positionStream.listen((position) {
+      if (mounted) {
+        setState(() {
+          _currentPosition = position;
+        });
+      }
+    });
+
+    // Listen to duration changes
+    _audioPlayer.durationStream.listen((duration) {
+      if (mounted && duration != null) {
+        setState(() {
+          _totalDuration = duration;
+        });
+      }
+    });
+
+    // Listen to playback completion
+    _audioPlayer.processingStateStream.listen((state) {
+      if (state == ProcessingState.completed && mounted) {
+        setState(() {
+          _isPlaying = false;
+          _currentPosition = Duration.zero;
+        });
+        _audioPlayer.seek(Duration.zero);
+        _audioPlayer.pause();
+      }
+    });
+  }
+
+  Future<void> _loadPodcast() async {
+    try {
+      // Listen to real-time updates
+      _podcastService.watchPodcast(widget.podcastId).listen((podcast) {
+        if (podcast != null && mounted) {
+          setState(() {
+            _podcast = podcast;
+            _isLoading = false;
+          });
+
+          // If completed and not loaded yet, load audio
+          if (podcast.isCompleted &&
+              podcast.audioUrl != null &&
+              _audioPlayer.duration == null) {
+            _loadAudio(podcast.audioUrl!);
+            _successAnimationController.forward();
+          }
+        }
+      });
+    } catch (e) {
+      Logger.error('Error loading podcast', null, e);
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error loading podcast: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _loadAudio(String audioUrl) async {
+    try {
+      Logger.info('Loading audio from: $audioUrl');
+      await _audioPlayer.setUrl(audioUrl);
+
+      if (_podcast != null) {
+        _podcastService.trackPodcastPlay(
+          _podcast!.id,
+          _podcast!.quality.name,
+          _podcast!.durationSeconds,
+        );
+      }
+    } catch (e) {
+      Logger.error('Error loading audio', null, e);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error loading audio: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _togglePlayPause() async {
+    try {
+      if (_isPlaying) {
+        await _audioPlayer.pause();
+      } else {
+        await _audioPlayer.play();
+      }
+    } catch (e) {
+      Logger.error('Error toggling playback', null, e);
+    }
+  }
+
+  Future<void> _seek(Duration position) async {
+    try {
+      await _audioPlayer.seek(position);
+    } catch (e) {
+      Logger.error('Error seeking', null, e);
+    }
+  }
+
+  Future<void> _changeSpeed(double speed) async {
+    try {
+      await _audioPlayer.setSpeed(speed);
+      setState(() => _playbackSpeed = speed);
+    } catch (e) {
+      Logger.error('Error changing speed', null, e);
+    }
+  }
+
+  Future<void> _downloadPodcast() async {
+    try {
+      setState(() => _isLoading = true);
+
+      await _podcastService.downloadPodcast(widget.podcastId);
+
+      setState(() {
+        _isDownloaded = true;
+        _isLoading = false;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 12),
+                Text('Podcast saved successfully!'),
+              ],
+            ),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error downloading podcast', null, e);
+      setState(() => _isLoading = false);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error downloading: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _sharePodcast() async {
+    try {
+      if (_podcast?.audioUrl != null) {
+        await Share.share(
+          'Check out this AI-generated podcast: ${_podcast!.title}\n\n${_podcast!.audioUrl}',
+          subject: _podcast!.title,
+        );
+
+        _podcastService.trackPodcastShare(_podcast!.id, 'share_dialog');
+      }
+    } catch (e) {
+      Logger.error('Error sharing podcast', null, e);
+    }
+  }
+
+  void _showSpeedDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1A237E).withValues(alpha: 0.95),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: const Text(
+          'Playback Speed',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((speed) {
+            return ListTile(
+              title: Text(
+                '${speed}x',
+                style: TextStyle(
+                  color: _playbackSpeed == speed
+                      ? const Color(0xFFE91E63)
+                      : Colors.white,
+                  fontWeight: _playbackSpeed == speed
+                      ? FontWeight.bold
+                      : FontWeight.normal,
+                ),
+              ),
+              trailing: _playbackSpeed == speed
+                  ? const Icon(Icons.check, color: Color(0xFFE91E63))
+                  : null,
+              onTap: () {
+                _changeSpeed(speed);
+                Navigator.pop(context);
+              },
+            );
+          }).toList(),
+        ),
+      ),
+    );
+  }
+
+  void _showTranscriptSheet() {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.7,
+        minChildSize: 0.5,
+        maxChildSize: 0.95,
+        builder: (context, scrollController) => Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xFF1A237E).withValues(alpha: 0.95),
+                const Color(0xFF4A148C).withValues(alpha: 0.95),
+              ],
+            ),
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: Column(
+            children: [
+              Container(
+                margin: const EdgeInsets.only(top: 12),
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    const Text(
+                      'Transcript',
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () {
+                        // Copy transcript
+                        final transcript = _podcast?.segments
+                            .map((s) => '${s.speaker}: ${s.text}')
+                            .join('\n\n');
+                        if (transcript != null) {
+                          // Copy to clipboard
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Transcript copied!'),
+                              duration: Duration(seconds: 2),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.copy, color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: ListView.builder(
+                  controller: scrollController,
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  itemCount: _podcast?.segments.length ?? 0,
+                  itemBuilder: (context, index) {
+                    final segment = _podcast!.segments[index];
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 60,
+                            padding: const EdgeInsets.symmetric(
+                              vertical: 4,
+                              horizontal: 8,
+                            ),
+                            decoration: BoxDecoration(
+                              color: segment.speaker == 'Alex'
+                                  ? const Color(0xFF3F51B5)
+                                  : const Color(0xFF7B1FA2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              segment.speaker,
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Text(
+                              segment.text,
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.9),
+                                fontSize: 14,
+                                height: 1.5,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              const Color(0xFF1A237E),
+              const Color(0xFF4A148C),
+              const Color(0xFF880E4F),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: _isLoading || _podcast == null
+              ? _buildLoadingState()
+              : _podcast!.isFailed
+                  ? _buildErrorState()
+                  : _podcast!.isProcessing
+                      ? _buildProcessingState()
+                      : _buildPlayerState(),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoadingState() {
+    return const Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          CircularProgressIndicator(color: Colors.white),
+          SizedBox(height: 24),
+          Text(
+            'Loading podcast...',
+            style: TextStyle(color: Colors.white, fontSize: 16),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 64,
+              color: Colors.red,
+            ),
+            const SizedBox(height: 24),
+            const Text(
+              'Generation Failed',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _podcast?.errorMessage ?? 'An unknown error occurred',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.7),
+                fontSize: 14,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(context),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.red,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 32,
+                  vertical: 16,
+                ),
+              ),
+              child: const Text('Go Back'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProcessingState() {
+    final progress = _podcast!.status.progressPercentage.toDouble();
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Stack(
+              alignment: Alignment.center,
+              children: [
+                SizedBox(
+                  width: 120,
+                  height: 120,
+                  child: CircularProgressIndicator(
+                    value: progress / 100,
+                    strokeWidth: 8,
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      _getProgressColor(progress),
+                    ),
+                  ),
+                ),
+                Text(
+                  '${progress.toInt()}%',
+                  style: const TextStyle(
+                    fontSize: 32,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 32),
+            Text(
+              _podcast!.status.displayName,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w500,
+                color: Colors.white,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'This may take a few minutes...',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.7),
+                fontSize: 14,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerState() {
+    return CustomScrollView(
+      slivers: [
+        // App Bar
+        SliverAppBar(
+          expandedHeight: 80,
+          floating: false,
+          pinned: true,
+          backgroundColor: Colors.transparent,
+          flexibleSpace: FlexibleSpaceBar(
+            title: Text(
+              'Podcast Player',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                shadows: [
+                  Shadow(
+                    color: Colors.black.withValues(alpha: 0.3),
+                    blurRadius: 8,
+                  ),
+                ],
+              ),
+            ),
+            centerTitle: true,
+          ),
+          leading: IconButton(
+            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            onPressed: () => Navigator.pop(context),
+          ),
+        ),
+
+        // Main content
+        SliverPadding(
+          padding: const EdgeInsets.all(16),
+          sliver: SliverList(
+            delegate: SliverChildListDelegate([
+              _buildPodcastInfoCard(),
+              const SizedBox(height: 24),
+              _buildAudioPlayer(),
+              const SizedBox(height: 24),
+              _buildActionButtons(),
+              const SizedBox(height: 32),
+            ]),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPodcastInfoCard() {
+    return ScaleTransition(
+      scale: _successAnimation,
+      child: _GlassmorphicCard(
+        child: Column(
+          children: [
+            // Success checkmark
+            Container(
+              width: 64,
+              height: 64,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: [Colors.green[400]!, Colors.green[700]!],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.green.withValues(alpha: 0.5),
+                    blurRadius: 20,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.check_circle,
+                size: 40,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Success message
+            const Text(
+              'Your Podcast is Ready!',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 8),
+
+            // Premium badge if applicable
+            if (_podcast!.quality == PodcastQuality.premium)
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [Colors.purple[400]!, Colors.pink[400]!],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.auto_awesome_rounded,
+                      size: 16,
+                      color: Colors.white,
+                    ),
+                    SizedBox(width: 6),
+                    Text(
+                      'Premium Quality',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+            const SizedBox(height: 16),
+            const Divider(color: Colors.white24),
+            const SizedBox(height: 16),
+
+            // Podcast title
+            Text(
+              _podcast!.title,
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.w600,
+                color: Colors.white,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+
+            // Metadata
+            Wrap(
+              spacing: 16,
+              runSpacing: 12,
+              alignment: WrapAlignment.center,
+              children: [
+                _buildMetadataChip(
+                  Icons.schedule,
+                  _podcast!.length.displayName,
+                ),
+                _buildMetadataChip(
+                  Icons.music_note,
+                  _podcast!.quality.provider,
+                ),
+                _buildMetadataChip(
+                  Icons.numbers,
+                  '${_podcast!.segmentCount} segments',
+                ),
+                _buildMetadataChip(
+                  Icons.access_time,
+                  _formatDate(_podcast!.createdAt),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildMetadataChip(IconData icon, String label) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: Colors.white70),
+          const SizedBox(width: 6),
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.9),
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAudioPlayer() {
+    return _GlassmorphicCard(
+      child: Column(
+        children: [
+          // Play/Pause button
+          GestureDetector(
+            onTap: _togglePlayPause,
+            child: Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: _podcast!.quality == PodcastQuality.premium
+                      ? [const Color(0xFF7B1FA2), const Color(0xFFE91E63)]
+                      : [const Color(0xFF3F51B5), const Color(0xFF1A237E)],
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: (_podcast!.quality == PodcastQuality.premium
+                            ? const Color(0xFFE91E63)
+                            : const Color(0xFF3F51B5))
+                        .withValues(alpha: 0.5),
+                    blurRadius: 20,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Icon(
+                _isPlaying ? Icons.pause : Icons.play_arrow,
+                size: 36,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+
+          // Progress bar
+          Column(
+            children: [
+              SliderTheme(
+                data: SliderThemeData(
+                  trackHeight: 4,
+                  thumbShape: const RoundSliderThumbShape(
+                    enabledThumbRadius: 8,
+                  ),
+                  overlayShape: const RoundSliderOverlayShape(
+                    overlayRadius: 16,
+                  ),
+                  activeTrackColor: _podcast!.quality == PodcastQuality.premium
+                      ? const Color(0xFFE91E63)
+                      : const Color(0xFF3F51B5),
+                  inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
+                  thumbColor: Colors.white,
+                  overlayColor: Colors.white.withValues(alpha: 0.2),
+                ),
+                child: Slider(
+                  value: _currentPosition.inSeconds.toDouble(),
+                  max: _totalDuration.inSeconds.toDouble() > 0
+                      ? _totalDuration.inSeconds.toDouble()
+                      : 1.0,
+                  onChanged: (value) {
+                    _seek(Duration(seconds: value.toInt()));
+                  },
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 8),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      _formatDuration(_currentPosition),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontSize: 12,
+                      ),
+                    ),
+                    Text(
+                      _formatDuration(_totalDuration),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+
+          // Control buttons
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildControlButton(
+                icon: Icons.speed,
+                label: '${_playbackSpeed}x',
+                onTap: _showSpeedDialog,
+              ),
+              _buildControlButton(
+                icon: Icons.replay_10,
+                label: '-10s',
+                onTap: () {
+                  final newPosition =
+                      _currentPosition - const Duration(seconds: 10);
+                  _seek(newPosition < Duration.zero
+                      ? Duration.zero
+                      : newPosition);
+                },
+              ),
+              _buildControlButton(
+                icon: Icons.forward_10,
+                label: '+10s',
+                onTap: () {
+                  final newPosition =
+                      _currentPosition + const Duration(seconds: 10);
+                  _seek(newPosition > _totalDuration
+                      ? _totalDuration
+                      : newPosition);
+                },
+              ),
+              _buildControlButton(
+                icon: Icons.subtitles,
+                label: 'Script',
+                onTap: _showTranscriptSheet,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildControlButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 12),
+        child: Column(
+          children: [
+            Icon(icon, color: Colors.white, size: 24),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.8),
+                fontSize: 11,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButtons() {
+    return Row(
+      children: [
+        Expanded(
+          child: _buildActionButton(
+            icon: _isDownloaded ? Icons.check_circle : Icons.download,
+            label: _isDownloaded ? 'Downloaded' : 'Download',
+            color: _isDownloaded ? Colors.green : const Color(0xFF4CAF50),
+            onTap: _isDownloaded ? null : _downloadPodcast,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildActionButton(
+            icon: Icons.share,
+            label: 'Share',
+            color: const Color(0xFF2196F3),
+            onTap: _sharePodcast,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required String label,
+    required Color color,
+    VoidCallback? onTap,
+  }) {
+    return ElevatedButton(
+      onPressed: onTap,
+      style: ElevatedButton.styleFrom(
+        padding: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        elevation: 8,
+      ),
+      child: Ink(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [color, color.withValues(alpha: 0.7)],
+          ),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Container(
+          height: 56,
+          alignment: Alignment.center,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(icon, color: Colors.white),
+              const SizedBox(width: 8),
+              Text(
+                label,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _getProgressColor(double progress) {
+    if (progress < 25) return Colors.blue;
+    if (progress < 50) return Colors.purple;
+    if (progress < 75) return Colors.pink;
+    return Colors.green;
+  }
+
+  String _formatDuration(Duration duration) {
+    final minutes = duration.inMinutes;
+    final seconds = duration.inSeconds % 60;
+    return '$minutes:${seconds.toString().padLeft(2, '0')}';
+  }
+
+  String _formatDate(DateTime date) {
+    final now = DateTime.now();
+    final diff = now.difference(date);
+
+    if (diff.inDays == 0) {
+      return 'Today at ${date.hour}:${date.minute.toString().padLeft(2, '0')}';
+    } else if (diff.inDays == 1) {
+      return 'Yesterday';
+    } else {
+      return '${diff.inDays} days ago';
+    }
+  }
+}
+
+class _GlassmorphicCard extends StatelessWidget {
+  final Widget child;
+
+  const _GlassmorphicCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.2),
+              width: 1.5,
+            ),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.1),
+                blurRadius: 20,
+                offset: const Offset(0, 10),
+              ),
+            ],
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+}

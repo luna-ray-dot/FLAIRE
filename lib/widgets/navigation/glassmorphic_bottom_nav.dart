@@ -70,13 +70,22 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 ),
                 _buildNavButton(
                   context,
+                  icon: Icons.mic_rounded,
+                  label: 'Podcast',
+                  route: AppRouter.podcastGeneratorRoute,
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFFE91E63), Color(0xFF9C27B0)],
+                  ),
+                  isCenter: true,
+                ),
+                _buildNavButton(
+                  context,
                   icon: Icons.psychology_rounded,
                   label: 'AI Tutor',
                   route: AppRouter.aiTutorMainRoute,
                   gradient: const LinearGradient(
                     colors: [Color(0xFF4facfe), Color(0xFF00f2fe)],
                   ),
-                  isCenter: true,
                 ),
                 _buildNavButton(
                   context,
