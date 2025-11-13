@@ -101,7 +101,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   int _wordCount = 0;
 
   // State for matching questions
-  Map<String, String> _matchingAnswers = {};
+  final Map<String, String> _matchingAnswers = {};
 
   @override
   void initState() {

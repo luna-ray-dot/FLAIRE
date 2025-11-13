@@ -401,8 +401,9 @@ class QuestionBankService {
       // Calculate statistics
       final totalBanks = banks.length;
       final totalQuestions =
-          banks.fold(0, (sum, bank) => sum + bank.questionCount);
-      final totalUsage = banks.fold(0, (sum, bank) => sum + bank.usageCount);
+          banks.fold(0, (total, bank) => total + bank.questionCount);
+      final totalUsage =
+          banks.fold(0, (total, bank) => total + bank.usageCount);
       final publicBanks = banks.where((bank) => bank.isPublic).length;
 
       // Category breakdown

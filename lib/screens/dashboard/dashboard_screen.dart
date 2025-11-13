@@ -351,6 +351,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             ),
                           ),
 
+                        // === AI COACH HUB (QUICK ACCESS) ===
+                        _buildAICoachCard(),
+
                         // === PRIORITY 1: XP DECAY WARNINGS (CRITICAL) ===
                         ..._buildXPDecayWarnings(),
 
@@ -394,6 +397,102 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // Floating Journal Button
         const FloatingJournalButton(),
       ],
+    );
+  }
+
+  // === AI COACH HUB ===
+  Widget _buildAICoachCard() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Card(
+        elevation: 8,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: InkWell(
+          onTap: () {
+            // Track navigation to AI Coach Hub
+            _analytics.logEvent(
+              eventName: 'dashboard_ai_coach_opened',
+              parameters: {
+                'source': 'dashboard_card',
+              },
+            );
+            AppRouter.pushNamed(context, AppRouter.aiCoachHubRoute);
+          },
+          borderRadius: BorderRadius.circular(20),
+          child: Container(
+            padding: const EdgeInsets.all(20),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  Colors.purple.shade600,
+                  Colors.blue.shade500,
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.purple.withValues(alpha: 0.3),
+                  blurRadius: 12,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Row(
+              children: [
+                // AI Coach Icon
+                Container(
+                  width: 60,
+                  height: 60,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
+                  ),
+                  child: const Icon(
+                    Icons.psychology,
+                    color: Colors.white,
+                    size: 32,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                // Text Content
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: const [
+                      Text(
+                        '🎯 AI Coach Hub',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 20,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      SizedBox(height: 4),
+                      Text(
+                        'Get personalized insights, interventions & study guidance',
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                // Arrow Icon
+                const Icon(
+                  Icons.arrow_forward_ios,
+                  color: Colors.white70,
+                  size: 20,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 

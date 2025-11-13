@@ -3,8 +3,7 @@ import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
-import 'proctoring_service.dart';
-import '../models/proctoring_setting.dart';
+import 'code_execution_service.dart';
 
 /// Service for grading exams and generating result reports
 ///
@@ -16,15 +15,15 @@ import '../models/proctoring_setting.dart';
 class ExamGradingService {
   final FirebaseFirestore _firestore;
   final ClaudeService _claudeService;
-  final ProctoringService _proctoringService;
+  final CodeExecutionService _codeExecutionService;
 
   ExamGradingService({
     FirebaseFirestore? firestore,
     required ClaudeService claudeService,
-    ProctoringService? proctoringService,
+    CodeExecutionService? codeExecutionService,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _claudeService = claudeService,
-        _proctoringService = proctoringService ?? ProctoringService();
+        _codeExecutionService = codeExecutionService ?? CodeExecutionService();
 
   /// Submit exam and grade it
   Future<Map<String, dynamic>> submitAndGradeExam({
@@ -36,25 +35,7 @@ class ExamGradingService {
     try {
       Logger.info('Grading exam $examId for user $userId');
 
-      // Step 1: Get proctoring session and penalties
-      final proctoringSession =
-          await _proctoringService.getSessionByExamAndUser(examId, userId);
-      final proctoringPenalty = proctoringSession?.totalPenaltyPoints ?? 0;
-      final violations = proctoringSession?.events ?? [];
-
-      Logger.info(
-          'Proctoring penalty: -$proctoringPenalty points (${violations.length} violations)');
-
-      // Step 2: Check for severe cheating (terminate exam)
-      if (proctoringSession?.shouldTerminate() ?? false) {
-        return await _handleSevereCheating(
-          userId: userId,
-          examId: examId,
-          session: proctoringSession!,
-        );
-      }
-
-      // Step 3: Check for suspicious activities
+      // Step 1: Check for cheating
       final cheatingDetected = suspiciousActivities.length >= 3;
 
       if (cheatingDetected) {
@@ -65,7 +46,7 @@ class ExamGradingService {
         );
       }
 
-      // Step 4: Get exam questions
+      // Step 2: Get exam questions
       final examDoc = await _firestore.collection('exams').doc(examId).get();
       if (!examDoc.exists) {
         throw Exception('Exam not found');
@@ -74,7 +55,7 @@ class ExamGradingService {
       final examData = examDoc.data()!;
       final questions = examData['questions'] as List<dynamic>;
 
-      // Step 5: Grade each question (with proctoring context)
+      // Step 3: Grade each question
       final gradingResults = <Map<String, dynamic>>[];
       int totalPoints = 0;
       int earnedPoints = 0;
@@ -93,17 +74,8 @@ class ExamGradingService {
         earnedPoints += result['pointsEarned'] as int;
       }
 
-      // Step 6: Apply proctoring penalty to final score
-      final earnedBeforePenalty = earnedPoints;
-      earnedPoints = (earnedPoints - proctoringPenalty).clamp(0, totalPoints);
-
-      Logger.info('Score before penalty: $earnedBeforePenalty/$totalPoints');
-      Logger.info(
-          'Score after penalty (-$proctoringPenalty): $earnedPoints/$totalPoints');
-
-      // Step 7: Calculate final score
-      final percentage =
-          totalPoints > 0 ? (earnedPoints / totalPoints * 100).round() : 0;
+      // Step 4: Calculate final score
+      final percentage = (earnedPoints / totalPoints * 100).round();
       final passingScore = (examData['passingScore'] as num?)?.toInt() ?? 70;
       final passed = percentage >= passingScore;
 
@@ -521,48 +493,22 @@ class ExamGradingService {
     List testCases,
     String programmingLanguage,
   ) async {
-    final results = <Map<String, dynamic>>[];
+    // Use the code execution service to run all test cases
+    final testCasesList =
+        testCases.map((tc) => tc as Map<String, dynamic>).toList();
+
+    final results = await _codeExecutionService.executeTestCases(
+      code: studentCode,
+      testCases: testCasesList,
+      language: programmingLanguage,
+      timeout: 10,
+    );
+
+    // Count passed tests
     int passedTests = 0;
-
-    for (var i = 0; i < testCases.length; i++) {
-      final testCase = testCases[i] as Map<String, dynamic>;
-      final input = testCase['input'] as String?;
-      final expectedOutput = testCase['expectedOutput'] as String;
-      final description =
-          testCase['description'] as String? ?? 'Test case ${i + 1}';
-
-      try {
-        // Execute the student code with the test input
-        final actualOutput = await _executeCode(
-          studentCode,
-          input ?? '',
-          programmingLanguage,
-        );
-
-        // Compare output (trim whitespace for comparison)
-        final passed = actualOutput.trim() == expectedOutput.trim();
-
-        if (passed) {
-          passedTests++;
-        }
-
-        results.add({
-          'testNumber': i + 1,
-          'description': description,
-          'input': input ?? 'None',
-          'expectedOutput': expectedOutput,
-          'actualOutput': actualOutput,
-          'passed': passed,
-        });
-      } catch (e) {
-        results.add({
-          'testNumber': i + 1,
-          'description': description,
-          'input': input ?? 'None',
-          'expectedOutput': expectedOutput,
-          'actualOutput': 'Error: $e',
-          'passed': false,
-        });
+    for (final result in results) {
+      if (result['passed'] == true) {
+        passedTests++;
       }
     }
 
@@ -571,35 +517,6 @@ class ExamGradingService {
       'totalTests': testCases.length,
       'details': results,
     };
-  }
-
-  /// Execute student code (placeholder for actual execution)
-  /// TODO: Implement secure sandbox execution for each language
-  Future<String> _executeCode(
-    String code,
-    String input,
-    String programmingLanguage,
-  ) async {
-    // For security reasons, actual code execution should be done in a secure sandbox
-    // This is a placeholder that returns a mock result
-    //
-    // In production, you would:
-    // 1. Use a secure container (Docker) to run untrusted code
-    // 2. Set resource limits (CPU, memory, time)
-    // 3. Validate code for dangerous operations
-    // 4. Use language-specific execution engines
-    //
-    // Example implementations:
-    // - Python: Use RestrictedPython or subprocess with timeout
-    // - Java: Compile and run in isolated JVM with SecurityManager
-    // - JavaScript: Use vm2 or isolated-vm in Node.js backend
-    // - C++: Compile with g++ and run with resource limits
-
-    throw UnimplementedError(
-      'Code execution is not yet implemented. '
-      'For security, this requires a sandboxed execution environment. '
-      'Currently falling back to AI evaluation.',
-    );
   }
 
   /// Build comprehensive feedback from test results and AI evaluation
@@ -922,54 +839,6 @@ class ExamGradingService {
   }
 
   /// Handle cheating detection
-  /// Handle severe cheating (immediate termination due to proctoring violations)
-  Future<Map<String, dynamic>> _handleSevereCheating({
-    required String userId,
-    required String examId,
-    required ProctoringSession session,
-  }) async {
-    Logger.warning(
-        'SEVERE cheating detected for user $userId on exam $examId - Total Penalty: ${session.totalPenaltyPoints} points');
-
-    // Create failed submission with proctoring details
-    final submissionId = 'submission_${DateTime.now().millisecondsSinceEpoch}';
-    await _firestore.collection('exam_submissions').doc(submissionId).set({
-      'submissionId': submissionId,
-      'userId': userId,
-      'examId': examId,
-      'submittedAt': FieldValue.serverTimestamp(),
-      'cheatingDetected': true,
-      'proctoringViolations': session.totalViolations,
-      'proctoringPenalty': session.totalPenaltyPoints,
-      'violationSummary': session.getViolationSummary(),
-      'percentage': 0,
-      'passed': false,
-      'status': 'terminated',
-      'xpPenalty': -100, // Severe XP reduction
-      'examRescheduled': true,
-      'terminationReason':
-          session.terminationReason ?? 'Severe proctoring violations',
-    });
-
-    // Severe XP reduction
-    await _firestore.collection('users').doc(userId).update({
-      'xp': FieldValue.increment(-100),
-    });
-
-    return {
-      'success': false,
-      'cheatingDetected': true,
-      'severeCheating': true,
-      'submissionId': submissionId,
-      'message':
-          'Exam terminated due to severe proctoring violations. Total penalty: ${session.totalPenaltyPoints} points. XP reduced by 100.',
-      'xpPenalty': -100,
-      'proctoringPenalty': session.totalPenaltyPoints,
-      'violations': session.totalViolations,
-      'violationSummary': session.getViolationSummary(),
-    };
-  }
-
   Future<Map<String, dynamic>> _handleCheating({
     required String userId,
     required String examId,

@@ -109,6 +109,7 @@ import '../screens/features/all_features_menu_screen.dart';
 import '../screens/reports/report_history_screen.dart';
 import '../screens/reports/report_generation_screen.dart';
 import '../screens/reports/report_preview_screen.dart';
+import '../screens/ai_coach/ai_coach_hub_screen.dart';
 import '../models/analytics/performance_report.dart';
 
 /// Main app router for navigation management
@@ -257,6 +258,9 @@ class AppRouter {
   static const String reportHistoryRoute = '/reports/history';
   static const String reportGenerationRoute = '/reports/generate';
   static const String reportPreviewRoute = '/reports/preview';
+
+  // AI Coach Routes (Day 14)
+  static const String aiCoachHubRoute = '/ai-coach/hub';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -1028,6 +1032,12 @@ class AppRouter {
         final report = settings.arguments as PerformanceReport;
         return MaterialPageRoute(
           builder: (_) => ReportPreviewScreen(report: report),
+          settings: settings,
+        );
+
+      case aiCoachHubRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AICoachHubScreen(),
           settings: settings,
         );
 
