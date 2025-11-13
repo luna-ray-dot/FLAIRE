@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_math_fork/flutter_math.dart';
+import 'package:flutter_highlight/flutter_highlight.dart';
+import 'package:flutter_highlight/themes/vs2015.dart'; // VS Code dark theme
 
 class UniversalQuestionFlashcard extends StatefulWidget {
   const UniversalQuestionFlashcard({
@@ -950,6 +953,57 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           ],
         ),
         const SizedBox(height: 12),
+        // Display starter code with syntax highlighting if provided
+        if (widget.starterCode != null && widget.starterCode!.isNotEmpty) ...[
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF1E1E1E), // VS Code dark theme color
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: Colors.blue.withValues(alpha: 0.5),
+                width: 2,
+              ),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(
+                      Icons.lightbulb_outline,
+                      color: Colors.amber.shade300,
+                      size: 16,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Starter Code:',
+                      style: TextStyle(
+                        color: Colors.amber.shade300,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                // Syntax highlighted starter code
+                HighlightView(
+                  widget.starterCode!,
+                  language: _getHighlightLanguage(widget.programmingLanguage),
+                  theme: vs2015Theme,
+                  padding: const EdgeInsets.all(8),
+                  textStyle: const TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 14,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+        // Student code editor
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
@@ -962,6 +1016,17 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              Text(
+                widget.starterCode != null
+                    ? 'Your Solution:'
+                    : 'Write Your Code:',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.9),
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 8),
               // Line numbers and code editor
               Container(
                 constraints:
@@ -976,7 +1041,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                     fontFamily: 'monospace',
                   ),
                   decoration: InputDecoration(
-                    hintText: widget.starterCode ?? '# Write your code here...',
+                    hintText: '// Write your code here...\n\n\n',
                     hintStyle: TextStyle(
                       color: Colors.grey.shade600,
                     ),
@@ -1034,28 +1099,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
                 color: Colors.white.withValues(alpha: 0.3),
               ),
             ),
-            child: Column(
-              children: [
-                Text(
-                  widget.latexFormula!,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 18,
-                    fontFamily: 'monospace',
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  '(LaTeX rendering will be available with flutter_math_fork)',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
-                    fontSize: 11,
-                    fontStyle: FontStyle.italic,
-                  ),
-                ),
-              ],
-            ),
+            child: _buildLatexFormula(widget.latexFormula!),
           ),
           const SizedBox(height: 16),
         ],
@@ -1153,6 +1197,78 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
         ),
       ],
     );
+  }
+
+  /// Helper method to build LaTeX formula with error handling
+  Widget _buildLatexFormula(String latex) {
+    try {
+      return Math.tex(
+        latex,
+        textStyle: const TextStyle(
+          color: Colors.white,
+          fontSize: 20,
+        ),
+        mathStyle: MathStyle.display,
+      );
+    } catch (e) {
+      // Fallback to monospace display if LaTeX parsing fails
+      return Column(
+        children: [
+          Text(
+            latex,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 18,
+              fontFamily: 'monospace',
+            ),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 8),
+          Text(
+            '⚠️ Invalid LaTeX syntax - showing raw formula',
+            style: TextStyle(
+              color: Colors.orange.withValues(alpha: 0.8),
+              fontSize: 11,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      );
+    }
+  }
+
+  /// Helper method to map programming language to highlight.js language name
+  String _getHighlightLanguage(String? programmingLanguage) {
+    if (programmingLanguage == null) return 'python';
+
+    final language = programmingLanguage.toLowerCase();
+
+    // Map common language names to highlight.js names
+    final languageMap = {
+      'python': 'python',
+      'java': 'java',
+      'javascript': 'javascript',
+      'js': 'javascript',
+      'typescript': 'typescript',
+      'ts': 'typescript',
+      'c': 'c',
+      'c++': 'cpp',
+      'cpp': 'cpp',
+      'c#': 'csharp',
+      'csharp': 'csharp',
+      'ruby': 'ruby',
+      'go': 'go',
+      'rust': 'rust',
+      'swift': 'swift',
+      'kotlin': 'kotlin',
+      'php': 'php',
+      'html': 'xml',
+      'css': 'css',
+      'sql': 'sql',
+      'dart': 'dart',
+    };
+
+    return languageMap[language] ?? 'python';
   }
 
   /// Matching question with drag-drop placeholder

@@ -107,6 +107,7 @@ dependencies:
   
   # LaTeX & Math Rendering
   flutter_math_fork: ^0.7.2  # Beautiful LaTeX rendering for mathematical equations
+  math_expressions: ^2.4.0  # Parse and evaluate mathematical expressions
   
   # Code Syntax Highlighting
   flutter_highlight: ^0.7.0  # Syntax highlighting widget

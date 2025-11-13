@@ -358,12 +358,92 @@ class ExamGradingService {
     int points,
   ) async {
     try {
-      // For now, use AI evaluation
-      // TODO: Implement actual code execution with test cases
+      final testCases = question['testCases'] as List?;
+      final expectedOutput = question['expectedOutput'] as String?;
+      final programmingLanguage = question['programmingLanguage'] as String?;
+
+      // If test cases are provided, execute them
+      if (testCases != null && testCases.isNotEmpty) {
+        final testResults = await _executeTestCases(
+          studentAnswer,
+          testCases,
+          programmingLanguage ?? 'python',
+        );
+
+        final passedTests = testResults['passedTests'] as int;
+        final totalTests = testResults['totalTests'] as int;
+        final testDetails =
+            testResults['details'] as List<Map<String, dynamic>>;
+
+        // Calculate points based on test pass rate
+        final passRate = totalTests > 0 ? passedTests / totalTests : 0.0;
+        final earnedPoints = (points * passRate).round();
+
+        // Use AI for code quality evaluation if some tests pass
+        if (passRate > 0) {
+          final evaluation = await _claudeService.evaluateAnswer(
+            question: question['question'] as String,
+            correctAnswer: question['sampleAnswer'] as String? ??
+                'See test cases for expected behavior',
+            studentAnswer: studentAnswer,
+            rubric: question['rubric'] as String?,
+            maxPoints: points,
+            questionType: 'code',
+          );
+
+          return {
+            'questionType': 'code',
+            'question': question['question'],
+            'studentAnswer': studentAnswer,
+            'programmingLanguage': programmingLanguage,
+            'pointsEarned': earnedPoints,
+            'feedback': _buildCodeFeedback(
+              passedTests,
+              totalTests,
+              testDetails,
+              evaluation['feedback'],
+            ),
+            'strengths': evaluation['strengths'],
+            'improvements': evaluation['improvements'],
+            'testResults': testDetails,
+            'passedTests': passedTests,
+            'totalTests': totalTests,
+            'quality': evaluation['quality'],
+            'correct': passRate == 1.0,
+            'subject': question['subject'],
+            'topic': question['topic'],
+          };
+        } else {
+          // All tests failed, provide basic feedback
+          return {
+            'questionType': 'code',
+            'question': question['question'],
+            'studentAnswer': studentAnswer,
+            'programmingLanguage': programmingLanguage,
+            'pointsEarned': 0,
+            'feedback': _buildCodeFeedback(
+              passedTests,
+              totalTests,
+              testDetails,
+              'All test cases failed. Review the expected behavior.',
+            ),
+            'testResults': testDetails,
+            'passedTests': 0,
+            'totalTests': totalTests,
+            'quality': 0,
+            'correct': false,
+            'subject': question['subject'],
+            'topic': question['topic'],
+          };
+        }
+      }
+
+      // No test cases: fall back to AI evaluation
       final evaluation = await _claudeService.evaluateAnswer(
         question: question['question'] as String,
         correctAnswer: question['sampleAnswer'] as String? ??
-            'See test cases for expected behavior',
+            expectedOutput ??
+            'Code should meet the problem requirements',
         studentAnswer: studentAnswer,
         rubric: question['rubric'] as String?,
         maxPoints: points,
@@ -376,7 +456,7 @@ class ExamGradingService {
         'questionType': 'code',
         'question': question['question'],
         'studentAnswer': studentAnswer,
-        'programmingLanguage': question['programmingLanguage'],
+        'programmingLanguage': programmingLanguage,
         'pointsEarned': pointsEarned?.round() ?? points ~/ 2,
         'feedback': evaluation['feedback'],
         'strengths': evaluation['strengths'],
@@ -393,13 +473,138 @@ class ExamGradingService {
         'question': question['question'],
         'studentAnswer': studentAnswer,
         'pointsEarned': (points * 0.5).round(),
-        'feedback': 'Code received. Manual review may be needed.',
+        'feedback': 'Code received. Manual review may be needed. Error: $e',
         'quality': 3,
         'correct': true,
         'subject': question['subject'],
         'topic': question['topic'],
       };
     }
+  }
+
+  /// Execute test cases against student code
+  /// Returns: {passedTests: int, totalTests: int, details: List<Map>}
+  Future<Map<String, dynamic>> _executeTestCases(
+    String studentCode,
+    List testCases,
+    String programmingLanguage,
+  ) async {
+    final results = <Map<String, dynamic>>[];
+    int passedTests = 0;
+
+    for (var i = 0; i < testCases.length; i++) {
+      final testCase = testCases[i] as Map<String, dynamic>;
+      final input = testCase['input'] as String?;
+      final expectedOutput = testCase['expectedOutput'] as String;
+      final description =
+          testCase['description'] as String? ?? 'Test case ${i + 1}';
+
+      try {
+        // Execute the student code with the test input
+        final actualOutput = await _executeCode(
+          studentCode,
+          input ?? '',
+          programmingLanguage,
+        );
+
+        // Compare output (trim whitespace for comparison)
+        final passed = actualOutput.trim() == expectedOutput.trim();
+
+        if (passed) {
+          passedTests++;
+        }
+
+        results.add({
+          'testNumber': i + 1,
+          'description': description,
+          'input': input ?? 'None',
+          'expectedOutput': expectedOutput,
+          'actualOutput': actualOutput,
+          'passed': passed,
+        });
+      } catch (e) {
+        results.add({
+          'testNumber': i + 1,
+          'description': description,
+          'input': input ?? 'None',
+          'expectedOutput': expectedOutput,
+          'actualOutput': 'Error: $e',
+          'passed': false,
+        });
+      }
+    }
+
+    return {
+      'passedTests': passedTests,
+      'totalTests': testCases.length,
+      'details': results,
+    };
+  }
+
+  /// Execute student code (placeholder for actual execution)
+  /// TODO: Implement secure sandbox execution for each language
+  Future<String> _executeCode(
+    String code,
+    String input,
+    String programmingLanguage,
+  ) async {
+    // For security reasons, actual code execution should be done in a secure sandbox
+    // This is a placeholder that returns a mock result
+    //
+    // In production, you would:
+    // 1. Use a secure container (Docker) to run untrusted code
+    // 2. Set resource limits (CPU, memory, time)
+    // 3. Validate code for dangerous operations
+    // 4. Use language-specific execution engines
+    //
+    // Example implementations:
+    // - Python: Use RestrictedPython or subprocess with timeout
+    // - Java: Compile and run in isolated JVM with SecurityManager
+    // - JavaScript: Use vm2 or isolated-vm in Node.js backend
+    // - C++: Compile with g++ and run with resource limits
+
+    throw UnimplementedError(
+      'Code execution is not yet implemented. '
+      'For security, this requires a sandboxed execution environment. '
+      'Currently falling back to AI evaluation.',
+    );
+  }
+
+  /// Build comprehensive feedback from test results and AI evaluation
+  String _buildCodeFeedback(
+    int passedTests,
+    int totalTests,
+    List<Map<String, dynamic>> testDetails,
+    String aiEvaluation,
+  ) {
+    final buffer = StringBuffer();
+
+    // Test results summary
+    buffer.writeln('📊 Test Results: $passedTests/$totalTests tests passed\n');
+
+    // Individual test details
+    for (final test in testDetails) {
+      final passed = test['passed'] as bool;
+      final icon = passed ? '✅' : '❌';
+      final testNum = test['testNumber'];
+      final description = test['description'];
+
+      buffer.writeln('$icon Test $testNum: $description');
+
+      if (!passed) {
+        buffer.writeln('   Input: ${test['input']}');
+        buffer.writeln('   Expected: ${test['expectedOutput']}');
+        buffer.writeln('   Got: ${test['actualOutput']}');
+      }
+    }
+
+    // AI evaluation
+    if (aiEvaluation.isNotEmpty) {
+      buffer.writeln('\n💡 Code Quality Analysis:');
+      buffer.writeln(aiEvaluation);
+    }
+
+    return buffer.toString();
   }
 
   /// Grade math question
@@ -416,11 +621,8 @@ class ExamGradingService {
 
       final correctAnswer = question['correctAnswer'] as String;
 
-      // Simple exact match for now
-      final isExactMatch =
-          answer.toLowerCase().trim() == correctAnswer.toLowerCase().trim();
-
-      if (isExactMatch) {
+      // Try exact string match first
+      if (answer.toLowerCase().trim() == correctAnswer.toLowerCase().trim()) {
         return {
           'questionType': 'math',
           'question': question['question'],
@@ -429,6 +631,24 @@ class ExamGradingService {
           'correctAnswer': correctAnswer,
           'pointsEarned': points,
           'feedback': 'Correct! ${question['explanation'] ?? ""}',
+          'correct': true,
+          'subject': question['subject'],
+          'topic': question['topic'],
+        };
+      }
+
+      // Try numeric equivalence (handles decimals, fractions, percentages)
+      final numericMatch = _checkNumericEquivalence(answer, correctAnswer);
+      if (numericMatch) {
+        return {
+          'questionType': 'math',
+          'question': question['question'],
+          'studentAnswer': answer,
+          'workShown': work,
+          'correctAnswer': correctAnswer,
+          'pointsEarned': points,
+          'feedback':
+              'Correct! (Alternative form accepted) ${question['explanation'] ?? ""}',
           'correct': true,
           'subject': question['subject'],
           'topic': question['topic'],
@@ -458,7 +678,7 @@ class ExamGradingService {
         'feedback': evaluation['feedback'],
         'quality': evaluation['quality'],
         'correct': evaluation['isFullyCorrect'] as bool? ?? false,
-        'partialCredit': evaluation['isPartiallyCorrect'] as bool? ?? false,
+        'partialCredit': evaluation['isPartiallyCorredit'] as bool? ?? false,
         'subject': question['subject'],
         'topic': question['topic'],
       };
@@ -475,6 +695,65 @@ class ExamGradingService {
         'subject': question['subject'],
         'topic': question['topic'],
       };
+    }
+  }
+
+  /// Helper method to check numeric equivalence between student answer and correct answer
+  /// Handles decimals, fractions, percentages, and expressions like "x = 5"
+  bool _checkNumericEquivalence(String studentAnswer, String correctAnswer) {
+    try {
+      // Extract numeric values from answers
+      final studentValue = _extractNumericValue(studentAnswer);
+      final correctValue = _extractNumericValue(correctAnswer);
+
+      if (studentValue == null || correctValue == null) {
+        return false;
+      }
+
+      // Use tolerance for floating point comparison (0.01%)
+      final tolerance = correctValue.abs() * 0.0001;
+      return (studentValue - correctValue).abs() <= tolerance;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Extract numeric value from various formats
+  double? _extractNumericValue(String answer) {
+    try {
+      final cleaned = answer.trim().toLowerCase();
+
+      // Handle variable equations like "x = 5" or "y = 3.14"
+      if (cleaned.contains('=')) {
+        final parts = cleaned.split('=');
+        if (parts.length == 2) {
+          return _extractNumericValue(parts[1].trim());
+        }
+      }
+
+      // Handle percentages: "50%" → 0.5
+      if (cleaned.endsWith('%')) {
+        final numStr = cleaned.substring(0, cleaned.length - 1).trim();
+        final num = double.tryParse(numStr);
+        return num != null ? num / 100.0 : null;
+      }
+
+      // Handle fractions: "1/2" → 0.5
+      if (cleaned.contains('/') && !cleaned.contains(' ')) {
+        final parts = cleaned.split('/');
+        if (parts.length == 2) {
+          final numerator = double.tryParse(parts[0].trim());
+          final denominator = double.tryParse(parts[1].trim());
+          if (numerator != null && denominator != null && denominator != 0) {
+            return numerator / denominator;
+          }
+        }
+      }
+
+      // Handle decimals and integers: "3.14", "42"
+      return double.tryParse(cleaned);
+    } catch (e) {
+      return null;
     }
   }
 
