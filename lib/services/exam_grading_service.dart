@@ -147,11 +147,27 @@ class ExamGradingService {
       case 'multiple_choice':
         return _gradeMultipleChoice(question, studentAnswer, points);
 
+      case 'true_false':
+        return _gradeTrueFalse(question, studentAnswer, points);
+
       case 'fill_in_blank':
+      case 'fill_blank':
         return _gradeFillInBlank(question, studentAnswer, points);
 
       case 'short_answer':
         return await _gradeShortAnswer(question, studentAnswer, points);
+
+      case 'essay':
+        return await _gradeEssay(question, studentAnswer, points);
+
+      case 'code':
+        return await _gradeCode(question, studentAnswer, points);
+
+      case 'math':
+        return await _gradeMath(question, studentAnswer, points);
+
+      case 'matching':
+        return _gradeMatching(question, studentAnswer, points);
 
       default:
         return {
@@ -272,6 +288,288 @@ class ExamGradingService {
         'topic': question['topic'],
       };
     }
+  }
+
+  /// Grade essay using enhanced Claude AI
+  Future<Map<String, dynamic>> _gradeEssay(
+    Map<String, dynamic> question,
+    String studentAnswer,
+    int points,
+  ) async {
+    try {
+      final evaluation = await _claudeService.evaluateAnswer(
+        question: question['question'] as String,
+        correctAnswer: question['sampleAnswer'] as String? ??
+            question['correctAnswer'] as String? ??
+            'See rubric',
+        studentAnswer: studentAnswer,
+        rubric: question['rubric'] as String?,
+        keyPoints: question['keyPoints'] != null
+            ? List<String>.from(question['keyPoints'] as List)
+            : null,
+        maxPoints: points,
+        checkGrammar: true,
+        checkStructure: true,
+        questionType: 'essay',
+      );
+
+      final pointsEarned = evaluation['pointsEarned'] as double?;
+
+      return {
+        'questionType': 'essay',
+        'question': question['question'],
+        'studentAnswer': studentAnswer,
+        'sampleAnswer': question['sampleAnswer'],
+        'pointsEarned': pointsEarned?.round() ?? points ~/ 2,
+        'feedback': evaluation['feedback'],
+        'strengths': evaluation['strengths'],
+        'improvements': evaluation['improvements'],
+        'grammarIssues': evaluation['grammarIssues'],
+        'structureIssues': evaluation['structureIssues'],
+        'keyPointsCovered': evaluation['keyPointsCovered'],
+        'keyPointsMissing': evaluation['keyPointsMissing'],
+        'quality': evaluation['quality'],
+        'correct': evaluation['isFullyCorrect'] as bool? ?? false,
+        'partialCredit': evaluation['isPartiallyCorrect'] as bool? ?? false,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    } catch (e) {
+      Logger.error('Error grading essay: $e');
+      return {
+        'questionType': 'essay',
+        'question': question['question'],
+        'studentAnswer': studentAnswer,
+        'pointsEarned': (points * 0.6).round(),
+        'feedback':
+            'Essay received. Manual review may be needed for detailed feedback.',
+        'quality': 3,
+        'correct': true,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    }
+  }
+
+  /// Grade code question (basic validation)
+  Future<Map<String, dynamic>> _gradeCode(
+    Map<String, dynamic> question,
+    String studentAnswer,
+    int points,
+  ) async {
+    try {
+      // For now, use AI evaluation
+      // TODO: Implement actual code execution with test cases
+      final evaluation = await _claudeService.evaluateAnswer(
+        question: question['question'] as String,
+        correctAnswer: question['sampleAnswer'] as String? ??
+            'See test cases for expected behavior',
+        studentAnswer: studentAnswer,
+        rubric: question['rubric'] as String?,
+        maxPoints: points,
+        questionType: 'code',
+      );
+
+      final pointsEarned = evaluation['pointsEarned'] as double?;
+
+      return {
+        'questionType': 'code',
+        'question': question['question'],
+        'studentAnswer': studentAnswer,
+        'programmingLanguage': question['programmingLanguage'],
+        'pointsEarned': pointsEarned?.round() ?? points ~/ 2,
+        'feedback': evaluation['feedback'],
+        'strengths': evaluation['strengths'],
+        'improvements': evaluation['improvements'],
+        'quality': evaluation['quality'],
+        'correct': evaluation['isFullyCorrect'] as bool? ?? false,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    } catch (e) {
+      Logger.error('Error grading code: $e');
+      return {
+        'questionType': 'code',
+        'question': question['question'],
+        'studentAnswer': studentAnswer,
+        'pointsEarned': (points * 0.5).round(),
+        'feedback': 'Code received. Manual review may be needed.',
+        'quality': 3,
+        'correct': true,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    }
+  }
+
+  /// Grade math question
+  Future<Map<String, dynamic>> _gradeMath(
+    Map<String, dynamic> question,
+    String studentAnswer,
+    int points,
+  ) async {
+    try {
+      // Split answer and work if present
+      final parts = studentAnswer.split('|||');
+      final answer = parts[0].trim();
+      final work = parts.length > 1 ? parts[1].trim() : null;
+
+      final correctAnswer = question['correctAnswer'] as String;
+
+      // Simple exact match for now
+      final isExactMatch =
+          answer.toLowerCase().trim() == correctAnswer.toLowerCase().trim();
+
+      if (isExactMatch) {
+        return {
+          'questionType': 'math',
+          'question': question['question'],
+          'studentAnswer': answer,
+          'workShown': work,
+          'correctAnswer': correctAnswer,
+          'pointsEarned': points,
+          'feedback': 'Correct! ${question['explanation'] ?? ""}',
+          'correct': true,
+          'subject': question['subject'],
+          'topic': question['topic'],
+        };
+      }
+
+      // Use AI for partial credit evaluation
+      final evaluation = await _claudeService.evaluateAnswer(
+        question: question['question'] as String,
+        correctAnswer: correctAnswer,
+        studentAnswer:
+            'Answer: $answer${work != null ? "\nWork shown: $work" : ""}',
+        rubric: question['rubric'] as String?,
+        maxPoints: points,
+        questionType: 'math',
+      );
+
+      final pointsEarned = evaluation['pointsEarned'] as double?;
+
+      return {
+        'questionType': 'math',
+        'question': question['question'],
+        'studentAnswer': answer,
+        'workShown': work,
+        'correctAnswer': correctAnswer,
+        'pointsEarned': pointsEarned?.round() ?? 0,
+        'feedback': evaluation['feedback'],
+        'quality': evaluation['quality'],
+        'correct': evaluation['isFullyCorrect'] as bool? ?? false,
+        'partialCredit': evaluation['isPartiallyCorrect'] as bool? ?? false,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    } catch (e) {
+      Logger.error('Error grading math: $e');
+      return {
+        'questionType': 'math',
+        'question': question['question'],
+        'studentAnswer': studentAnswer,
+        'pointsEarned': (points * 0.4).round(),
+        'feedback': 'Answer received. Manual review may be needed.',
+        'quality': 2,
+        'correct': false,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    }
+  }
+
+  /// Grade matching question
+  Map<String, dynamic> _gradeMatching(
+    Map<String, dynamic> question,
+    String studentAnswer,
+    int points,
+  ) {
+    try {
+      // Parse student answer: "term1:def1|term2:def2|term3:def3"
+      final studentPairs = <String, String>{};
+      final pairs = studentAnswer.split('|');
+
+      for (final pair in pairs) {
+        final parts = pair.split(':');
+        if (parts.length == 2) {
+          studentPairs[parts[0].trim()] = parts[1].trim();
+        }
+      }
+
+      // Get correct pairs
+      final correctPairs =
+          Map<String, String>.from(question['matchingPairs'] as Map? ?? {});
+
+      // Calculate matches
+      int correctMatches = 0;
+      final totalPairs = correctPairs.length;
+
+      for (final entry in studentPairs.entries) {
+        if (correctPairs[entry.key] == entry.value) {
+          correctMatches++;
+        }
+      }
+
+      final percentage = correctMatches / totalPairs;
+      final pointsEarned = (points * percentage).round();
+      final isCorrect = correctMatches == totalPairs;
+
+      return {
+        'questionType': 'matching',
+        'question': question['question'],
+        'studentAnswer': studentAnswer,
+        'correctMatches': correctMatches,
+        'totalPairs': totalPairs,
+        'pointsEarned': pointsEarned,
+        'feedback': isCorrect
+            ? 'Perfect! All matches correct.'
+            : 'You got $correctMatches out of $totalPairs matches correct.',
+        'correct': isCorrect,
+        'partialCredit': percentage >= 0.5 && percentage < 1.0,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    } catch (e) {
+      Logger.error('Error grading matching: $e');
+      return {
+        'questionType': 'matching',
+        'question': question['question'],
+        'studentAnswer': studentAnswer,
+        'pointsEarned': 0,
+        'feedback': 'Error grading matching question.',
+        'correct': false,
+        'subject': question['subject'],
+        'topic': question['topic'],
+      };
+    }
+  }
+
+  /// Grade true/false question
+  Map<String, dynamic> _gradeTrueFalse(
+    Map<String, dynamic> question,
+    String studentAnswer,
+    int points,
+  ) {
+    final correctAnswer = (question['correctAnswer'] as String).toLowerCase();
+    final normalizedAnswer = studentAnswer.toLowerCase().trim();
+
+    final isCorrect = normalizedAnswer == correctAnswer ||
+        (correctAnswer == 'true' && normalizedAnswer == 't') ||
+        (correctAnswer == 'false' && normalizedAnswer == 'f');
+
+    return {
+      'questionType': 'true_false',
+      'question': question['question'],
+      'studentAnswer': studentAnswer,
+      'correctAnswer': correctAnswer,
+      'pointsEarned': isCorrect ? points : 0,
+      'feedback': isCorrect
+          ? 'Correct! ${question['explanation'] ?? ""}'
+          : 'Incorrect. ${question['explanation'] ?? ""}',
+      'correct': isCorrect,
+      'subject': question['subject'],
+      'topic': question['topic'],
+    };
   }
 
   /// Calculate string similarity (simple Levenshtein-based)

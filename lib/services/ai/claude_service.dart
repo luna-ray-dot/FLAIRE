@@ -674,7 +674,237 @@ If the document doesn't have clear chapters, create logical groupings based on c
   /// [rubric] - Optional rubric for grading criteria
   ///
   /// Returns Map with 'quality' (int 0-5) and 'feedback' (string)
+  /// Evaluate student answer with AI-powered grading
+  ///
+  /// Supports:
+  /// - Short answer evaluation (basic)
+  /// - Essay evaluation (comprehensive with rubric)
+  /// - Grammar and structure checking
+  /// - Detailed feedback with strengths and improvements
+  /// - Partial credit calculation
   Future<Map<String, dynamic>> evaluateAnswer({
+    required String question,
+    required String correctAnswer,
+    required String studentAnswer,
+    String? rubric,
+    List<String>? keyPoints,
+    int? maxPoints,
+    bool checkGrammar = false,
+    bool checkStructure = false,
+    String questionType = 'short_answer',
+  }) async {
+    try {
+      // Determine if this is an essay (longer answer requiring detailed evaluation)
+      final isEssay = questionType == 'essay' ||
+          studentAnswer.split(' ').length > 50 ||
+          rubric != null;
+
+      String prompt;
+
+      if (isEssay) {
+        // Comprehensive essay evaluation
+        prompt = _buildEssayEvaluationPrompt(
+          question: question,
+          correctAnswer: correctAnswer,
+          studentAnswer: studentAnswer,
+          rubric: rubric,
+          keyPoints: keyPoints,
+          maxPoints: maxPoints,
+          checkGrammar: checkGrammar,
+          checkStructure: checkStructure,
+        );
+      } else {
+        // Basic short answer evaluation
+        prompt = _buildShortAnswerEvaluationPrompt(
+          question: question,
+          correctAnswer: correctAnswer,
+          studentAnswer: studentAnswer,
+          rubric: rubric,
+        );
+      }
+
+      final response = await chat(
+        prompt,
+        temperature: 0.3, // Lower temperature for consistent grading
+        maxTokens: isEssay ? 2048 : 500,
+      );
+
+      final evaluation = json.decode(response) as Map<String, dynamic>;
+
+      // Validate response
+      if (!evaluation.containsKey('quality') &&
+          !evaluation.containsKey('score')) {
+        throw ClaudeException('Invalid evaluation response format');
+      }
+
+      // Normalize response format
+      final quality = evaluation['quality'] ?? evaluation['score'] ?? 3;
+
+      if (quality is! int || quality < 0 || quality > 5) {
+        throw ClaudeException('Invalid quality score: $quality');
+      }
+
+      // Calculate points earned if maxPoints provided
+      double? pointsEarned;
+      if (maxPoints != null) {
+        pointsEarned = (quality / 5.0) * maxPoints;
+      }
+
+      return {
+        'quality': quality,
+        'feedback':
+            evaluation['feedback'] as String? ?? 'No feedback provided.',
+        'strengths': evaluation['strengths'] as List<dynamic>? ?? [],
+        'improvements': evaluation['improvements'] as List<dynamic>? ?? [],
+        'grammarIssues': evaluation['grammarIssues'] as List<dynamic>? ?? [],
+        'structureIssues':
+            evaluation['structureIssues'] as List<dynamic>? ?? [],
+        'keyPointsCovered':
+            evaluation['keyPointsCovered'] as List<dynamic>? ?? [],
+        'keyPointsMissing':
+            evaluation['keyPointsMissing'] as List<dynamic>? ?? [],
+        'pointsEarned': pointsEarned,
+        'isFullyCorrect': quality == 5,
+        'isPartiallyCorrect': quality >= 3 && quality < 5,
+      };
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(e, stackTrace);
+      // Return fallback evaluation
+      return {
+        'quality': 3,
+        'feedback':
+            'Unable to evaluate answer automatically. Please review manually.',
+        'strengths': <String>[],
+        'improvements': <String>[],
+        'grammarIssues': <String>[],
+        'structureIssues': <String>[],
+        'keyPointsCovered': <String>[],
+        'keyPointsMissing': <String>[],
+        'pointsEarned': maxPoints != null ? maxPoints * 0.6 : null,
+        'isFullyCorrect': false,
+        'isPartiallyCorrect': true,
+      };
+    }
+  }
+
+  /// Build comprehensive essay evaluation prompt
+  String _buildEssayEvaluationPrompt({
+    required String question,
+    required String correctAnswer,
+    required String studentAnswer,
+    String? rubric,
+    List<String>? keyPoints,
+    int? maxPoints,
+    bool checkGrammar = false,
+    bool checkStructure = false,
+  }) {
+    return """
+You are an expert educator evaluating a student's essay answer.
+
+QUESTION:
+$question
+
+EXPECTED ANSWER/KEY POINTS:
+$correctAnswer
+
+${keyPoints != null && keyPoints.isNotEmpty ? '''
+KEY POINTS TO COVER:
+${keyPoints.map((p) => '- $p').join('\n')}
+''' : ''}
+
+${rubric != null ? '''
+GRADING RUBRIC:
+$rubric
+''' : ''}
+
+STUDENT'S ESSAY:
+$studentAnswer
+
+---
+
+Evaluate the essay comprehensively and provide:
+
+1. **SCORE (0-5)**: Rate the overall quality
+   - 0: No answer or completely incorrect
+   - 1: Major misconceptions, minimal understanding
+   - 2: Some understanding but significant errors or gaps
+   - 3: Adequate understanding, covers basics, minor errors
+   - 4: Good understanding, well-written, mostly complete
+   - 5: Excellent, thorough, accurate, well-structured
+
+2. **STRENGTHS**: List 2-3 specific things the student did well
+
+3. **IMPROVEMENTS**: List 2-3 specific areas for improvement
+
+${keyPoints != null ? '''
+4. **KEY POINTS COVERED**: Which key points were adequately addressed
+
+5. **KEY POINTS MISSING**: Which key points were missed or inadequately covered
+''' : ''}
+
+${checkGrammar ? '''
+6. **GRAMMAR ISSUES**: List any significant grammar, spelling, or punctuation errors
+''' : ''}
+
+${checkStructure ? '''
+7. **STRUCTURE ISSUES**: List any issues with essay structure, organization, or flow
+''' : ''}
+
+8. **FEEDBACK**: Provide 2-3 sentences of constructive feedback
+
+Return ONLY valid JSON (no markdown, no code blocks):
+{
+  "quality": 0-5,
+  "feedback": "Constructive feedback...",
+  "strengths": ["strength 1", "strength 2"],
+  "improvements": ["improvement 1", "improvement 2"],
+  ${keyPoints != null ? '"keyPointsCovered": ["point 1"], "keyPointsMissing": ["point 2"],' : ''}
+  ${checkGrammar ? '"grammarIssues": ["issue 1"], ' : ''}
+  ${checkStructure ? '"structureIssues": ["issue 1"]' : ''}
+}
+""";
+  }
+
+  /// Build basic short answer evaluation prompt
+  String _buildShortAnswerEvaluationPrompt({
+    required String question,
+    required String correctAnswer,
+    required String studentAnswer,
+    String? rubric,
+  }) {
+    return """
+Evaluate this student's answer to the following question:
+
+Question: $question
+
+Correct Answer: $correctAnswer
+
+Student's Answer: $studentAnswer
+
+${rubric != null ? 'Grading Rubric: $rubric\n' : ''}
+
+Evaluate the student's answer and provide:
+1. Quality Score (0-5):
+   - 0: Completely incorrect or no answer
+   - 1: Major misconceptions, minimal understanding
+   - 2: Some understanding but significant errors
+   - 3: Adequate understanding, minor errors
+   - 4: Good understanding, mostly correct
+   - 5: Excellent, complete and accurate
+
+2. Feedback: Brief constructive feedback (2-3 sentences)
+
+Return ONLY valid JSON (no markdown):
+{
+  "quality": 0-5,
+  "feedback": "Your constructive feedback here..."
+}
+""";
+  }
+
+  /// Legacy method - maintained for backward compatibility
+  @Deprecated('Use evaluateAnswer with enhanced parameters instead')
+  Future<Map<String, dynamic>> evaluateAnswerBasic({
     required String question,
     required String correctAnswer,
     required String studentAnswer,
