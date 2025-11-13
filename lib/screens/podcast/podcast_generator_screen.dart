@@ -6,7 +6,7 @@ import '../../models/podcast/podcast.dart';
 import '../../services/podcast/podcast_service.dart';
 import '../../utils/logger.dart';
 import '../../navigation/app_router.dart';
-import 'podcast_player_screen.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 class PodcastGeneratorScreen extends StatefulWidget {
   const PodcastGeneratorScreen({super.key});
@@ -101,12 +101,11 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
       );
 
       if (mounted) {
-        // Navigate to player screen
-        Navigator.push(
+        // Navigate to player screen using named route
+        Navigator.pushNamed(
           context,
-          MaterialPageRoute(
-            builder: (context) => PodcastPlayerScreen(podcastId: podcastId),
-          ),
+          AppRouter.podcastPlayerRoute,
+          arguments: podcastId,
         );
       }
     } catch (e) {
@@ -129,45 +128,59 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              const Color(0xFF1A237E), // Deep indigo
-              const Color(0xFF4A148C), // Purple
-              const Color(0xFF880E4F), // Pink
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: CustomScrollView(
-            slivers: [
-              // Header
-              SliverToBoxAdapter(child: _buildHeader()),
-
-              // Main content
-              SliverPadding(
-                padding: const EdgeInsets.all(16),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    _buildDocumentUploadCard(),
-                    const SizedBox(height: 16),
-                    _buildQualitySelectionCard(),
-                    const SizedBox(height: 16),
-                    _buildLengthSelectionCard(),
-                    const SizedBox(height: 16),
-                    _buildCostEstimate(),
-                    const SizedBox(height: 24),
-                    _buildGenerateButton(),
-                    const SizedBox(height: 32),
-                  ]),
-                ),
+      body: Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  const Color(0xFF1A237E), // Deep indigo
+                  const Color(0xFF4A148C), // Purple
+                  const Color(0xFF880E4F), // Pink
+                ],
               ),
-            ],
+            ),
+            child: SafeArea(
+              child: CustomScrollView(
+                slivers: [
+                  // Header
+                  SliverToBoxAdapter(child: _buildHeader()),
+
+                  // Main content
+                  SliverPadding(
+                    padding: const EdgeInsets.all(16),
+                    sliver: SliverList(
+                      delegate: SliverChildListDelegate([
+                        _buildDocumentUploadCard(),
+                        const SizedBox(height: 16),
+                        _buildQualitySelectionCard(),
+                        const SizedBox(height: 16),
+                        _buildLengthSelectionCard(),
+                        const SizedBox(height: 16),
+                        _buildCostEstimate(),
+                        const SizedBox(height: 24),
+                        _buildGenerateButton(),
+                        const SizedBox(height: 32),
+                        const SizedBox(height: 100), // Space for bottom nav
+                      ]),
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+          // Glassmorphic bottom navigation
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.podcastGeneratorRoute,
+            ),
+          ),
+        ],
       ),
     );
   }

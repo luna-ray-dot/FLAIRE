@@ -3,7 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/podcast/podcast.dart';
 import '../../services/podcast/podcast_service.dart';
 import '../../utils/logger.dart';
-import 'podcast_player_screen.dart';
+import '../../navigation/app_router.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 class PodcastLibraryScreen extends StatefulWidget {
   const PodcastLibraryScreen({super.key});
@@ -21,52 +22,70 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              const Color(0xFF1A237E),
-              const Color(0xFF4A148C),
-              const Color(0xFF880E4F),
-            ],
-          ),
-        ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              _buildHeader(),
-              _buildSearchBar(),
-              _buildFilterChips(),
-              Expanded(
-                child: StreamBuilder<List<Podcast>>(
-                  stream: _podcastService.getUserPodcasts(),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return const Center(
-                        child: CircularProgressIndicator(color: Colors.white),
-                      );
-                    }
-
-                    if (snapshot.hasError) {
-                      return _buildErrorState(snapshot.error.toString());
-                    }
-
-                    final podcasts = snapshot.data ?? [];
-                    final filteredPodcasts = _filterPodcasts(podcasts);
-
-                    if (filteredPodcasts.isEmpty) {
-                      return _buildEmptyState();
-                    }
-
-                    return _buildPodcastGrid(filteredPodcasts);
-                  },
-                ),
+      body: Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  const Color(0xFF1A237E),
+                  const Color(0xFF4A148C),
+                  const Color(0xFF880E4F),
+                ],
               ),
-            ],
+            ),
+            child: SafeArea(
+              child: Column(
+                children: [
+                  _buildHeader(),
+                  _buildSearchBar(),
+                  _buildFilterChips(),
+                  Expanded(
+                    child: StreamBuilder<List<Podcast>>(
+                      stream: _podcastService.getUserPodcasts(),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child:
+                                CircularProgressIndicator(color: Colors.white),
+                          );
+                        }
+
+                        if (snapshot.hasError) {
+                          return _buildErrorState(snapshot.error.toString());
+                        }
+
+                        final podcasts = snapshot.data ?? [];
+                        final filteredPodcasts = _filterPodcasts(podcasts);
+
+                        if (filteredPodcasts.isEmpty) {
+                          return _buildEmptyState();
+                        }
+
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 100),
+                          child: _buildPodcastGrid(filteredPodcasts),
+                        );
+                      },
+                    ),
+                  ),
+                ],
+              ),
+            ),
           ),
-        ),
+          // Glassmorphic bottom navigation
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.podcastLibraryRoute,
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -114,7 +133,8 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
               style: const TextStyle(color: Colors.white),
               decoration: InputDecoration(
                 hintText: 'Search podcasts...',
-                hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                hintStyle:
+                    TextStyle(color: Colors.white.withValues(alpha: 0.5)),
                 prefixIcon: Icon(
                   Icons.search,
                   color: Colors.white.withValues(alpha: 0.7),
@@ -291,11 +311,10 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
     return GestureDetector(
       onTap: () {
         if (podcast.isCompleted) {
-          Navigator.push(
+          Navigator.pushNamed(
             context,
-            MaterialPageRoute(
-              builder: (context) => PodcastPlayerScreen(podcastId: podcast.id),
-            ),
+            AppRouter.podcastPlayerRoute,
+            arguments: podcast.id,
           );
         }
       },
@@ -365,7 +384,8 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
                                       vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.black.withValues(alpha: 0.3),
+                                      color:
+                                          Colors.black.withValues(alpha: 0.3),
                                       borderRadius: BorderRadius.circular(8),
                                     ),
                                     child: Row(
@@ -374,14 +394,15 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
                                         Icon(
                                           Icons.access_time,
                                           size: 12,
-                                          color: Colors.white.withValues(alpha: 0.8),
+                                          color: Colors.white
+                                              .withValues(alpha: 0.8),
                                         ),
                                         const SizedBox(width: 4),
                                         Text(
                                           podcast.formattedDuration,
                                           style: TextStyle(
-                                            color:
-                                                Colors.white.withValues(alpha: 0.8),
+                                            color: Colors.white
+                                                .withValues(alpha: 0.8),
                                             fontSize: 10,
                                           ),
                                         ),
@@ -394,7 +415,8 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
                                   Container(
                                     padding: const EdgeInsets.all(4),
                                     decoration: BoxDecoration(
-                                      color: Colors.amber.withValues(alpha: 0.3),
+                                      color:
+                                          Colors.amber.withValues(alpha: 0.3),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: Icon(
@@ -652,12 +674,10 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
                         title: 'Play',
                         onTap: () {
                           Navigator.pop(context);
-                          Navigator.push(
+                          Navigator.pushNamed(
                             context,
-                            MaterialPageRoute(
-                              builder: (context) =>
-                                  PodcastPlayerScreen(podcastId: podcast.id),
-                            ),
+                            AppRouter.podcastPlayerRoute,
+                            arguments: podcast.id,
                           );
                         },
                       ),
@@ -731,7 +751,8 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
             hintText: 'Enter new name',
             hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
             enabledBorder: UnderlineInputBorder(
-              borderSide: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              borderSide:
+                  BorderSide(color: Colors.white.withValues(alpha: 0.3)),
             ),
             focusedBorder: const UnderlineInputBorder(
               borderSide: BorderSide(color: Colors.white),
