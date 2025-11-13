@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flaire/models/question_bank.dart';
 import 'package:flaire/services/question_bank_service.dart';
 import 'package:flaire/widgets/universal/universal_question_flashcard.dart';
@@ -78,7 +80,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 8,
             offset: const Offset(0, 4),
           ),
@@ -89,7 +91,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
         style: const TextStyle(color: Colors.white),
         decoration: InputDecoration(
           hintText: 'Search question banks...',
-          hintStyle: TextStyle(color: Colors.white.withOpacity(0.5)),
+          hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
           prefixIcon: const Icon(Icons.search, color: Color(0xFFEB1555)),
           suffixIcon: _searchQuery.isNotEmpty
               ? IconButton(
@@ -188,7 +190,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
           border: Border.all(
             color: selected
                 ? (color ?? const Color(0xFFEB1555))
-                : Colors.white.withOpacity(0.2),
+                : Colors.white.withValues(alpha: 0.2),
             width: 2,
           ),
         ),
@@ -258,7 +260,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                 Icon(
                   _showPublicBanks ? Icons.public_off : Icons.inbox,
                   size: 64,
-                  color: Colors.white.withOpacity(0.3),
+                  color: Colors.white.withValues(alpha: 0.3),
                 ),
                 const SizedBox(height: 16),
                 Text(
@@ -266,7 +268,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                       ? 'No public question banks available'
                       : 'No question banks yet',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                     fontSize: 18,
                   ),
                 ),
@@ -306,7 +308,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
           gradient: LinearGradient(
             colors: [
               const Color(0xFF1D1E33),
-              const Color(0xFF1D1E33).withOpacity(0.8),
+              const Color(0xFF1D1E33).withValues(alpha: 0.8),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -314,7 +316,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
+              color: Colors.black.withValues(alpha: 0.3),
               blurRadius: 8,
               offset: const Offset(0, 4),
             ),
@@ -328,7 +330,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: QuestionBank.getDifficultyColor(bank.difficulty)
-                    .withOpacity(0.2),
+                    .withValues(alpha: 0.2),
                 borderRadius:
                     const BorderRadius.vertical(top: Radius.circular(16)),
               ),
@@ -379,7 +381,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                       padding: const EdgeInsets.symmetric(
                           horizontal: 8, vertical: 4),
                       decoration: BoxDecoration(
-                        color: const Color(0xFF4CAF50).withOpacity(0.2),
+                        color: const Color(0xFF4CAF50).withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
                           color: const Color(0xFF4CAF50),
@@ -414,7 +416,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                   Text(
                     bank.description,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                       fontSize: 14,
                     ),
                     maxLines: 2,
@@ -431,10 +433,12 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                           padding: const EdgeInsets.symmetric(
                               horizontal: 12, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0xFFEB1555).withOpacity(0.2),
+                            color:
+                                const Color(0xFFEB1555).withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(
-                              color: const Color(0xFFEB1555).withOpacity(0.5),
+                              color: const Color(0xFFEB1555)
+                                  .withValues(alpha: 0.5),
                             ),
                           ),
                           child: Text(
@@ -454,7 +458,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
             Container(
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.2),
+                color: Colors.black.withValues(alpha: 0.2),
                 borderRadius:
                     const BorderRadius.vertical(bottom: Radius.circular(16)),
               ),
@@ -506,7 +510,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withOpacity(0.5),
+            color: Colors.white.withValues(alpha: 0.5),
             fontSize: 10,
           ),
         ),
@@ -515,11 +519,194 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
   }
 
   void _showCreateDialog() {
-    // TODO: Show create/edit dialog
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Create dialog coming soon...'),
-        backgroundColor: Color(0xFFEB1555),
+    final nameController = TextEditingController();
+    final descController = TextEditingController();
+    String selectedSubject = 'Mathematics';
+    String selectedCategory = 'Algebra';
+
+    showDialog(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setState) => AlertDialog(
+          backgroundColor: const Color(0xFF1D1E33),
+          title: const Text(
+            'Create Question Bank',
+            style: TextStyle(color: Colors.white),
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                TextField(
+                  controller: nameController,
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    labelText: 'Bank Name',
+                    labelStyle:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.3)),
+                    ),
+                    focusedBorder: const OutlineInputBorder(
+                      borderSide: BorderSide(color: Color(0xFFEB1555)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: descController,
+                  style: const TextStyle(color: Colors.white),
+                  maxLines: 3,
+                  decoration: InputDecoration(
+                    labelText: 'Description',
+                    labelStyle:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.3)),
+                    ),
+                    focusedBorder: const OutlineInputBorder(
+                      borderSide: BorderSide(color: Color(0xFFEB1555)),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  value: selectedSubject,
+                  dropdownColor: const Color(0xFF1D1E33),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    labelText: 'Subject',
+                    labelStyle:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.3)),
+                    ),
+                    focusedBorder: const OutlineInputBorder(
+                      borderSide: BorderSide(color: Color(0xFFEB1555)),
+                    ),
+                  ),
+                  items: [
+                    'Mathematics',
+                    'Physics',
+                    'Chemistry',
+                    'Biology',
+                    'Computer Science'
+                  ]
+                      .map((subject) => DropdownMenuItem(
+                            value: subject,
+                            child: Text(subject),
+                          ))
+                      .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => selectedSubject = value);
+                    }
+                  },
+                ),
+                const SizedBox(height: 16),
+                DropdownButtonFormField<String>(
+                  value: selectedCategory,
+                  dropdownColor: const Color(0xFF1D1E33),
+                  style: const TextStyle(color: Colors.white),
+                  decoration: InputDecoration(
+                    labelText: 'Category',
+                    labelStyle:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                    enabledBorder: OutlineInputBorder(
+                      borderSide: BorderSide(
+                          color: Colors.white.withValues(alpha: 0.3)),
+                    ),
+                    focusedBorder: const OutlineInputBorder(
+                      borderSide: BorderSide(color: Color(0xFFEB1555)),
+                    ),
+                  ),
+                  items:
+                      ['Algebra', 'Geometry', 'Calculus', 'Statistics', 'Other']
+                          .map((category) => DropdownMenuItem(
+                                value: category,
+                                child: Text(category),
+                              ))
+                          .toList(),
+                  onChanged: (value) {
+                    if (value != null) {
+                      setState(() => selectedCategory = value);
+                    }
+                  },
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: Text(
+                'Cancel',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+              ),
+            ),
+            ElevatedButton(
+              onPressed: () async {
+                if (nameController.text.isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Please enter a bank name'),
+                      backgroundColor: Color(0xFFEB1555),
+                    ),
+                  );
+                  return;
+                }
+
+                // Create new question bank in Firestore
+                try {
+                  final userId = FirebaseAuth.instance.currentUser?.uid;
+                  if (userId == null) return;
+
+                  await FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(userId)
+                      .collection('question_banks')
+                      .add({
+                    'name': nameController.text,
+                    'description': descController.text,
+                    'subject': selectedSubject,
+                    'category': selectedCategory,
+                    'questionCount': 0,
+                    'createdAt': FieldValue.serverTimestamp(),
+                    'updatedAt': FieldValue.serverTimestamp(),
+                  });
+
+                  if (context.mounted) {
+                    Navigator.pop(context);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Question bank created successfully!'),
+                        backgroundColor: Color(0xFF4CAF50),
+                      ),
+                    );
+                    // List will refresh automatically via StreamBuilder
+                  }
+                } catch (e) {
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(
+                        content: Text('Error creating bank: $e'),
+                        backgroundColor: const Color(0xFFEB1555),
+                      ),
+                    );
+                  }
+                }
+              },
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFFEB1555),
+              ),
+              child: const Text('Create'),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -535,11 +722,17 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
 }
 
 // Question Bank Details Screen
-class QuestionBankDetailsScreen extends StatelessWidget {
+class QuestionBankDetailsScreen extends StatefulWidget {
   final QuestionBank bank;
 
   const QuestionBankDetailsScreen({super.key, required this.bank});
 
+  @override
+  State<QuestionBankDetailsScreen> createState() =>
+      _QuestionBankDetailsScreenState();
+}
+
+class _QuestionBankDetailsScreenState extends State<QuestionBankDetailsScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -548,7 +741,7 @@ class QuestionBankDetailsScreen extends StatelessWidget {
         backgroundColor: const Color(0xFF1D1E33),
         elevation: 0,
         title: Text(
-          bank.name,
+          widget.bank.name,
           style: const TextStyle(
             color: Colors.white,
             fontSize: 20,
@@ -558,23 +751,19 @@ class QuestionBankDetailsScreen extends StatelessWidget {
         actions: [
           IconButton(
             icon: const Icon(Icons.edit, color: Colors.white70),
-            onPressed: () {
-              // TODO: Edit bank
-            },
+            onPressed: () => _showEditBankDialog(widget.bank),
           ),
           IconButton(
             icon: const Icon(Icons.delete, color: Colors.red),
-            onPressed: () {
-              // TODO: Delete bank
-            },
+            onPressed: () => _showDeleteBankDialog(widget.bank),
           ),
         ],
       ),
       body: ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: bank.questions.length,
+        itemCount: widget.bank.questions.length,
         itemBuilder: (context, index) {
-          final q = bank.questions[index];
+          final q = widget.bank.questions[index];
           return Padding(
             padding: const EdgeInsets.only(bottom: 16),
             child: UniversalQuestionFlashcard(
@@ -585,7 +774,7 @@ class QuestionBankDetailsScreen extends StatelessWidget {
               hint: q.hints.isNotEmpty ? q.hints.first : null,
               difficulty: q.difficulty,
               questionNumber: index + 1,
-              totalQuestions: bank.questions.length,
+              totalQuestions: widget.bank.questions.length,
               onAnswerSelected: (_) {}, // Read-only
               isAnswered: false,
               questionType: q.type,
@@ -605,6 +794,190 @@ class QuestionBankDetailsScreen extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _showEditBankDialog(QuestionBank bank) {
+    final nameController = TextEditingController(text: bank.name);
+    final descController = TextEditingController(text: bank.description);
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1D1E33),
+        title: const Text(
+          'Edit Question Bank',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: nameController,
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  labelText: 'Bank Name',
+                  labelStyle:
+                      TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide:
+                        BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                  ),
+                  focusedBorder: const OutlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFFEB1555)),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: descController,
+                style: const TextStyle(color: Colors.white),
+                maxLines: 3,
+                decoration: InputDecoration(
+                  labelText: 'Description',
+                  labelStyle:
+                      TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                  enabledBorder: OutlineInputBorder(
+                    borderSide:
+                        BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+                  ),
+                  focusedBorder: const OutlineInputBorder(
+                    borderSide: BorderSide(color: Color(0xFFEB1555)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (nameController.text.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter a bank name'),
+                    backgroundColor: Color(0xFFEB1555),
+                  ),
+                );
+                return;
+              }
+
+              try {
+                final userId = FirebaseAuth.instance.currentUser?.uid;
+                if (userId == null) return;
+
+                await FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(userId)
+                    .collection('question_banks')
+                    .doc(bank.id)
+                    .update({
+                  'name': nameController.text,
+                  'description': descController.text,
+                  'updatedAt': FieldValue.serverTimestamp(),
+                });
+
+                if (context.mounted) {
+                  Navigator.pop(context); // Close dialog
+                  Navigator.pop(context); // Go back to list
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Question bank updated successfully!'),
+                      backgroundColor: Color(0xFF4CAF50),
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Error updating bank: $e'),
+                      backgroundColor: const Color(0xFFEB1555),
+                    ),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFFEB1555),
+            ),
+            child: const Text('Update'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeleteBankDialog(QuestionBank bank) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: const Color(0xFF1D1E33),
+        title: const Text(
+          'Delete Question Bank',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          'Are you sure you want to delete "${bank.name}"? This action cannot be undone.',
+          style: const TextStyle(color: Colors.white),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(
+              'Cancel',
+              style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+            ),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              try {
+                final userId = FirebaseAuth.instance.currentUser?.uid;
+                if (userId == null) return;
+
+                await FirebaseFirestore.instance
+                    .collection('users')
+                    .doc(userId)
+                    .collection('question_banks')
+                    .doc(bank.id)
+                    .delete();
+
+                if (context.mounted) {
+                  Navigator.pop(context); // Close dialog
+                  Navigator.pop(context); // Go back to list
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      content: Text('Question bank deleted successfully!'),
+                      backgroundColor: Color(0xFF4CAF50),
+                    ),
+                  );
+                }
+              } catch (e) {
+                if (context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Error deleting bank: $e'),
+                      backgroundColor: const Color(0xFFEB1555),
+                    ),
+                  );
+                }
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
       ),
     );
   }

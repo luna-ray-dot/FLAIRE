@@ -122,19 +122,19 @@ class MotivationService {
   }) {
     switch (achievementType) {
       case 'exam_ace':
-        return '🎉 Incredible! You aced that exam with ${value}%! Outstanding performance!';
+        return '🎉 Incredible! You aced that exam with $value%! Outstanding performance!';
       case 'streak_milestone':
-        return '🔥 Amazing! ${value} day study streak! Your consistency is legendary!';
+        return '🔥 Amazing! $value day study streak! Your consistency is legendary!';
       case 'mastery_achieved':
         return '🏆 Mastery unlocked in $value! You\'re a true expert now!';
       case 'study_hours':
-        return '⏰ Wow! ${value} hours of focused study! Your dedication inspires!';
+        return '⏰ Wow! $value hours of focused study! Your dedication inspires!';
       case 'weak_spot_overcome':
         return '💪 Victory! You conquered $value! From weakness to strength!';
       case 'first_perfect':
         return '⭐ Perfect score! Your first 100%! This is just the beginning!';
       case 'improvement':
-        return '📈 Impressive! ${value}% improvement! Your growth is remarkable!';
+        return '📈 Impressive! $value% improvement! Your growth is remarkable!';
       default:
         return '🎊 Congratulations on your achievement! Keep up the excellent work!';
     }
