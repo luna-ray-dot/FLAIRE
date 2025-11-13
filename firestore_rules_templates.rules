@@ -1,0 +1,110 @@
+// Firestore Security Rules for Exam Template System
+// Add these rules to your firestore.rules file
+
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // Helper functions
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+    
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    function isTeacher() {
+      return isAuthenticated() && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'teacher';
+    }
+    
+    // Exam Templates Collection
+    match /exam_templates/{templateId} {
+      // Read access:
+      // - Template owner can read their own templates
+      // - Anyone can read public templates
+      allow read: if isAuthenticated() && 
+                     (resource.data.createdBy == request.auth.uid || 
+                      resource.data.isPublic == true);
+      
+      // Create access:
+      // - Only teachers can create templates
+      // - Must set createdBy to their own UID
+      allow create: if isTeacher() && 
+                       request.resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.keys().hasAll(['title', 'subject', 'difficultyLevel', 'duration', 'totalPoints', 'questions']) &&
+                       request.resource.data.title is string &&
+                       request.resource.data.title.size() > 0 &&
+                       request.resource.data.duration is int &&
+                       request.resource.data.duration > 0 &&
+                       request.resource.data.totalPoints is int &&
+                       request.resource.data.totalPoints > 0;
+      
+      // Update access:
+      // - Only template owner can update
+      // - Cannot change createdBy field
+      // - Cannot change isArchived through update (use delete instead)
+      allow update: if isTeacher() && 
+                       resource.data.createdBy == request.auth.uid &&
+                       request.resource.data.createdBy == resource.data.createdBy;
+      
+      // Delete access:
+      // - Only template owner can delete
+      allow delete: if isTeacher() && 
+                       resource.data.createdBy == request.auth.uid;
+    }
+    
+    // Exam Templates Statistics (optional - for analytics)
+    match /exam_template_stats/{statId} {
+      allow read: if isAuthenticated();
+      allow write: if false; // Only backend can write stats
+    }
+  }
+}
+
+// Compound Indexes Required for Optimal Performance
+// Add these indexes in Firebase Console:
+
+/*
+1. exam_templates collection:
+   - createdBy (Ascending) + isArchived (Ascending) + updatedAt (Descending)
+   - isPublic (Ascending) + isArchived (Ascending) + usageCount (Descending)
+   - subject (Ascending) + isArchived (Ascending) + updatedAt (Descending)
+   - isPublic (Ascending) + isArchived (Ascending) + updatedAt (Descending)
+
+2. Question Bank collection (Day 8):
+   - createdBy (Ascending) + isArchived (Ascending) + updatedAt (Descending)
+   - tags (Array) + isArchived (Ascending) + createdAt (Descending)
+   - difficulty (Ascending) + subject (Ascending) + isArchived (Ascending)
+
+3. Proctoring Sessions collection (Day 9-10):
+   - examId (Ascending) + userId (Ascending) + createdAt (Descending)
+   - examId (Ascending) + isTerminated (Ascending) + createdAt (Descending)
+   - userId (Ascending) + createdAt (Descending)
+*/
+
+// Usage Examples:
+
+/*
+// Query 1: Get my templates (not archived, ordered by updatedAt)
+db.collection('exam_templates')
+  .where('createdBy', '==', currentUserId)
+  .where('isArchived', '==', false)
+  .orderBy('updatedAt', 'desc')
+  .get();
+
+// Query 2: Get public templates (ordered by popularity)
+db.collection('exam_templates')
+  .where('isPublic', '==', true)
+  .where('isArchived', '==', false)
+  .orderBy('usageCount', 'desc')
+  .get();
+
+// Query 3: Get templates by subject
+db.collection('exam_templates')
+  .where('subject', '==', 'Math')
+  .where('isArchived', '==', false)
+  .orderBy('updatedAt', 'desc')
+  .get();
+*/

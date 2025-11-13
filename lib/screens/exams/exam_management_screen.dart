@@ -37,7 +37,22 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
         iconTheme: const IconThemeData(color: Colors.white),
         actions: [
           IconButton(
+            icon: const Icon(Icons.library_books),
+            tooltip: 'Question Bank',
+            onPressed: () {
+              Navigator.pushNamed(context, '/exams/question-bank');
+            },
+          ),
+          IconButton(
+            icon: const Icon(Icons.description),
+            tooltip: 'Exam Templates',
+            onPressed: () {
+              Navigator.pushNamed(context, '/exams/templates');
+            },
+          ),
+          IconButton(
             icon: const Icon(Icons.add),
+            tooltip: 'Create Exam',
             onPressed: _createExam,
           ),
         ],

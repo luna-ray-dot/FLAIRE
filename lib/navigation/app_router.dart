@@ -62,6 +62,8 @@ import '../screens/study/subjects_screen.dart';
 import '../screens/exams/exam_creation_screen.dart';
 import '../screens/exams/exam_management_screen.dart';
 import '../screens/exams/proctored_exam_screen.dart';
+import '../screens/teacher/exam_template_library_screen.dart';
+import '../screens/teacher/question_bank_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
@@ -181,6 +183,8 @@ class AppRouter {
   static const String examCreationRoute = '/exams/create';
   static const String examManagementRoute = '/exams/manage';
   static const String proctoredExamRoute = '/exams/proctored';
+  static const String examTemplateLibraryRoute = '/exams/templates';
+  static const String questionBankRoute = '/exams/question-bank';
   static const String achievementDetailRoute = '/achievements/detail';
   static const String aiTutorMainRoute = '/ai-tutor/main';
   static const String liveVoiceChatRoute = '/ai-tutor/voice-chat';
@@ -713,6 +717,18 @@ class AppRouter {
           builder: (_) => ProctoredExamScreen(
             exam: args?['exam'],
           ),
+          settings: settings,
+        );
+
+      case examTemplateLibraryRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ExamTemplateLibraryScreen(),
+          settings: settings,
+        );
+
+      case questionBankRoute:
+        return MaterialPageRoute(
+          builder: (_) => const QuestionBankScreen(),
           settings: settings,
         );
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flaire/models/exam_template.dart';
 import 'package:flaire/services/exam_template_service.dart';
 import 'package:flaire/utils/logger.dart';
+import 'package:flaire/screens/teacher/create_exam_template_screen.dart';
 
 /// Screen for browsing, managing, and using exam templates
 /// Teachers can search, filter, duplicate, and use templates for exam creation
@@ -345,10 +346,17 @@ class _ExamTemplateLibraryScreenState extends State<ExamTemplateLibraryScreen>
       ),
       floatingActionButton: _tabController.index == 0
           ? FloatingActionButton.extended(
-              onPressed: () {
+              onPressed: () async {
                 // Navigate to template creation screen
-                Navigator.pushNamed(context, '/create-template')
-                    .then((_) => _loadTemplates());
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const CreateExamTemplateScreen(),
+                  ),
+                );
+                if (result == true) {
+                  _loadTemplates();
+                }
               },
               icon: const Icon(Icons.add),
               label: const Text('New Template'),
