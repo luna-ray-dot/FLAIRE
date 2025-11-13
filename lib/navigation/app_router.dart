@@ -106,6 +106,10 @@ import '../screens/ceat/ceat_dashboard_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
 import '../screens/features/all_features_menu_screen.dart';
+import '../screens/reports/report_history_screen.dart';
+import '../screens/reports/report_generation_screen.dart';
+import '../screens/reports/report_preview_screen.dart';
+import '../models/analytics/performance_report.dart';
 
 /// Main app router for navigation management
 class AppRouter {
@@ -248,6 +252,11 @@ class AppRouter {
   static const String predictiveInterventionDashboardRoute =
       '/analytics/predictive-intervention';
   static const String aiAnalyticsDashboardRoute = '/analytics/ai-dashboard';
+
+  // Report Routes (Day 13)
+  static const String reportHistoryRoute = '/reports/history';
+  static const String reportGenerationRoute = '/reports/generate';
+  static const String reportPreviewRoute = '/reports/preview';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -999,6 +1008,26 @@ class AppRouter {
       case aiAnalyticsDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const AIAnalyticsDashboard(),
+          settings: settings,
+        );
+
+      // Report Routes (Day 13)
+      case reportHistoryRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ReportHistoryScreen(),
+          settings: settings,
+        );
+
+      case reportGenerationRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ReportGenerationScreen(),
+          settings: settings,
+        );
+
+      case reportPreviewRoute:
+        final report = settings.arguments as PerformanceReport;
+        return MaterialPageRoute(
+          builder: (_) => ReportPreviewScreen(report: report),
           settings: settings,
         );
 
