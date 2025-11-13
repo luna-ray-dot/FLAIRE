@@ -16,6 +16,9 @@ class ChatMessage {
     this.type,
     this.imagePath,
     this.feedback,
+    this.tokenCount,
+    this.modelId,
+    this.estimatedCost,
   });
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
@@ -37,6 +40,9 @@ class ChatMessage {
           : null,
       imagePath: map['imagePath'],
       feedback: map['feedback'] as bool?,
+      tokenCount: map['tokenCount'] as int?,
+      modelId: map['modelId'] as String?,
+      estimatedCost: map['estimatedCost'] as double?,
     );
   }
   final String id;
@@ -48,6 +54,11 @@ class ChatMessage {
   final MessageType? type;
   final String? imagePath;
   final bool? feedback; // true = positive, false = negative, null = no feedback
+
+  // Token tracking fields (backend analytics only)
+  final int? tokenCount; // Estimated token count for this message
+  final String? modelId; // AI model used for this message (if AI response)
+  final double? estimatedCost; // Estimated cost for this message (USD)
 
   // Getters for UI compatibility
   bool get isUser => sender == MessageSender.user;
@@ -65,6 +76,9 @@ class ChatMessage {
       'type': type?.toString().split('.').last,
       'imagePath': imagePath,
       'feedback': feedback,
+      'tokenCount': tokenCount,
+      'modelId': modelId,
+      'estimatedCost': estimatedCost,
     };
   }
 
@@ -78,6 +92,9 @@ class ChatMessage {
     MessageType? type,
     String? imagePath,
     bool? feedback,
+    int? tokenCount,
+    String? modelId,
+    double? estimatedCost,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -89,6 +106,9 @@ class ChatMessage {
       type: type ?? this.type,
       imagePath: imagePath ?? this.imagePath,
       feedback: feedback ?? this.feedback,
+      tokenCount: tokenCount ?? this.tokenCount,
+      modelId: modelId ?? this.modelId,
+      estimatedCost: estimatedCost ?? this.estimatedCost,
     );
   }
 }

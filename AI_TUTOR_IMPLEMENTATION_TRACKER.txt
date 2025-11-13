@@ -1,0 +1,490 @@
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                                                                              ║
+║           🤖 AI TUTOR UNIFICATION - IMPLEMENTATION TRACKER                   ║
+║                                                                              ║
+║                    Week 1-2 Implementation Roadmap                           ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                           📊 PROJECT OVERVIEW                                │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+  Priority:       🔴 P0 CRITICAL - Highest Priority
+  Start Date:     November 11, 2025
+  Duration:       2-3 weeks
+  Target:         ChatGPT Plus Quality
+  Current Status: ⏳ READY TO BEGIN
+
+  The Problem:
+  ────────────────────────────────────────────────────────────────────────
+  • 3+ fragmented chat screens
+  • No chat history organization
+  • No search functionality
+  • Missing LaTeX rendering
+  • No model selection UI
+  • No usage tracking visible
+
+  The Solution:
+  ────────────────────────────────────────────────────────────────────────
+  • Unified, world-class AI tutor
+  • Seamless chat history
+  • LaTeX + code rendering
+  • Clear model selection
+  • Usage tracking & analytics
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                      📅 WEEK 1: CONSOLIDATION & CORE UX                      │
+│                          (November 11-17, 2025)                              │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+  DAY 1-2: AUDIT & DESIGN (Nov 11-12)                         ⏳ IN PROGRESS
+  ══════════════════════════════════════════════════════════════════════════
+
+    Tasks:
+    ├─ [✓] Complete current state audit
+    ├─ [ ] Review all AI service capabilities
+    ├─ [ ] Design unified screen layout
+    ├─ [ ] Create wireframes for key features
+    ├─ [ ] Plan data migration strategy
+    └─ [ ] Define conversation schema
+
+    Deliverables:
+    ├─ [✓] Implementation plan created (AI_TUTOR_UNIFICATION_PLAN.md)
+    ├─ [ ] Wireframes for unified interface
+    ├─ [ ] Database schema document
+    └─ [ ] Migration plan document
+
+    Status: 25% Complete ⚡
+
+
+  DAY 3-4: SCREEN CONSOLIDATION (Nov 13-14)                   ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Files to Create:
+    ├─ [ ] lib/screens/ai_tutor/unified_ai_chat_screen.dart
+    ├─ [ ] lib/widgets/ai_tutor/conversation_sidebar.dart
+    ├─ [ ] lib/widgets/ai_tutor/conversation_list_tile.dart
+    └─ [ ] lib/widgets/ai_tutor/date_section_header.dart
+
+    Files to Modify:
+    └─ [ ] lib/screens/ai_tutor/ai_tutor_main_screen.dart
+
+    Files to Delete:
+    └─ [ ] lib/screens/ai_tutor/ai_tutor_chat_screen_redesigned.dart
+
+    Components:
+    ├─ [ ] Sidebar navigation (280px width)
+    ├─ [ ] Conversation list with grouping
+    ├─ [ ] New chat button
+    ├─ [ ] Conversation tile with preview
+    └─ [ ] Date section headers
+
+    Status: 0% Complete ⏸️
+
+
+  DAY 5-6: CHAT HISTORY & ORGANIZATION (Nov 15-16)            ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Database Schema:
+    ├─ [ ] users/{userId}/ai_conversations/{conversationId}
+    │      ├─ title, createdAt, updatedAt
+    │      ├─ messageCount, tokens, cost
+    │      ├─ context (type, id, name)
+    │      ├─ model, tags
+    │      └─ /messages/{messageId}
+    │
+    └─ [ ] users/{userId}/ai_usage
+           ├─ total_tokens, total_cost
+           ├─ monthly_tokens, monthly_cost
+           └─ last_updated
+
+    Service to Create:
+    └─ [ ] lib/services/ai_conversation_service.dart
+           ├─ [ ] createConversation()
+           ├─ [ ] updateConversationTitle()
+           ├─ [ ] deleteConversation()
+           ├─ [ ] getConversation()
+           ├─ [ ] getUserConversations()
+           ├─ [ ] watchUserConversations()
+           ├─ [ ] searchConversations()
+           ├─ [ ] addMessage()
+           ├─ [ ] getMessages()
+           ├─ [ ] watchMessages()
+           ├─ [ ] getConversationStats()
+           ├─ [ ] getTotalCost()
+           └─ [ ] getTotalTokens()
+
+    Features:
+    ├─ [ ] Auto-title generation (AI-powered)
+    ├─ [ ] Conversation grouping (Today, Yesterday, Last Week)
+    ├─ [ ] Last message preview
+    ├─ [ ] Token/cost display per conversation
+    ├─ [ ] Real-time updates (StreamBuilder)
+    └─ [ ] Navigation between conversations
+
+    Status: 0% Complete ⏸️
+
+
+  DAY 7: SEARCH FUNCTIONALITY (Nov 17)                        ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Components:
+    ├─ [ ] Search bar in sidebar
+    ├─ [ ] Search results display
+    ├─ [ ] Highlighted matches
+    ├─ [ ] Quick navigation to message
+    └─ [ ] Clear search button
+
+    Search Capabilities:
+    ├─ [ ] Search conversation titles
+    ├─ [ ] Search message content (in memory)
+    ├─ [ ] Real-time filtering
+    └─ [ ] Search history
+
+    Status: 0% Complete ⏸️
+
+
+  WEEK 1 PROGRESS:                                            25% Complete
+  ══════════════════════════════════════════════════════════════════════════
+  
+    Completed:     2 / 8 tasks
+    In Progress:   2 / 8 tasks
+    Not Started:   4 / 8 tasks
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                     📅 WEEK 2: ADVANCED FEATURES                             │
+│                         (November 18-24, 2025)                               │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+  DAY 1-2: LATEX & CODE RENDERING (Nov 18-19)                 ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Dependencies to Add:
+    ├─ [ ] flutter_math_fork: ^0.7.1
+    ├─ [ ] flutter_highlight: ^0.7.0
+    └─ [ ] markdown: ^7.1.1
+
+    Components to Create:
+    ├─ [ ] lib/widgets/ai_tutor/latex_renderer.dart
+    ├─ [ ] lib/widgets/ai_tutor/code_block_widget.dart
+    ├─ [ ] lib/widgets/ai_tutor/message_parser.dart
+    └─ [ ] lib/widgets/ai_tutor/markdown_renderer.dart
+
+    Features:
+    ├─ [ ] LaTeX rendering (inline & block)
+    ├─ [ ] Code syntax highlighting (20+ languages)
+    ├─ [ ] Copy code button
+    ├─ [ ] Language badge on code blocks
+    ├─ [ ] Markdown support
+    └─ [ ] Mixed content parsing
+
+    Status: 0% Complete ⏸️
+
+
+  DAY 3: EXPORT & SHARE (Nov 20)                              ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Service to Create:
+    └─ [ ] lib/services/conversation_export_service.dart
+           ├─ [ ] exportToMarkdown()
+           ├─ [ ] exportToPDF()
+           ├─ [ ] exportToText()
+           └─ [ ] shareConversation()
+
+    Features:
+    ├─ [ ] Export to Markdown (.md)
+    ├─ [ ] Export to PDF
+    ├─ [ ] Export to Plain Text (.txt)
+    ├─ [ ] Share via system share sheet
+    ├─ [ ] Save to device storage
+    └─ [ ] Export dialog with options
+
+    Status: 0% Complete ⏸️
+
+
+  DAY 4: MODEL SELECTION UI (Nov 21)                          ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Components to Create:
+    ├─ [ ] lib/widgets/ai_tutor/model_selector_widget.dart
+    ├─ [ ] lib/models/ai_model_config.dart
+    └─ [ ] lib/widgets/ai_tutor/model_info_card.dart
+
+    Model Configuration:
+    ├─ [ ] GPT-4 Turbo ($0.01/1k tokens)
+    ├─ [ ] GPT-4 ($0.03/1k tokens)
+    ├─ [ ] GPT-3.5 Turbo ($0.001/1k tokens)
+    ├─ [ ] Gemini Pro ($0.002/1k tokens)
+    └─ [ ] Claude 3 ($0.015/1k tokens)
+
+    Features:
+    ├─ [ ] Model dropdown selector
+    ├─ [ ] Model descriptions
+    ├─ [ ] Cost per 1k tokens
+    ├─ [ ] Capability badges
+    ├─ [ ] Max tokens display
+    └─ [ ] Per-conversation model persistence
+
+    Status: 0% Complete ⏸️
+
+
+  DAY 5: USAGE TRACKING UI (Nov 22)                           ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Service to Enhance:
+    └─ [ ] lib/services/ai_usage_tracking_service.dart
+           ├─ [ ] trackUsage()
+           ├─ [ ] getUserUsageStats()
+           ├─ [ ] getMonthlyUsage()
+           ├─ [ ] getDailyUsage()
+           └─ [ ] watchUsageStats()
+
+    Components to Create:
+    ├─ [ ] lib/widgets/ai_tutor/usage_display_widget.dart
+    ├─ [ ] lib/widgets/ai_tutor/usage_details_dialog.dart
+    ├─ [ ] lib/models/usage_stats.dart
+    └─ [ ] lib/widgets/ai_tutor/cost_breakdown_chart.dart
+
+    Features:
+    ├─ [ ] Real-time token counter
+    ├─ [ ] Cost display in bottom bar
+    ├─ [ ] Detailed usage statistics dialog
+    ├─ [ ] Monthly/daily breakdown
+    ├─ [ ] Cost per model breakdown
+    └─ [ ] Usage charts
+
+    Status: 0% Complete ⏸️
+
+
+  DAY 6: PERSONALIZATION (Nov 23)                             ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Service to Create:
+    └─ [ ] lib/services/learning_profile_service.dart
+           ├─ [ ] getUserProfile()
+           ├─ [ ] updateLearningStyle()
+           ├─ [ ] trackPreferences()
+           └─ [ ] getRecommendations()
+
+    Components to Create:
+    ├─ [ ] lib/widgets/ai_tutor/learning_style_selector.dart
+    ├─ [ ] lib/models/learning_profile.dart
+    ├─ [ ] lib/services/adaptive_prompt_builder.dart
+    └─ [ ] lib/widgets/ai_tutor/preferences_dialog.dart
+
+    Learning Styles:
+    ├─ [ ] Visual (diagrams & charts)
+    ├─ [ ] Auditory (verbal explanations)
+    ├─ [ ] Reading (text-based)
+    ├─ [ ] Kinesthetic (examples & practice)
+    └─ [ ] Balanced (mix of all)
+
+    Features:
+    ├─ [ ] Learning style selection
+    ├─ [ ] Adaptive AI prompts
+    ├─ [ ] Preference tracking
+    ├─ [ ] Response length preference
+    ├─ [ ] Explanation style preference
+    └─ [ ] Subject interests
+
+    Status: 0% Complete ⏸️
+
+
+  DAY 7: ANALYTICS DASHBOARD (Nov 24)                         ⏳ NOT STARTED
+  ══════════════════════════════════════════════════════════════════════════
+
+    Service to Create:
+    └─ [ ] lib/services/ai_analytics_service.dart
+           ├─ [ ] getConversationAnalytics()
+           ├─ [ ] getTopTopics()
+           ├─ [ ] getSubjectBreakdown()
+           ├─ [ ] getLearningProgress()
+           └─ [ ] getRecommendations()
+
+    Screen to Create:
+    └─ [ ] lib/screens/ai_tutor/ai_analytics_dashboard.dart
+
+    Dashboard Cards:
+    ├─ [ ] Usage card (conversations, messages, time)
+    ├─ [ ] Topics card (most discussed topics)
+    ├─ [ ] Progress card (learning progress)
+    ├─ [ ] Recommendations card (what to study next)
+    ├─ [ ] Subject breakdown chart
+    └─ [ ] Time spent chart
+
+    Status: 0% Complete ⏸️
+
+
+  WEEK 2 PROGRESS:                                            0% Complete
+  ══════════════════════════════════════════════════════════════════════════
+  
+    Completed:     0 / 14 tasks
+    In Progress:   0 / 14 tasks
+    Not Started:  14 / 14 tasks
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                    📈 OVERALL IMPLEMENTATION PROGRESS                        │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+  TOTAL PROGRESS:                                             11% Complete
+  ══════════════════════════════════════════════════════════════════════════
+
+    Week 1 (Consolidation):     [██░░░░░░░░░░] 25% (2/8 done)
+    Week 2 (Advanced Features): [░░░░░░░░░░░░]  0% (0/14 done)
+    ───────────────────────────────────────────────────────────────────
+    Overall:                    [█░░░░░░░░░░░] 11% (2/22 done)
+
+
+  FILES TO CREATE:                                            0 / 20 files
+  ══════════════════════════════════════════════════════════════════════════
+
+    Screens:
+    [ ] unified_ai_chat_screen.dart
+    [ ] ai_analytics_dashboard.dart
+
+    Widgets (11 files):
+    [ ] conversation_sidebar.dart
+    [ ] conversation_list_tile.dart
+    [ ] date_section_header.dart
+    [ ] latex_renderer.dart
+    [ ] code_block_widget.dart
+    [ ] message_parser.dart
+    [ ] model_selector_widget.dart
+    [ ] usage_display_widget.dart
+    [ ] learning_style_selector.dart
+    [ ] preferences_dialog.dart
+    [ ] cost_breakdown_chart.dart
+
+    Services (5 files):
+    [ ] ai_conversation_service.dart
+    [ ] conversation_export_service.dart
+    [ ] ai_usage_tracking_service.dart
+    [ ] learning_profile_service.dart
+    [ ] ai_analytics_service.dart
+
+    Models (3 files):
+    [ ] ai_model_config.dart
+    [ ] usage_stats.dart
+    [ ] learning_profile.dart
+
+
+  FILES TO MODIFY:                                            0 / 3 files
+  ══════════════════════════════════════════════════════════════════════════
+
+    [ ] ai_tutor_main_screen.dart
+    [ ] ai_tutor_chat_screen.dart
+    [ ] ai_tutor_provider.dart
+
+
+  FILES TO DELETE:                                            0 / 1 file
+  ══════════════════════════════════════════════════════════════════════════
+
+    [ ] ai_tutor_chat_screen_redesigned.dart
+
+
+  DEPENDENCIES TO ADD:                                        0 / 3 packages
+  ══════════════════════════════════════════════════════════════════════════
+
+    [ ] flutter_math_fork: ^0.7.1
+    [ ] flutter_highlight: ^0.7.0
+    [ ] markdown: ^7.1.1
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                         🎯 SUCCESS METRICS TARGETS                           │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+  User Experience:
+  ────────────────────────────────────────────────────────────────────────
+  ⏳ Single unified interface for all AI features
+  ⏳ Search speed < 1 second
+  ⏳ Model selection < 5 seconds
+  ⏳ Export time < 3 seconds
+  ⏳ Perfect LaTeX rendering
+  ⏳ Syntax highlighting for 20+ languages
+
+  Technical Performance:
+  ────────────────────────────────────────────────────────────────────────
+  ⏳ Page load < 2 seconds
+  ⏳ Message send < 1 second
+  ⏳ Conversation switch < 500ms
+  ⏳ Search results < 1 second
+  ⏳ Zero runtime errors
+
+  User Satisfaction:
+  ────────────────────────────────────────────────────────────────────────
+  ⏳ NPS Score > 50
+  ⏳ User rating > 4.5/5 stars
+  ⏳ Retention > 80% week-over-week
+  ⏳ Engagement > 10 messages/session
+  ⏳ Feature discovery > 70%
+
+
+┌──────────────────────────────────────────────────────────────────────────────┐
+│                           📋 IMMEDIATE NEXT STEPS                            │
+└──────────────────────────────────────────────────────────────────────────────┘
+
+  TODAY (Nov 11):
+  ══════════════════════════════════════════════════════════════════════════
+  
+    [✓] Create implementation plan
+    [✓] Create tracking document
+    [ ] Review AI service capabilities
+    [ ] Design unified screen layout
+    [ ] Create wireframes
+
+
+  THIS WEEK (Nov 11-17):
+  ══════════════════════════════════════════════════════════════════════════
+  
+    [ ] Complete Day 1-2: Audit & Design
+    [ ] Complete Day 3-4: Screen Consolidation
+    [ ] Complete Day 5-6: Chat History & Organization
+    [ ] Complete Day 7: Search Functionality
+    
+    Target: 100% of Week 1 tasks complete
+
+
+  NEXT WEEK (Nov 18-24):
+  ══════════════════════════════════════════════════════════════════════════
+  
+    [ ] Complete all Week 2 advanced features
+    [ ] LaTeX & code rendering
+    [ ] Export & share
+    [ ] Model selection UI
+    [ ] Usage tracking
+    [ ] Personalization
+    [ ] Analytics dashboard
+    
+    Target: 100% of Week 2 tasks complete
+
+
+  WEEK 3 (Nov 25 - Dec 1):
+  ══════════════════════════════════════════════════════════════════════════
+  
+    [ ] Comprehensive testing
+    [ ] Bug fixes
+    [ ] Performance optimization
+    [ ] UI polish
+    [ ] Documentation
+    [ ] User testing
+    [ ] Final adjustments
+    [ ] Launch! 🚀
+
+
+╔══════════════════════════════════════════════════════════════════════════════╗
+║                                                                              ║
+║                   ✅ READY TO BEGIN IMPLEMENTATION                           ║
+║                                                                              ║
+║  Status:     Implementation plan complete                                    ║
+║  Progress:   11% (2/22 tasks)                                                ║
+║  Next:       Review AI services & design unified UI                          ║
+║  Timeline:   2-3 weeks to ChatGPT Plus quality                               ║
+║                                                                              ║
+║  Let's build the world's best AI tutor! 🚀                                   ║
+║                                                                              ║
+╚══════════════════════════════════════════════════════════════════════════════╝

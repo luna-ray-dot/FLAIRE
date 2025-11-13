@@ -10,6 +10,23 @@ import '../services/battle_fairness_service.dart';
 import '../utils/logger.dart';
 import '../services/quest_integration_service.dart';
 import '../services/xp_integration_service.dart';
+import '../services/enhanced_gamification_service.dart';
+import '../services/achievement_service.dart';
+
+/// Battle creation result
+class BattleCreationResult {
+  final String battleId;
+  final String? battleCode;
+  final String? error;
+
+  BattleCreationResult({
+    required this.battleId,
+    this.battleCode,
+    this.error,
+  });
+
+  bool get isSuccess => error == null;
+}
 
 class EnhancedBattleService {
   factory EnhancedBattleService() => _instance;
@@ -33,7 +50,7 @@ class EnhancedBattleService {
   final Map<String, StreamSubscription> _chatListeners = {};
 
   // Battle creation methods
-  Future<String?> createQuickBattle({
+  Future<BattleCreationResult> createQuickBattle({
     required String name,
     required String documentText,
     required String subject,
@@ -49,7 +66,12 @@ class EnhancedBattleService {
   }) async {
     try {
       final user = _auth.currentUser;
-      if (user == null) return 'User not authenticated';
+      if (user == null) {
+        return BattleCreationResult(
+          battleId: '',
+          error: 'User not authenticated',
+        );
+      }
 
       // Generate questions from document
       final questions = await _generateQuestionsFromText(
@@ -59,7 +81,12 @@ class EnhancedBattleService {
         subject: subject,
       );
 
-      if (questions.isEmpty) return 'Failed to generate questions';
+      if (questions.isEmpty) {
+        return BattleCreationResult(
+          battleId: '',
+          error: 'Failed to generate questions',
+        );
+      }
 
       // Generate battle code if private
       final code = access == eb.BattleAccess.private
@@ -108,13 +135,19 @@ class EnhancedBattleService {
         await _storeBattleCode(code, docRef.id);
       }
 
-      return null; // Success
+      return BattleCreationResult(
+        battleId: docRef.id,
+        battleCode: code,
+      );
     } catch (e) {
-      return 'Failed to create battle: $e';
+      return BattleCreationResult(
+        battleId: '',
+        error: 'Failed to create battle: $e',
+      );
     }
   }
 
-  Future<String?> createLibraryBattle({
+  Future<BattleCreationResult> createLibraryBattle({
     required String name,
     required List<String> materialIds,
     required int questionCount,
@@ -129,7 +162,12 @@ class EnhancedBattleService {
   }) async {
     try {
       final user = _auth.currentUser;
-      if (user == null) return 'User not authenticated';
+      if (user == null) {
+        return BattleCreationResult(
+          battleId: '',
+          error: 'User not authenticated',
+        );
+      }
 
       // Get questions from material pools
       final questions = await _selectQuestionsFromPools(
@@ -140,7 +178,10 @@ class EnhancedBattleService {
       );
 
       if (questions.isEmpty) {
-        return 'No questions available from selected materials';
+        return BattleCreationResult(
+          battleId: '',
+          error: 'No questions available from selected materials',
+        );
       }
 
       // Generate battle code if private
@@ -193,9 +234,15 @@ class EnhancedBattleService {
         await _storeBattleCode(code, docRef.id);
       }
 
-      return null; // Success
+      return BattleCreationResult(
+        battleId: docRef.id,
+        battleCode: code,
+      );
     } catch (e) {
-      return 'Failed to create battle: $e';
+      return BattleCreationResult(
+        battleId: '',
+        error: 'Failed to create battle: $e',
+      );
     }
   }
 
@@ -772,6 +819,111 @@ class EnhancedBattleService {
     }
   }
 
+  /// Surrender battle for a specific user
+  /// Awards participation XP/coins with 75% penalty
+  /// If all players surrendered/finished, completes battle
+  Future<bool> surrenderBattle(String battleId, String userId) async {
+    try {
+      Logger.info('User $userId surrendering battle: $battleId');
+
+      // Get battle
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) {
+        Logger.error('Battle not found: $battleId');
+        return false;
+      }
+
+      final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // Check if battle is active
+      if (battle.status != eb.BattleStatus.active) {
+        Logger.warning('Battle is not active: $battleId');
+        return false;
+      }
+
+      // Check if user is participant
+      final participantIndex =
+          battle.participants.indexWhere((p) => p.userId == userId);
+      if (participantIndex == -1) {
+        Logger.error('User $userId not in battle $battleId');
+        return false;
+      }
+
+      // Check if already surrendered
+      if (battle.participants[participantIndex].hasSurrendered) {
+        Logger.warning('User $userId already surrendered battle $battleId');
+        return false;
+      }
+
+      // Mark participant as surrendered
+      final updatedParticipant = battle.participants[participantIndex].copyWith(
+        hasSurrendered: true,
+        surrenderedAt: DateTime.now(),
+      );
+
+      final participants = List<eb.BattleParticipant>.from(battle.participants);
+      participants[participantIndex] = updatedParticipant;
+
+      await _firestore.collection('battles').doc(battleId).update({
+        'participants': participants.map((p) => p.toMap()).toList(),
+      });
+
+      Logger.info('Marked user $userId as surrendered in battle $battleId');
+
+      // Check if all participants have finished (completed OR surrendered)
+      bool allFinished = participants.every((p) {
+        final hasCompleted = p.answers.length >= battle.questionCount;
+        final hasSurrendered = p.hasSurrendered;
+        return hasCompleted || hasSurrendered;
+      });
+
+      // If all finished, complete battle
+      if (allFinished) {
+        Logger.info('All participants finished. Completing battle: $battleId');
+        await completeBattle(battleId);
+      } else {
+        // Just award participation XP/coins with 75% penalty
+        final participationXP =
+            10; // 75% penalty (normal ~40 XP for participation)
+        final participationCoins = 5; // 75% penalty (normal ~20 coins)
+
+        final gamificationService = EnhancedGamificationService();
+        await gamificationService.awardCoins(
+          participationCoins,
+          'Battle Surrender - Participation',
+        );
+
+        // Store surrender result
+        await _firestore
+            .collection('battles')
+            .doc(battleId)
+            .collection('results')
+            .doc(userId)
+            .set({
+          'userId': userId,
+          'hasSurrendered': true,
+          'surrenderedAt': FieldValue.serverTimestamp(),
+          'xpEarned': participationXP,
+          'coinsEarned': participationCoins,
+          'isWinner': false,
+          'rank': 999, // Last place
+          'score': battle.participants[participantIndex].score,
+        });
+
+        Logger.info(
+            'Awarded surrender participation rewards to $userId: $participationXP XP, $participationCoins coins');
+      }
+
+      Logger.info(
+          'Successfully processed surrender for $userId in battle $battleId');
+      return true;
+    } catch (e) {
+      Logger.error('Error surrendering battle: $e');
+      return false;
+    }
+  }
+
   // Real-time listeners
   Stream<eb.EnhancedBattle> watchBattle(String battleId) {
     return _firestore
@@ -1202,21 +1354,28 @@ class EnhancedBattleService {
 
     for (int i = 0; i < participants.length; i++) {
       final participant = participants[i];
+      final rank = i + 1;
       final percentage =
           (participant.score / (battle.questionCount * 10)) * 100;
       final grade = _calculateGrade(percentage);
-      final xpEarned = _calculateXP(participant, i + 1, battle);
+      final xpEarned = _calculateXP(participant, rank, battle);
+
+      // Calculate coins based on performance
+      final coins = _calculateBattleCoins(
+          rank, participant.score, battle.questionCount * 10);
 
       results.add(eb.ParticipantResult(
         userId: participant.userId,
         username: participant.username,
-        rank: i + 1,
+        rank: rank,
         score: participant.score,
         percentage: percentage,
         grade: grade,
         xpEarned: xpEarned,
         correctAnswers: participant.answers.where((a) => a.isNotEmpty).length,
         totalQuestions: battle.questionCount,
+        coinsEarned: coins,
+        leveledUp: false, // Will be determined when XP is awarded
       ));
     }
 
@@ -1337,9 +1496,46 @@ class EnhancedBattleService {
     return xp;
   }
 
+  /// Calculate coins earned from battle performance
+  int _calculateBattleCoins(int rank, int score, int maxScore) {
+    int coins = 0;
+
+    // Base participation coins
+    coins += 10;
+
+    // Rank bonus
+    switch (rank) {
+      case 1:
+        coins += 50; // 1st place
+        break;
+      case 2:
+        coins += 30; // 2nd place
+        break;
+      case 3:
+        coins += 20; // 3rd place
+        break;
+      default:
+        coins += 10; // Participation
+    }
+
+    // Score percentage bonus
+    final percentage = (score / maxScore) * 100;
+    if (percentage >= 90) {
+      coins += 20; // Excellent
+    } else if (percentage >= 75) {
+      coins += 15; // Great
+    } else if (percentage >= 60) {
+      coins += 10; // Good
+    }
+
+    return coins;
+  }
+
   Future<void> _awardXP(String battleId, eb.BattleResult results) async {
     final batch = _firestore.batch();
     final currentUserId = _auth.currentUser?.uid;
+    final gamificationService = EnhancedGamificationService();
+    final achievementService = AchievementService();
 
     for (final result in results.participants) {
       final userRef = _firestore.collection('users').doc(result.userId);
@@ -1348,6 +1544,26 @@ class EnhancedBattleService {
         'battlesCompleted': FieldValue.increment(1),
         'lastBattleAt': DateTime.now(),
       });
+
+      // Award coins
+      try {
+        await gamificationService.awardCoins(
+          result.coinsEarned,
+          'Battle ${result.isWinner ? "Victory" : "Completion"} - Rank ${result.rank}',
+        );
+        Logger.info(
+            '💰 Awarded ${result.coinsEarned} coins to ${result.username}');
+      } catch (e) {
+        Logger.error('Failed to award coins to ${result.userId}: $e');
+      }
+
+      // Check achievements for this user
+      try {
+        await achievementService.checkAndUpdateAchievements(result.userId);
+        Logger.info('✅ Checked achievements for ${result.username}');
+      } catch (e) {
+        Logger.error('Failed to check achievements for ${result.userId}: $e');
+      }
 
       // Integrate quest and XP systems for current user
       if (result.userId == currentUserId) {

@@ -6,6 +6,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../services/battle_connection_service.dart';
+import '../../services/battle_fairness_service.dart';
 import '../../services/sound_service.dart';
 import '../../providers/auth_provider.dart';
 import 'enhanced_battle_results_screen.dart';
@@ -28,6 +29,7 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
     with TickerProviderStateMixin {
   final EnhancedBattleService _battleService = EnhancedBattleService();
   final BattleConnectionService _connectionService = BattleConnectionService();
+  final BattleFairnessService _fairnessService = BattleFairnessService();
   Timer? _questionTimer;
   Timer? _countdownTimer;
 
@@ -44,6 +46,11 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
   // Connection monitoring
   StreamSubscription? _connectionStatusSubscription;
   ConnectionStatus _currentConnectionStatus = ConnectionStatus.online;
+
+  // Latency measurement for fairness
+  DateTime? _lastHeartbeatSent;
+  DateTime? _lastHeartbeatReceived;
+  Timer? _latencyMeasurementTimer;
 
   @override
   void initState() {
@@ -64,6 +71,9 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
         userId: userId,
       );
 
+      // Start latency measurement timer (every 5 seconds)
+      _startLatencyMeasurement(userId);
+
       // Listen to connection status changes
       _connectionStatusSubscription =
           _connectionService.watchConnectionStatus(userId).listen((status) {
@@ -72,12 +82,73 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
             _currentConnectionStatus = status;
           });
 
+          // Record connection quality for fairness
+          _recordConnectionQuality(userId, status);
+
           // Handle disconnect
           if (status == ConnectionStatus.offline) {
             _handlePlayerDisconnect();
           }
         }
       });
+
+      // Initialize fairness tracking (will be called when battle data is available)
+      _initializeFairnessTracking();
+    }
+  }
+
+  void _initializeFairnessTracking() async {
+    try {
+      // Get battle data to extract participant IDs
+      final battleSnapshot =
+          await _battleService.watchBattle(widget.battleId).first;
+      final playerIds =
+          battleSnapshot.participants.map((p) => p.userId).toList();
+      await _fairnessService.initializeBattle(widget.battleId, playerIds);
+    } catch (e) {
+      print('Error initializing fairness tracking: $e');
+    }
+  }
+
+  void _startLatencyMeasurement(String userId) {
+    _latencyMeasurementTimer?.cancel();
+    _latencyMeasurementTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _measureLatency(userId);
+    });
+  }
+
+  Future<void> _measureLatency(String userId) async {
+    try {
+      _lastHeartbeatSent = DateTime.now();
+      await _connectionService.sendHeartbeat(
+        battleId: widget.battleId,
+        userId: userId,
+      );
+      _lastHeartbeatReceived = DateTime.now();
+    } catch (e) {
+      print('Error measuring latency: $e');
+    }
+  }
+
+  Duration? _getCurrentLatency() {
+    if (_lastHeartbeatSent == null || _lastHeartbeatReceived == null) {
+      return null;
+    }
+    return _lastHeartbeatReceived!.difference(_lastHeartbeatSent!);
+  }
+
+  Future<void> _recordConnectionQuality(
+      String userId, ConnectionStatus status) async {
+    try {
+      final latency = _getCurrentLatency();
+      await _fairnessService.recordConnectionQuality(
+        battleId: widget.battleId,
+        userId: userId,
+        status: status,
+        latency: latency,
+      );
+    } catch (e) {
+      print('Error recording connection quality: $e');
     }
   }
 
@@ -140,11 +211,18 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
         battleId: widget.battleId,
         userId: userId,
       );
+
+      // Clean up fairness service data
+      _fairnessService.clearPlayerData(userId);
     }
 
+    // Cancel timers
     _connectionStatusSubscription?.cancel();
     _questionTimer?.cancel();
     _countdownTimer?.cancel();
+    _latencyMeasurementTimer?.cancel();
+
+    // Dispose animation controllers
     _timerAnimationController.dispose();
     _scoreAnimationController.dispose();
     super.dispose();
@@ -180,6 +258,9 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
             final battle = snapshot.data!;
 
             if (battle.status == BattleStatus.completed) {
+              // Generate fairness report
+              _generateFairnessReport();
+
               // Play battle end sound
               _playBattleEndSound();
 
@@ -203,6 +284,9 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
                 // Connection Status Overlay
                 if (_currentConnectionStatus != ConnectionStatus.online)
                   _buildConnectionStatusBanner(),
+
+                // Fairness Indicator (time handicap)
+                _buildFairnessIndicator(currentUser?.id),
 
                 // Live Leaderboard
                 _buildLiveLeaderboard(battle, currentUser?.id),
@@ -1068,13 +1152,32 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
       ),
       child: Row(
         children: [
+          // Leave Button
           Expanded(
             child: OutlinedButton(
               onPressed: () => _leaveBattle(),
-              child: const Text('Leave Battle'),
+              style: OutlinedButton.styleFrom(
+                side: BorderSide(color: context.dividerColor),
+              ),
+              child: const Text('Leave'),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 8),
+          // Surrender Button
+          Expanded(
+            child: ElevatedButton.icon(
+              onPressed: () => _showSurrenderDialog(),
+              icon: const Icon(Icons.flag, size: 18),
+              label: const Text('Surrender'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange.shade700,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 12),
+              ),
+            ),
+          ),
+          const SizedBox(width: 8),
+          // Submit Answer Button
           Expanded(
             flex: 2,
             child: ElevatedButton(
@@ -1292,6 +1395,59 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
     );
   }
 
+  Widget _buildFairnessIndicator(String? userId) {
+    if (userId == null) return const SizedBox.shrink();
+
+    // Access fairness adjustment data via service
+    // Note: This requires exposing fairness adjustments or using a stream
+    // For now, show indicator if connection is poor
+    if (_currentConnectionStatus == ConnectionStatus.slow ||
+        _currentConnectionStatus == ConnectionStatus.offline) {
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 16),
+        decoration: BoxDecoration(
+          color: Colors.blue.withValues(alpha: 0.15),
+          border: Border(
+            bottom:
+                BorderSide(color: Colors.blue.withValues(alpha: 0.3), width: 1),
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.balance, size: 16, color: Colors.blue[700]),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                'Fair Play Active: Connection quality is being monitored. Your score will be fairly adjusted.',
+                style: TextStyle(
+                  fontSize: 12,
+                  color: Colors.blue[800],
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return const SizedBox.shrink();
+  }
+
+  Future<void> _generateFairnessReport() async {
+    try {
+      final report =
+          await _fairnessService.generateFairnessReport(widget.battleId);
+      debugPrint('Fairness Report Generated');
+      debugPrint('Players with Handicap: ${report.totalPlayersWithHandicap}');
+      debugPrint(
+          'Average Latency: ${report.averageBattleLatency.inMilliseconds}ms');
+    } catch (e) {
+      debugPrint('Error generating fairness report: $e');
+    }
+  }
+
   Future<void> _attemptManualReconnection() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
     final userId = authProvider.user?.id;
@@ -1351,5 +1507,113 @@ class _EnhancedBattleScreenState extends State<EnhancedBattleScreen>
         ],
       ),
     );
+  }
+
+  void _showSurrenderDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.flag, color: Colors.orange.shade700),
+            const SizedBox(width: 8),
+            const Text('Surrender Battle?'),
+          ],
+        ),
+        content: const Text(
+          'Surrendering will:\n'
+          '• Count as a loss\n'
+          '• Award only 25% XP/coins\n'
+          '• End your participation\n\n'
+          'Are you sure?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _surrenderBattle();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange.shade700,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Surrender'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _surrenderBattle() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Error: User not found')),
+        );
+      }
+      return;
+    }
+
+    // Show loading
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => const Center(
+          child: CircularProgressIndicator(),
+        ),
+      );
+    }
+
+    // Call service
+    final success =
+        await _battleService.surrenderBattle(widget.battleId, userId);
+
+    // Hide loading
+    if (mounted) Navigator.pop(context);
+
+    if (success) {
+      // Show confirmation
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content:
+                const Text('Battle surrendered. Participation rewards earned.'),
+            backgroundColor: Colors.orange.shade700,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+
+        // Wait a moment then navigate to results
+        await Future.delayed(const Duration(seconds: 1));
+
+        if (mounted) {
+          Navigator.pushReplacement(
+            context,
+            MaterialPageRoute(
+              builder: (context) => EnhancedBattleResultsScreen(
+                battleId: widget.battleId,
+              ),
+            ),
+          );
+        }
+      }
+    } else {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Failed to surrender. Please try again.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }

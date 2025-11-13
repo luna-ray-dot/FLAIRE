@@ -131,12 +131,13 @@ class EnhancedBattleProvider extends ChangeNotifier {
         modifiers: modifiers,
       );
 
-      if (result == null) {
+      if (result.isSuccess) {
         await loadPublicBattles();
         await loadUserBattles();
+        return null; // Success - no error
       }
 
-      return result;
+      return result.error; // Return error message if failed
     } catch (e) {
       _setError('Failed to create battle: $e');
       return 'Failed to create battle: $e';
@@ -170,12 +171,13 @@ class EnhancedBattleProvider extends ChangeNotifier {
         modifiers: modifiers,
       );
 
-      if (result == null) {
+      if (result.isSuccess) {
         await loadPublicBattles();
         await loadUserBattles();
+        return null; // Success - no error
       }
 
-      return result;
+      return result.error; // Return error message if failed
     } catch (e) {
       _setError('Failed to create battle: $e');
       return 'Failed to create battle: $e';

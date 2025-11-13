@@ -172,9 +172,11 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
                         // ignore: unawaited_futures
                         _analytics.logExamCompleted(
                           examId: widget.examId,
+                          examTitle: widget.examTitle,
                           subject: (exam['subject'] ?? 'general').toString(),
                           score: 0,
                           totalQuestions: questions.length,
+                          correctAnswers: 0,
                           duration: Duration(seconds: _timeRemaining),
                         );
                         _submitExam();
@@ -404,12 +406,18 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
     );
 
     if (result.isSuccess && mounted) {
+      // Calculate correct answers from feedback (fully correct answers)
+      final correctAnswers =
+          gradingResult.feedback?.where((f) => f.isFullyCorrect).length ?? 0;
+
       // ignore: unawaited_futures
       _analytics.logExamCompleted(
         examId: widget.examId,
+        examTitle: widget.examTitle,
         subject: (examProvider.currentExam?['subject'] ?? 'general').toString(),
         score: gradingResult.earnedPoints?.toInt() ?? 0,
         totalQuestions: gradingAnswers.length,
+        correctAnswers: correctAnswers,
         duration: Duration(seconds: timeSpentSeconds),
       );
       Navigator.of(context).pop();

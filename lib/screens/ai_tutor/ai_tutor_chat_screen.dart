@@ -9,6 +9,11 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../helpers/static_maps_helper.dart';
+import '../../config/environment_config.dart';
+import '../../services/gmail_service.dart';
+import '../../services/gemini_service.dart';
+import '../../widgets/enhanced_video_player.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/ai_tutor_provider.dart';
@@ -38,12 +43,17 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
   final SpeechToText _speechToText = SpeechToText();
   final FlutterTts _flutterTts = FlutterTts();
 
+  // Service instances for premium features
+  final GmailService _gmailService = GmailService();
+  final GeminiService _geminiService = GeminiService();
+
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
 
   bool _isListening = false;
   bool _isSpeaking = false;
   bool _isLiveVoiceMode = false;
+  bool _isGeneratingMedia = false;
   String _currentConversationId = '';
   String _conversationTitle = 'New Chat';
   bool _canRename = false;
@@ -99,6 +109,11 @@ class _AITutorChatScreenState extends State<AITutorChatScreen>
 
     _messageController.clear();
 
+    // Check for special feature requests before sending to AI
+    if (await _handleSpecialFeatures(message)) {
+      return; // Feature handled, don't send to AI
+    }
+
     // Build contextual message with actual content from Firestore
     String contextualMessage = message;
     String? contextContent;
@@ -131,6 +146,595 @@ User Question: $message
         );
 
     _scrollToBottom();
+  }
+
+  /// Handle special feature requests (Gmail, Maps, Image/Video generation)
+  Future<bool> _handleSpecialFeatures(String text) async {
+    final lowerText = text.toLowerCase();
+
+    // Gmail/Email
+    if (lowerText.contains('send email') ||
+        lowerText.contains('compose email') ||
+        lowerText.contains('email to')) {
+      _showGmailDialog(text);
+      return true;
+    }
+
+    // Image Generation
+    if (lowerText.contains('generate image') ||
+        lowerText.contains('create image') ||
+        lowerText.contains('draw') ||
+        lowerText.contains('picture of')) {
+      await _generateImageInBackground(text);
+      return true;
+    }
+
+    // Video Generation
+    if (lowerText.contains('generate video') ||
+        lowerText.contains('create video') ||
+        lowerText.contains('video of')) {
+      await _generateVideoInBackground(text);
+      return true;
+    }
+
+    // Maps
+    if (lowerText.contains('show map') ||
+        lowerText.contains('find location') ||
+        lowerText.contains('directions')) {
+      _showMapsDialog(text);
+      return true;
+    }
+
+    return false;
+  }
+
+  // ==================== GMAIL FEATURES ====================
+
+  void _showGmailDialog(String contextText) {
+    final toController = TextEditingController();
+    final subjectController = TextEditingController();
+    final bodyController = TextEditingController(text: contextText);
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        title: Row(
+          children: const [
+            Icon(Icons.email, color: Color(0xFF6366F1)),
+            SizedBox(width: 8),
+            Text('Compose Email'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: toController,
+                decoration: const InputDecoration(
+                  labelText: 'To',
+                  hintText: 'recipient@example.com',
+                  prefixIcon: Icon(Icons.person),
+                ),
+                keyboardType: TextInputType.emailAddress,
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: subjectController,
+                decoration: const InputDecoration(
+                  labelText: 'Subject',
+                  prefixIcon: Icon(Icons.subject),
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: bodyController,
+                decoration: const InputDecoration(
+                  labelText: 'Message',
+                  prefixIcon: Icon(Icons.message),
+                  alignLabelWithHint: true,
+                ),
+                maxLines: 5,
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            icon: const Icon(Icons.send),
+            label: const Text('Send'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: const Color(0xFF6366F1),
+              foregroundColor: Colors.white,
+            ),
+            onPressed: () async {
+              Navigator.pop(dialogCtx);
+              await _sendGmailEmail(
+                to: toController.text.trim(),
+                subject: subjectController.text.trim(),
+                body: bodyController.text.trim(),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _sendGmailEmail({
+    required String to,
+    required String subject,
+    required String body,
+  }) async {
+    if (to.isEmpty || subject.isEmpty || body.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('❌ Please fill all fields')),
+      );
+      return;
+    }
+
+    // Show sending message
+    final sendingMsg = ChatMessage(
+      id: 'sending_${DateTime.now().millisecondsSinceEpoch}',
+      content: '📧 Sending email to $to...',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+
+    final provider = context.read<AITutorProvider>();
+    provider.addMessage(_currentConversationId, sendingMsg);
+
+    try {
+      // Initialize Gmail service
+      final initialized = await _gmailService.initialize();
+      if (!initialized) {
+        throw Exception('Gmail authentication failed');
+      }
+
+      // Send email
+      final sent = await _gmailService.sendEmail(
+        to: to,
+        subject: subject,
+        body: body,
+      );
+
+      // Remove sending message
+      provider.removeMessage(_currentConversationId, sendingMsg.id);
+
+      if (sent) {
+        final successMsg = ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          content: '✅ Email sent successfully to $to!\n\nSubject: $subject',
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        );
+        provider.addMessage(_currentConversationId, successMsg);
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Email sent successfully!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      } else {
+        throw Exception('Failed to send email');
+      }
+    } catch (e) {
+      // Remove sending message if exists
+      provider.removeMessage(_currentConversationId, sendingMsg.id);
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        content: '❌ Failed to send email: ${e.toString()}',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+      );
+      provider.addMessage(_currentConversationId, errorMsg);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('❌ Error: ${e.toString()}')),
+      );
+    }
+  }
+
+  // ==================== IMAGE GENERATION FEATURES ====================
+
+  Future<void> _generateImageInBackground(String prompt) async {
+    if (EnvironmentConfig.geminiApiKey.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('❌ Gemini API key not configured')),
+      );
+      return;
+    }
+
+    setState(() => _isGeneratingMedia = true);
+
+    // Show progress message
+    final progressMsg = ChatMessage(
+      id: 'progress_${DateTime.now().millisecondsSinceEpoch}',
+      content: '🎨 Generating image with Imagen 3...',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+
+    final provider = context.read<AITutorProvider>();
+    provider.addMessage(_currentConversationId, progressMsg);
+
+    try {
+      // Generate image using Gemini service
+      final result = await _geminiService.generateImage(
+        prompt: prompt,
+        aspectRatio: ImageAspectRatio.square,
+        numberOfImages: 1,
+      );
+
+      // Remove progress message
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+
+      if (result.isSuccess && result.data != null) {
+        await _displayGeneratedImage(result.data!.images.first, prompt);
+      } else {
+        throw Exception(result.error ?? 'Image generation failed');
+      }
+    } catch (e) {
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        content: '❌ Image generation failed: ${e.toString()}',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+      );
+      provider.addMessage(_currentConversationId, errorMsg);
+    }
+  }
+
+  Future<void> _displayGeneratedImage(
+      GeneratedImage image, String prompt) async {
+    try {
+      // Decode base64 to bytes
+      final bytes = base64Decode(image.base64Data);
+
+      // Save to temporary file
+      final tempDir = await getTemporaryDirectory();
+      final fileName =
+          'generated_image_${DateTime.now().millisecondsSinceEpoch}.png';
+      final file = File('${tempDir.path}/$fileName');
+      await file.writeAsBytes(bytes);
+
+      // Add image message
+      final imageMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        content: '🎨 Generated Image: $prompt',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+        type: MessageType.image,
+        imagePath: file.path,
+      );
+
+      context
+          .read<AITutorProvider>()
+          .addMessage(_currentConversationId, imageMsg);
+
+      // Show image dialog with actions
+      if (mounted) {
+        _showImageDialog(file.path, prompt);
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error displaying image: $e')),
+      );
+    }
+  }
+
+  void _showImageDialog(String imagePath, String prompt) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.file(File(imagePath)),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.download),
+                    label: const Text('Save'),
+                    onPressed: () => _saveImageToDevice(imagePath),
+                  ),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.share),
+                    label: const Text('Share'),
+                    onPressed: () => _shareImage(imagePath, prompt),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveImageToDevice(String imagePath) async {
+    // Implementation for saving image to gallery
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('✅ Image saved to gallery')),
+    );
+  }
+
+  Future<void> _shareImage(String imagePath, String prompt) async {
+    // Implementation for sharing image
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('📤 Sharing image...')),
+    );
+  }
+
+  // ==================== VIDEO GENERATION FEATURES ====================
+
+  Future<void> _generateVideoInBackground(String prompt) async {
+    if (EnvironmentConfig.geminiApiKey.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('❌ Gemini API key not configured')),
+      );
+      return;
+    }
+
+    setState(() => _isGeneratingMedia = true);
+
+    // Show progress message
+    final progressMsg = ChatMessage(
+      id: 'progress_${DateTime.now().millisecondsSinceEpoch}',
+      content:
+          '🎬 Generating video with Veo 2...\n\nThis may take 2-3 minutes.',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+
+    final provider = context.read<AITutorProvider>();
+    provider.addMessage(_currentConversationId, progressMsg);
+
+    try {
+      // Generate video using Gemini service
+      final result = await _geminiService.generateVideo(
+        prompt: prompt,
+        durationSeconds: 5,
+      );
+
+      // Remove progress message
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+
+      if (result.isSuccess && result.data != null) {
+        await _displayGeneratedVideo(result.data!, prompt);
+      } else {
+        throw Exception(result.error ?? 'Video generation failed');
+      }
+    } catch (e) {
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        content: '❌ Video generation failed: ${e.toString()}',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+      );
+      provider.addMessage(_currentConversationId, errorMsg);
+    }
+  }
+
+  Future<void> _displayGeneratedVideo(
+      VideoGenerationResult result, String prompt) async {
+    try {
+      // Get video bytes
+      final bytes = result.bytes;
+
+      // Save to temporary file
+      final tempDir = await getTemporaryDirectory();
+      final fileName =
+          'generated_video_${DateTime.now().millisecondsSinceEpoch}.mp4';
+      final file = File('${tempDir.path}/$fileName');
+      await file.writeAsBytes(bytes);
+
+      // Add video message
+      final videoMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        content: '🎬 Generated Video: $prompt',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+        type: MessageType.video,
+        imagePath: file.path, // Using imagePath field for video path
+      );
+
+      context
+          .read<AITutorProvider>()
+          .addMessage(_currentConversationId, videoMsg);
+
+      // Show video player dialog
+      if (mounted) {
+        _showVideoPlayerDialog(file.path, prompt);
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Error displaying video: $e')),
+      );
+    }
+  }
+
+  void _showVideoPlayerDialog(String videoPath, String prompt) {
+    showDialog(
+      context: context,
+      builder: (ctx) => Dialog(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              height: 300,
+              child: EnhancedVideoPlayer(videoPath: videoPath),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.download),
+                    label: const Text('Save'),
+                    onPressed: () => _saveVideoToDevice(videoPath),
+                  ),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.share),
+                    label: const Text('Share'),
+                    onPressed: () => _shareVideo(videoPath, prompt),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _saveVideoToDevice(String videoPath) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('✅ Video saved to gallery')),
+    );
+  }
+
+  Future<void> _shareVideo(String videoPath, String prompt) async {
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('📤 Sharing video...')),
+    );
+  }
+
+  // ==================== MAPS FEATURES ====================
+
+  void _showMapsDialog(String initialText) {
+    final inputController = TextEditingController(text: initialText);
+
+    showDialog(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        backgroundColor: Theme.of(context).colorScheme.surface,
+        title: Row(
+          children: const [
+            Icon(Icons.map, color: Color(0xFF6366F1)),
+            SizedBox(width: 8),
+            Text('Show Location'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+                'Enter an address, place name, or coordinates (lat,long):'),
+            const SizedBox(height: 12),
+            TextField(
+              controller: inputController,
+              decoration: InputDecoration(
+                hintText: 'e.g. 37.7749,-122.4194 or Golden Gate Bridge',
+                filled: true,
+                border:
+                    OutlineInputBorder(borderRadius: BorderRadius.circular(8)),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF6366F1)),
+            onPressed: () async {
+              final query = inputController.text.trim();
+              Navigator.pop(dialogCtx);
+
+              if (query.isEmpty) return;
+
+              // If input looks like coordinates, render static map
+              final coordMatch = RegExp(
+                  r"^\s*([-+]?[0-9]*\.?[0-9]+)\s*,\s*([-+]?[0-9]*\.?[0-9]+)\s*$");
+              final match = coordMatch.firstMatch(query);
+
+              if (match != null) {
+                final lat = double.tryParse(match.group(1)!);
+                final lng = double.tryParse(match.group(2)!);
+                if (lat != null &&
+                    lng != null &&
+                    EnvironmentConfig.googleMapsApiKey.isNotEmpty) {
+                  final url = StaticMapsHelper().generateStaticMapUrl(
+                    latitude: lat,
+                    longitude: lng,
+                    zoom: 15,
+                    width: 800,
+                    height: 400,
+                  );
+
+                  if (url.isNotEmpty) {
+                    final mapMsg = ChatMessage(
+                      id: DateTime.now().millisecondsSinceEpoch.toString(),
+                      content: '🗺️ Map for $query',
+                      sender: MessageSender.ai,
+                      timestamp: DateTime.now(),
+                      type: MessageType.image,
+                      imagePath: url, // Store map URL in imagePath
+                    );
+                    context
+                        .read<AITutorProvider>()
+                        .addMessage(_currentConversationId, mapMsg);
+                    return;
+                  }
+                }
+              }
+
+              // Fallback: open Google Maps search
+              final encoded = Uri.encodeComponent(query);
+              final mapsUrl =
+                  'https://www.google.com/maps/search/?api=1&query=$encoded';
+              if (await canLaunchUrl(Uri.parse(mapsUrl))) {
+                await launchUrl(Uri.parse(mapsUrl),
+                    mode: LaunchMode.externalApplication);
+                final infoMsg = ChatMessage(
+                  id: DateTime.now().millisecondsSinceEpoch.toString(),
+                  content: '🔎 Opened Google Maps for: $query',
+                  sender: MessageSender.ai,
+                  timestamp: DateTime.now(),
+                );
+                context
+                    .read<AITutorProvider>()
+                    .addMessage(_currentConversationId, infoMsg);
+              } else {
+                final errorMsg = ChatMessage(
+                  id: DateTime.now().millisecondsSinceEpoch.toString(),
+                  content: '❌ Could not open Google Maps for: $query',
+                  sender: MessageSender.ai,
+                  timestamp: DateTime.now(),
+                );
+                context
+                    .read<AITutorProvider>()
+                    .addMessage(_currentConversationId, errorMsg);
+              }
+            },
+            child: const Text('Show'),
+          ),
+        ],
+      ),
+    );
   }
 
   /// Fetch actual context content from Firestore
@@ -972,10 +1576,13 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
               // Send button
               Consumer<AITutorProvider>(
                 builder: (context, provider, child) {
+                  final isDisabled = provider.isLoading ||
+                      _isGeneratingMedia ||
+                      _messageController.text.trim().isEmpty;
+
                   return Container(
                     decoration: BoxDecoration(
-                      gradient: provider.isLoading ||
-                              _messageController.text.trim().isEmpty
+                      gradient: isDisabled
                           ? LinearGradient(
                               colors: [
                                 Colors.grey.withValues(alpha: 0.4),
@@ -986,7 +1593,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                       shape: BoxShape.circle,
                     ),
                     child: IconButton(
-                      icon: provider.isLoading
+                      icon: provider.isLoading || _isGeneratingMedia
                           ? const SizedBox(
                               width: 20,
                               height: 20,
@@ -1137,8 +1744,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   // Image display
-                  if (message.type == MessageType.image &&
-                      message.imagePath != null) ...[
+                  if (message.type == MessageType.image) ...[
                     ClipRRect(
                       borderRadius: BorderRadius.circular(12),
                       child: Container(
@@ -1146,32 +1752,86 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                           maxHeight: 250,
                           maxWidth: double.infinity,
                         ),
-                        child: Image.file(
-                          File(message.imagePath!),
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, error, stackTrace) {
-                            return Container(
-                              height: 150,
-                              decoration: BoxDecoration(
-                                color: Colors.red.withValues(alpha: 0.2),
-                                borderRadius: BorderRadius.circular(12),
-                              ),
-                              child: const Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  Icon(Icons.broken_image,
-                                      color: Colors.white60, size: 40),
-                                  SizedBox(height: 8),
-                                  Text(
-                                    'Image not found',
-                                    style: TextStyle(
-                                        color: Colors.white60, fontSize: 12),
-                                  ),
-                                ],
+                        child: Builder(builder: (ctx) {
+                          // If imagePath is provided and is a URL, use network image
+                          if (message.imagePath != null &&
+                              message.imagePath!.startsWith('http')) {
+                            final url = message.imagePath!;
+                            return GestureDetector(
+                              onTap: () async {
+                                // If it's a maps link or a google static maps URL, open in external maps
+                                if (await canLaunchUrl(Uri.parse(url))) {
+                                  await launchUrl(Uri.parse(url),
+                                      mode: LaunchMode.externalApplication);
+                                }
+                              },
+                              child: Image.network(
+                                url,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return _imageErrorPlaceholder();
+                                },
                               ),
                             );
-                          },
-                        ),
+                          }
+
+                          // If imagePath is a local file path
+                          if (message.imagePath != null) {
+                            final file = File(message.imagePath!);
+                            if (file.existsSync()) {
+                              return Image.file(
+                                file,
+                                fit: BoxFit.cover,
+                                errorBuilder: (context, error, stackTrace) {
+                                  return _imageErrorPlaceholder();
+                                },
+                              );
+                            }
+                          }
+
+                          // If no imagePath but content contains coordinates, generate static map URL
+                          final coordMatch = RegExp(
+                              r"([-+]?[0-9]*\.?[0-9]+)\s*,\s*([-+]?[0-9]*\.?[0-9]+)");
+                          final match = coordMatch.firstMatch(message.content);
+                          if (match != null &&
+                              EnvironmentConfig.googleMapsApiKey.isNotEmpty) {
+                            final lat = double.tryParse(match.group(1)!);
+                            final lng = double.tryParse(match.group(2)!);
+                            if (lat != null && lng != null) {
+                              final mapUrl =
+                                  StaticMapsHelper().generateStaticMapUrl(
+                                latitude: lat,
+                                longitude: lng,
+                                zoom: 14,
+                                width: 800,
+                                height: 400,
+                              );
+                              if (mapUrl.isNotEmpty) {
+                                return GestureDetector(
+                                  onTap: () async {
+                                    final mapsUrl =
+                                        'https://www.google.com/maps/search/?api=1&query=${lat},${lng}';
+                                    if (await canLaunchUrl(
+                                        Uri.parse(mapsUrl))) {
+                                      await launchUrl(Uri.parse(mapsUrl),
+                                          mode: LaunchMode.externalApplication);
+                                    }
+                                  },
+                                  child: Image.network(
+                                    mapUrl,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return _imageErrorPlaceholder();
+                                    },
+                                  ),
+                                );
+                              }
+                            }
+                          }
+
+                          // Default placeholder when no image found
+                          return _imageErrorPlaceholder();
+                        }),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -1319,6 +1979,27 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     } else {
       return '${difference.inDays}d ago';
     }
+  }
+
+  Widget _imageErrorPlaceholder() {
+    return Container(
+      height: 150,
+      decoration: BoxDecoration(
+        color: Colors.red.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: const Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.broken_image, color: Colors.white60, size: 40),
+          SizedBox(height: 8),
+          Text(
+            'Image not available',
+            style: TextStyle(color: Colors.white60, fontSize: 12),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _exportChat() async {

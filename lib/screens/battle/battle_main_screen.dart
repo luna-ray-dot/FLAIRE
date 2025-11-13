@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'battle_lobby_screen.dart';
+import 'battle_discovery_screen.dart';
 import 'practice/practice_home_screen.dart';
 import 'tournament/tournament_home_screen.dart';
 import 'spectator/spectator_home_screen.dart';
@@ -19,6 +20,7 @@ class _BattleMainScreenState extends State<BattleMainScreen> {
 
   final List<Widget> _screens = [
     const BattleLobbyScreen(),
+    const BattleDiscoveryScreen(),
     const PracticeHomeScreen(),
     const TournamentHomeScreen(),
     const SpectatorHomeScreen(),
@@ -28,6 +30,10 @@ class _BattleMainScreenState extends State<BattleMainScreen> {
     const BottomNavigationBarItem(
       icon: Icon(Icons.sports_esports),
       label: 'Battles',
+    ),
+    const BottomNavigationBarItem(
+      icon: Icon(Icons.search),
+      label: 'Discovery',
     ),
     const BottomNavigationBarItem(
       icon: Icon(Icons.quiz),

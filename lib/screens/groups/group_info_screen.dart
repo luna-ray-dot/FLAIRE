@@ -21,6 +21,8 @@ import '../../widgets/loading/loading_widgets.dart';
 import '../../utils/logger.dart';
 import 'group_settings_screen.dart';
 import 'group_notification_settings_screen.dart';
+import 'scheduled_messages_screen.dart';
+import 'member_analytics_dashboard_screen.dart';
 import '../../widgets/report_member_dialog.dart';
 
 /// 🚀 PHASE 1: Group Info Screen - WhatsApp-Level Group Details
@@ -932,6 +934,45 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
             ],
           ),
           const SizedBox(height: 16),
+          // Advanced Features Section
+          _buildSettingsSection(
+            title: 'Advanced Features',
+            children: [
+              ListTile(
+                leading: const Icon(Icons.schedule_send, color: Colors.purple),
+                title: const Text('Scheduled Messages'),
+                subtitle: const Text('Schedule messages for later'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ScheduledMessagesScreen(
+                        group: widget.group,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.analytics, color: Colors.teal),
+                title: const Text('Group Analytics'),
+                subtitle: const Text('View statistics and insights'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => MemberAnalyticsDashboardScreen(
+                        group: widget.group,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
         ],
         _buildSettingsSection(
           title: 'Notifications',
@@ -1807,7 +1848,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.1),
+                    color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.red, width: 2),
                   ),
@@ -1944,7 +1985,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.orange.withOpacity(0.1),
+                    color: Colors.orange.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.orange, width: 2),
                   ),
@@ -1989,7 +2030,7 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.1),
+                    color: Colors.red.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: Colors.red, width: 2),
                   ),

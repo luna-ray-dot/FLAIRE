@@ -6,10 +6,13 @@ import 'dart:math';
 // Removed unnecessary dart:ui import
 import '../../models/enhanced_battle.dart';
 import 'create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new wizard
+import 'waiting_room_screen.dart'; // ⭐ P0-6: For rematch navigation
 import '../../services/enhanced_battle_service.dart';
+import '../../services/battle_invitation_service.dart'; // ⭐ P0-6: For rematch invitations
 import '../../providers/auth_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../utils/logger.dart'; // ⭐ P0-6: For error logging
 
 class EnhancedBattleResultsScreen extends StatefulWidget {
   const EnhancedBattleResultsScreen({
@@ -579,6 +582,11 @@ class _EnhancedBattleResultsScreenState
 
           const SizedBox(height: 16),
 
+          // Coins Earned Card
+          _buildCoinsEarnedCard(result),
+
+          const SizedBox(height: 16),
+
           // XP Breakdown
           _buildXPBreakdown(result),
 
@@ -629,6 +637,54 @@ class _EnhancedBattleResultsScreenState
           ),
           const Text(
             'Experience Earned',
+            style: TextStyle(
+              color: Colors.white70,
+              fontSize: 16,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCoinsEarnedCard(ParticipantResult result) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [Colors.amber.shade400, Colors.orange.shade600],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.amber.withValues(alpha: 0.3),
+            spreadRadius: 2,
+            blurRadius: 8,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Column(
+        children: [
+          const Icon(
+            Icons.monetization_on,
+            size: 48,
+            color: Colors.white,
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '+${result.coinsEarned} Coins',
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 36,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const Text(
+            'Currency Earned',
             style: TextStyle(
               color: Colors.white70,
               fontSize: 16,
@@ -1209,30 +1265,47 @@ class _EnhancedBattleResultsScreenState
   }
 
   Widget _buildActionButtons(EnhancedBattle battle) {
-    return Row(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        Expanded(
-          child: OutlinedButton(
-            onPressed: () => _rematch(battle),
-            child: const Text('Rematch'),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: OutlinedButton(
-            onPressed: () => _shareResults(),
-            child: const Text('Share'),
-          ),
-        ),
-        const SizedBox(width: 16),
-        Expanded(
-          child: ElevatedButton(
-            onPressed: () => _newBattle(),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.deepPurple,
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _rematch(battle),
+                child: const Text('Rematch'),
+              ),
             ),
-            child: const Text('New Battle'),
-          ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => _shareResults(),
+                child: const Text('Share'),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.history),
+                label: const Text('View History'),
+                onPressed: () => _viewBattleHistory(),
+              ),
+            ),
+            const SizedBox(width: 16),
+            Expanded(
+              child: ElevatedButton(
+                onPressed: () => _newBattle(),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.deepPurple,
+                ),
+                child: const Text('New Battle'),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -1313,14 +1386,217 @@ class _EnhancedBattleResultsScreenState
   }
 
   // Action methods
-  void _rematch(EnhancedBattle battle) {
-    // Implement rematch functionality
-    _createRematch();
+  Future<void> _rematch(EnhancedBattle battle) async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Error: User not found')),
+      );
+      return;
+    }
+
+    // Get opponent list (exclude self)
+    final opponents =
+        battle.participants.where((p) => p.userId != userId).toList();
+
+    if (opponents.isEmpty) {
+      // Solo battle - just create new one
+      _createRematch(battle);
+      return;
+    }
+
+    // Show confirmation dialog
+    final confirm = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.refresh, color: Colors.blue.shade700),
+            const SizedBox(width: 8),
+            const Text('Challenge to Rematch?'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text('Send rematch invitation to:'),
+            const SizedBox(height: 8),
+            ...opponents.take(3).map((p) => Padding(
+                  padding: const EdgeInsets.only(left: 16, bottom: 4),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.person, size: 16),
+                      const SizedBox(width: 4),
+                      Text(p.username,
+                          style: const TextStyle(fontWeight: FontWeight.bold)),
+                    ],
+                  ),
+                )),
+            if (opponents.length > 3)
+              Padding(
+                padding: const EdgeInsets.only(left: 16, top: 4),
+                child: Text('...and ${opponents.length - 3} more'),
+              ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.send),
+            label: const Text('Send Invitations'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    // Show loading
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            CircularProgressIndicator(),
+            SizedBox(height: 16),
+            Text(
+              'Creating rematch...',
+              style: TextStyle(color: Colors.white),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    try {
+      // Create new battle with same settings based on battle type
+      String newBattleId;
+
+      if (battle.type == BattleType.quick) {
+        // Quick battle - need to recreate with uploaded content
+        if (battle.uploadedContentText == null ||
+            battle.uploadedContentText!.isEmpty) {
+          throw Exception('No content available for rematch');
+        }
+
+        final result = await _battleService.createQuickBattle(
+          name: '${battle.name} - Rematch',
+          documentText: battle.uploadedContentText!,
+          subject: battle.subject,
+          questionCount: battle.questionCount,
+          difficulty: battle.difficulty,
+          timePerQuestion: battle.timePerQuestion,
+          maxPlayers: battle.maxPlayers,
+          access: battle.access,
+          enableGrading: battle.settings.enableGrading,
+          modifiers: battle.settings.modifiers,
+          mode: battle.mode,
+        );
+
+        if (result.error != null) {
+          throw Exception(result.error);
+        }
+        newBattleId = result.battleId;
+      } else {
+        // Library battle - would need material IDs
+        // For now, just redirect to create wizard
+        if (mounted) {
+          Navigator.pop(context); // Hide loading
+        }
+        _createRematch(battle);
+        return;
+      }
+
+      if (newBattleId.isEmpty) {
+        throw Exception('Failed to create battle');
+      }
+
+      // Send invitations to all opponents
+      final invitationService = BattleInvitationService();
+      final opponentIds = opponents.map((p) => p.userId).toList();
+
+      final invitationId = await invitationService.sendInvitation(
+        battleId: newBattleId,
+        recipientIds: opponentIds,
+        message: 'Rematch challenge! 🎮',
+      );
+
+      // Hide loading
+      if (mounted) Navigator.pop(context);
+
+      if (invitationId != null) {
+        // Show success
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.white),
+                  SizedBox(width: 8),
+                  Text('Rematch invitations sent!'),
+                ],
+              ),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 2),
+            ),
+          );
+
+          // Wait a moment then navigate
+          await Future.delayed(const Duration(milliseconds: 500));
+
+          // Navigate to new battle waiting room
+          if (mounted) {
+            Navigator.pushReplacement(
+              context,
+              MaterialPageRoute(
+                builder: (context) => WaitingRoomScreen(
+                  battleId: newBattleId,
+                ),
+              ),
+            );
+          }
+        }
+      } else {
+        throw Exception('Failed to send invitations');
+      }
+    } catch (e) {
+      // Hide loading if still showing
+      if (mounted) {
+        Navigator.of(context).popUntil(
+            (route) => route.isFirst || !Navigator.of(context).canPop());
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to create rematch: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+
+      Logger.error('Error creating rematch: $e');
+    }
   }
 
   void _shareResults() {
     // Implement share results functionality
     _shareBattleResults();
+  }
+
+  void _viewBattleHistory() {
+    // Navigate to battle lobby history tab
+    Navigator.of(context).pushReplacementNamed(
+      '/battle/lobby',
+      arguments: {'initialTab': 1}, // Index 1 = History tab
+    );
   }
 
   void _newBattle() {
@@ -1356,8 +1632,8 @@ class _EnhancedBattleResultsScreenState
     return ''; // No answer recorded
   }
 
-  void _createRematch() {
-    // Create a new battle with the same settings
+  // Keep this as fallback for solo battles
+  void _createRematch(EnhancedBattle battle) {
     Navigator.pushReplacement(
       context,
       MaterialPageRoute(

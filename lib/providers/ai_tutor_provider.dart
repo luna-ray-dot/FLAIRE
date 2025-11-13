@@ -813,4 +813,64 @@ Be detailed and helpful for a student trying to learn from this image.''';
       Logger.error('Error clearing all data: $e');
     }
   }
+
+  /// Add a message directly to the conversation (for feature integrations)
+  void addMessage(String conversationId, ChatMessage message) {
+    if (_currentConversationId == conversationId) {
+      _messages.add(message);
+      notifyListeners();
+    }
+  }
+
+  /// Add a message to current conversation without conversation ID check
+  void addMessageDirect(ChatMessage message) {
+    _messages.add(message);
+    notifyListeners();
+  }
+
+  /// Remove a message from the conversation (for progress tracking)
+  void removeMessage(String conversationId, String messageId) {
+    if (_currentConversationId == conversationId) {
+      _messages.removeWhere((msg) => msg.id == messageId);
+      notifyListeners();
+    }
+  }
+
+  // ============================================================================
+  // STREAMING SUPPORT (Real-time token-by-token display)
+  // ============================================================================
+
+  /// Update a streaming message's content in real-time
+  void updateStreamingMessage(String messageId, String content) {
+    final index = _messages.indexWhere((msg) => msg.id == messageId);
+    if (index != -1) {
+      _messages[index] = _messages[index].copyWith(content: content);
+      notifyListeners();
+    }
+  }
+
+  /// Save a single message to Firestore (without triggering full conversation flow)
+  Future<void> saveMessageToFirestore(
+    String conversationId,
+    ChatMessage message,
+  ) async {
+    if (_currentUserId == null || !_saveChatHistory) return;
+
+    try {
+      final messageDoc = _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .doc(conversationId)
+          .collection('messages')
+          .doc(message.id);
+
+      await messageDoc.set(message.toMap());
+    } catch (e) {
+      Logger.error('Error saving message to Firestore: $e');
+    }
+  }
+
+  /// Get selected AI model (for streaming)
+  String? get selectedModel => _aiModel;
 }

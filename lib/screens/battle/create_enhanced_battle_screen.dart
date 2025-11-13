@@ -1,9 +1,11 @@
 import 'dart:io';
 // Removed unnecessary dart:ui import
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../models/enhanced_battle.dart';
 import '../../models/study_material.dart';
 import '../../services/enhanced_battle_service.dart';
@@ -1039,7 +1041,7 @@ class _CreateEnhancedBattleScreenState
     });
 
     try {
-      String? result;
+      BattleCreationResult result;
 
       if (_selectedType == BattleType.quick) {
         result = await _battleService.createQuickBattle(
@@ -1070,28 +1072,168 @@ class _CreateEnhancedBattleScreenState
         );
       }
 
-      if (result != null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(result)),
-        );
-      } else {
-        // Success - show confirmation and return to previous screen
+      if (!result.isSuccess) {
         if (mounted) {
-          Navigator.of(context).pop();
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Battle created successfully!')),
+            SnackBar(content: Text(result.error ?? 'Failed to create battle')),
           );
+        }
+      } else {
+        // Success - show battle code dialog if private, otherwise show success
+        if (mounted) {
+          if (_access == BattleAccess.private && result.battleCode != null) {
+            _showBattleCodeDialog(result.battleCode!, result.battleId);
+          } else {
+            Navigator.of(context).pop();
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Battle created successfully!')),
+            );
+          }
         }
       }
     } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error creating battle: $e')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error creating battle: $e')),
+        );
+      }
     } finally {
       setState(() {
         _isProcessing = false;
       });
     }
+  }
+
+  void _showBattleCodeDialog(String battleCode, String battleId) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.lock, color: Colors.orange),
+            SizedBox(width: 12),
+            Text('Private Battle Code'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Share this code with friends to join your battle:',
+              style: TextStyle(fontSize: 14),
+            ),
+            SizedBox(height: 20),
+            Container(
+              padding: EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: Colors.blue.shade50,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.blue, width: 2),
+              ),
+              child: Text(
+                battleCode,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 32,
+                  fontWeight: FontWeight.bold,
+                  letterSpacing: 4,
+                  color: Colors.blue.shade900,
+                ),
+              ),
+            ),
+            SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                ElevatedButton.icon(
+                  icon: Icon(Icons.copy),
+                  label: Text('Copy'),
+                  onPressed: () => _copyCode(battleCode),
+                  style: ElevatedButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  ),
+                ),
+                ElevatedButton.icon(
+                  icon: Icon(Icons.share),
+                  label: Text('Share'),
+                  onPressed: () => _shareCode(battleCode, battleId),
+                  style: ElevatedButton.styleFrom(
+                    padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                  ),
+                ),
+              ],
+            ),
+            SizedBox(height: 12),
+            Text(
+              '⏰ Code expires in 1 hour',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                color: Colors.grey.shade600,
+                fontSize: 12,
+                fontStyle: FontStyle.italic,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.of(context).pop();
+            },
+            child: Text('Close'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.of(context).pushReplacementNamed(
+                '/battle/enhanced',
+                arguments: {'battleId': battleId},
+              );
+            },
+            child: Text('Start Battle'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _copyCode(String code) {
+    Clipboard.setData(ClipboardData(text: code));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(Icons.check_circle, color: Colors.white),
+            SizedBox(width: 8),
+            Text('Battle code copied to clipboard!'),
+          ],
+        ),
+        duration: Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  void _shareCode(String code, String battleId) {
+    final battleName = _nameController.text.trim();
+    final shareText = '''
+🎮 Join my Battle on FLAIRE!
+
+Battle Name: $battleName
+Battle Code: $code
+
+Use this code to join the battle!
+Code expires in 1 hour.
+''';
+
+    Share.share(
+      shareText,
+      subject: 'Join Battle - $battleName',
+    );
   }
 
   Future<String> _doExtractTextFromFile(File file) async {

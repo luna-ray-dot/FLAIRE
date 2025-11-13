@@ -25,8 +25,9 @@ import '../screens/battle/battle_lobby_screen.dart';
 import '../screens/battle/battle_screen.dart';
 import '../screens/battle/battle_results_screen.dart';
 import '../screens/battle/battle_main_screen.dart';
+import '../screens/battle/battle_discovery_screen.dart';
 import '../screens/battle/create_battle_wizard_screen.dart';
-import '../screens/battle/enhanced_battle_flashcard_screen.dart';
+import '../screens/battle/enhanced_battle_screen.dart';
 import '../screens/battle/enhanced_battle_results_screen.dart';
 import '../screens/battle/waiting_room_screen.dart';
 import '../screens/teams/team_formation_screen.dart';
@@ -64,6 +65,7 @@ import '../screens/exams/proctored_exam_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
+import '../screens/ai_tutor/live_voice_chat_screen.dart';
 import '../screens/analytics/analytics_dashboard_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/profile/study_stats_screen.dart';
@@ -133,6 +135,7 @@ class AppRouter {
   static const String battleRoute = '/battle/play';
   static const String battleResultsRoute = '/battle/results';
   static const String battleMainRoute = '/battle/main';
+  static const String battleDiscoveryRoute = '/battle/discovery';
   static const String createEnhancedBattleRoute = '/battle/create-enhanced';
   static const String enhancedBattleRoute = '/battle/enhanced';
   static const String enhancedBattleResultsRoute = '/battle/enhanced-results';
@@ -180,6 +183,7 @@ class AppRouter {
   static const String proctoredExamRoute = '/exams/proctored';
   static const String achievementDetailRoute = '/achievements/detail';
   static const String aiTutorMainRoute = '/ai-tutor/main';
+  static const String liveVoiceChatRoute = '/ai-tutor/voice-chat';
   static const String organizedAIChatRoute = '/ai/organized-chat';
   static const String practiceSessionRoute = '/practice-session';
   static const String analyticsDashboardRoute = '/analytics/dashboard';
@@ -428,6 +432,12 @@ class AppRouter {
           settings: settings,
         );
 
+      case battleDiscoveryRoute:
+        return MaterialPageRoute(
+          builder: (_) => const BattleDiscoveryScreen(),
+          settings: settings,
+        );
+
       case createEnhancedBattleRoute:
         return MaterialPageRoute(
           builder: (_) => const CreateBattleWizardScreen(),
@@ -437,7 +447,7 @@ class AppRouter {
       case enhancedBattleRoute:
         final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
-          builder: (_) => EnhancedBattleFlashcardScreen(
+          builder: (_) => EnhancedBattleScreen(
             battleId: args?['battleId'] ?? '',
           ),
           settings: settings,
@@ -718,6 +728,12 @@ class AppRouter {
       case aiTutorMainRoute:
         return MaterialPageRoute(
           builder: (_) => const AITutorMainScreen(),
+          settings: settings,
+        );
+
+      case liveVoiceChatRoute:
+        return MaterialPageRoute(
+          builder: (_) => const LiveVoiceChatScreen(),
           settings: settings,
         );
 

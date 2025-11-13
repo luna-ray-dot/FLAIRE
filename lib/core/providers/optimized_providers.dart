@@ -27,6 +27,7 @@ import '../../providers/document_provider.dart';
 import '../../providers/timetable_provider.dart';
 import '../../providers/learning_paths_provider.dart';
 import '../../providers/gamification_provider.dart';
+import '../../providers/model_selection_provider.dart';
 
 // Service imports
 import '../../services/database_service.dart';
@@ -192,6 +193,11 @@ class OptimizedProviders {
   /// AI providers with lazy loading
   static List<SingleChildWidget> _createAIProviders() {
     return [
+      // Model Selection Provider (for AI model management)
+      ChangeNotifierProvider<ModelSelectionProvider>(
+        create: (_) => ModelSelectionProvider()..initialize(),
+        lazy: false, // Initialize immediately for model selection
+      ),
       Provider<AIService>(
         create: (_) => ServiceRegistry().get<AIService>(),
         lazy: true,

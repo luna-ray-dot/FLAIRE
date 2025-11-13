@@ -3,8 +3,6 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:speech_to_text/speech_to_text.dart';
-import 'package:flutter_tts/flutter_tts.dart';
 import 'package:audioplayers/audioplayers.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -12,13 +10,17 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import '../../providers/ai_tutor_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
 import '../../config/environment_config.dart';
 import '../../utils/logger.dart';
 import '../../utils/theme_helper.dart';
+import '../../services/openai_realtime_audio_service.dart';
+import '../../services/audio_capture_service.dart';
+import '../../services/audio_playback_service.dart';
+import '../../widgets/voice_persona_card.dart';
+import '../../widgets/realtime_waveform_painter.dart';
 
 class LiveVoiceChatScreen extends StatefulWidget {
   const LiveVoiceChatScreen({super.key});
@@ -29,8 +31,11 @@ class LiveVoiceChatScreen extends StatefulWidget {
 
 class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     with TickerProviderStateMixin {
-  final SpeechToText _speechToText = SpeechToText();
-  final FlutterTts _flutterTts = FlutterTts();
+  // NEW: Real-time audio services
+  late OpenAIRealtimeAudioService _realtimeService;
+  late AudioCaptureService _audioCaptureService;
+  late AudioPlaybackService _audioPlaybackService;
+
   final AudioPlayer _audioPlayer = AudioPlayer();
 
   late AnimationController _waveAnimationController;
@@ -43,7 +48,6 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   bool _isProcessing = false;
   bool _isInitialized = false;
   bool _continuousMode = true;
-  bool _isPaused = false;
   bool _showWelcomeTutorial = false;
 
   String _currentTranscript = '';
@@ -53,39 +57,16 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   String _conversationTitle = '';
 
   Timer? _silenceTimer;
+  Timer? _levelMonitorTimer;
 
-  // Sound level for visualization
+  // NEW: Real-time audio visualization
+  String _selectedVoice = 'alloy'; // Default voice persona
+  List<double> _audioLevels = List.filled(50, 0.0); // For waveform
+  StreamSubscription<double>? _audioLevelSubscription;
+  StreamSubscription<Uint8List>? _audioStreamSubscription;
   double _currentSoundLevel = 0.0;
 
-  // Network retry
-  int _retryCount = 0;
-  final int _maxRetries = 3;
   bool _isOffline = false;
-
-  // Voice control settings
-  double _volume = 0.8;
-  double _speechRate = 0.5;
-
-  // Voice commands
-  final List<String> _stopCommands = [
-    'stop',
-    'stop listening',
-    'stop chat',
-    'end chat'
-  ];
-  final List<String> _pauseCommands = ['pause', 'pause chat', 'hold on'];
-  final List<String> _continueCommands = [
-    'continue',
-    'resume',
-    'keep going',
-    'go ahead'
-  ];
-  final List<String> _clearCommands = [
-    'clear chat',
-    'clear conversation',
-    'start over',
-    'new conversation'
-  ];
 
   @override
   void initState() {
@@ -102,10 +83,19 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   void dispose() {
     _waveAnimationController.dispose();
     _pulseAnimationController.dispose();
-    _speechToText.stop();
-    _flutterTts.stop();
+
+    // Dispose real-time services
+    _realtimeService.dispose();
+    _audioCaptureService.dispose();
+    _audioPlaybackService.dispose();
+
+    // Cancel subscriptions
+    _audioLevelSubscription?.cancel();
+    _audioStreamSubscription?.cancel();
+
     _audioPlayer.dispose();
     _silenceTimer?.cancel();
+    _levelMonitorTimer?.cancel();
     super.dispose();
   }
 
@@ -137,51 +127,113 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
 
   Future<void> _initializeServices() async {
     try {
-      // Initialize Speech-to-Text
-      final sttAvailable = await _speechToText.initialize(
-        onError: (error) {
-          Logger.error('Speech recognition error: $error');
-          _showError('Speech recognition error: ${error.errorMsg}');
-        },
-        onStatus: (status) {
-          Logger.info('Speech recognition status: $status');
-          if (status == 'done' && _continuousMode && !_isProcessing) {
-            _processSpeech();
-          }
-        },
-      );
+      Logger.info('Initializing real-time audio services...');
 
-      if (!sttAvailable) {
-        throw Exception('Speech recognition not available on this device');
+      // Initialize real-time audio service
+      _realtimeService = OpenAIRealtimeAudioService();
+
+      // Initialize audio capture
+      _audioCaptureService = AudioCaptureService();
+      // Request microphone permission
+      final hasPermission = await _audioCaptureService.requestPermission();
+      if (!hasPermission) {
+        throw Exception('Microphone permission denied');
       }
 
-      // Initialize Text-to-Speech
-      await _flutterTts.setLanguage('en-US');
-      await _flutterTts.setSpeechRate(_speechRate);
-      await _flutterTts.setVoice(
-          {'name': EnvironmentConfig.liveChatVoiceType, 'locale': 'en-US'});
-      await _flutterTts.setPitch(1.0);
-      await _flutterTts.setVolume(_volume);
+      // Initialize audio playback
+      _audioPlaybackService = AudioPlaybackService();
+      await _audioPlaybackService.initialize();
 
-      // Set up TTS completion callback
-      _flutterTts.setCompletionHandler(() {
-        if (mounted) {
+      Logger.info('Audio services initialized successfully');
+
+      // Listen to event stream for connection status and responses
+      _realtimeService.getEventStream().listen((event) {
+        if (!mounted) return;
+
+        // Handle different event types
+        if (event.type == 'session.created' ||
+            event.type == 'session.updated') {
+          setState(() {
+            _isInitialized = true;
+            _isOffline = false;
+          });
+          Logger.info('WebSocket session active');
+          _showSuccess('Connected to AI voice service');
+        } else if (event.type == 'error') {
+          Logger.error('WebSocket error: ${event.data}');
+          setState(() {
+            _isOffline = true;
+          });
+          _showError('Connection error. Reconnecting...');
+        } else if (event.type == 'response.audio.done' ||
+            event.type == 'response.done') {
+          // AI finished speaking
           setState(() {
             _isSpeaking = false;
+            _isProcessing = false;
           });
+
           _pulseAnimationController.stop();
           _pulseAnimationController.reset();
 
-          // Auto-start listening if continuous mode is enabled
+          // Auto-start listening if continuous mode
           if (_continuousMode && EnvironmentConfig.liveChatAutoListen) {
             Future.delayed(const Duration(milliseconds: 300), () {
-              if (mounted && _continuousMode) {
+              if (mounted && _continuousMode && !_isListening) {
                 _startListening();
               }
             });
           }
         }
       });
+
+      // Listen to audio output stream from GPT-4o
+      _realtimeService.getAudioOutputStream().listen((audioChunk) {
+        if (!mounted) return;
+
+        // Play audio directly (AudioPlaybackService expects stream)
+        // We'll buffer chunks and play them
+        setState(() {
+          _isSpeaking = true;
+          _isProcessing = false;
+        });
+
+        // Start pulse animation
+        if (!_pulseAnimationController.isAnimating) {
+          _pulseAnimationController.repeat(reverse: true);
+        }
+
+        // Buffer and play audio chunks through AudioPlaybackService
+        // Convert single chunk to stream and play
+        _audioPlaybackService
+            .playStream(Stream.value(audioChunk))
+            .catchError((e) {
+          Logger.error('Error playing audio chunk: $e');
+        });
+      });
+
+      // Monitor audio levels by polling currentLevel
+      _levelMonitorTimer =
+          Timer.periodic(const Duration(milliseconds: 50), (timer) {
+        if (!mounted || !_isListening) return;
+
+        final level = _audioCaptureService.currentLevel;
+        setState(() {
+          _currentSoundLevel = level;
+          // Update waveform data (shift and add new level)
+          _audioLevels.removeAt(0);
+          _audioLevels.add(level * 100); // Scale to 0-100
+        });
+      });
+
+      // Connect to WebSocket
+      Logger.info('Connecting to OpenAI Real-Time API...');
+      await _realtimeService.connect();
+
+      // Set initial voice
+      await _realtimeService.updateVoice(_selectedVoice);
+
+      Logger.info('WebSocket connection established');
 
       setState(() {
         _isInitialized = true;
@@ -190,16 +242,17 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       // Check if first time and show tutorial
       if (_showWelcomeTutorial) {
         _showWelcomeTutorialDialog();
-      } else {
-        // Show welcome message
-        _speakAIResponse(
-          "Hi! I'm your AI tutor. I'm ready to help you learn. What would you like to study today?",
-          isWelcome: true,
-        );
       }
+      // Note: Welcome message will be sent after first user interaction
+      // to avoid auto-playing audio on app start
     } catch (e) {
-      Logger.error('Error initializing live chat: $e');
-      _showError('Failed to initialize: ${e.toString()}');
+      Logger.error('Error initializing real-time audio: $e');
+      _showError('Failed to initialize voice chat: ${e.toString()}');
+
+      setState(() {
+        _isInitialized = false;
+        _isOffline = true;
+      });
     }
   }
 
@@ -369,10 +422,8 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                 _showWelcomeTutorial = false;
               });
               Navigator.pop(context);
-              _speakAIResponse(
-                "Great! Now just start speaking, and I'll help you learn. What topic interests you?",
-                isWelcome: true,
-              );
+              // Note: In the new WebSocket streaming architecture,
+              // the AI will respond when the user starts speaking
             },
             child: const Text('Got it! Let\'s start'),
           ),
@@ -416,38 +467,29 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     if (!_isInitialized || _isListening || _isSpeaking) return;
 
     try {
+      Logger.info('Starting audio capture...');
+
       setState(() {
         _isListening = true;
-        _currentTranscript = '';
+        _currentTranscript = 'Listening...';
       });
 
       _waveAnimationController.repeat(reverse: true);
 
-      await _speechToText.listen(
-        onResult: (result) {
-          setState(() {
-            _currentTranscript = result.recognizedWords;
-          });
+      // Start capturing audio from microphone - returns a Stream<Uint8List>
+      final audioStream = await _audioCaptureService.startCapture();
 
-          // Reset silence timer on new speech
-          _silenceTimer?.cancel();
-          _silenceTimer = Timer(const Duration(seconds: 2), () {
-            if (_isListening && _currentTranscript.isNotEmpty) {
-              _processSpeech();
-            }
-          });
-        },
-        listenFor: const Duration(seconds: 30),
-        pauseFor: const Duration(seconds: 2),
-        onSoundLevelChange: (level) {
-          // Update sound level for visualization
-          if (mounted) {
-            setState(() {
-              _currentSoundLevel = level.clamp(0.0, 1.0);
-            });
-          }
-        },
-      );
+      // Stream audio chunks directly to WebSocket
+      _audioStreamSubscription = audioStream.listen((audioChunk) {
+        // Send PCM audio to GPT-4o via WebSocket
+        _realtimeService.streamAudioInput(audioChunk);
+      }, onError: (error) {
+        Logger.error('Audio stream error: $error');
+        _showError('Audio error: $error');
+        _stopListening();
+      });
+
+      Logger.info('Audio capture started successfully');
     } catch (e) {
       Logger.error('Error starting listening: $e');
       _showError('Error: ${e.toString()}');
@@ -459,216 +501,81 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   }
 
   Future<void> _stopListening() async {
-    _silenceTimer?.cancel();
-    await _speechToText.stop();
-    setState(() {
-      _isListening = false;
-    });
-    _waveAnimationController.stop();
-    _waveAnimationController.reset();
-  }
-
-  Future<void> _processSpeech() async {
-    if (_currentTranscript.trim().isEmpty) {
-      _startListening(); // Restart listening
-      return;
-    }
-
-    final userMessage = _currentTranscript.trim();
-
-    // Check for voice commands
-    final lowerMessage = userMessage.toLowerCase();
-
-    if (_stopCommands.any((cmd) => lowerMessage.contains(cmd))) {
-      await _stopListening();
-      setState(() {
-        _continuousMode = false;
-        _isPaused = false;
-      });
-      _speakAIResponse(
-          "Voice chat stopped. Tap the microphone to start again.");
-      return;
-    }
-
-    if (_pauseCommands.any((cmd) => lowerMessage.contains(cmd))) {
-      await _stopListening();
-      setState(() {
-        _isPaused = true;
-      });
-      _speakAIResponse("Chat paused. Say 'continue' when you're ready.");
-      return;
-    }
-
-    if (_continueCommands.any((cmd) => lowerMessage.contains(cmd))) {
-      if (_isPaused) {
-        setState(() {
-          _isPaused = false;
-        });
-        _speakAIResponse("Let's continue! What would you like to know?");
-        return;
-      }
-    }
-
-    if (_clearCommands.any((cmd) => lowerMessage.contains(cmd))) {
-      _clearConversation();
-      _speakAIResponse(
-          "Starting a new conversation. What would you like to learn?");
-      return;
-    }
-
-    await _stopListening();
-
-    setState(() {
-      _isProcessing = true;
-      _conversationHistory.add({
-        'role': 'user',
-        'content': userMessage,
-      });
-    });
+    if (!_isListening) return;
 
     try {
-      // Check network status first
-      if (_isOffline) {
-        _showError(
-            'No internet connection. Please check your network and try again.');
-        setState(() {
-          _isProcessing = false;
-        });
-        return;
-      }
+      Logger.info('Stopping audio capture...');
 
-      // Get AI response with retry logic
-      final aiProvider = Provider.of<AITutorProvider>(context, listen: false);
+      _silenceTimer?.cancel();
 
-      // Build conversation context
-      final messages = [
-        {
-          'role': 'system',
-          'content': EnvironmentConfig.aiTutorSystemPrompt +
-              ' You are in a voice conversation, so keep responses concise and natural for speaking. Aim for 2-3 sentences per response unless asked for detailed explanations.',
-        },
-        // Include recent conversation history
-        ..._conversationHistory
-            .take(EnvironmentConfig.aiMaxContextMessages)
-            .toList(),
-      ];
+      // Stop audio capture
+      await _audioCaptureService.stopCapture();
 
-      String? response;
-      _retryCount = 0;
+      // Cancel audio stream subscription
+      await _audioStreamSubscription?.cancel();
+      _audioStreamSubscription = null;
 
-      // Retry logic
-      while (_retryCount <= _maxRetries) {
-        try {
-          response = await aiProvider.chatGPTService.sendChatMessage(
-            messages: messages,
-            model: EnvironmentConfig.aiTutorDefaultModel,
-            temperature: EnvironmentConfig.aiTutorTemperature,
-            maxTokens: 500, // Increased for better responses
-          );
-          break; // Success, exit retry loop
-        } catch (e) {
-          _retryCount++;
-          if (_retryCount > _maxRetries) {
-            throw Exception(
-                'Failed after $_maxRetries attempts: ${e.toString()}');
-          }
-          Logger.warning('Retry attempt $_retryCount of $_maxRetries');
-          await Future.delayed(
-              Duration(seconds: _retryCount)); // Exponential backoff
-        }
-      }
+      // Commit audio buffer to trigger AI response
+      await _realtimeService.commitAudioBuffer();
 
-      if (response != null) {
-        setState(() {
-          _conversationHistory.add({
-            'role': 'assistant',
-            'content': response!,
-          });
-          _lastAIResponse = response;
-        });
-
-        // Save conversation to Firestore
-        await _saveConversation();
-
-        // Speak the AI response
-        await _speakAIResponse(response);
-      }
-    } catch (e) {
-      Logger.error('Error processing speech: $e');
-
-      final errorMessage = e.toString().toLowerCase();
-      if (errorMessage.contains('network') ||
-          errorMessage.contains('connection')) {
-        _showError('Network error. Please check your internet connection.');
-      } else if (errorMessage.contains('rate limit')) {
-        _showError('Too many requests. Please wait a moment and try again.');
-      } else {
-        _showError('Sorry, I had trouble processing that. Please try again.');
-      }
-
-      if (_continuousMode) {
-        Future.delayed(const Duration(milliseconds: 500), () {
-          if (mounted) _startListening();
-        });
-      }
-    } finally {
       setState(() {
+        _isListening = false;
+        _isProcessing = true;
+        _currentTranscript = 'Processing...';
+      });
+
+      _waveAnimationController.stop();
+      _waveAnimationController.reset();
+
+      Logger.info('Audio capture stopped, waiting for AI response...');
+    } catch (e) {
+      Logger.error('Error stopping listening: $e');
+      setState(() {
+        _isListening = false;
         _isProcessing = false;
       });
     }
   }
 
-  Future<void> _speakAIResponse(String text, {bool isWelcome = false}) async {
-    if (text.isEmpty) return;
-
-    setState(() {
-      _isSpeaking = true;
-      if (!isWelcome) {
-        _lastAIResponse = text;
-      }
-    });
-
-    _pulseAnimationController.repeat(reverse: true);
+  // NEW: Interrupt AI mid-response
+  Future<void> _interruptAI() async {
+    if (!_isSpeaking && !_isProcessing) return;
 
     try {
-      await _flutterTts.speak(text);
-    } catch (e) {
-      Logger.error('Error speaking: $e');
+      Logger.info('Interrupting AI response...');
+
+      // Send interrupt command to WebSocket
+      await _realtimeService.interrupt();
+
+      // Stop audio playback immediately
+      await _audioPlaybackService.stop();
+
       setState(() {
         _isSpeaking = false;
+        _isProcessing = false;
+        _currentTranscript = 'Interrupted';
       });
+
       _pulseAnimationController.stop();
+      _pulseAnimationController.reset();
 
-      if (_continuousMode) {
-        _startListening();
-      }
-    }
-  }
+      // Provide haptic feedback
+      HapticFeedback.mediumImpact();
 
-  // Interrupt AI speaking - called when user taps screen or says stop
-  Future<void> _interruptAI() async {
-    if (!_isSpeaking) return;
+      // Show visual confirmation
+      _showSuccess('AI interrupted. You can speak now.');
 
-    await _flutterTts.stop();
-    setState(() {
-      _isSpeaking = false;
-    });
-    _pulseAnimationController.stop();
-    _pulseAnimationController.reset();
-
-    // Provide haptic feedback
-    HapticFeedback.mediumImpact();
-
-    // Show visual confirmation
-    _showSuccess('AI interrupted. Say something or wait to continue.');
-
-    // Resume listening after a brief delay
-    if (_continuousMode) {
-      Future.delayed(const Duration(milliseconds: 500), () {
+      // Resume listening immediately
+      Future.delayed(const Duration(milliseconds: 200), () {
         if (mounted && !_isListening) {
           _startListening();
         }
       });
+
+      Logger.info('AI successfully interrupted');
+    } catch (e) {
+      Logger.error('Error interrupting AI: $e');
+      _showError('Failed to interrupt: $e');
     }
   }
 
@@ -792,77 +699,26 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     }
   }
 
-  void _showVolumeControl() {
-    showDialog(
+  // NEW: Show voice persona selection bottom sheet
+  void _showVoicePersonaSheet() {
+    showModalBottomSheet(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.volume_up, color: AppTheme.primaryColor),
-            SizedBox(width: 12),
-            Text('Voice Settings'),
-          ],
-        ),
-        content: StatefulBuilder(
-          builder: (context, setState) => Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Volume Control
-              const Text('Volume',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              Row(
-                children: [
-                  const Icon(Icons.volume_down, size: 20),
-                  Expanded(
-                    child: Slider(
-                      value: _volume,
-                      min: 0.0,
-                      max: 1.0,
-                      divisions: 10,
-                      label: '${(_volume * 100).round()}%',
-                      onChanged: (value) {
-                        setState(() => _volume = value);
-                        this.setState(() {});
-                        _flutterTts.setVolume(value);
-                      },
-                    ),
-                  ),
-                  const Icon(Icons.volume_up, size: 20),
-                ],
-              ),
-              const SizedBox(height: 20),
-              // Speech Rate Control
-              const Text('Speech Rate',
-                  style: TextStyle(fontWeight: FontWeight.bold)),
-              Row(
-                children: [
-                  const Icon(Icons.slow_motion_video, size: 20),
-                  Expanded(
-                    child: Slider(
-                      value: _speechRate,
-                      min: 0.1,
-                      max: 1.0,
-                      divisions: 9,
-                      label: '${(_speechRate * 100).round()}%',
-                      onChanged: (value) {
-                        setState(() => _speechRate = value);
-                        this.setState(() {});
-                        _flutterTts.setSpeechRate(value);
-                      },
-                    ),
-                  ),
-                  const Icon(Icons.fast_forward, size: 20),
-                ],
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => VoicePersonaBottomSheet(
+        currentVoiceId: _selectedVoice,
+        onVoiceSelected: (voice) async {
+          setState(() => _selectedVoice = voice);
+          await _realtimeService.updateVoice(voice);
+
+          // Close bottom sheet
+          if (mounted) {
+            Navigator.pop(context);
+          }
+
+          // Show feedback
+          _showSuccess('Voice changed to ${voice.toUpperCase()}');
+        },
       ),
     );
   }
@@ -924,138 +780,157 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           ),
         ),
       ),
-      child: Row(
+      child: Column(
         children: [
-          IconButton(
-            icon: Icon(Icons.arrow_back, color: context.overlayIconColor),
-            onPressed: () => Navigator.pop(context),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              gradient: AppTheme.primaryGradient,
-              shape: BoxShape.circle,
-            ),
-            child: Icon(Icons.mic, color: context.onPrimaryColor, size: 24),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+          // Top row with back button, title, status
+          Row(
+            children: [
+              IconButton(
+                icon: Icon(Icons.arrow_back, color: context.overlayIconColor),
+                onPressed: () => Navigator.pop(context),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradient,
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(Icons.mic, color: context.onPrimaryColor, size: 24),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Live Voice Chat',
-                      style: ResponsiveTypography.title2(context).copyWith(
-                        color: context.overlayTextColor,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    if (_isOffline) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 8, vertical: 2),
-                        decoration: BoxDecoration(
-                          color: context.errorColor,
-                          borderRadius: BorderRadius.circular(12),
+                    Row(
+                      children: [
+                        Text(
+                          'Live Voice Chat',
+                          style: ResponsiveTypography.title2(context).copyWith(
+                            color: context.overlayTextColor,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(Icons.wifi_off,
-                                color: context.overlayIconColor, size: 12),
-                            const SizedBox(width: 4),
-                            Text(
-                              'Offline',
-                              style: TextStyle(
-                                color: context.overlayTextColor,
-                                fontSize: 10,
-                                fontWeight: FontWeight.bold,
-                              ),
+                        if (_isOffline) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: context.errorColor,
+                              borderRadius: BorderRadius.circular(12),
                             ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-                Text(
-                  _isListening
-                      ? '🎤 Listening...'
-                      : _isSpeaking
-                          ? '🔊 Speaking...'
-                          : _isProcessing
-                              ? '🤔 Thinking...'
-                              : _isOffline
-                                  ? '📡 No Connection'
-                                  : '✨ Ready',
-                  style: ResponsiveTypography.caption1(context).copyWith(
-                    color: context.overlayTextColor.withValues(alpha: 0.8),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          PopupMenuButton(
-            icon: Icon(Icons.more_vert, color: context.overlayIconColor),
-            itemBuilder: (context) => [
-              PopupMenuItem(
-                value: 'mode',
-                child: Row(
-                  children: [
-                    Icon(
-                      _continuousMode ? Icons.pause : Icons.play_arrow,
-                      size: 20,
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.wifi_off,
+                                    color: context.overlayIconColor, size: 12),
+                                const SizedBox(width: 4),
+                                Text(
+                                  'Offline',
+                                  style: TextStyle(
+                                    color: context.overlayTextColor,
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
-                    const SizedBox(width: 12),
-                    Text(_continuousMode ? 'Pause Mode' : 'Continuous Mode'),
+                    Text(
+                      _isListening
+                          ? '🎤 Listening...'
+                          : _isSpeaking
+                              ? '🔊 Speaking...'
+                              : _isProcessing
+                                  ? '🤔 Thinking...'
+                                  : _isOffline
+                                      ? '📡 No Connection'
+                                      : '✨ Ready',
+                      style: ResponsiveTypography.caption1(context).copyWith(
+                        color: context.overlayTextColor.withValues(alpha: 0.8),
+                      ),
+                    ),
                   ],
                 ),
               ),
-              const PopupMenuItem(
-                value: 'volume',
-                child: Row(
-                  children: [
-                    Icon(Icons.tune, size: 20),
-                    SizedBox(width: 12),
-                    Text('Voice Settings'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'export',
-                child: Row(
-                  children: [
-                    Icon(Icons.share, size: 20),
-                    SizedBox(width: 12),
-                    Text('Export Chat'),
-                  ],
-                ),
-              ),
-              const PopupMenuItem(
-                value: 'clear',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete, size: 20),
-                    SizedBox(width: 12),
-                    Text('Clear History'),
-                  ],
-                ),
+              PopupMenuButton(
+                icon: Icon(Icons.more_vert, color: context.overlayIconColor),
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'mode',
+                    child: Row(
+                      children: [
+                        Icon(
+                          _continuousMode ? Icons.pause : Icons.play_arrow,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                            _continuousMode ? 'Pause Mode' : 'Continuous Mode'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'voice',
+                    child: Row(
+                      children: [
+                        Icon(Icons.record_voice_over, size: 20),
+                        SizedBox(width: 12),
+                        Text('Change Voice'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'export',
+                    child: Row(
+                      children: [
+                        Icon(Icons.share, size: 20),
+                        SizedBox(width: 12),
+                        Text('Export Chat'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
+                    value: 'clear',
+                    child: Row(
+                      children: [
+                        Icon(Icons.delete, size: 20),
+                        SizedBox(width: 12),
+                        Text('Clear History'),
+                      ],
+                    ),
+                  ),
+                ],
+                onSelected: (value) {
+                  if (value == 'mode') {
+                    _toggleContinuousMode();
+                  } else if (value == 'voice') {
+                    _showVoicePersonaSheet();
+                  } else if (value == 'export') {
+                    _exportConversation();
+                  } else if (value == 'clear') {
+                    _clearConversation();
+                  }
+                },
               ),
             ],
-            onSelected: (value) {
-              if (value == 'mode') {
-                _toggleContinuousMode();
-              } else if (value == 'volume') {
-                _showVolumeControl();
-              } else if (value == 'export') {
-                _exportConversation();
-              } else if (value == 'clear') {
-                _clearConversation();
-              }
+          ),
+
+          // NEW: Voice Persona Selector
+          const SizedBox(height: 12),
+          VoicePersonaSelector(
+            selectedVoiceId: _selectedVoice,
+            onVoiceSelected: (voice) async {
+              setState(() => _selectedVoice = voice);
+              await _realtimeService.updateVoice(voice);
+
+              // Show feedback
+              _showSuccess('Voice changed to ${voice.toUpperCase()}');
             },
           ),
         ],
@@ -1221,81 +1096,39 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   }
 
   Widget _buildWaveVisualization() {
-    return GestureDetector(
-      onTap: () {
-        // Tap to interrupt AI speaking
-        if (_isSpeaking) {
-          _interruptAI();
-        }
-      },
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_waveAnimation, _pulseAnimation]),
-        builder: (context, child) {
-          // Calculate dynamic size based on sound level
-          final soundLevelMultiplier =
-              _isListening ? (1.0 + _currentSoundLevel * 0.3) : 1.0;
-
-          return Stack(
-            alignment: Alignment.center,
+    return AnimatedBuilder(
+      animation: Listenable.merge([_waveAnimation, _pulseAnimation]),
+      builder: (context, child) {
+        return GestureDetector(
+          onTap: () {
+            // Tap to interrupt AI speaking
+            if (_isSpeaking) {
+              _interruptAI();
+            }
+          },
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              // Outer rings with sound-level responsiveness
-              for (int i = 3; i > 0; i--)
-                Container(
-                  width: (200.0 + (i * 40.0)) * soundLevelMultiplier,
-                  height: (200.0 + (i * 40.0)) * soundLevelMultiplier,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: context.overlayIconColor.withValues(
-                        alpha: _isListening
-                            ? (0.1 +
-                                    _waveAnimation.value * 0.2 +
-                                    _currentSoundLevel * 0.3) /
-                                i
-                            : _isSpeaking
-                                ? (0.1 + _pulseAnimation.value * 0.15) / i
-                                : 0.05,
-                      ),
-                      width: _isListening ? 2 + (_currentSoundLevel * 2) : 2,
-                    ),
-                  ),
+              // NEW: Real-time circular waveform with audio levels
+              Transform.scale(
+                scale: _isListening ? _pulseAnimation.value : 1.0,
+                child: CircularWaveformWidget(
+                  audioSamples: _audioLevels,
+                  isListening: _isListening,
+                  isSpeaking: _isSpeaking,
+                  isProcessing: _isProcessing,
+                  size: 200 *
+                      (1.0 + (_isListening ? _currentSoundLevel * 0.2 : 0)),
                 ),
+              ),
 
-              // Center circle
-              Container(
-                width: 200 * soundLevelMultiplier,
-                height: 200 * soundLevelMultiplier,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      _isListening
-                          ? AppTheme.primaryColor
-                              .withValues(alpha: 0.6 + _currentSoundLevel * 0.4)
-                          : _isSpeaking
-                              ? AppTheme.accentColor
-                              : context.overlayIconColor.withValues(alpha: 0.3),
-                      Colors.transparent,
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (_isListening || _isSpeaking)
-                          ? AppTheme.primaryColor.withValues(
-                              alpha: 0.5 +
-                                  (_isListening ? _currentSoundLevel * 0.3 : 0))
-                          : Colors.transparent,
-                      blurRadius:
-                          30 + (_isListening ? _currentSoundLevel * 20 : 0),
-                      spreadRadius:
-                          10 + (_isListening ? _currentSoundLevel * 10 : 0),
-                    ),
-                  ],
-                ),
-                child: Transform.scale(
-                  scale:
-                      _isListening || _isSpeaking ? _pulseAnimation.value : 1.0,
-                  child: Icon(
+              const SizedBox(height: 40),
+
+              // Status text with icon
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
                     _isListening
                         ? Icons.mic
                         : _isSpeaking
@@ -1303,48 +1136,42 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                             : _isProcessing
                                 ? Icons.psychology
                                 : Icons.mic_none,
-                    size: 80,
-                    color: context.overlayIconColor,
+                    color: context.overlayTextColor,
+                    size: 32,
                   ),
-                ),
+                  const SizedBox(width: 12),
+                  Text(
+                    _isListening
+                        ? 'Listening'
+                        : _isSpeaking
+                            ? 'Speaking'
+                            : _isProcessing
+                                ? 'Thinking'
+                                : 'Ready',
+                    style: ResponsiveTypography.title1(context).copyWith(
+                      color: context.overlayTextColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ),
 
-              // Tap hint when AI is speaking
-              if (_isSpeaking)
-                Positioned(
-                  bottom: -60,
-                  child: Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.touch_app,
-                            color:
-                                context.overlayIconColor.withValues(alpha: 0.8),
-                            size: 16),
-                        const SizedBox(width: 8),
-                        Text(
-                          'Tap to interrupt',
-                          style: TextStyle(
-                            color:
-                                context.overlayTextColor.withValues(alpha: 0.9),
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
+              if (_isListening || _isSpeaking)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    _isListening
+                        ? 'Tap the screen to finish speaking'
+                        : 'Tap to interrupt',
+                    style: ResponsiveTypography.caption1(context).copyWith(
+                      color: context.overlayTextColor.withValues(alpha: 0.7),
                     ),
                   ),
                 ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 

@@ -121,7 +121,7 @@ class _GroupNotificationSettingsScreenState
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -184,7 +184,7 @@ class _GroupNotificationSettingsScreenState
             padding: const EdgeInsets.all(12),
             margin: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.orange.withOpacity(0.1),
+              color: Colors.orange.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
@@ -308,7 +308,7 @@ class _GroupNotificationSettingsScreenState
         borderRadius: BorderRadius.circular(12),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -340,9 +340,7 @@ class _GroupNotificationSettingsScreenState
   Widget _buildMuteDurationTile(MuteDuration duration) {
     final isSelected = _settings!.muteDuration == duration;
 
-    return RadioListTile<MuteDuration>(
-      value: duration,
-      groupValue: _settings!.muteDuration,
+    return ListTile(
       title: Text(
         duration.displayName,
         style: TextStyle(
@@ -352,10 +350,13 @@ class _GroupNotificationSettingsScreenState
       subtitle: duration == MuteDuration.unmuted
           ? const Text('Receive all notifications')
           : null,
-      onChanged: (value) async {
-        if (value != null) {
-          await _muteGroup(value);
-        }
+      leading: Icon(
+        isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: isSelected ? Theme.of(context).colorScheme.primary : Colors.grey,
+      ),
+      selected: isSelected,
+      onTap: () async {
+        await _muteGroup(duration);
       },
     );
   }
@@ -384,9 +385,7 @@ class _GroupNotificationSettingsScreenState
   Widget _buildPriorityTile(NotificationPriority priority) {
     final isSelected = _settings!.priority == priority;
 
-    return RadioListTile<NotificationPriority>(
-      value: priority,
-      groupValue: _settings!.priority,
+    return ListTile(
       title: Text(
         priority.displayName,
         style: TextStyle(
@@ -397,9 +396,14 @@ class _GroupNotificationSettingsScreenState
         priority.description,
         style: const TextStyle(fontSize: 12),
       ),
-      onChanged: (value) async {
-        if (value != null && _currentUserId != null) {
-          await _updatePriority(value);
+      leading: Icon(
+        isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: isSelected ? Theme.of(context).colorScheme.primary : Colors.grey,
+      ),
+      selected: isSelected,
+      onTap: () async {
+        if (_currentUserId != null) {
+          await _updatePriority(priority);
         }
       },
     );
@@ -537,21 +541,26 @@ class _GroupNotificationSettingsScreenState
   }
 
   Widget _buildSoundOption(String name, String value) {
-    return RadioListTile<String>(
-      value: value,
-      groupValue: _settings!.notificationSound,
+    final isSelected = _settings!.notificationSound == value;
+
+    return ListTile(
       title: Text(name),
       dense: true,
-      onChanged: (newValue) async {
-        if (newValue != null && _currentUserId != null) {
+      leading: Icon(
+        isSelected ? Icons.radio_button_checked : Icons.radio_button_unchecked,
+        color: isSelected ? Theme.of(context).colorScheme.primary : Colors.grey,
+      ),
+      selected: isSelected,
+      onTap: () async {
+        if (_currentUserId != null) {
           await _notificationService.updateNotificationSound(
             userId: _currentUserId!,
             groupId: widget.group.id,
-            sound: newValue,
+            sound: value,
           );
 
           setState(() {
-            _settings = _settings!.copyWith(notificationSound: newValue);
+            _settings = _settings!.copyWith(notificationSound: value);
           });
 
           if (mounted) {

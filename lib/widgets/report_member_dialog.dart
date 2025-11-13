@@ -51,11 +51,11 @@ class _ReportMemberDialogState extends State<ReportMemberDialog> {
   @override
   Widget build(BuildContext context) {
     return AlertDialog(
-      title: Row(
+      title: const Row(
         children: [
-          const Icon(Icons.report, color: Colors.red),
-          const SizedBox(width: 8),
-          const Expanded(child: Text('Report Member')),
+          Icon(Icons.report, color: Colors.red),
+          SizedBox(width: 8),
+          Expanded(child: Text('Report Member')),
         ],
       ),
       content: SingleChildScrollView(

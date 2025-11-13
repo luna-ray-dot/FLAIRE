@@ -1,8 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import 'ai_tutor_chat_screen.dart';
-// import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
-// import 'ai_tutor_settings_screen.dart'; // Removed - duplicate screen deleted
+import 'unified_ai_chat_screen.dart'; // 🎯 Updated to use unified screen
 import '../../providers/gradient_theme_provider.dart';
 import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
@@ -57,7 +55,7 @@ class _AITutorMainScreenState extends State<AITutorMainScreen> {
                 gradient: gradientProvider.currentGradient,
               ),
               child:
-                  const AITutorChatScreen(), // Main chat screen only - removed duplicate tabs
+                  UnifiedAIChatScreen(), // 🎯 Unified AI chat with modes (remove const due to state)
             ),
           ),
         ),

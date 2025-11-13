@@ -8,6 +8,8 @@ import '../../providers/enhanced_battle_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../models/enhanced_battle.dart' as eb;
+import '../../models/battle_statistics.dart';
+import '../../widgets/stats/battle_history_card.dart';
 import 'battle_screen.dart';
 import '../battle/create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new wizard
 import '../../widgets/battle/quick_match_button.dart'; // ⭐ P3.1: Quick Match
@@ -30,6 +32,15 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      // Read arguments for direct tab navigation (e.g., from View History button)
+      final args = ModalRoute.of(context)?.settings.arguments as Map?;
+      final initialTab = args?['initialTab'] as int? ?? 0;
+
+      // Navigate to specified tab if different from default
+      if (initialTab != 0 && mounted) {
+        _tabController.animateTo(initialTab);
+      }
+
       if (!_hasInitialized && mounted) {
         _hasInitialized = true;
         context.read<EnhancedBattleProvider>().initialize();
@@ -59,7 +70,15 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         iconTheme: IconThemeData(color: context.overlayIconColor),
         actions: [
           IconButton(
+            icon: Icon(Icons.search, color: context.overlayIconColor),
+            tooltip: 'Discover Battles',
+            onPressed: () {
+              Navigator.pushNamed(context, '/battle/discovery');
+            },
+          ),
+          IconButton(
             icon: Icon(Icons.add, color: context.overlayIconColor),
+            tooltip: 'Create Battle',
             onPressed: () {
               Navigator.push(
                 context,
@@ -176,6 +195,17 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
   Widget _buildBattleHistoryTab(EnhancedBattleProvider provider) {
     final battleHistory = provider.userBattles;
+    final user = FirebaseAuth.instance.currentUser;
+
+    if (user == null) {
+      return _buildEmptyState(
+        'Not Logged In',
+        'Please log in to view your battle history',
+        Icons.login,
+        null,
+      );
+    }
+
     if (battleHistory.isEmpty) {
       return _buildEmptyState(
         'No Battle History',
@@ -192,7 +222,17 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         itemCount: battleHistory.length,
         itemBuilder: (context, index) {
           final battle = battleHistory[index];
-          return _buildBattleHistoryCard(battle, index);
+          final historyItem = _convertToBattleHistoryItem(battle, user.uid);
+
+          if (historyItem == null) {
+            // Skip battles that aren't completed or don't have results
+            return const SizedBox.shrink();
+          }
+
+          return BattleHistoryCard(
+            battle: historyItem,
+            onTap: () => _viewBattleDetails(battle.id),
+          );
         },
       ),
     );
@@ -361,111 +401,52 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
     );
   }
 
-  Widget _buildBattleHistoryCard(eb.EnhancedBattle battle, int index) {
-    final isWinner = battle.results?.winner?.isWinner ?? false;
+  BattleHistoryItem? _convertToBattleHistoryItem(
+      eb.EnhancedBattle battle, String userId) {
+    // Only convert completed battles
+    if (battle.status != eb.BattleStatus.completed || battle.results == null) {
+      return null;
+    }
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: AppTheme.cardDecoration,
-      child: Material(
-        color: Colors.transparent,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    isWinner ? Icons.emoji_events : Icons.sports_esports,
-                    color:
-                        isWinner ? AppTheme.accentColor : context.textSecondary,
-                    size: 20,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    battle.subject,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    _formatBattleDate(battle.createdAt),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.6),
-                        ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  _buildPlayerAvatar(
-                    battle.participants.isNotEmpty
-                        ? battle.participants.first.username
-                        : 'Player 1',
-                    false,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    '${battle.results?.participants.isNotEmpty == true ? battle.results!.participants.first.score : 0}',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const SizedBox(width: 16),
-                  Text(
-                    'VS',
-                    style: TextStyle(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.5),
-                    ),
-                  ),
-                  const SizedBox(width: 16),
-                  Text(
-                    '${battle.results?.participants.length == 2 ? battle.results!.participants[1].score : 0}',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                  ),
-                  const SizedBox(width: 8),
-                  _buildPlayerAvatar(
-                    battle.participants.length > 1
-                        ? battle.participants[1].username
-                        : 'Unknown',
-                    false,
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: isWinner
-                          ? AppTheme.successColor
-                          : AppTheme.errorColor,
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      isWinner ? 'WON' : 'LOST',
-                      style: TextStyle(
-                        color: context.onPrimaryColor,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
+    final results = battle.results!;
+    if (results.participants.isEmpty) return null;
+
+    // Find current user's result
+    final myResult = results.participants.firstWhere(
+      (r) => r.userId == userId,
+      orElse: () => results.participants.first,
+    );
+
+    // Find opponent's result
+    final opponentResult = results.participants.firstWhere(
+      (r) => r.userId != userId,
+      orElse: () => results.participants.last,
+    );
+
+    // Calculate battle result
+    final battleResult = myResult.score > opponentResult.score
+        ? BattleResult.win
+        : myResult.score < opponentResult.score
+            ? BattleResult.loss
+            : BattleResult.draw;
+
+    return BattleHistoryItem(
+      battleId: battle.id,
+      opponentId: opponentResult.userId,
+      opponentName: opponentResult.username,
+      opponentPhotoURL: null,
+      result: battleResult,
+      myScore: myResult.score,
+      opponentScore: opponentResult.score,
+      subject: battle.subject,
+      difficulty: battle.difficulty.toString().split('.').last,
+      completedAt: battle.completedAt ?? DateTime.now(),
+      questionsCorrect: myResult.correctAnswers,
+      totalQuestions: battle.questions.length,
+      accuracy: myResult.percentage,
+      xpEarned: myResult.xpEarned,
+      averageResponseTime: 0.0,
+      wasPerfectGame: myResult.percentage >= 100.0,
     );
   }
 
@@ -572,21 +553,6 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         return AppTheme.errorColor;
       default:
         return context.textSecondary;
-    }
-  }
-
-  String _formatBattleDate(DateTime date) {
-    final now = DateTime.now();
-    final difference = now.difference(date);
-
-    if (difference.inDays > 0) {
-      return '${difference.inDays}d ago';
-    } else if (difference.inHours > 0) {
-      return '${difference.inHours}h ago';
-    } else if (difference.inMinutes > 0) {
-      return '${difference.inMinutes}m ago';
-    } else {
-      return 'Just now';
     }
   }
 
@@ -806,6 +772,14 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
           difficulty: battle.difficulty.name,
         ),
       ),
+    );
+  }
+
+  void _viewBattleDetails(String battleId) {
+    // Navigate to battle results screen with battle ID
+    Navigator.of(context).pushNamed(
+      '/battle/enhanced-results',
+      arguments: {'battleId': battleId},
     );
   }
 

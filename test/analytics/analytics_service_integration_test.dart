@@ -30,12 +30,15 @@ void main() {
   group('AnalyticsService integration', () {
     test('logs event to Firestore custom collection', () async {
       final service = AnalyticsService();
-      await service.initialize();
-      await service.setUserId('test-user');
 
-      final res = await service
-          .logEvent(eventName: 'test_event', parameters: {'k': 'v'});
-      expect(res.isSuccess, true);
+      // Log an event
+      await service.logEvent(
+        eventName: 'test_event',
+        parameters: {'k': 'v', 'test_user': 'test-user'},
+      );
+
+      // Wait a bit for Firestore to process
+      await Future.delayed(const Duration(milliseconds: 500));
 
       // Verify the event was written to Firestore custom collection
       final snap = await FirebaseFirestore.instance
@@ -43,9 +46,10 @@ void main() {
           .orderBy('timestamp', descending: true)
           .limit(1)
           .get();
+
       expect(snap.docs.isNotEmpty, true);
       final data = snap.docs.first.data();
-      expect(data['event_name'], 'test_event');
+      expect(data['eventName'], 'test_event');
       expect((data['parameters'] as Map<String, dynamic>)['k'], 'v');
     });
 

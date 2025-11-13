@@ -681,6 +681,9 @@ class BattleParticipant {
     this.lastSeen,
     this.currentReaction,
     this.reactionTimestamp,
+    // Surrender fields
+    this.hasSurrendered = false,
+    this.surrenderedAt,
   });
 
   factory BattleParticipant.fromMap(Map<String, dynamic> map) {
@@ -713,6 +716,9 @@ class BattleParticipant {
       lastSeen: (map['lastSeen'] as Timestamp?)?.toDate(),
       currentReaction: map['currentReaction'],
       reactionTimestamp: (map['reactionTimestamp'] as Timestamp?)?.toDate(),
+      // Surrender fields
+      hasSurrendered: map['hasSurrendered'] ?? false,
+      surrenderedAt: (map['surrenderedAt'] as Timestamp?)?.toDate(),
     );
   }
   final String userId;
@@ -742,6 +748,13 @@ class BattleParticipant {
   /// Timestamp when the reaction was sent
   final DateTime? reactionTimestamp;
 
+  // Surrender fields
+  /// Whether this participant has surrendered the battle
+  final bool hasSurrendered;
+
+  /// Timestamp when the participant surrendered (null if not surrendered)
+  final DateTime? surrenderedAt;
+
   Map<String, dynamic> toMap() {
     return {
       'userId': userId,
@@ -764,6 +777,10 @@ class BattleParticipant {
       'reactionTimestamp': reactionTimestamp != null
           ? Timestamp.fromDate(reactionTimestamp!)
           : null,
+      // Surrender fields
+      'hasSurrendered': hasSurrendered,
+      'surrenderedAt':
+          surrenderedAt != null ? Timestamp.fromDate(surrenderedAt!) : null,
     };
   }
 
@@ -785,6 +802,8 @@ class BattleParticipant {
     DateTime? lastSeen,
     String? currentReaction,
     DateTime? reactionTimestamp,
+    bool? hasSurrendered,
+    DateTime? surrenderedAt,
   }) {
     return BattleParticipant(
       userId: userId ?? this.userId,
@@ -804,6 +823,8 @@ class BattleParticipant {
       lastSeen: lastSeen ?? this.lastSeen,
       currentReaction: currentReaction ?? this.currentReaction,
       reactionTimestamp: reactionTimestamp ?? this.reactionTimestamp,
+      hasSurrendered: hasSurrendered ?? this.hasSurrendered,
+      surrenderedAt: surrenderedAt ?? this.surrenderedAt,
     );
   }
 
@@ -993,6 +1014,8 @@ class ParticipantResult {
     required this.totalQuestions,
     this.xpBreakdown,
     this.performance,
+    this.leveledUp = false,
+    this.coinsEarned = 0,
   });
 
   factory ParticipantResult.fromMap(Map<String, dynamic> map) {
@@ -1008,6 +1031,8 @@ class ParticipantResult {
       totalQuestions: map['totalQuestions'] ?? 0,
       xpBreakdown: map['xpBreakdown'],
       performance: map['performance'],
+      leveledUp: map['leveledUp'] ?? false,
+      coinsEarned: map['coinsEarned'] ?? 0,
     );
   }
   final String userId;
@@ -1021,6 +1046,8 @@ class ParticipantResult {
   final int totalQuestions;
   final Map<String, dynamic>? xpBreakdown;
   final Map<String, dynamic>? performance;
+  final bool leveledUp;
+  final int coinsEarned;
 
   Map<String, dynamic> toMap() {
     return {
@@ -1035,6 +1062,8 @@ class ParticipantResult {
       'totalQuestions': totalQuestions,
       'xpBreakdown': xpBreakdown,
       'performance': performance,
+      'leveledUp': leveledUp,
+      'coinsEarned': coinsEarned,
     };
   }
 
@@ -1050,6 +1079,8 @@ class ParticipantResult {
     int? totalQuestions,
     Map<String, dynamic>? xpBreakdown,
     Map<String, dynamic>? performance,
+    bool? leveledUp,
+    int? coinsEarned,
   }) {
     return ParticipantResult(
       userId: userId ?? this.userId,
@@ -1063,6 +1094,8 @@ class ParticipantResult {
       totalQuestions: totalQuestions ?? this.totalQuestions,
       xpBreakdown: xpBreakdown ?? this.xpBreakdown,
       performance: performance ?? this.performance,
+      leveledUp: leveledUp ?? this.leveledUp,
+      coinsEarned: coinsEarned ?? this.coinsEarned,
     );
   }
 
