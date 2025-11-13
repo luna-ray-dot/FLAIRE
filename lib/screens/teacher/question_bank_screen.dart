@@ -574,7 +574,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
-                  value: selectedSubject,
+                  initialValue: selectedSubject,
                   dropdownColor: const Color(0xFF1D1E33),
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(
@@ -609,7 +609,7 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
                 ),
                 const SizedBox(height: 16),
                 DropdownButtonFormField<String>(
-                  value: selectedCategory,
+                  initialValue: selectedCategory,
                   dropdownColor: const Color(0xFF1D1E33),
                   style: const TextStyle(color: Colors.white),
                   decoration: InputDecoration(

@@ -217,7 +217,7 @@ class QuestionBank {
 
   /// Get total points
   double get totalPoints {
-    return questions.fold(0.0, (sum, q) => sum + q.points);
+    return questions.fold(0.0, (total, q) => total + q.points);
   }
 
   @override

@@ -26,7 +26,7 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'My Weekly Exams', // Updated title for AI-only
+          'Exam Management',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
             color: Colors.white,
@@ -35,7 +35,12 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         iconTheme: const IconThemeData(color: Colors.white),
-        // Removed manual exam creation actions - AI handles everything
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.add),
+            onPressed: _createExam,
+          ),
+        ],
       ),
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
@@ -170,15 +175,11 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                   color: Colors.grey[500],
                 ),
           ),
-          const SizedBox(height: 16),
-          // AI auto-generates exams - no manual creation needed
-          Text(
-            'Exams are automatically generated every Sunday based on your study activity',
-            textAlign: TextAlign.center,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey[600],
-                  fontStyle: FontStyle.italic,
-                ),
+          const SizedBox(height: 24),
+          ElevatedButton.icon(
+            onPressed: _createExam,
+            icon: const Icon(Icons.add),
+            label: const Text('Create Exam'),
           ),
         ],
       ),
@@ -214,52 +215,11 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              exam.title,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleLarge
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                      Text(
+                        exam.title,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
-                          ),
-                          // AI Generated Badge
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                colors: [Colors.purple, Colors.blue],
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome,
-                                  size: 14,
-                                  color: Colors.white,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'AI',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ],
                       ),
                       Text(
                         exam.description,
@@ -397,7 +357,10 @@ class _ExamManagementScreenState extends State<ExamManagementScreen> {
       ),
     );
   }
-  // Removed _createExam() - AI auto-generates all exams
+
+  void _createExam() {
+    Navigator.of(context).pushNamed('/create-exam');
+  }
 
   void _manageQuestions(Exam exam) {
     Navigator.of(context).pushNamed('/question-management', arguments: exam);

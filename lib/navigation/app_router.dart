@@ -59,15 +59,14 @@ import '../screens/study/add_subject_screen.dart';
 import '../screens/marketplace/marketplace_home_screen.dart';
 import '../screens/study/flashcard_player_screen.dart';
 import '../screens/study/subjects_screen.dart';
+
 import '../screens/exams/exam_management_screen.dart';
 import '../screens/exams/proctored_exam_screen.dart';
-import '../screens/teacher/question_bank_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
 import '../screens/ai_tutor/live_voice_chat_screen.dart';
 import '../screens/analytics/analytics_dashboard_screen.dart';
-import '../screens/analytics/ai_analytics_dashboard.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/profile/study_stats_screen.dart';
 import '../screens/profile/live_chat_screen.dart';
@@ -98,6 +97,7 @@ import '../screens/achievements/gamification_enhancements_screen.dart';
 import '../screens/analytics/advanced_reports_generation_screen.dart'
     show AdvancedReportsGenerationScreen;
 import '../screens/analytics/enhanced_performance_metrics_screen.dart';
+import '../screens/analytics/ai_analytics_dashboard.dart';
 import '../screens/ai/ai_scheduler_screen.dart';
 import '../screens/ai/predictive_interventions_screen.dart';
 import '../screens/ai/contextual_study_suggestions_screen.dart';
@@ -106,11 +106,6 @@ import '../screens/ceat/ceat_dashboard_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
 import '../screens/features/all_features_menu_screen.dart';
-import '../screens/reports/report_history_screen.dart';
-import '../screens/reports/report_generation_screen.dart';
-import '../screens/reports/report_preview_screen.dart';
-import '../screens/ai_coach/ai_coach_hub_screen.dart';
-import '../models/analytics/performance_report.dart';
 
 /// Main app router for navigation management
 class AppRouter {
@@ -184,11 +179,9 @@ class AppRouter {
   static const String addSubjectRoute = '/study/add-subject';
   static const String flashcardPlayerRoute = '/study/flashcard-player';
   static const String subjectsRoute = '/study/subjects';
-  // Removed examCreationRoute - AI auto-generates all exams
+  static const String examCreationRoute = '/exams/create';
   static const String examManagementRoute = '/exams/manage';
   static const String proctoredExamRoute = '/exams/proctored';
-  // Removed examTemplateLibraryRoute - AI-only architecture
-  static const String questionBankRoute = '/exams/question-bank';
   static const String achievementDetailRoute = '/achievements/detail';
   static const String aiTutorMainRoute = '/ai-tutor/main';
   static const String liveVoiceChatRoute = '/ai-tutor/voice-chat';
@@ -253,14 +246,6 @@ class AppRouter {
   static const String predictiveInterventionDashboardRoute =
       '/analytics/predictive-intervention';
   static const String aiAnalyticsDashboardRoute = '/analytics/ai-dashboard';
-
-  // Report Routes (Day 13)
-  static const String reportHistoryRoute = '/reports/history';
-  static const String reportGenerationRoute = '/reports/generate';
-  static const String reportPreviewRoute = '/reports/preview';
-
-  // AI Coach Routes (Day 14)
-  static const String aiCoachHubRoute = '/ai-coach/hub';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -712,8 +697,6 @@ class AppRouter {
           settings: settings,
         );
 
-      // Removed examCreationRoute - AI auto-generates all exams
-
       case examManagementRoute:
         return MaterialPageRoute(
           builder: (_) => const ExamManagementScreen(),
@@ -726,14 +709,6 @@ class AppRouter {
           builder: (_) => ProctoredExamScreen(
             exam: args?['exam'],
           ),
-          settings: settings,
-        );
-
-      // Removed examTemplateLibraryRoute - AI-only architecture
-
-      case questionBankRoute:
-        return MaterialPageRoute(
-          builder: (_) => const QuestionBankScreen(),
           settings: settings,
         );
 
@@ -1012,32 +987,6 @@ class AppRouter {
       case aiAnalyticsDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const AIAnalyticsDashboard(),
-          settings: settings,
-        );
-
-      // Report Routes (Day 13)
-      case reportHistoryRoute:
-        return MaterialPageRoute(
-          builder: (_) => const ReportHistoryScreen(),
-          settings: settings,
-        );
-
-      case reportGenerationRoute:
-        return MaterialPageRoute(
-          builder: (_) => const ReportGenerationScreen(),
-          settings: settings,
-        );
-
-      case reportPreviewRoute:
-        final report = settings.arguments as PerformanceReport;
-        return MaterialPageRoute(
-          builder: (_) => ReportPreviewScreen(report: report),
-          settings: settings,
-        );
-
-      case aiCoachHubRoute:
-        return MaterialPageRoute(
-          builder: (_) => const AICoachHubScreen(),
           settings: settings,
         );
 

@@ -7,6 +7,8 @@ import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../services/spaced_repetition_service.dart';
 import '../../services/ai/claude_service.dart';
+import '../../services/analytics/ai_analytics_service.dart';
+import '../../models/analytics/weak_spot_analysis.dart';
 
 /// Phase 6: Review/Retention System
 /// Comprehensive review screen with:
@@ -27,12 +29,16 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
   final _spacedRepetitionService = SpacedRepetitionService();
   final _claudeService = ClaudeService();
   final _firestore = FirebaseFirestore.instance;
+  final _aiAnalyticsService = AIAnalyticsService();
 
   late TabController _tabController;
   bool _isLoading = true;
 
   // Data
-  List<Map<String, dynamic>> _weakSpots = [];
+  List<WeakSpotAnalysis> _weakSpots = [];
+  Map<String, dynamic> _studyPatterns = {};
+  Map<String, dynamic> _performanceTrends = {};
+  List<Map<String, dynamic>> _insights = [];
   List<Map<String, dynamic>> _failedExamSections = [];
   List<Map<String, dynamic>> _dueForReview = [];
   Map<String, double> _masteryLevels = {};
@@ -77,8 +83,27 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
   }
 
   Future<void> _loadWeakSpots(String userId) async {
-    final weakSpots = await _spacedRepetitionService.getWeakSpots(userId);
-    setState(() => _weakSpots = weakSpots);
+    try {
+      // Load comprehensive AI analytics data
+      final analyticsData = await _aiAnalyticsService.getDashboardAnalytics();
+
+      setState(() {
+        _weakSpots =
+            List<WeakSpotAnalysis>.from(analyticsData['weakSpots'] ?? []);
+        _studyPatterns = analyticsData['studyPatterns'] ?? {};
+        _performanceTrends = analyticsData['performanceTrends'] ?? {};
+        _insights = List<Map<String, dynamic>>.from(
+            analyticsData['predictiveInsights'] ?? []);
+      });
+    } catch (e) {
+      debugPrint('Error loading AI analytics: $e');
+      setState(() {
+        _weakSpots = [];
+        _studyPatterns = {};
+        _performanceTrends = {};
+        _insights = [];
+      });
+    }
   }
 
   Future<void> _loadFailedExamSections(String userId) async {
@@ -219,75 +244,447 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
   }
 
   Widget _buildWeakSpotsTab() {
-    if (_weakSpots.isEmpty) {
-      return _buildEmptyState(
-        icon: Icons.celebration,
-        title: 'No Weak Spots!',
-        message: 'You\'re doing great! All topics are progressing well.',
-      );
-    }
-
-    return ListView.builder(
+    return ListView(
       padding: const EdgeInsets.all(16),
-      itemCount: _weakSpots.length,
-      itemBuilder: (context, index) {
-        final weakSpot = _weakSpots[index];
-        final subject = weakSpot['subject'] ?? 'Unknown';
-        final topic = weakSpot['topic'] ?? 'Unknown';
-        final quality = weakSpot['lastQuality'] ?? 0;
-        final nextReview = weakSpot['nextReview'] as Timestamp?;
+      children: [
+        // Performance Overview Section
+        if (_performanceTrends.isNotEmpty) _buildPerformanceOverview(),
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: GlassCard(
-            child: ListTile(
-              leading: CircleAvatar(
-                backgroundColor: _getQualityColor(quality),
-                child: Text(
-                  quality.toString(),
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-              title: Text(
-                topic,
-                style: const TextStyle(
+        const SizedBox(height: 16),
+
+        // Study Patterns Section
+        if (_studyPatterns.isNotEmpty) _buildStudyPatternsCard(),
+
+        const SizedBox(height: 16),
+
+        // Insights Section
+        if (_insights.isNotEmpty) ...[
+          Text(
+            '💡 AI Insights',
+            style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   color: Colors.white,
                   fontWeight: FontWeight.bold,
                 ),
+          ),
+          const SizedBox(height: 12),
+          ..._insights.map((insight) => _buildInsightCard(insight)),
+          const SizedBox(height: 16),
+        ],
+
+        // Weak Spots Section
+        Text(
+          '🎯 Weak Spots',
+          style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                color: Colors.white,
+                fontWeight: FontWeight.bold,
               ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 4),
-                  Text(
-                    subject,
-                    style: const TextStyle(color: Colors.white70),
-                  ),
-                  if (nextReview != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      'Next review: ${_formatDate(nextReview.toDate())}',
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 12,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-              trailing: ElevatedButton(
-                onPressed: () => _startPracticeSession(weakSpot),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.white24,
-                ),
-                child: const Text('Practice'),
+        ),
+        const SizedBox(height: 12),
+
+        if (_weakSpots.isEmpty)
+          _buildEmptyState(
+            icon: Icons.celebration,
+            title: 'No Weak Spots!',
+            message: 'You\'re doing great! All topics are progressing well.',
+          )
+        else
+          ..._weakSpots.map((weakSpot) => _buildWeakSpotCard(weakSpot)),
+      ],
+    );
+  }
+
+  Widget _buildPerformanceOverview() {
+    final avgScore = _performanceTrends['averageScore'] as double? ?? 0.0;
+    final highScore = _performanceTrends['highestScore'] as double? ?? 0.0;
+    final lowScore = _performanceTrends['lowestScore'] as double? ?? 0.0;
+    final trend = _performanceTrends['trend'] as String? ?? 'stable';
+    final trendPercent =
+        _performanceTrends['trendPercentage'] as double? ?? 0.0;
+
+    Color trendColor = Colors.grey;
+    IconData trendIcon = Icons.trending_flat;
+    if (trend == 'improving') {
+      trendColor = Colors.green;
+      trendIcon = Icons.trending_up;
+    } else if (trend == 'declining') {
+      trendColor = Colors.red;
+      trendIcon = Icons.trending_down;
+    }
+
+    return GlassCard(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '📊 Performance Overview',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
               ),
             ),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceAround,
+              children: [
+                _buildStatColumn(
+                    '${avgScore.toStringAsFixed(1)}%', 'Average', Colors.blue),
+                _buildStatColumn('${highScore.toStringAsFixed(1)}%', 'Highest',
+                    Colors.green),
+                _buildStatColumn(
+                    '${lowScore.toStringAsFixed(1)}%', 'Lowest', Colors.orange),
+              ],
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: trendColor.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(trendIcon, color: trendColor),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Trend: ${trend.toUpperCase()} (${trendPercent.toStringAsFixed(1)}%)',
+                    style: TextStyle(
+                      color: trendColor,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildStatColumn(String value, String label, Color color) {
+    return Column(
+      children: [
+        Text(
+          value,
+          style: TextStyle(
+            color: color,
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
           ),
-        );
+        ),
+        const SizedBox(height: 4),
+        Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white70,
+            fontSize: 14,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildStudyPatternsCard() {
+    final totalHours = _studyPatterns['totalHours'] as int? ?? 0;
+    final activeDays = _studyPatterns['activeDays'] as int? ?? 0;
+    final avgDaily = _studyPatterns['avgDailyMinutes'] as int? ?? 0;
+    final peakHour =
+        _studyPatterns['peakStudyHourFormatted'] as String? ?? 'N/A';
+    final mostStudied =
+        _studyPatterns['mostStudiedSubject'] as String? ?? 'None';
+
+    return GlassCard(
+      child: Padding(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              '📚 Study Patterns (Last 30 Days)',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _buildPatternRow(
+                Icons.schedule, 'Total Study Time', '$totalHours hours'),
+            const SizedBox(height: 12),
+            _buildPatternRow(
+                Icons.calendar_today, 'Active Days', '$activeDays days'),
+            const SizedBox(height: 12),
+            _buildPatternRow(
+                Icons.access_time, 'Daily Average', '$avgDaily minutes'),
+            const SizedBox(height: 12),
+            _buildPatternRow(Icons.wb_sunny, 'Peak Study Time', peakHour),
+            const SizedBox(height: 12),
+            _buildPatternRow(Icons.book, 'Most Studied', mostStudied),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPatternRow(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 20, color: Colors.white70),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text(
+            label,
+            style: const TextStyle(color: Colors.white70, fontSize: 15),
+          ),
+        ),
+        Text(
+          value,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 15,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInsightCard(Map<String, dynamic> insight) {
+    final type = insight['type'] as String;
+    final title = insight['title'] as String;
+    final description = insight['description'] as String;
+    final icon = insight['icon'] as String;
+
+    Color bgColor;
+    Color textColor;
+    switch (type) {
+      case 'positive':
+        bgColor = Colors.green.withValues(alpha: 0.2);
+        textColor = Colors.green;
+        break;
+      case 'warning':
+        bgColor = Colors.orange.withValues(alpha: 0.2);
+        textColor = Colors.orange;
+        break;
+      default:
+        bgColor = Colors.blue.withValues(alpha: 0.2);
+        textColor = Colors.blue;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GlassCard(
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: bgColor,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Text(icon, style: const TextStyle(fontSize: 32)),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: textColor,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      description,
+                      style:
+                          const TextStyle(color: Colors.white70, fontSize: 14),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWeakSpotCard(WeakSpotAnalysis weakSpot) {
+    final color = _getMasteryColor(weakSpot.masteryLevel);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: GlassCard(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Text(
+                    weakSpot.subject,
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const Spacer(),
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                    decoration: BoxDecoration(
+                      color: _getUrgencyColor(weakSpot.urgency)
+                          .withValues(alpha: 0.3),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      weakSpot.urgency.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.bold,
+                        color: _getUrgencyColor(weakSpot.urgency),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(
+                weakSpot.topic,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Mastery Level',
+                          style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 12,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        LinearProgressIndicator(
+                          value: weakSpot.masteryLevel,
+                          backgroundColor: Colors.white.withValues(alpha: 0.2),
+                          valueColor: AlwaysStoppedAnimation<Color>(color),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${(weakSpot.masteryLevel * 100).toStringAsFixed(0)}%',
+                          style: TextStyle(
+                            color: color,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        '${weakSpot.correctAttempts}/${weakSpot.totalAttempts}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Correct',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              if (weakSpot.daysSinceLastReview > 0) ...[
+                const SizedBox(height: 12),
+                Text(
+                  'Last reviewed ${weakSpot.daysSinceLastReview} days ago',
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.6),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              ElevatedButton.icon(
+                onPressed: () => _startWeakSpotPractice(weakSpot),
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Practice Now'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: color,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Color _getMasteryColor(double mastery) {
+    if (mastery >= 0.8) return Colors.green;
+    if (mastery >= 0.6) return Colors.yellow[700]!;
+    if (mastery >= 0.4) return Colors.orange;
+    return Colors.red;
+  }
+
+  Color _getUrgencyColor(String urgency) {
+    switch (urgency.toLowerCase()) {
+      case 'critical':
+        return Colors.red;
+      case 'high':
+        return Colors.orange;
+      case 'medium':
+        return Colors.yellow[700]!;
+      default:
+        return Colors.green;
+    }
+  }
+
+  void _startWeakSpotPractice(WeakSpotAnalysis weakSpot) {
+    // Navigate to practice session for this weak spot
+    Navigator.pushNamed(
+      context,
+      AppRouter.practiceSessionRoute,
+      arguments: {
+        'subject': weakSpot.subject,
+        'topic': weakSpot.topic,
+        'mode': 'weak_spot_practice',
       },
     );
   }
@@ -636,19 +1033,6 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
     );
   }
 
-  Color _getQualityColor(int quality) {
-    if (quality >= 4) return Colors.green;
-    if (quality >= 3) return Colors.orange;
-    return Colors.red;
-  }
-
-  Color _getMasteryColor(double mastery) {
-    if (mastery >= 0.9) return Colors.green;
-    if (mastery >= 0.7) return Colors.blue;
-    if (mastery >= 0.5) return Colors.orange;
-    return Colors.red;
-  }
-
   String _getMasteryLabel(double mastery) {
     if (mastery >= 0.9) return 'Mastered';
     if (mastery >= 0.7) return 'Advanced';
@@ -666,78 +1050,6 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
     if (difference.inDays < 7) return '${difference.inDays} days ago';
 
     return '${date.month}/${date.day}/${date.year}';
-  }
-
-  Future<void> _startPracticeSession(Map<String, dynamic> weakSpot) async {
-    // Generate practice questions for weak spot
-    showDialog(
-      context: context,
-      barrierDismissible: false,
-      builder: (context) => const Center(child: CircularProgressIndicator()),
-    );
-
-    try {
-      final questions = await _generatePracticeQuestionsForWeakSpot(weakSpot);
-
-      if (!mounted) return;
-      Navigator.pop(context); // Close loading dialog
-
-      if (questions.isEmpty) {
-        _showError('Failed to generate practice questions');
-        return;
-      }
-
-      // Navigate to practice session screen (would need to create this)
-      _showSuccess('Generated ${questions.length} practice questions!');
-    } catch (e) {
-      if (mounted) {
-        Navigator.pop(context);
-        _showError('Error: $e');
-      }
-    }
-  }
-
-  Future<List<Map<String, dynamic>>> _generatePracticeQuestionsForWeakSpot(
-      Map<String, dynamic> weakSpot) async {
-    final subject = weakSpot['subject'];
-    final topic = weakSpot['topic'];
-
-    final prompt = '''Generate 5 practice questions for this weak spot:
-
-Subject: $subject
-Topic: $topic
-
-Create questions with varying difficulty (2 easy, 2 medium, 1 hard).
-Include multiple choice, fill-in-blank, and short answer types.
-
-Return JSON array:
-[
-  {
-    "type": "multiple_choice",
-    "difficulty": "easy",
-    "question": "...",
-    "options": ["A", "B", "C", "D"],
-    "correctAnswer": "A",
-    "explanation": "..."
-  }
-]''';
-
-    final response = await _claudeService.chat(prompt);
-
-    // Parse JSON response
-    try {
-      final jsonStart = response.indexOf('[');
-      final jsonEnd = response.lastIndexOf(']') + 1;
-      if (jsonStart != -1 && jsonEnd > jsonStart) {
-        // Would need to parse this properly with json.decode
-        // For now, return empty list
-        return [];
-      }
-    } catch (e) {
-      debugPrint('Error parsing questions: $e');
-    }
-
-    return [];
   }
 
   Future<void> _generatePracticeQuestions(Map<String, dynamic> section) async {

@@ -1,796 +1,561 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../../models/analytics/learning_analytics.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/analytics/weak_spot_analysis.dart';
-import '../../models/analytics/study_pattern.dart';
-import '../../models/analytics/prediction_model.dart';
-import '../ai/claude_service.dart';
 import '../../utils/logger.dart';
+import '../../services/analytics_service.dart';
 
-/// AI-powered analytics service
-///
-/// Provides comprehensive learning analytics powered by Claude AI:
-/// - Performance analysis and trends
-/// - Weak spot detection
-/// - Study pattern recognition
-/// - Future performance predictions
-/// - Personalized recommendations
+/// AI Analytics Service
+/// Enterprise-grade intelligent analytics with Firebase backend integration
+/// Features:
+/// - Real-time weak spot detection
+/// - Study pattern analysis
+/// - Performance trend tracking
+/// - Predictive insights generation
+/// - Comprehensive error handling
+/// - Analytics event tracking
 class AIAnalyticsService {
-  final FirebaseFirestore _firestore;
-  final ClaudeService _claudeService;
+  static final AIAnalyticsService _instance = AIAnalyticsService._internal();
+  factory AIAnalyticsService() => _instance;
+  AIAnalyticsService._internal();
 
-  AIAnalyticsService({
-    FirebaseFirestore? firestore,
-    required ClaudeService claudeService,
-  })  : _firestore = firestore ?? FirebaseFirestore.instance,
-        _claudeService = claudeService;
+  final _firestore = FirebaseFirestore.instance;
+  final _auth = FirebaseAuth.instance;
+  final _analytics = AnalyticsService();
 
-  /// Generate comprehensive learning analytics for a user
-  Future<LearningAnalytics> analyzeStudentPerformance(
-    String userId, {
-    DateTime? periodStart,
-    DateTime? periodEnd,
-  }) async {
+  /// Get comprehensive analytics dashboard data
+  /// Returns weak spots, study patterns, performance trends, and AI insights
+  /// Throws Exception if user not authenticated
+  Future<Map<String, dynamic>> getDashboardAnalytics() async {
+    final startTime = DateTime.now();
+
     try {
-      final end = periodEnd ?? DateTime.now();
-      final start = periodStart ?? end.subtract(const Duration(days: 30));
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) {
+        Logger.error('User not authenticated for analytics', null, null);
+        throw Exception('User not authenticated');
+      }
 
-      Logger.info('Analyzing performance for user: $userId');
+      Logger.info('Loading AI analytics for user: $userId');
 
-      // Fetch exam scores
-      final examScores = await _fetchExamScores(userId, start, end);
+      // Load all analytics in parallel for optimal performance
+      final results = await Future.wait([
+        _getWeakSpots(userId),
+        _getStudyPatterns(userId),
+        _getPerformanceTrends(userId),
+        _getPredictiveInsights(userId),
+      ]);
 
-      // Fetch study sessions
-      final studySessions = await _fetchStudySessions(userId, start, end);
+      final loadDuration = DateTime.now().difference(startTime);
 
-      // Calculate metrics
-      final averageScore = _calculateAverageScore(examScores);
-      final studyHours = _calculateStudyHours(studySessions);
-      final topicMastery = _calculateTopicMastery(examScores, studySessions);
-      final weakSpots = _identifyWeakSpots(topicMastery);
-      final strongTopics = _identifyStrongTopics(topicMastery);
-      final performanceTrend = _analyzePerformanceTrend(examScores);
-      final consistency = _calculateConsistency(studySessions);
-      final engagementLevel = _calculateEngagementLevel(
-        studyHours: studyHours,
-        sessionCount: studySessions.length,
-        consistency: consistency,
+      // Track analytics load event
+      _analytics.logEvent(
+        eventName: 'ai_analytics_loaded',
+        parameters: {
+          'user_id': userId,
+          'load_time_ms': loadDuration.inMilliseconds,
+          'weak_spots_count': (results[0] as List).length,
+          'has_study_patterns': (results[1] as Map).isNotEmpty,
+          'has_performance_trends': (results[2] as Map).isNotEmpty,
+          'insights_count': (results[3] as List).length,
+        },
       );
 
-      // Generate AI insights
-      final aiInsights = await _generateAIInsights(
-        averageScore: averageScore,
-        weakSpots: weakSpots,
-        studyHours: studyHours,
-        examScores: examScores,
-        performanceTrend: performanceTrend,
-      );
+      Logger.info('AI analytics loaded in ${loadDuration.inMilliseconds}ms');
 
-      // Generate predictions
-      final predictions = await _generatePredictions(
-        userId: userId,
-        averageScore: averageScore,
-        performanceTrend: performanceTrend,
-        studyHours: studyHours,
-      );
-
-      // Create analytics object
-      final analytics = LearningAnalytics(
-        id: 'analytics_${DateTime.now().millisecondsSinceEpoch}',
-        userId: userId,
-        periodStart: start,
-        periodEnd: end,
-        averageScore: averageScore,
-        examScores: examScores,
-        studyHours: studyHours,
-        sessionCount: studySessions.length,
-        topicMastery: topicMastery,
-        weakSpots: weakSpots,
-        strongTopics: strongTopics,
-        performanceTrend: performanceTrend,
-        consistency: consistency,
-        engagementLevel: engagementLevel,
-        lastUpdated: DateTime.now(),
-        aiInsights: aiInsights,
-        predictions: predictions,
-      );
-
-      // Save to Firestore
-      await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('analytics')
-          .doc(analytics.id)
-          .set(analytics.toFirestore());
-
-      Logger.info('Analytics generated successfully');
-      return analytics;
+      return {
+        'weakSpots': results[0],
+        'studyPatterns': results[1],
+        'performanceTrends': results[2],
+        'predictiveInsights': results[3],
+        'loadedAt': DateTime.now().toIso8601String(),
+        'loadDurationMs': loadDuration.inMilliseconds,
+      };
     } catch (e, stackTrace) {
-      Logger.error('Error analyzing student performance: $e\n$stackTrace');
+      final loadDuration = DateTime.now().difference(startTime);
+
+      Logger.error(
+          'Error getting dashboard analytics', stackTrace.toString(), e);
+
+      // Track analytics error
+      _analytics.logEvent(
+        eventName: 'ai_analytics_error',
+        parameters: {
+          'error': e.toString(),
+          'load_time_ms': loadDuration.inMilliseconds,
+        },
+      );
+
       rethrow;
     }
   }
 
-  /// Detect weak spots in student's learning
-  Future<List<WeakSpotAnalysis>> detectWeakSpots(String userId) async {
+  /// Get weak spots analysis
+  Future<List<WeakSpotAnalysis>> _getWeakSpots(String userId) async {
     try {
-      Logger.info('Detecting weak spots for user: $userId');
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('weak_spots')
+          .orderBy('urgency')
+          .orderBy('daysSinceLastReview', descending: true)
+          .limit(10)
+          .get();
 
-      // Get recent analytics
-      final analytics = await analyzeStudentPerformance(userId);
-
-      final weakSpots = <WeakSpotAnalysis>[];
-
-      // Analyze each weak topic
-      for (final topic in analytics.weakSpots) {
-        final mastery = analytics.topicMastery[topic] ?? 0;
-        final subject = _extractSubject(topic);
-
-        // Get last exam score for this topic
-        final lastScore = _getLastTopicScore(analytics.examScores, topic);
-
-        // Calculate severity
-        final severity = _calculateSeverity(mastery, lastScore);
-
-        // Generate recommendations using AI
-        final recommendations = await _generateWeakSpotRecommendations(
-          topic: topic,
-          subject: subject,
-          mastery: mastery,
-          lastScore: lastScore,
-        );
-
-        // Generate AI analysis
-        final aiAnalysis = await _generateWeakSpotAnalysis(
-          topic: topic,
-          mastery: mastery,
-          recommendations: recommendations,
-        );
-
-        // Calculate study time
-        final studyTime = _calculateTopicStudyTime(analytics, topic);
-
-        final weakSpot = WeakSpotAnalysis(
-          id: 'weak_${DateTime.now().millisecondsSinceEpoch}_${topic.hashCode}',
-          userId: userId,
-          topic: topic,
-          subject: subject,
-          severity: severity,
-          confidence: _calculateConfidence(analytics.sessionCount, mastery),
-          indicators: _generateIndicators(mastery, lastScore),
-          recommendations: recommendations,
-          lastExamScore: lastScore,
-          studyTimeInvested: studyTime,
-          masteryLevel: mastery,
-          detectedAt: DateTime.now(),
-          aiAnalysis: aiAnalysis,
-        );
-
-        weakSpots.add(weakSpot);
-
-        // Save to Firestore
-        await _firestore
-            .collection('users')
-            .doc(userId)
-            .collection('weak_spots')
-            .doc(weakSpot.id)
-            .set(weakSpot.toFirestore());
-      }
-
-      Logger.info('Detected ${weakSpots.length} weak spots');
-      return weakSpots;
-    } catch (e, stackTrace) {
-      Logger.error('Error detecting weak spots: $e\n$stackTrace');
-      return [];
-    }
-  }
-
-  /// Recommend study topics based on AI analysis
-  Future<List<String>> recommendStudyTopics(String userId) async {
-    try {
-      Logger.info('Generating study recommendations for user: $userId');
-
-      // Get weak spots
-      final weakSpots = await detectWeakSpots(userId);
-
-      // Sort by priority
-      weakSpots.sort((a, b) => b.priorityScore.compareTo(a.priorityScore));
-
-      // Get top 5 topics
-      final recommendations = weakSpots.take(5).map((w) => w.topic).toList();
-
-      Logger.info('Recommended ${recommendations.length} topics');
-      return recommendations;
+      return snapshot.docs
+          .map((doc) => WeakSpotAnalysis.fromFirestore(doc))
+          .toList();
     } catch (e) {
-      Logger.error('Error generating recommendations: $e');
+      Logger.error('Error getting weak spots', null, e);
       return [];
     }
   }
 
-  /// Predict exam performance
-  Future<PredictionModel> predictExamPerformance(String userId) async {
+  /// Get study patterns
+  Future<Map<String, dynamic>> _getStudyPatterns(String userId) async {
     try {
-      Logger.info('Predicting exam performance for user: $userId');
+      final thirtyDaysAgo = DateTime.now().subtract(const Duration(days: 30));
 
-      // Get recent analytics
-      final analytics = await analyzeStudentPerformance(userId);
-
-      // Calculate predicted score using trend analysis
-      final predictedScore = _predictNextExamScore(
-        analytics.examScores,
-        analytics.performanceTrend,
-      );
-
-      // Calculate confidence based on data points
-      final confidence = _calculatePredictionConfidence(
-        analytics.examScores.length,
-        analytics.consistency,
-      );
-
-      // Generate factors
-      final factors = _generatePredictionFactors(analytics);
-
-      // Generate recommendations
-      final recommendations = await _generatePredictionRecommendations(
-        currentScore: analytics.averageScore,
-        predictedScore: predictedScore,
-        trend: analytics.performanceTrend,
-      );
-
-      final prediction = PredictionModel(
-        id: 'pred_${DateTime.now().millisecondsSinceEpoch}',
-        userId: userId,
-        predictionType: 'exam_score',
-        targetMetric: 'Next Exam Score',
-        predictedValue: predictedScore,
-        confidence: confidence,
-        timeframe: 'next_week',
-        basedOnDataPoints: analytics.examScores.length,
-        createdAt: DateTime.now(),
-        currentValue: analytics.averageScore,
-        factors: factors,
-        recommendations: recommendations,
-        achievementProbability: _calculateAchievementProbability(
-          analytics.performanceTrend,
-          analytics.consistency,
-        ),
-      );
-
-      // Save to Firestore
-      await _firestore
+      // Get study sessions from last 30 days
+      final sessionsSnapshot = await _firestore
           .collection('users')
           .doc(userId)
-          .collection('predictions')
-          .doc(prediction.id)
-          .set(prediction.toFirestore());
+          .collection('study_sessions')
+          .where('startTime',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(thirtyDaysAgo))
+          .orderBy('startTime')
+          .get();
 
-      Logger.info('Prediction generated successfully');
-      return prediction;
-    } catch (e, stackTrace) {
-      Logger.error('Error predicting exam performance: $e\n$stackTrace');
-      rethrow;
-    }
-  }
+      // Analyze patterns
+      Map<int, int> hourlyDistribution = {}; // Hour -> session count
+      Map<String, int> dailyDuration = {}; // Date -> total minutes
+      Map<String, int> subjectDistribution = {}; // Subject -> session count
+      int totalSessions = sessionsSnapshot.docs.length;
+      int totalMinutes = 0;
 
-  /// Detect study patterns
-  Future<List<StudyPattern>> detectStudyPatterns(String userId) async {
-    try {
-      Logger.info('Detecting study patterns for user: $userId');
+      for (var doc in sessionsSnapshot.docs) {
+        final data = doc.data();
+        final startTime = (data['startTime'] as Timestamp).toDate();
+        final duration = data['duration'] as int? ?? 0;
+        final subject = data['subject'] as String? ?? 'Unknown';
 
-      // Fetch study sessions (last 60 days)
-      final end = DateTime.now();
-      final start = end.subtract(const Duration(days: 60));
-      final sessions = await _fetchStudySessions(userId, start, end);
+        // Hour distribution
+        final hour = startTime.hour;
+        hourlyDistribution[hour] = (hourlyDistribution[hour] ?? 0) + 1;
 
-      if (sessions.length < 5) {
-        Logger.warning('Not enough data to detect patterns');
-        return [];
+        // Daily duration
+        final dateKey = '${startTime.year}-${startTime.month}-${startTime.day}';
+        dailyDuration[dateKey] = (dailyDuration[dateKey] ?? 0) + duration;
+
+        // Subject distribution
+        subjectDistribution[subject] = (subjectDistribution[subject] ?? 0) + 1;
+
+        totalMinutes += duration;
       }
 
-      final patterns = <StudyPattern>[];
-
-      // Detect time preference pattern
-      final timePattern = _detectTimePreferencePattern(sessions);
-      if (timePattern != null) patterns.add(timePattern);
-
-      // Detect session length pattern
-      final lengthPattern = _detectSessionLengthPattern(sessions);
-      if (lengthPattern != null) patterns.add(lengthPattern);
-
-      // Detect subject rotation pattern
-      final rotationPattern = _detectSubjectRotationPattern(sessions);
-      if (rotationPattern != null) patterns.add(rotationPattern);
-
-      // Save patterns
-      for (final pattern in patterns) {
-        await _firestore
-            .collection('users')
-            .doc(userId)
-            .collection('study_patterns')
-            .doc(pattern.id)
-            .set(pattern.toFirestore());
-      }
-
-      Logger.info('Detected ${patterns.length} study patterns');
-      return patterns;
-    } catch (e, stackTrace) {
-      Logger.error('Error detecting study patterns: $e\n$stackTrace');
-      return [];
-    }
-  }
-
-  // ============================================================================
-  // PRIVATE HELPER METHODS
-  // ============================================================================
-
-  /// Fetch exam scores for period
-  Future<List<ExamScore>> _fetchExamScores(
-    String userId,
-    DateTime start,
-    DateTime end,
-  ) async {
-    final snapshot = await _firestore
-        .collection('exams')
-        .where('userId', isEqualTo: userId)
-        .where('type', isEqualTo: 'weekly_auto_generated')
-        .where('status', isEqualTo: 'completed')
-        .where('endTime', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
-        .where('endTime', isLessThanOrEqualTo: Timestamp.fromDate(end))
-        .get();
-
-    return snapshot.docs.map((doc) {
-      final data = doc.data();
-      return ExamScore(
-        examId: doc.id,
-        examTitle: data['title'] ?? '',
-        subject: data['subject'] ?? '',
-        score: (data['score'] ?? 0).toDouble(),
-        maxScore: (data['totalPoints'] ?? 100).toDouble(),
-        date: (data['endTime'] as Timestamp).toDate(),
-        duration: data['timeSpent'] ?? 0,
-        topics:
-            data['topics'] != null ? List<String>.from(data['topics']) : null,
-      );
-    }).toList();
-  }
-
-  /// Fetch study sessions for period
-  Future<List<StudySessionSummary>> _fetchStudySessions(
-    String userId,
-    DateTime start,
-    DateTime end,
-  ) async {
-    final snapshot = await _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('study_sessions')
-        .where('status', isEqualTo: 'completed')
-        .where('startTime', isGreaterThanOrEqualTo: Timestamp.fromDate(start))
-        .where('startTime', isLessThanOrEqualTo: Timestamp.fromDate(end))
-        .get();
-
-    return snapshot.docs.map((doc) {
-      return StudySessionSummary.fromMap(doc.data());
-    }).toList();
-  }
-
-  /// Calculate average score
-  double _calculateAverageScore(List<ExamScore> scores) {
-    if (scores.isEmpty) return 0;
-    final total = scores.fold<double>(0, (sum, s) => sum + s.percentage);
-    return total / scores.length;
-  }
-
-  /// Calculate study hours
-  double _calculateStudyHours(List<StudySessionSummary> sessions) {
-    final totalMinutes = sessions.fold<double>(
-      0,
-      (sum, s) => sum + s.durationMinutes,
-    );
-    return totalMinutes / 60;
-  }
-
-  /// Calculate topic mastery
-  Map<String, double> _calculateTopicMastery(
-    List<ExamScore> examScores,
-    List<StudySessionSummary> sessions,
-  ) {
-    final topicScores = <String, List<double>>{};
-
-    // Aggregate scores by topic
-    for (final exam in examScores) {
-      if (exam.topics != null) {
-        for (final topic in exam.topics!) {
-          topicScores.putIfAbsent(topic, () => []);
-          topicScores[topic]!.add(exam.percentage);
+      // Find peak study hours
+      int peakHour = 0;
+      int maxSessions = 0;
+      hourlyDistribution.forEach((hour, sessionCount) {
+        if (sessionCount > maxSessions) {
+          maxSessions = sessionCount;
+          peakHour = hour;
         }
-      }
-    }
+      });
 
-    // Calculate average mastery per topic
-    final mastery = <String, double>{};
-    topicScores.forEach((topic, scores) {
-      final avg = scores.fold<double>(0, (sum, s) => sum + s) / scores.length;
-      mastery[topic] = avg;
-    });
+      // Calculate average daily study time
+      final activeDays = dailyDuration.length;
+      final avgDailyMinutes = activeDays > 0 ? totalMinutes ~/ activeDays : 0;
 
-    return mastery;
-  }
+      // Find most studied subject
+      String mostStudiedSubject = 'None';
+      int maxSubjectSessions = 0;
+      subjectDistribution.forEach((subject, sessionCount) {
+        if (sessionCount > maxSubjectSessions) {
+          maxSubjectSessions = sessionCount;
+          mostStudiedSubject = subject;
+        }
+      });
 
-  /// Identify weak spots (mastery < 70%)
-  List<String> _identifyWeakSpots(Map<String, double> topicMastery) {
-    return topicMastery.entries
-        .where((e) => e.value < 70)
-        .map((e) => e.key)
-        .toList();
-  }
-
-  /// Identify strong topics (mastery >= 85%)
-  List<String> _identifyStrongTopics(Map<String, double> topicMastery) {
-    return topicMastery.entries
-        .where((e) => e.value >= 85)
-        .map((e) => e.key)
-        .toList();
-  }
-
-  /// Analyze performance trend
-  String _analyzePerformanceTrend(List<ExamScore> scores) {
-    if (scores.length < 2) return 'stable';
-
-    // Sort by date
-    scores.sort((a, b) => a.date.compareTo(b.date));
-
-    // Compare recent half vs. earlier half
-    final mid = scores.length ~/ 2;
-    final earlierAvg =
-        scores.sublist(0, mid).fold<double>(0, (sum, s) => sum + s.percentage) /
-            mid;
-    final recentAvg =
-        scores.sublist(mid).fold<double>(0, (sum, s) => sum + s.percentage) /
-            (scores.length - mid);
-
-    final diff = recentAvg - earlierAvg;
-
-    if (diff > 5) return 'improving';
-    if (diff < -5) return 'declining';
-    return 'stable';
-  }
-
-  /// Calculate study consistency (0-100)
-  double _calculateConsistency(List<StudySessionSummary> sessions) {
-    if (sessions.isEmpty) return 0;
-
-    // Check how many days have sessions
-    final dates = sessions
-        .map((s) => s.startTime.toLocal().toString().substring(0, 10))
-        .toSet();
-    final daysCovered = dates.length;
-
-    // Calculate consistency as percentage of days covered
-    const expectedDays = 30; // Last 30 days
-    return (daysCovered / expectedDays) * 100;
-  }
-
-  /// Calculate engagement level
-  String _calculateEngagementLevel({
-    required double studyHours,
-    required int sessionCount,
-    required double consistency,
-  }) {
-    // High: >15 hours/month, >10 sessions, >60% consistency
-    if (studyHours > 15 && sessionCount > 10 && consistency > 60) {
-      return 'high';
-    }
-
-    // Low: <5 hours/month, <5 sessions, <30% consistency
-    if (studyHours < 5 || sessionCount < 5 || consistency < 30) {
-      return 'low';
-    }
-
-    return 'medium';
-  }
-
-  /// Generate AI insights using Claude
-  Future<String> _generateAIInsights({
-    required double averageScore,
-    required List<String> weakSpots,
-    required double studyHours,
-    required List<ExamScore> examScores,
-    required String performanceTrend,
-  }) async {
-    try {
-      final prompt = """
-Analyze this student's learning data and provide concise insights:
-
-Performance: ${averageScore.toStringAsFixed(1)}%
-Trend: $performanceTrend
-Study Hours (30 days): ${studyHours.toStringAsFixed(1)}
-Total Exams: ${examScores.length}
-Weak Spots: ${weakSpots.join(', ')}
-
-Provide (in 3-4 sentences):
-1. Overall performance assessment
-2. Main strength
-3. Key improvement area
-4. One actionable recommendation
-
-Keep it encouraging and specific.
-""";
-
-      return await _claudeService.chat(prompt,
-          temperature: 0.7, maxTokens: 200);
+      return {
+        'totalSessions': totalSessions,
+        'totalMinutes': totalMinutes,
+        'totalHours': totalMinutes ~/ 60,
+        'avgDailyMinutes': avgDailyMinutes,
+        'activeDays': activeDays,
+        'peakStudyHour': peakHour,
+        'peakStudyHourFormatted': _formatHour(peakHour),
+        'mostStudiedSubject': mostStudiedSubject,
+        'subjectDistribution': subjectDistribution,
+        'hourlyDistribution': hourlyDistribution,
+        'dailyDuration': dailyDuration,
+      };
     } catch (e) {
-      Logger.error('Error generating AI insights: $e');
-      return 'Continue your great progress! Focus on consistent study habits.';
+      Logger.error('Error getting study patterns', null, e);
+      return {
+        'totalSessions': 0,
+        'totalMinutes': 0,
+        'totalHours': 0,
+        'avgDailyMinutes': 0,
+        'activeDays': 0,
+        'peakStudyHour': 0,
+        'peakStudyHourFormatted': 'N/A',
+        'mostStudiedSubject': 'None',
+      };
     }
   }
 
-  /// Generate predictions map
-  Future<Map<String, dynamic>> _generatePredictions({
+  /// Get performance trends
+  Future<Map<String, dynamic>> _getPerformanceTrends(String userId) async {
+    try {
+      final thirtyDaysAgo = DateTime.now().subtract(const Duration(days: 30));
+
+      // Get exam scores from last 30 days
+      final scoresSnapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('exam_scores')
+          .where('completedAt',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(thirtyDaysAgo))
+          .orderBy('completedAt')
+          .get();
+
+      if (scoresSnapshot.docs.isEmpty) {
+        return {
+          'averageScore': 0.0,
+          'highestScore': 0.0,
+          'lowestScore': 0.0,
+          'totalExams': 0,
+          'trend': 'stable',
+          'trendPercentage': 0.0,
+          'scoresByDate': {},
+        };
+      }
+
+      List<double> scores = [];
+      Map<String, List<double>> scoresByDate = {};
+
+      for (var doc in scoresSnapshot.docs) {
+        final data = doc.data();
+        final score = (data['score'] as num).toDouble();
+        final completedAt = (data['completedAt'] as Timestamp).toDate();
+        final dateKey =
+            '${completedAt.year}-${completedAt.month}-${completedAt.day}';
+
+        scores.add(score);
+        scoresByDate.putIfAbsent(dateKey, () => []).add(score);
+      }
+
+      final avgScore = scores.reduce((a, b) => a + b) / scores.length;
+      final highestScore = scores.reduce((a, b) => a > b ? a : b);
+      final lowestScore = scores.reduce((a, b) => a < b ? a : b);
+
+      // Calculate trend (compare first half vs second half)
+      final midpoint = scores.length ~/ 2;
+      if (midpoint > 0) {
+        final firstHalf = scores.sublist(0, midpoint);
+        final secondHalf = scores.sublist(midpoint);
+
+        final firstAvg = firstHalf.reduce((a, b) => a + b) / firstHalf.length;
+        final secondAvg =
+            secondHalf.reduce((a, b) => a + b) / secondHalf.length;
+
+        final difference = secondAvg - firstAvg;
+        final percentChange = (difference / firstAvg) * 100;
+
+        String trend = 'stable';
+        if (percentChange > 5) {
+          trend = 'improving';
+        } else if (percentChange < -5) {
+          trend = 'declining';
+        }
+
+        return {
+          'averageScore': avgScore,
+          'highestScore': highestScore,
+          'lowestScore': lowestScore,
+          'totalExams': scores.length,
+          'trend': trend,
+          'trendPercentage': percentChange,
+          'scoresByDate': scoresByDate,
+          'firstHalfAvg': firstAvg,
+          'secondHalfAvg': secondAvg,
+        };
+      }
+
+      return {
+        'averageScore': avgScore,
+        'highestScore': highestScore,
+        'lowestScore': lowestScore,
+        'totalExams': scores.length,
+        'trend': 'stable',
+        'trendPercentage': 0.0,
+        'scoresByDate': scoresByDate,
+      };
+    } catch (e) {
+      Logger.error('Error getting performance trends', null, e);
+      return {
+        'averageScore': 0.0,
+        'highestScore': 0.0,
+        'lowestScore': 0.0,
+        'totalExams': 0,
+        'trend': 'stable',
+        'trendPercentage': 0.0,
+      };
+    }
+  }
+
+  /// Get predictive insights
+  Future<List<Map<String, dynamic>>> _getPredictiveInsights(
+      String userId) async {
+    try {
+      List<Map<String, dynamic>> insights = [];
+
+      // Get user stats
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      if (!userDoc.exists) return insights;
+
+      final userData = userDoc.data()!;
+      final currentStreak = userData['currentStreak'] as int? ?? 0;
+      final totalStudyMinutes = userData['totalStudyMinutes'] as int? ?? 0;
+      final averageScore =
+          (userData['averageScore'] as num?)?.toDouble() ?? 0.0;
+
+      // Insight 1: Streak prediction
+      if (currentStreak >= 7) {
+        insights.add({
+          'type': 'positive',
+          'title': 'Consistent Learning',
+          'description':
+              'You have a $currentStreak-day study streak! Keep it up to build lasting habits.',
+          'icon': '🔥',
+          'priority': 'medium',
+        });
+      } else if (currentStreak == 0) {
+        insights.add({
+          'type': 'warning',
+          'title': 'Start Your Streak',
+          'description':
+              'Begin a study streak today! Consistent daily practice leads to better outcomes.',
+          'icon': '⏰',
+          'priority': 'high',
+        });
+      }
+
+      // Insight 2: Study time recommendation
+      if (totalStudyMinutes < 300) {
+        // Less than 5 hours total
+        insights.add({
+          'type': 'info',
+          'title': 'Increase Study Time',
+          'description':
+              'Try to study for at least 30 minutes daily for optimal learning.',
+          'icon': '📚',
+          'priority': 'medium',
+        });
+      }
+
+      // Insight 3: Performance prediction
+      if (averageScore >= 90) {
+        insights.add({
+          'type': 'positive',
+          'title': 'Excellent Performance',
+          'description':
+              'Your 90%+ average shows mastery! Consider challenging yourself with advanced topics.',
+          'icon': '🌟',
+          'priority': 'low',
+        });
+      } else if (averageScore < 70) {
+        insights.add({
+          'type': 'warning',
+          'title': 'Room for Improvement',
+          'description':
+              'Focus on weak areas and consider reviewing fundamentals to boost your scores.',
+          'icon': '💪',
+          'priority': 'high',
+        });
+      }
+
+      // Get weak spots count
+      final weakSpotsSnapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('weak_spots')
+          .where('urgency', whereIn: ['high', 'critical']).get();
+
+      if (weakSpotsSnapshot.docs.length >= 3) {
+        insights.add({
+          'type': 'warning',
+          'title': 'Multiple Weak Spots',
+          'description':
+              'You have ${weakSpotsSnapshot.docs.length} topics needing attention. Focus on one at a time.',
+          'icon': '🎯',
+          'priority': 'high',
+        });
+      }
+
+      return insights;
+    } catch (e) {
+      Logger.error('Error getting predictive insights', null, e);
+      return [];
+    }
+  }
+
+  /// Format hour to readable string
+  String _formatHour(int hour) {
+    if (hour == 0) return '12:00 AM';
+    if (hour < 12) return '$hour:00 AM';
+    if (hour == 12) return '12:00 PM';
+    return '${hour - 12}:00 PM';
+  }
+
+  /// Update weak spot after quiz attempt with comprehensive tracking
+  ///
+  /// This method tracks:
+  /// - Performance metrics (attempts, scores, mastery)
+  /// - Analytics events (weak_spot_updated, weak_spot_created)
+  /// - Operation duration for monitoring
+  Future<void> updateWeakSpot({
     required String userId,
-    required double averageScore,
-    required String performanceTrend,
-    required double studyHours,
-  }) async {
-    final nextExamScore = _predictNextExamScore([], performanceTrend);
-
-    return {
-      'nextExamScore': nextExamScore,
-      'trend': performanceTrend,
-      'confidence': 75.0,
-      'generatedAt': Timestamp.fromDate(DateTime.now()),
-    };
-  }
-
-  /// Calculate severity of weak spot
-  String _calculateSeverity(double mastery, double? lastScore) {
-    if (mastery < 40 || (lastScore != null && lastScore < 50))
-      return 'critical';
-    if (mastery < 55 || (lastScore != null && lastScore < 65)) return 'high';
-    if (mastery < 70) return 'medium';
-    return 'low';
-  }
-
-  /// Calculate confidence in detection
-  double _calculateConfidence(int sessionCount, double mastery) {
-    if (sessionCount < 3) return 40.0;
-    if (sessionCount < 5) return 60.0;
-    if (sessionCount < 10) return 75.0;
-    return 90.0;
-  }
-
-  /// Generate indicators for weak spot
-  List<String> _generateIndicators(double mastery, double? lastScore) {
-    final indicators = <String>[];
-    if (mastery < 60)
-      indicators.add('Low mastery level (${mastery.toStringAsFixed(0)}%)');
-    if (lastScore != null && lastScore < 70) {
-      indicators.add('Recent exam score: ${lastScore.toStringAsFixed(0)}%');
-    }
-    if (indicators.isEmpty) indicators.add('Needs attention');
-    return indicators;
-  }
-
-  /// Generate weak spot recommendations
-  Future<List<String>> _generateWeakSpotRecommendations({
-    required String topic,
     required String subject,
-    required double mastery,
-    double? lastScore,
-  }) async {
-    return [
-      'Review $topic fundamentals',
-      'Practice with focused flashcards',
-      'Complete practice exam on this topic',
-      'Spend ${((75 - mastery) / 10).ceil()} hours on $topic',
-    ];
-  }
-
-  /// Generate weak spot AI analysis
-  Future<String> _generateWeakSpotAnalysis({
     required String topic,
-    required double mastery,
-    required List<String> recommendations,
+    required bool isCorrect,
+    required double scorePercentage,
   }) async {
+    final startTime = DateTime.now();
+
     try {
-      final prompt = """
-Analyze this learning weak spot:
-Topic: $topic
-Current Mastery: ${mastery.toStringAsFixed(1)}%
+      Logger.info(
+          'Updating weak spot for user: $userId, subject: $subject, topic: $topic');
 
-Provide a brief (2-3 sentences) analysis of why this is challenging and how to improve.
-""";
+      final weakSpotRef = _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('weak_spots')
+          .doc('$subject-$topic');
 
-      return await _claudeService.chat(prompt,
-          temperature: 0.7, maxTokens: 150);
-    } catch (e) {
-      return 'Focus on building foundational understanding through regular practice.';
-    }
-  }
+      final weakSpotDoc = await weakSpotRef.get();
+      final isUpdate = weakSpotDoc.exists;
 
-  /// Predict next exam score
-  double _predictNextExamScore(List<ExamScore> scores, String trend) {
-    if (scores.isEmpty) return 75.0;
+      if (isUpdate) {
+        // Update existing weak spot
+        final data = weakSpotDoc.data()!;
+        final totalAttempts = (data['totalAttempts'] as int? ?? 0) + 1;
+        final correctAttempts =
+            (data['correctAttempts'] as int? ?? 0) + (isCorrect ? 1 : 0);
+        final incorrectAttempts =
+            (data['incorrectAttempts'] as int? ?? 0) + (isCorrect ? 0 : 1);
+        final previousAvg = (data['averageScore'] as num?)?.toDouble() ?? 0.0;
+        final newAvg = ((previousAvg * (totalAttempts - 1)) + scorePercentage) /
+            totalAttempts;
+        final masteryLevel = correctAttempts / totalAttempts;
+        final previousMastery =
+            (data['masteryLevel'] as num?)?.toDouble() ?? 0.0;
 
-    final avgScore =
-        scores.fold<double>(0, (sum, s) => sum + s.percentage) / scores.length;
+        // Determine urgency
+        String urgency = 'low';
 
-    switch (trend) {
-      case 'improving':
-        return (avgScore + 5).clamp(0, 100);
-      case 'declining':
-        return (avgScore - 5).clamp(0, 100);
-      default:
-        return avgScore;
-    }
-  }
+        if (masteryLevel < 0.4) {
+          urgency = 'critical';
+        } else if (masteryLevel < 0.6) {
+          urgency = 'high';
+        } else if (masteryLevel < 0.8) {
+          urgency = 'medium';
+        }
 
-  /// Calculate prediction confidence
-  double _calculatePredictionConfidence(int dataPoints, double consistency) {
-    if (dataPoints < 3) return 40.0;
-    if (dataPoints < 5) return 60.0;
-    return (70 + (consistency * 0.3)).clamp(0, 100);
-  }
+        await weakSpotRef.update({
+          'totalAttempts': totalAttempts,
+          'correctAttempts': correctAttempts,
+          'incorrectAttempts': incorrectAttempts,
+          'averageScore': newAvg,
+          'masteryLevel': masteryLevel,
+          'lastAttemptDate': FieldValue.serverTimestamp(),
+          'daysSinceLastReview': 0,
+          'urgency': urgency,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
 
-  /// Generate prediction factors
-  List<String> _generatePredictionFactors(LearningAnalytics analytics) {
-    return [
-      'Performance trend: ${analytics.performanceTrend}',
-      'Study consistency: ${analytics.consistency.toStringAsFixed(0)}%',
-      'Engagement level: ${analytics.engagementLevel}',
-    ];
-  }
+        final updateDuration = DateTime.now().difference(startTime);
 
-  /// Generate prediction recommendations
-  Future<List<String>> _generatePredictionRecommendations({
-    required double currentScore,
-    required double predictedScore,
-    required String trend,
-  }) async {
-    if (trend == 'declining') {
-      return [
-        'Increase study frequency',
-        'Focus on weak spots',
-        'Take practice exams',
-      ];
-    }
-    return [
-      'Maintain current study habits',
-      'Continue focusing on weak areas',
-    ];
-  }
+        // Track weak spot update event
+        _analytics.logEvent(
+          eventName: 'weak_spot_updated',
+          parameters: {
+            'user_id': userId,
+            'subject': subject,
+            'topic': topic,
+            'is_correct': isCorrect,
+            'score_percentage': scorePercentage.round(),
+            'total_attempts': totalAttempts,
+            'mastery_level': (masteryLevel * 100).round(),
+            'mastery_improvement':
+                ((masteryLevel - previousMastery) * 100).round(),
+            'urgency': urgency,
+            'update_time_ms': updateDuration.inMilliseconds,
+          },
+        );
 
-  /// Calculate achievement probability
-  double _calculateAchievementProbability(String trend, double consistency) {
-    double base = 70.0;
-    if (trend == 'improving') base += 15;
-    if (trend == 'declining') base -= 20;
-    base += consistency * 0.2;
-    return base.clamp(0, 100);
-  }
+        Logger.info(
+            'Weak spot updated for $subject - $topic (mastery: ${(masteryLevel * 100).toStringAsFixed(1)}%)');
+      } else {
+        // Create new weak spot
+        await weakSpotRef.set({
+          'userId': userId,
+          'subject': subject,
+          'topic': topic,
+          'totalAttempts': 1,
+          'correctAttempts': isCorrect ? 1 : 0,
+          'incorrectAttempts': isCorrect ? 0 : 1,
+          'averageScore': scorePercentage,
+          'masteryLevel': isCorrect ? 1.0 : 0.0,
+          'firstAttemptDate': FieldValue.serverTimestamp(),
+          'lastAttemptDate': FieldValue.serverTimestamp(),
+          'daysSinceLastReview': 0,
+          'urgency': isCorrect ? 'low' : 'high',
+          'commonMistakes': [],
+          'recommendations': [],
+          'hasDecayed': false,
+          'performanceTrend': {},
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
 
-  /// Detect time preference pattern
-  StudyPattern? _detectTimePreferencePattern(
-      List<StudySessionSummary> sessions) {
-    final timePreferences = <String, int>{};
-    for (final session in sessions) {
-      final time = session.timeOfDay;
-      timePreferences[time] = (timePreferences[time] ?? 0) + 1;
-    }
+        final createDuration = DateTime.now().difference(startTime);
 
-    final mostCommon =
-        timePreferences.entries.reduce((a, b) => a.value > b.value ? a : b);
-    final strength = (mostCommon.value / sessions.length) * 100;
+        // Track weak spot creation event
+        _analytics.logEvent(
+          eventName: 'weak_spot_created',
+          parameters: {
+            'user_id': userId,
+            'subject': subject,
+            'topic': topic,
+            'is_correct': isCorrect,
+            'score_percentage': scorePercentage.round(),
+            'urgency': isCorrect ? 'low' : 'high',
+            'create_time_ms': createDuration.inMilliseconds,
+          },
+        );
 
-    if (strength < 40) return null; // Not a strong pattern
-
-    return StudyPattern(
-      id: 'pattern_time_${DateTime.now().millisecondsSinceEpoch}',
-      userId: sessions.first.userId,
-      patternType: 'time_preference',
-      description: 'Prefers studying in the ${mostCommon.key}',
-      frequency: strength > 70 ? 'daily' : 'weekly',
-      strength: strength,
-      detectedAt: DateTime.now(),
-      sampleSize: sessions.length,
-      impact: 'positive',
-      recommendation:
-          'Continue studying in the ${mostCommon.key} for optimal focus',
-      timeOfDay: mostCommon.key,
-    );
-  }
-
-  /// Detect session length pattern
-  StudyPattern? _detectSessionLengthPattern(
-      List<StudySessionSummary> sessions) {
-    final avgDuration =
-        sessions.fold<double>(0, (sum, s) => sum + s.durationMinutes) /
-            sessions.length;
-
-    String description;
-    String? recommendation;
-    String? impact;
-
-    if (avgDuration < 20) {
-      description =
-          'Short study sessions (avg ${avgDuration.toStringAsFixed(0)} min)';
-      recommendation =
-          'Try extending sessions to 25-30 minutes for deeper focus';
-      impact = 'negative';
-    } else if (avgDuration > 90) {
-      description =
-          'Very long study sessions (avg ${avgDuration.toStringAsFixed(0)} min)';
-      recommendation = 'Consider taking breaks every 45-60 minutes';
-      impact = 'neutral';
-    } else {
-      description =
-          'Optimal session length (avg ${avgDuration.toStringAsFixed(0)} min)';
-      impact = 'positive';
-    }
-
-    return StudyPattern(
-      id: 'pattern_length_${DateTime.now().millisecondsSinceEpoch}',
-      userId: sessions.first.userId,
-      patternType: 'session_length',
-      description: description,
-      frequency: 'daily',
-      strength: 80.0,
-      detectedAt: DateTime.now(),
-      sampleSize: sessions.length,
-      impact: impact,
-      recommendation: recommendation,
-      avgSessionDuration: avgDuration,
-    );
-  }
-
-  /// Detect subject rotation pattern
-  StudyPattern? _detectSubjectRotationPattern(
-      List<StudySessionSummary> sessions) {
-    if (sessions.length < 10) return null;
-
-    // Check if subjects are rotated
-    final subjects = sessions.map((s) => s.subject).toList();
-    var rotations = 0;
-    for (var i = 1; i < subjects.length; i++) {
-      if (subjects[i] != subjects[i - 1]) rotations++;
-    }
-
-    final rotationRate = (rotations / subjects.length) * 100;
-
-    if (rotationRate < 30) return null; // Not rotating much
-
-    return StudyPattern(
-      id: 'pattern_rotation_${DateTime.now().millisecondsSinceEpoch}',
-      userId: sessions.first.userId,
-      patternType: 'subject_rotation',
-      description:
-          'Rotates between subjects regularly (${rotationRate.toStringAsFixed(0)}% rotation)',
-      frequency: 'weekly',
-      strength: rotationRate,
-      detectedAt: DateTime.now(),
-      sampleSize: sessions.length,
-      impact: 'positive',
-      recommendation:
-          'Good practice! Continue varying subjects to maintain engagement',
-    );
-  }
-
-  // Helper methods
-  String _extractSubject(String topic) {
-    // Extract subject from topic string
-    return topic.split(':').first;
-  }
-
-  double? _getLastTopicScore(List<ExamScore> scores, String topic) {
-    for (final score in scores.reversed) {
-      if (score.topics != null && score.topics!.contains(topic)) {
-        return score.percentage;
+        Logger.info(
+            'New weak spot created for $subject - $topic (${isCorrect ? 'correct' : 'incorrect'} on first attempt)');
       }
-    }
-    return null;
-  }
+    } catch (e) {
+      final errorDuration = DateTime.now().difference(startTime);
 
-  double _calculateTopicStudyTime(LearningAnalytics analytics, String topic) {
-    // Estimate based on overall study time
-    return analytics.studyHours / analytics.topicMastery.length.clamp(1, 100);
+      Logger.error('Error updating weak spot for $subject - $topic', null, e);
+
+      // Track error event
+      _analytics.logEvent(
+        eventName: 'weak_spot_update_error',
+        parameters: {
+          'user_id': userId,
+          'subject': subject,
+          'topic': topic,
+          'error': e.toString(),
+          'error_time_ms': errorDuration.inMilliseconds,
+        },
+      );
+
+      rethrow;
+    }
   }
 }

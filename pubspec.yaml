@@ -114,7 +114,7 @@ dependencies:
   highlight: ^0.7.0  # Core highlighting engine (50+ languages)
   
   # Rich Text Editing (for essays)
-  flutter_quill: ^11.5.0  # Rich text editor with formatting toolbar
+  flutter_quill: ^9.3.18  # Rich text editor with formatting toolbar
   
   # Excel Export (for exam results)
   excel: ^4.0.3  # Create and read Excel files
