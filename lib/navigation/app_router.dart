@@ -67,6 +67,7 @@ import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
 import '../screens/ai_tutor/live_voice_chat_screen.dart';
 import '../screens/analytics/analytics_dashboard_screen.dart';
+import '../screens/analytics/ai_analytics_dashboard.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/profile/study_stats_screen.dart';
 import '../screens/profile/live_chat_screen.dart';
@@ -246,6 +247,7 @@ class AppRouter {
   static const String aiScheduleOptimizerRoute = '/ai/schedule-optimizer';
   static const String predictiveInterventionDashboardRoute =
       '/analytics/predictive-intervention';
+  static const String aiAnalyticsDashboardRoute = '/analytics/ai-dashboard';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -991,6 +993,12 @@ class AppRouter {
       case predictiveInterventionDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const PredictiveInterventionScreen(),
+          settings: settings,
+        );
+
+      case aiAnalyticsDashboardRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AIAnalyticsDashboard(),
           settings: settings,
         );
 
