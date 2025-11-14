@@ -1,5 +1,6 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:open_file/open_file.dart';
@@ -768,8 +769,16 @@ class _LearningModuleScreenState extends State<LearningModuleScreen> {
               content: Text('Resource: $resource'),
               action: SnackBarAction(
                 label: 'Copy',
-                onPressed: () {
-                  // TODO: Implement clipboard copy
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: resource));
+                  if (mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Copied to clipboard!'),
+                        duration: Duration(seconds: 1),
+                      ),
+                    );
+                  }
                 },
               ),
             ),
