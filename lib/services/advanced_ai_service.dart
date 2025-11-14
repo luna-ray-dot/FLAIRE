@@ -1956,4 +1956,63 @@ Format the response as structured notes with clear headings and bullet points.
       rethrow;
     }
   }
+
+  /// Save user notes for a specific module
+  Future<void> saveModuleNotes({
+    required String pathId,
+    required String moduleId,
+    required String notes,
+  }) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) throw Exception('User not authenticated');
+
+      // Save or update notes in module_notes subcollection
+      await _firestore
+          .collection('learning_paths')
+          .doc(pathId)
+          .collection('module_notes')
+          .doc(moduleId)
+          .set({
+        'userId': user.uid,
+        'moduleId': moduleId,
+        'notes': notes,
+        'updatedAt': FieldValue.serverTimestamp(),
+        'createdAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true)); // Merge to update if exists
+
+      Logger.info('Module notes saved: $moduleId in path $pathId');
+    } catch (e) {
+      Logger.error('Error saving module notes: $e');
+      rethrow;
+    }
+  }
+
+  /// Load user notes for a specific module
+  Future<String?> loadModuleNotes({
+    required String pathId,
+    required String moduleId,
+  }) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) throw Exception('User not authenticated');
+
+      final notesDoc = await _firestore
+          .collection('learning_paths')
+          .doc(pathId)
+          .collection('module_notes')
+          .doc(moduleId)
+          .get();
+
+      if (notesDoc.exists) {
+        final data = notesDoc.data() as Map<String, dynamic>;
+        return data['notes'] as String?;
+      }
+
+      return null;
+    } catch (e) {
+      Logger.error('Error loading module notes: $e');
+      return null;
+    }
+  }
 }

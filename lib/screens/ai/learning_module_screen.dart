@@ -1,6 +1,8 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:open_file/open_file.dart';
 import '../../services/advanced_ai_service.dart';
 import '../../models/ai_models.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -34,9 +36,35 @@ class _LearningModuleScreenState extends State<LearningModuleScreen> {
   final TextEditingController _notesController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _loadModuleNotes();
+  }
+
+  @override
   void dispose() {
     _notesController.dispose();
     super.dispose();
+  }
+
+  /// Load existing notes from Firestore when screen initializes
+  Future<void> _loadModuleNotes() async {
+    try {
+      final service = context.read<AdvancedAIService>();
+      final notes = await service.loadModuleNotes(
+        pathId: widget.path.id,
+        moduleId: widget.module.id,
+      );
+
+      if (notes != null && mounted) {
+        setState(() {
+          _notesController.text = notes;
+        });
+      }
+    } catch (e) {
+      // Silently fail - notes loading is not critical
+      // User can still create new notes
+    }
   }
 
   @override
@@ -694,19 +722,113 @@ class _LearningModuleScreenState extends State<LearningModuleScreen> {
     }
   }
 
-  void _openResource(String resource) {
-    // TODO: Implement resource opening based on type
-    // For now, show a message
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Opening resource: $resource')),
-    );
+  void _openResource(String resource) async {
+    try {
+      // Determine resource type and open accordingly
+      if (resource.startsWith('http://') || resource.startsWith('https://')) {
+        // It's a URL - open in browser
+        final uri = Uri.parse(resource);
+        if (await canLaunchUrl(uri)) {
+          await launchUrl(
+            uri,
+            mode: LaunchMode.externalApplication,
+          );
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Opening resource in browser...')),
+            );
+          }
+        } else {
+          throw Exception('Could not launch URL');
+        }
+      } else if (resource.endsWith('.pdf') ||
+          resource.endsWith('.docx') ||
+          resource.endsWith('.xlsx') ||
+          resource.endsWith('.txt') ||
+          resource.endsWith('.mp4') ||
+          resource.endsWith('.mp3')) {
+        // It's a file path - attempt to open with default app
+        final result = await OpenFile.open(resource);
+        if (mounted) {
+          if (result.type == ResultType.done) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('Opening file...')),
+            );
+          } else {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('Could not open file: ${result.message}')),
+            );
+          }
+        }
+      } else {
+        // Unknown format - show info message
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Resource: $resource'),
+              action: SnackBarAction(
+                label: 'Copy',
+                onPressed: () {
+                  // TODO: Implement clipboard copy
+                },
+              ),
+            ),
+          );
+        }
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Failed to open resource: $e')),
+        );
+      }
+    }
   }
 
-  void _saveNotes() {
-    // TODO: Implement notes saving to Firestore
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Notes saved successfully!')),
-    );
+  void _saveNotes() async {
+    final notes = _notesController.text.trim();
+
+    if (notes.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add some notes first')),
+      );
+      return;
+    }
+
+    setState(() => _isLoading = true);
+
+    try {
+      final service = context.read<AdvancedAIService>();
+
+      // Save notes to Firestore (stored in module_notes subcollection)
+      await service.saveModuleNotes(
+        pathId: widget.path.id,
+        moduleId: widget.module.id,
+        notes: notes,
+      );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Notes saved successfully!'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to save notes: $e'),
+            duration: Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
+    }
   }
 
   Color _getStatusColor() {
