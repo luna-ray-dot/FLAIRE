@@ -37,6 +37,9 @@ import '../../widgets/latex_renderer.dart';
 import '../../services/code_highlight_service.dart' as code;
 import '../../widgets/code_block_widget.dart';
 import '../../widgets/model_selection_widget.dart';
+import '../../services/marketplace/marketplace_service.dart';
+import '../../models/marketplace/marketplace_item.dart';
+
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
 // Chat mode enumeration for multi-mode interface
@@ -279,6 +282,12 @@ User Question: $message
             _isStreaming = false;
             _currentStreamingMessageId = '';
           });
+
+          // 🆕 Show marketplace recommendations based on conversation topic
+          await _showMarketplaceRecommendations(
+            originalMessage,
+            accumulatedContent,
+          );
         },
         onError: (error) {
           provider.updateStreamingMessage(
@@ -311,6 +320,160 @@ User Question: $message
       _isPaused = true;
       _currentStreamingMessageId = '';
     });
+  }
+
+  /// 🆕 Show marketplace recommendations based on conversation topic
+  Future<void> _showMarketplaceRecommendations(
+    String userMessage,
+    String aiResponse,
+  ) async {
+    try {
+      // Extract subject/topic keywords from user message and AI response
+      final subject = _extractSubjectFromConversation(userMessage, aiResponse);
+      if (subject == null) return; // No clear educational topic detected
+
+      // Search marketplace for relevant items
+      final marketplaceService = MarketplaceService();
+      final items = await marketplaceService.searchItems(
+        subject: subject,
+        limit: 3, // Top 3 recommendations
+      );
+
+      if (items.isEmpty) return; // No relevant items found
+
+      // Show recommendation card in chat
+      final provider = context.read<AITutorProvider>();
+      final recommendationMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: _buildRecommendationText(items, subject),
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+
+      provider.addMessageDirect(recommendationMessage);
+    } catch (e) {
+      // Silent fail - recommendations are optional enhancement
+      Logger.error('Error showing marketplace recommendations: $e');
+    }
+  }
+
+  /// Extract educational subject from conversation
+  String? _extractSubjectFromConversation(
+      String userMessage, String aiResponse) {
+    final text = '$userMessage $aiResponse'.toLowerCase();
+
+    // Educational subject keywords mapping
+    final subjectKeywords = {
+      'Mathematics': [
+        'math',
+        'algebra',
+        'calculus',
+        'geometry',
+        'trigonometry',
+        'equation',
+        'formula',
+        'derivative',
+        'integral'
+      ],
+      'Science': ['science', 'experiment', 'hypothesis', 'theory'],
+      'Physics': [
+        'physics',
+        'force',
+        'energy',
+        'motion',
+        'velocity',
+        'momentum',
+        'quantum'
+      ],
+      'Chemistry': [
+        'chemistry',
+        'chemical',
+        'molecule',
+        'atom',
+        'element',
+        'reaction',
+        'compound'
+      ],
+      'Biology': [
+        'biology',
+        'cell',
+        'organism',
+        'evolution',
+        'genetics',
+        'dna',
+        'ecosystem'
+      ],
+      'History': [
+        'history',
+        'historical',
+        'ancient',
+        'civilization',
+        'war',
+        'revolution',
+        'century'
+      ],
+      'Literature': [
+        'literature',
+        'novel',
+        'poetry',
+        'author',
+        'shakespeare',
+        'book',
+        'story'
+      ],
+      'Computer Science': [
+        'programming',
+        'code',
+        'algorithm',
+        'software',
+        'computer',
+        'data structure',
+        'coding'
+      ],
+      'Economics': [
+        'economics',
+        'market',
+        'supply',
+        'demand',
+        'inflation',
+        'gdp',
+        'trade'
+      ],
+    };
+
+    // Check for subject keywords
+    for (final entry in subjectKeywords.entries) {
+      if (entry.value.any((keyword) => text.contains(keyword))) {
+        return entry.key;
+      }
+    }
+
+    return null; // No clear subject detected
+  }
+
+  /// Build recommendation message text
+  String _buildRecommendationText(List<MarketplaceItem> items, String subject) {
+    final buffer = StringBuffer();
+    buffer.writeln('💡 **Marketplace Recommendations for $subject**\n');
+    buffer.writeln('Here are some study materials that might help:\n');
+
+    for (var i = 0; i < items.length; i++) {
+      final item = items[i];
+      final typeIcon = item.type == MarketplaceItemType.deck ? '📦' : '📄';
+      final rating = item.avgRating > 0
+          ? '⭐ ${item.avgRating.toStringAsFixed(1)}'
+          : '⭐ New';
+      buffer.writeln(
+          '${i + 1}. $typeIcon **${item.title}** - ${item.priceLP} LP');
+      buffer.writeln('   $rating • ${item.unlockCount} unlocks');
+      if (i < items.length - 1) buffer.writeln();
+    }
+
+    buffer
+        .writeln('\n_Tap to explore marketplace items and purchase with LP._');
+    return buffer.toString();
   }
 
   /// Auto-generate conversation title after 6 messages

@@ -175,6 +175,10 @@ class ExamGenerationService {
 
       final weakSpotTopics = weakSpots.map((w) => w['lessonId']).toList();
 
+      // Detect if programming or math topics are present
+      final hasProgrammingTopics = _includesProgrammingTopics(materialSummary);
+      final hasMathTopics = _includesMathTopics(materialSummary);
+
       final prompt = """
 Generate a comprehensive 20-question exam based on this week's studied material.
 
@@ -185,9 +189,16 @@ Weak Spots (Focus Areas):
 ${weakSpotTopics.join(', ')}
 
 Generate 20 exam questions with the following distribution:
-- 10 Multiple Choice (50%)
-- 5 Fill-in-Blank (25%)
-- 5 Short Answer (25%)
+- 6 Multiple Choice (30%)
+- 2 True/False (10%)
+- 3 Fill-in-Blank (15%)
+- 4 Short Answer (20%)
+- 2 Essay (10%)
+${hasProgrammingTopics ? '- 1 Code (5%)' : ''}
+${hasMathTopics ? '- 1 Math (5%)' : ''}
+- 1 Matching (5%)
+
+${!hasProgrammingTopics && !hasMathTopics ? 'Note: Adjust distribution to fill 20 questions if code/math not applicable.' : ''}
 
 Requirements:
 1. 60% of questions should cover weak spots (if available)
@@ -195,6 +206,57 @@ Requirements:
 3. Mix difficulty levels: 40% easy, 40% medium, 20% hard
 4. Cover all subjects proportionally
 5. Include detailed explanations for each answer
+
+Question Type Specifications:
+
+MULTIPLE CHOICE:
+- Provide 4 options (A, B, C, D)
+- Only one correct answer
+- Include plausible distractors
+- 5 points each
+
+TRUE/FALSE:
+- Clear statements that are definitively true or false
+- Include explanation why statement is true/false
+- 3 points each
+
+FILL-IN-BLANK:
+- Use _____ to indicate blank
+- Accept synonyms/equivalent answers
+- 3 points each
+
+SHORT ANSWER:
+- Requires 2-4 sentence response
+- Include sample answer and rubric
+- 5 points each
+
+ESSAY:
+- Requires 150-300 word response
+- Include: rubric (string), minWords (int), maxWords (int), keyPoints (list of strings)
+- Rubric should list evaluation criteria
+- keyPoints should list 3-5 concepts that must be addressed
+- 15 points each
+
+CODE (if programming topics present):
+- Include: programmingLanguage (string), starterCode (string), testCases (list of maps)
+- Each testCase: {"input": "...", "expectedOutput": "...", "description": "..."}
+- Provide 3-5 test cases
+- Must be executable and testable
+- 10 points each
+
+MATH (if math topics present):
+- Include: latexFormula (string), requiresWorkShown (bool), acceptableFormats (list), partialCreditRubric (string)
+- latexFormula: LaTeX representation of problem
+- acceptableFormats: ["decimal", "fraction", "percentage", "scientific"]
+- partialCreditRubric: "Correct setup: 40%, Correct process: 30%, Correct answer: 30%"
+- 10 points each
+
+MATCHING:
+- Include: matchingPairs (list of maps), matchingOptions (map with left/right lists)
+- matchingPairs: [{"left": "Term1", "right": "Definition1"}, ...]
+- matchingOptions: {"left": ["Term1", "Term2", ...], "right": ["Def1", "Def2", ...]}
+- Provide 5 pairs with 1-2 extra distractors on right side
+- 5 points total (1 point per correct match)
 
 Return ONLY valid JSON (no markdown):
 {
@@ -204,12 +266,23 @@ Return ONLY valid JSON (no markdown):
       "subject": "Biology",
       "topic": "Cell Structure",
       "difficulty": "medium",
-      "question": "What organelle is responsible for...?",
-      "options": ["A) Nucleus", "B) Mitochondria", "C) Ribosome", "D) Golgi"],
+      "question": "What organelle is responsible for cellular respiration?",
+      "options": ["A) Nucleus", "B) Mitochondria", "C) Ribosome", "D) Golgi Apparatus"],
       "correctAnswer": "B",
-      "explanation": "Mitochondria are responsible for...",
+      "explanation": "Mitochondria are responsible for producing ATP through cellular respiration.",
       "points": 5,
       "weakSpotFocus": true
+    },
+    {
+      "type": "true_false",
+      "subject": "Biology",
+      "topic": "Cell Structure",
+      "difficulty": "easy",
+      "question": "Chloroplasts are found in animal cells.",
+      "correctAnswer": "false",
+      "explanation": "Chloroplasts are only found in plant cells and some protists, not in animal cells.",
+      "points": 3,
+      "weakSpotFocus": false
     },
     {
       "type": "fill_in_blank",
@@ -218,7 +291,7 @@ Return ONLY valid JSON (no markdown):
       "difficulty": "easy",
       "question": "The _____ contains protons and neutrons.",
       "correctAnswer": "nucleus",
-      "explanation": "The nucleus is the central part of an atom...",
+      "explanation": "The nucleus is the central part of an atom containing protons and neutrons.",
       "points": 3,
       "weakSpotFocus": false
     },
@@ -226,11 +299,82 @@ Return ONLY valid JSON (no markdown):
       "type": "short_answer",
       "subject": "Physics",
       "topic": "Newton's Laws",
-      "difficulty": "hard",
+      "difficulty": "medium",
       "question": "Explain Newton's Second Law and provide an example.",
-      "sampleAnswer": "Newton's Second Law states that F=ma...",
-      "rubric": "Must mention: force, mass, acceleration, relationship, example",
+      "sampleAnswer": "Newton's Second Law states that F=ma (force equals mass times acceleration). For example, pushing a shopping cart - the heavier it is, the more force needed to accelerate it.",
+      "rubric": "Must mention: force, mass, acceleration, relationship (F=ma), realistic example",
+      "points": 5,
+      "weakSpotFocus": false
+    },
+    {
+      "type": "essay",
+      "subject": "Biology",
+      "topic": "Photosynthesis",
+      "difficulty": "hard",
+      "question": "Discuss the process of photosynthesis and its importance to life on Earth.",
+      "rubric": "Content accuracy (40%), Use of scientific terminology (20%), Structure and organization (20%), Grammar and clarity (20%)",
+      "minWords": 150,
+      "maxWords": 300,
+      "keyPoints": [
+        "Light-dependent reactions in thylakoids",
+        "Calvin cycle in stroma",
+        "Production of glucose and oxygen",
+        "Importance for food chains and oxygen supply",
+        "Role in carbon cycle"
+      ],
+      "points": 15,
+      "weakSpotFocus": true
+    },
+    {
+      "type": "code",
+      "subject": "Computer Science",
+      "topic": "Python Functions",
+      "difficulty": "medium",
+      "question": "Write a function that calculates the factorial of a number.",
+      "programmingLanguage": "python",
+      "starterCode": "def factorial(n):\\n    # Write your code here\\n    pass",
+      "testCases": [
+        {"input": "5", "expectedOutput": "120", "description": "factorial(5) should return 120"},
+        {"input": "0", "expectedOutput": "1", "description": "factorial(0) should return 1"},
+        {"input": "1", "expectedOutput": "1", "description": "factorial(1) should return 1"},
+        {"input": "10", "expectedOutput": "3628800", "description": "factorial(10) should return 3628800"}
+      ],
       "points": 10,
+      "weakSpotFocus": false
+    },
+    {
+      "type": "math",
+      "subject": "Mathematics",
+      "topic": "Quadratic Equations",
+      "difficulty": "hard",
+      "question": "Solve for x: 2x² + 5x - 3 = 0",
+      "latexFormula": "2x^2 + 5x - 3 = 0",
+      "requiresWorkShown": true,
+      "acceptableFormats": ["decimal", "fraction"],
+      "partialCreditRubric": "Correct formula identification (30%), Correct substitution (20%), Accurate calculation (30%), Proper form (20%)",
+      "correctAnswer": "x = 0.5 or x = -3",
+      "explanation": "Using the quadratic formula: x = [-5 ± √(25 + 24)] / 4 = [-5 ± 7] / 4",
+      "points": 10,
+      "weakSpotFocus": false
+    },
+    {
+      "type": "matching",
+      "subject": "Biology",
+      "topic": "Cell Organelles",
+      "difficulty": "medium",
+      "question": "Match each organelle with its primary function.",
+      "matchingPairs": [
+        {"left": "Mitochondria", "right": "Energy production"},
+        {"left": "Ribosome", "right": "Protein synthesis"},
+        {"left": "Nucleus", "right": "Genetic information storage"},
+        {"left": "Golgi Apparatus", "right": "Protein packaging"},
+        {"left": "Lysosome", "right": "Waste digestion"}
+      ],
+      "matchingOptions": {
+        "left": ["Mitochondria", "Ribosome", "Nucleus", "Golgi Apparatus", "Lysosome"],
+        "right": ["Energy production", "Protein synthesis", "Genetic information storage", "Protein packaging", "Waste digestion", "Photosynthesis", "Cell division"]
+      },
+      "points": 5,
       "weakSpotFocus": false
     }
   ]
@@ -271,23 +415,199 @@ Return ONLY valid JSON (no markdown):
     }
   }
 
+  /// Check if studied material includes programming topics
+  bool _includesProgrammingTopics(List<Map<String, dynamic>> material) {
+    final programmingKeywords = [
+      'programming',
+      'coding',
+      'python',
+      'java',
+      'javascript',
+      'c++',
+      'algorithm',
+      'data structure',
+      'software',
+      'computer science',
+      'cs',
+      'code',
+    ];
+
+    for (final item in material) {
+      final subject = (item['subject'] as String).toLowerCase();
+      final topic = (item['topic'] as String).toLowerCase();
+
+      for (final keyword in programmingKeywords) {
+        if (subject.contains(keyword) || topic.contains(keyword)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
+  /// Check if studied material includes math topics
+  bool _includesMathTopics(List<Map<String, dynamic>> material) {
+    final mathKeywords = [
+      'math',
+      'calculus',
+      'algebra',
+      'geometry',
+      'trigonometry',
+      'statistics',
+      'probability',
+      'equation',
+      'formula',
+      'theorem',
+    ];
+
+    for (final item in material) {
+      final subject = (item['subject'] as String).toLowerCase();
+      final topic = (item['topic'] as String).toLowerCase();
+
+      for (final keyword in mathKeywords) {
+        if (subject.contains(keyword) || topic.contains(keyword)) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   /// Generate fallback questions if AI fails
   List<Map<String, dynamic>> _generateFallbackQuestions(
     List<Map<String, dynamic>> studiedMaterial,
   ) {
     final questions = <Map<String, dynamic>>[];
+    final hasProgramming = _includesProgrammingTopics(studiedMaterial);
+    final hasMath = _includesMathTopics(studiedMaterial);
 
-    for (int i = 0; i < studiedMaterial.length && i < 20; i++) {
-      final material = studiedMaterial[i];
-      questions.add({
-        'type': i % 2 == 0 ? 'multiple_choice' : 'short_answer',
+    // Question type distribution for 20 questions
+    final types = [
+      ...List.filled(6, 'multiple_choice'),
+      ...List.filled(2, 'true_false'),
+      ...List.filled(3, 'fill_in_blank'),
+      ...List.filled(4, 'short_answer'),
+      ...List.filled(2, 'essay'),
+      if (hasProgramming) 'code',
+      if (hasMath) 'math',
+      'matching',
+    ];
+
+    // Ensure we have exactly 20 questions
+    while (types.length < 20) {
+      types.add('multiple_choice');
+    }
+    if (types.length > 20) {
+      types.removeRange(20, types.length);
+    }
+
+    for (int i = 0; i < types.length && i < studiedMaterial.length; i++) {
+      final material = studiedMaterial[i % studiedMaterial.length];
+      final type = types[i];
+
+      final baseQuestion = {
+        'type': type,
         'subject': material['subject'],
         'topic': material['topic'],
         'difficulty': 'medium',
         'question': 'Review question for ${material['topic']}',
-        'points': 5,
         'weakSpotFocus': false,
-      });
+      };
+
+      // Add type-specific fields
+      switch (type) {
+        case 'multiple_choice':
+          questions.add({
+            ...baseQuestion,
+            'options': [
+              'A) Option 1',
+              'B) Option 2',
+              'C) Option 3',
+              'D) Option 4'
+            ],
+            'correctAnswer': 'A',
+            'explanation': 'Fallback explanation',
+            'points': 5,
+          });
+          break;
+        case 'true_false':
+          questions.add({
+            ...baseQuestion,
+            'correctAnswer': 'true',
+            'explanation': 'Fallback explanation',
+            'points': 3,
+          });
+          break;
+        case 'fill_in_blank':
+          questions.add({
+            ...baseQuestion,
+            'correctAnswer': 'answer',
+            'explanation': 'Fallback explanation',
+            'points': 3,
+          });
+          break;
+        case 'short_answer':
+          questions.add({
+            ...baseQuestion,
+            'sampleAnswer': 'Sample answer',
+            'rubric': 'General understanding',
+            'points': 5,
+          });
+          break;
+        case 'essay':
+          questions.add({
+            ...baseQuestion,
+            'rubric': 'Content (50%), Structure (25%), Grammar (25%)',
+            'minWords': 150,
+            'maxWords': 300,
+            'keyPoints': ['Key point 1', 'Key point 2', 'Key point 3'],
+            'points': 15,
+          });
+          break;
+        case 'code':
+          questions.add({
+            ...baseQuestion,
+            'programmingLanguage': 'python',
+            'starterCode': '# Write your code here',
+            'testCases': [
+              {
+                'input': 'test',
+                'expectedOutput': 'result',
+                'description': 'Test case'
+              }
+            ],
+            'points': 10,
+          });
+          break;
+        case 'math':
+          questions.add({
+            ...baseQuestion,
+            'latexFormula': 'x + 1 = 2',
+            'requiresWorkShown': true,
+            'acceptableFormats': ['decimal', 'fraction'],
+            'partialCreditRubric': 'Setup (40%), Process (30%), Answer (30%)',
+            'correctAnswer': 'x = 1',
+            'explanation': 'Fallback explanation',
+            'points': 10,
+          });
+          break;
+        case 'matching':
+          questions.add({
+            ...baseQuestion,
+            'matchingPairs': [
+              {'left': 'Item 1', 'right': 'Match 1'},
+              {'left': 'Item 2', 'right': 'Match 2'},
+            ],
+            'matchingOptions': {
+              'left': ['Item 1', 'Item 2'],
+              'right': ['Match 1', 'Match 2'],
+            },
+            'points': 5,
+          });
+          break;
+      }
     }
 
     return questions;

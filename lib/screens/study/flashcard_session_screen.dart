@@ -20,6 +20,8 @@ import '../../services/chatgpt_service_v2.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/analytics_events.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../models/flashcard.dart' as srs_model;
+import '../marketplace/publish_screen.dart';
 
 /// Flashcard Session Screen for studying with flashcards
 class FlashcardSessionScreen extends StatefulWidget {
@@ -697,14 +699,25 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     );
 
     if (result.isSuccess && mounted) {
-      Navigator.of(context).pop();
+      final masteryScore = result.data!['masteryScore'] as double? ?? 0.0;
+      final masteryPercentage = (masteryScore * 100).toStringAsFixed(0);
+
+      // Show success message
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
-              'Session completed! Score: ${(result.data!['masteryScore'] * 100).toStringAsFixed(0)}%'),
+          content: Text('Session completed! Score: $masteryPercentage%'),
           backgroundColor: AppTheme.successColor,
         ),
       );
+
+      // Check if mastery is high enough to suggest marketplace publishing
+      if (masteryScore >= 0.80) {
+        await _showMarketplaceSuggestion(masteryScore);
+      }
+
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -715,6 +728,218 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     }
 
     // submitting state not tracked in this simplified flow
+  }
+
+  /// Show dialog suggesting marketplace publishing for mastered deck
+  Future<void> _showMarketplaceSuggestion(double masteryScore) async {
+    final studyProvider = context.read<StudyProvider>();
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+
+    if (userId == null) return;
+
+    final flashcards = studyProvider.currentFlashcards;
+    if (flashcards.isEmpty) return;
+
+    final masteryPercentage = (masteryScore * 100).toInt();
+    final deckTitle = '${widget.subject}: ${widget.topic}';
+
+    if (!mounted) return;
+
+    final shouldPublish = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppTheme.successColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.emoji_events,
+                color: AppTheme.successColor,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Deck Mastered!',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '🎉 Congratulations! You achieved $masteryPercentage% mastery!',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.successColor.withValues(alpha: 0.1),
+                    AppTheme.primaryColor.withValues(alpha: 0.1),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppTheme.successColor.withValues(alpha: 0.3),
+                  width: 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.store,
+                        color: AppTheme.primaryColor,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Publish Mastered Deck to Marketplace',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '• Share your mastered study deck\n'
+                    '• Include your $masteryPercentage% mastery as quality proof\n'
+                    '• Earn Learning Points (LP) from sales\n'
+                    '• Help others master this topic\n'
+                    '• Build your expert profile',
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.textSecondary,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Would you like to publish "$deckTitle" to the marketplace?',
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(
+              'Maybe Later',
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.publish),
+            label: const Text('Publish Mastered Deck'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.successColor,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 12,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldPublish == true && mounted) {
+      // Convert session flashcards to SRS flashcards for marketplace
+      final srsFlashcards = flashcards
+          .map((card) => srs_model.Flashcard(
+                id: card.id,
+                userId: userId,
+                subjectId: '', // Will be filled by marketplace service
+                documentId: '',
+                deckId: '',
+                front: card.question,
+                back: card.answer,
+                topic: widget.topic,
+                tags: card.tags,
+                difficulty: _mapDifficultyToInt(card.difficulty),
+                createdAt: DateTime.now(),
+                nextReviewDate: DateTime.now().add(const Duration(days: 1)),
+                reviewCount: 0,
+                easeFactor: 2.5,
+                lastRating: srs_model.CardRating.good,
+                interval: 1,
+                repetition: 0,
+                totalReviews: 0,
+                correctReviews: 0,
+                consecutiveCorrect: 0,
+              ))
+          .toList();
+
+      // Navigate to PublishScreen with pre-filled deck data
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PublishScreen(
+            userId: userId,
+            initialDeckCards: srsFlashcards,
+            initialTitle: deckTitle,
+            initialSubject: widget.subject,
+            initialDescription:
+                'Mastered study deck with $masteryPercentage% proficiency. '
+                'Covers ${widget.topic} with ${flashcards.length} flashcards. '
+                'Proven effective through personal study session.',
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Map difficulty string to integer (1-5)
+  int _mapDifficultyToInt(String difficulty) {
+    switch (difficulty.toLowerCase()) {
+      case 'easy':
+        return 2;
+      case 'medium':
+        return 3;
+      case 'hard':
+        return 4;
+      default:
+        return 3;
+    }
   }
 
   String _mapRatingAnswer(String answer) {

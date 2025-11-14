@@ -7,10 +7,13 @@ import '../../providers/exam_provider.dart';
 import '../../core/services/service_registry.dart';
 import '../../services/ai_timetable_service.dart';
 import '../../models/exam.dart';
+import '../../models/flashcard.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/logger.dart';
+import '../../theme/app_theme.dart';
+import '../marketplace/publish_screen.dart';
 
 /// AI Timetable Generation Screen
 ///
@@ -335,15 +338,272 @@ class _AITimetableGenerationScreenState
         ),
         actions: [
           TextButton(
-            onPressed: () {
+            onPressed: () async {
               Navigator.of(context).pop();
-              Navigator.of(context).pop(); // Go back to timetable screen
+
+              // Show marketplace suggestion
+              await _showMarketplaceSuggestion(timetable);
+
+              if (mounted) {
+                Navigator.of(context).pop(); // Go back to timetable screen
+              }
             },
             child: const Text('View Timetable'),
           ),
         ],
       ),
     );
+  }
+
+  /// Show dialog suggesting marketplace publishing for AI-generated timetable
+  Future<void> _showMarketplaceSuggestion(
+      Map<String, dynamic> timetable) async {
+    final dailyLessons = timetable['dailyLessons'] as List<dynamic>? ?? [];
+    final userId = Provider.of<AuthProvider>(context, listen: false).user?.id;
+
+    if (userId == null || dailyLessons.isEmpty) return;
+
+    // Extract subjects from exams
+    final subjects = _selectedExams.map((e) => e.subject).toSet().join(', ');
+    final timetableTitle = _selectedExams.length == 1
+        ? '${_selectedExams.first.subject} Study Plan'
+        : 'Multi-Subject Study Plan';
+
+    if (!mounted) return;
+
+    final shouldPublish = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.auto_awesome,
+                color: AppTheme.primaryColor,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'AI Timetable Created!',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '🎉 ${dailyLessons.length} AI-generated lessons created successfully!',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.primaryColor.withValues(alpha: 0.1),
+                    AppTheme.accentColor.withValues(alpha: 0.1),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                  width: 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.store,
+                        color: AppTheme.primaryColor,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Publish Study Deck to Marketplace',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '• Create flashcards from your AI timetable\n'
+                    '• Share your optimized study plan\n'
+                    '• Earn Learning Points (LP) from sales\n'
+                    '• Help others prepare for exams\n'
+                    '• Build your creator profile',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.textSecondary,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Would you like to create a study deck from "$timetableTitle" and publish it to the marketplace?',
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(
+              'Maybe Later',
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.publish),
+            label: const Text('Create & Publish Deck'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 12,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldPublish == true && mounted) {
+      // Generate flashcards from timetable lessons
+      final flashcards = await _generateFlashcardsFromTimetable(
+        timetable,
+        userId,
+      );
+
+      if (flashcards.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Unable to generate flashcards from timetable'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+        return;
+      }
+
+      final totalDays = timetable['totalDays'] as int? ?? 0;
+
+      // Navigate to PublishScreen with pre-filled deck data
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PublishScreen(
+            userId: userId,
+            initialDeckCards: flashcards,
+            initialTitle: timetableTitle,
+            initialSubject: _selectedExams.first.subject,
+            initialDescription:
+                'AI-generated study deck from $totalDays-day timetable covering $subjects. '
+                'Includes ${dailyLessons.length} lessons with key concepts and learning objectives.',
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Generate flashcards from AI timetable lessons
+  Future<List<Flashcard>> _generateFlashcardsFromTimetable(
+    Map<String, dynamic> timetable,
+    String userId,
+  ) async {
+    final flashcards = <Flashcard>[];
+    final dailyLessons = timetable['dailyLessons'] as List<dynamic>? ?? [];
+
+    // Extract flashcard-worthy content from lessons
+    for (var dayData in dailyLessons) {
+      final lessons = dayData['lessons'] as List<dynamic>? ?? [];
+
+      for (var lesson in lessons) {
+        final lessonMap = lesson as Map<String, dynamic>;
+        final title = lessonMap['title'] as String? ?? '';
+        final subject = lessonMap['subject'] as String? ?? '';
+        final topic = lessonMap['topic'] as String? ?? '';
+        final learningObjectives =
+            lessonMap['learningObjectives'] as List<dynamic>? ?? [];
+
+        // Create flashcard from lesson title and objectives
+        if (title.isNotEmpty && learningObjectives.isNotEmpty) {
+          final front = 'What are the key concepts in: $title?';
+          final back = learningObjectives.take(3).join('\n• ');
+
+          flashcards.add(Flashcard(
+            id: '',
+            userId: userId,
+            subjectId: _selectedExams
+                .firstWhere(
+                  (e) => e.subject == subject,
+                  orElse: () => _selectedExams.first,
+                )
+                .id,
+            documentId: '',
+            deckId: '',
+            front: front,
+            back: '• $back',
+            topic: topic.isNotEmpty ? topic : subject,
+            tags: [subject, 'AI-generated', 'timetable'],
+            difficulty: 3,
+            createdAt: DateTime.now(),
+            nextReviewDate: DateTime.now().add(const Duration(days: 1)),
+            reviewCount: 0,
+            easeFactor: 2.5,
+            lastRating: CardRating.good,
+            interval: 1,
+            repetition: 0,
+            totalReviews: 0,
+            correctReviews: 0,
+            consecutiveCorrect: 0,
+          ));
+        }
+      }
+
+      // Limit to reasonable deck size
+      if (flashcards.length >= 30) break;
+    }
+
+    return flashcards;
   }
 
   Widget _buildInfoRow(String label, String value) {

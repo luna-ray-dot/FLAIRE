@@ -1,4 +1,5 @@
 // ignore_for_file: duplicate_import
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
@@ -18,6 +19,9 @@ import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../utils/logger.dart';
 import '../../config/payment_config.dart';
+import '../../services/marketplace/marketplace_service.dart';
+import '../marketplace/my_earnings_screen.dart';
+import '../marketplace/publish_note_screen.dart';
 
 /// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
@@ -373,6 +377,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         // === PRIORITY 6: FRIEND ACTIVITY (MEDIUM) ===
                         _buildFriendActivity(),
 
+                        const SizedBox(height: 16),
+
+                        // === PRIORITY 7: MARKETPLACE EARNINGS (NEW) ===
+                        _buildMarketplaceEarnings(),
+
                         // Bottom padding for nav bar
                         const SizedBox(height: 100),
                       ]),
@@ -669,5 +678,360 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } else {
       return 'Consider reviewing this topic when you have time.';
     }
+  }
+
+  // === MARKETPLACE EARNINGS WIDGET ===
+  Widget _buildMarketplaceEarnings() {
+    return FutureBuilder<Map<String, dynamic>>(
+      future: _loadMarketplaceEarnings(),
+      builder: (context, snapshot) {
+        // Don't show widget if no data or no earnings
+        if (!snapshot.hasData || snapshot.data!.isEmpty) {
+          return const SizedBox.shrink();
+        }
+
+        final data = snapshot.data!;
+        final totalEarnings = data['totalEarnings'] as int? ?? 0;
+        final publishedNotes = data['publishedNotes'] as int? ?? 0;
+        final totalUnlocks = data['totalUnlocks'] as int? ?? 0;
+
+        // Don't show widget if user hasn't published anything
+        if (publishedNotes == 0) {
+          return const SizedBox.shrink();
+        }
+
+        return Container(
+          margin: const EdgeInsets.symmetric(horizontal: 16),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(20),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.amber.shade700.withValues(alpha: 0.15),
+                      Colors.orange.shade600.withValues(alpha: 0.10),
+                    ],
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                  ),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: Colors.amber.withValues(alpha: 0.3),
+                    width: 1.5,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.amber.withValues(alpha: 0.2),
+                      blurRadius: 20,
+                      offset: const Offset(0, 10),
+                    ),
+                  ],
+                ),
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // Header
+                    Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: Colors.amber.withValues(alpha: 0.2),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(
+                            Icons.monetization_on,
+                            color: Colors.amber,
+                            size: 28,
+                          ),
+                        ),
+                        const SizedBox(width: 16),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              const Text(
+                                'Marketplace Earnings',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'From your published content',
+                                style: TextStyle(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // Stats Row
+                    Row(
+                      children: [
+                        // Total Earnings
+                        Expanded(
+                          child: _buildEarningStat(
+                            '💰 Total Earned',
+                            '$totalEarnings LP',
+                            Colors.amber,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        // Published Items
+                        Expanded(
+                          child: _buildEarningStat(
+                            '📦 Published',
+                            '$publishedNotes',
+                            Colors.blue,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        // Total Unlocks
+                        Expanded(
+                          child: _buildEarningStat(
+                            '🔓 Unlocks',
+                            '$totalUnlocks',
+                            Colors.green,
+                          ),
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: 20),
+
+                    // Action Buttons
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ElevatedButton.icon(
+                            onPressed: () {
+                              _analytics.logEvent(
+                                eventName:
+                                    'dashboard_marketplace_view_earnings',
+                              );
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (context) =>
+                                      const MyEarningsScreen(),
+                                ),
+                              );
+                            },
+                            icon: const Icon(Icons.analytics, size: 18),
+                            label: const Text('View Earnings'),
+                            style: ElevatedButton.styleFrom(
+                              backgroundColor: Colors.amber.shade700,
+                              foregroundColor: Colors.white,
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: OutlinedButton.icon(
+                            onPressed: () {
+                              _analytics.logEvent(
+                                eventName: 'dashboard_marketplace_publish',
+                              );
+                              _showPublishOptions(context);
+                            },
+                            icon: const Icon(Icons.add, size: 18),
+                            label: const Text('Publish'),
+                            style: OutlinedButton.styleFrom(
+                              foregroundColor: Colors.amber,
+                              side: BorderSide(
+                                  color: Colors.amber.withValues(alpha: 0.5)),
+                              padding: const EdgeInsets.symmetric(vertical: 12),
+                              shape: RoundedRectangleBorder(
+                                borderRadius: BorderRadius.circular(12),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  /// Helper: Build earning stat card
+  Widget _buildEarningStat(String label, String value, Color color) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: color.withValues(alpha: 0.3),
+          width: 1,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          const SizedBox(height: 6),
+          Text(
+            value,
+            style: TextStyle(
+              color: color,
+              fontSize: 16,
+              fontWeight: FontWeight.bold,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Load marketplace earnings data
+  Future<Map<String, dynamic>> _loadMarketplaceEarnings() async {
+    try {
+      final user = firebase_auth.FirebaseAuth.instance.currentUser;
+      if (user == null) return {};
+
+      final marketplaceService = MarketplaceService();
+      final earnings = await marketplaceService.getCreatorEarnings(user.uid);
+
+      // Track if earnings widget is shown
+      if (earnings['publishedNotes'] != null &&
+          earnings['publishedNotes'] > 0) {
+        _analytics.logEvent(
+          eventName: 'dashboard_marketplace_widget_shown',
+          parameters: {
+            'total_earnings': earnings['totalEarnings'],
+            'published_notes': earnings['publishedNotes'],
+          },
+        );
+      }
+
+      return earnings;
+    } catch (e) {
+      Logger.error('Error loading marketplace earnings: $e');
+      return {};
+    }
+  }
+
+  /// Show publish options bottom sheet
+  void _showPublishOptions(BuildContext context) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              Theme.of(context).primaryColor.withValues(alpha: 0.95),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.95),
+            ],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'What do you want to publish?',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 20),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.description, color: Colors.white),
+              ),
+              title: const Text(
+                'Study Notes',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                'Upload PDF notes to marketplace',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const PublishNoteScreen(),
+                  ),
+                );
+              },
+            ),
+            const SizedBox(height: 12),
+            ListTile(
+              leading: Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: const Icon(Icons.collections, color: Colors.white),
+              ),
+              title: const Text(
+                'Flashcard Deck',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              subtitle: Text(
+                'Coming soon - Publish custom decks',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+              ),
+              enabled: false,
+              onTap: () {},
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

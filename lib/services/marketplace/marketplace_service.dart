@@ -2,7 +2,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'dart:io';
 import '../../models/marketplace/marketplace_note.dart';
+import '../../models/marketplace/marketplace_item.dart';
 import '../../models/marketplace/lp_transaction.dart';
+import '../../models/flashcard.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import 'lp_economy_service.dart';
@@ -74,7 +76,8 @@ class MarketplaceService {
     }
   }
 
-  /// Publish note to marketplace
+  /// Publish note to marketplace (LEGACY - use publishItem instead)
+  @Deprecated('Use publishItem() for unified publishing')
   Future<MarketplaceNote> publishNote({
     required String creatorId,
     required String title,
@@ -191,6 +194,553 @@ class MarketplaceService {
       Logger.error('Error publishing note: $e');
       _haptics.error();
       rethrow;
+    }
+  }
+
+  // ============================================================================
+  // 🆕 UNIFIED MARKETPLACE METHODS (Notes + Decks)
+  // ============================================================================
+
+  /// Publish item to marketplace (UNIFIED: supports both notes and decks)
+  Future<MarketplaceItem> publishItem({
+    required MarketplaceItemType type,
+    required String creatorId,
+    required String title,
+    required String description,
+    required String subject,
+    required int priceLp,
+    List<String>? tags,
+
+    // Note-specific (required if type == note)
+    File? file,
+    String? level,
+
+    // Deck-specific (required if type == deck)
+    List<Flashcard>? cards,
+    bool isAIGenerated = false,
+    String? sourceDocumentId,
+  }) async {
+    try {
+      Logger.info('Publishing ${type.name}: $title by $creatorId');
+
+      // Validate inputs
+      if (type == MarketplaceItemType.note && file == null) {
+        throw ArgumentError('file is required for note type');
+      }
+      if (type == MarketplaceItemType.deck &&
+          (cards == null || cards.isEmpty)) {
+        throw ArgumentError('cards are required for deck type');
+      }
+
+      // Get creator name
+      final creatorName = await _getCreatorName(creatorId);
+
+      // Extract content for quality scoring
+      String contentForScoring = '';
+      if (type == MarketplaceItemType.deck && cards != null) {
+        // Extract text from flashcard deck for AI quality analysis
+        contentForScoring = _extractDeckContent(cards);
+      }
+
+      // Calculate quality score using AI
+      final qualityMetrics = await _safetyService.calculateQualityScore(
+        title: title,
+        description: description,
+        fileContent: contentForScoring,
+      );
+
+      // Check for safety issues
+      final safetyCheck = await _safetyService.checkContentSafety(
+        title: title,
+        description: description,
+      );
+
+      // Check for plagiarism
+      final plagiarismCheck = await _safetyService.checkPlagiarism(
+        title: title,
+        description: description,
+        noteId: '', // Empty for new item
+      );
+
+      // Determine status
+      MarketplaceItemStatus itemStatus;
+      if (plagiarismCheck['isPlagiarized'] == true) {
+        itemStatus = MarketplaceItemStatus.removed;
+      } else if (!safetyCheck['isSafe'] ||
+          plagiarismCheck['isSuspicious'] == true) {
+        itemStatus = MarketplaceItemStatus.pending;
+      } else {
+        itemStatus = MarketplaceItemStatus.published;
+      }
+
+      MarketplaceItem item;
+
+      if (type == MarketplaceItemType.note) {
+        // PUBLISH NOTE
+        final fileName =
+            '${DateTime.now().millisecondsSinceEpoch}_${file!.path.split('/').last}';
+        final storageRef = _storage
+            .ref()
+            .child('marketplace_items/$creatorId/notes/$fileName');
+        final uploadTask = await storageRef.putFile(file);
+        final fileUrl = await uploadTask.ref.getDownloadURL();
+        final fileSizeBytes = await file.length();
+        final pageCount = await _extractPdfPageCount(file);
+
+        item = MarketplaceItem(
+          id: '',
+          type: MarketplaceItemType.note,
+          creatorId: creatorId,
+          creatorName: creatorName,
+          title: title,
+          description: description,
+          subject: subject,
+          tags: tags ?? [],
+          priceLP: priceLp,
+          suggestedPriceLP: priceLp,
+          qualityScore: qualityMetrics['overallScore'] ?? 0.5,
+          status: itemStatus,
+          publishedAt: DateTime.now(),
+
+          // Note-specific
+          fileUrl: fileUrl,
+          fileSize: fileSizeBytes,
+          pageCount: pageCount,
+
+          // AI analysis
+          aiAnalysis: {
+            ...qualityMetrics,
+            'plagiarismScore': plagiarismCheck['similarity'] ?? 0.0,
+            'safetyCategories': safetyCheck['categories'] ?? {},
+          },
+          plagiarismScore: plagiarismCheck['similarity'] ?? 0.0,
+        );
+      } else {
+        // PUBLISH DECK
+        final deckRef = _firestore.collection('marketplace_decks').doc();
+
+        // Save full deck to subcollection
+        final batch = _firestore.batch();
+        for (int i = 0; i < cards!.length; i++) {
+          final cardRef = deckRef.collection('cards').doc();
+          batch.set(cardRef, {
+            ...cards[i].toFirestore(),
+            'order': i,
+          });
+        }
+        await batch.commit();
+
+        // Generate preview cards (first 5)
+        final previewCards = cards
+            .take(5)
+            .map((card) => FlashcardPreview(
+                  front: card.front,
+                  back: card.back,
+                  hint: card.hint,
+                  imageUrl: null, // Flashcard model doesn't have image URLs yet
+                ))
+            .toList();
+
+        item = MarketplaceItem(
+          id: '',
+          type: MarketplaceItemType.deck,
+          creatorId: creatorId,
+          creatorName: creatorName,
+          title: title,
+          description: description,
+          subject: subject,
+          tags: tags ?? [],
+          priceLP: priceLp,
+          suggestedPriceLP: priceLp,
+          qualityScore: qualityMetrics['overallScore'] ?? 0.5,
+          status: itemStatus,
+          publishedAt: DateTime.now(),
+
+          // Deck-specific
+          cardCount: cards.length,
+          previewCards: previewCards,
+          fullDeckRef: deckRef.id,
+          isAIGenerated: isAIGenerated,
+          sourceDocumentId: sourceDocumentId,
+
+          // AI analysis
+          aiAnalysis: {
+            ...qualityMetrics,
+            'plagiarismScore': plagiarismCheck['similarity'] ?? 0.0,
+            'safetyCategories': safetyCheck['categories'] ?? {},
+          },
+          plagiarismScore: plagiarismCheck['similarity'] ?? 0.0,
+        );
+      }
+
+      // Save to unified collection
+      final docRef = await _firestore
+          .collection('marketplace_items')
+          .add(item.toFirestore());
+      final savedItem = item.copyWith(id: docRef.id);
+
+      // Update with ID and embedding
+      final updateData = {'id': docRef.id};
+      if (plagiarismCheck['embedding'] != null) {
+        updateData['embedding'] = plagiarismCheck['embedding'];
+      }
+      await docRef.update(updateData);
+
+      // Award LP for publishing
+      final transactionType = type == MarketplaceItemType.note
+          ? LPTransactionType.notePublished
+          : LPTransactionType.deckPublished;
+
+      await _lpService.awardLP(
+        userId: creatorId,
+        amount: LPEconomyService
+            .earningRates['note_published']!, // Same rate for both
+        type: transactionType,
+        source: 'Published: $title',
+        relatedItemId: docRef.id,
+      );
+
+      _haptics.success();
+      Logger.info(
+          '${type.name.toUpperCase()} published successfully: ${docRef.id}');
+      return savedItem;
+    } catch (e) {
+      Logger.error('Error publishing ${type.name}: $e');
+      _haptics.error();
+      rethrow;
+    }
+  }
+
+  /// Search marketplace items (UNIFIED: searches both notes and decks)
+  Future<List<MarketplaceItem>> searchItems({
+    String? query,
+    MarketplaceItemType?
+        typeFilter, // null=all, note=notes only, deck=decks only
+    String? subject,
+    int? maxPrice,
+    double? minQuality,
+    int limit = 20,
+  }) async {
+    try {
+      Query itemsQuery = _firestore.collection('marketplace_items').where(
+            'status',
+            isEqualTo:
+                MarketplaceItemStatus.published.toString().split('.').last,
+          );
+
+      // Type filter
+      if (typeFilter != null) {
+        itemsQuery = itemsQuery.where('type',
+            isEqualTo: typeFilter.toString().split('.').last);
+      }
+
+      if (subject != null) {
+        itemsQuery = itemsQuery.where('subject', isEqualTo: subject);
+      }
+
+      if (maxPrice != null) {
+        itemsQuery = itemsQuery.where('priceLP', isLessThanOrEqualTo: maxPrice);
+      }
+
+      if (minQuality != null) {
+        itemsQuery = itemsQuery.where('qualityScore',
+            isGreaterThanOrEqualTo: minQuality);
+      }
+
+      itemsQuery =
+          itemsQuery.orderBy('publishedAt', descending: true).limit(limit);
+
+      final snapshot = await itemsQuery.get();
+      var items = snapshot.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+
+      // Client-side text search
+      if (query != null && query.isNotEmpty) {
+        final lowerQuery = query.toLowerCase();
+        items = items.where((item) {
+          return item.title.toLowerCase().contains(lowerQuery) ||
+              item.description.toLowerCase().contains(lowerQuery) ||
+              item.tags.any((tag) => tag.toLowerCase().contains(lowerQuery));
+        }).toList();
+      }
+
+      return items;
+    } catch (e) {
+      Logger.error('Error searching items: $e');
+      return [];
+    }
+  }
+
+  /// Get trending items (UNIFIED: most unlocked in last 7 days)
+  Future<List<MarketplaceItem>> getTrendingItems({
+    MarketplaceItemType? typeFilter,
+    int limit = 10,
+  }) async {
+    try {
+      final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+
+      Query query = _firestore
+          .collection('marketplace_items')
+          .where('status',
+              isEqualTo:
+                  MarketplaceItemStatus.published.toString().split('.').last)
+          .where('publishedAt',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo));
+
+      if (typeFilter != null) {
+        query = query.where('type',
+            isEqualTo: typeFilter.toString().split('.').last);
+      }
+
+      final snapshot = await query
+          .orderBy('unlockCount', descending: true)
+          .orderBy('publishedAt', descending: true)
+          .limit(limit)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error getting trending items: $e');
+      return [];
+    }
+  }
+
+  /// Unlock item (UNIFIED: purchase with LP)
+  Future<void> unlockItem({
+    required String buyerId,
+    required String itemId,
+  }) async {
+    try {
+      Logger.info('User $buyerId unlocking item $itemId');
+
+      // Get item details
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+      if (!itemDoc.exists) {
+        throw Exception('Item not found');
+      }
+
+      final item = MarketplaceItem.fromFirestore(itemDoc);
+
+      // Check if already unlocked
+      final existingUnlock = await _firestore
+          .collection('marketplace_unlocks')
+          .where('userId', isEqualTo: buyerId)
+          .where('itemId', isEqualTo: itemId)
+          .limit(1)
+          .get();
+
+      if (existingUnlock.docs.isNotEmpty) {
+        throw Exception('Item already unlocked');
+      }
+
+      // Check if buying own item
+      if (item.creatorId == buyerId) {
+        throw Exception('Cannot purchase your own item');
+      }
+
+      // Process payment atomically
+      await _firestore.runTransaction((txn) async {
+        // Deduct LP from buyer
+        final transactionType = item.type == MarketplaceItemType.note
+            ? LPTransactionType.notePurchased
+            : LPTransactionType.deckPurchased;
+
+        await _lpService.spendLP(
+          userId: buyerId,
+          amount: item.priceLP,
+          type: transactionType,
+          source: 'Unlocked: ${item.title}',
+          relatedItemId: itemId,
+          metadata: {
+            'itemTitle': item.title,
+            'itemType': item.type.name,
+            'creatorId': item.creatorId,
+          },
+        );
+
+        // Calculate creator earnings (70%)
+        int creatorEarnings = (item.priceLP * 0.70).round();
+
+        // Award LP to creator
+        final soldType = item.type == MarketplaceItemType.note
+            ? LPTransactionType.noteSold
+            : LPTransactionType.deckSold;
+
+        await _lpService.awardLP(
+          userId: item.creatorId,
+          amount: creatorEarnings,
+          type: soldType,
+          source: '${item.type.name.toUpperCase()} sold: ${item.title}',
+          relatedItemId: itemId,
+          metadata: {
+            'itemTitle': item.title,
+            'itemType': item.type.name,
+            'buyerId': buyerId,
+            'totalPrice': item.priceLP,
+          },
+          showNotification: true,
+        );
+
+        // Create unlock record
+        txn.set(_firestore.collection('marketplace_unlocks').doc(), {
+          'userId': buyerId,
+          'itemId': itemId,
+          'itemType': item.type.toString().split('.').last,
+          'creatorId': item.creatorId,
+          'pricePaid': item.priceLP,
+          'unlockedAt': FieldValue.serverTimestamp(),
+        });
+
+        // Update item stats
+        txn.update(_firestore.collection('marketplace_items').doc(itemId), {
+          'unlockCount': FieldValue.increment(1),
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+      });
+
+      // If deck, import to user's flashcard collection
+      if (item.type == MarketplaceItemType.deck && item.fullDeckRef != null) {
+        await _importDeckToUserCollection(buyerId, item);
+      }
+
+      _haptics.heavyImpact();
+      Logger.info('Item unlocked successfully');
+    } catch (e) {
+      Logger.error('Error unlocking item: $e');
+      _haptics.error();
+      rethrow;
+    }
+  }
+
+  /// Check if a user has unlocked an item
+  /// Returns true if the item has been purchased/unlocked
+  Future<bool> isItemUnlocked(String userId, String itemId) async {
+    try {
+      final unlockQuery = await _firestore
+          .collection('marketplace_unlocks')
+          .where('userId', isEqualTo: userId)
+          .where('itemId', isEqualTo: itemId)
+          .limit(1)
+          .get();
+
+      return unlockQuery.docs.isNotEmpty;
+    } catch (e) {
+      Logger.error('Error checking unlock status: $e');
+      return false;
+    }
+  }
+
+  /// Import purchased deck to user's flashcard collection
+  Future<void> _importDeckToUserCollection(
+      String userId, MarketplaceItem deck) async {
+    try {
+      if (deck.fullDeckRef == null) return;
+
+      // Get full deck cards
+      final cardsSnapshot = await _firestore
+          .collection('marketplace_decks')
+          .doc(deck.fullDeckRef)
+          .collection('cards')
+          .orderBy('order')
+          .get();
+
+      if (cardsSnapshot.docs.isEmpty) return;
+
+      // Create deck in user's collection
+      final userDeckRef = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('flashcard_decks')
+          .add({
+        'title': deck.title,
+        'description': deck.description,
+        'subject': deck.subject,
+        'tags': deck.tags,
+        'cardCount': deck.cardCount,
+        'isPurchased': true,
+        'marketplaceItemId': deck.id,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      // Import cards
+      final batch = _firestore.batch();
+      for (final cardDoc in cardsSnapshot.docs) {
+        final cardRef = userDeckRef.collection('cards').doc();
+        batch.set(cardRef, cardDoc.data());
+      }
+      await batch.commit();
+
+      Logger.info('Deck imported to user collection: ${userDeckRef.id}');
+    } catch (e) {
+      Logger.error('Error importing deck: $e');
+    }
+  }
+
+  /// Get user's unlocked items
+  Future<List<MarketplaceItem>> getUnlockedItems(String userId,
+      {MarketplaceItemType? typeFilter}) async {
+    try {
+      Query query = _firestore
+          .collection('marketplace_unlocks')
+          .where('userId', isEqualTo: userId);
+
+      if (typeFilter != null) {
+        query = query.where('itemType',
+            isEqualTo: typeFilter.toString().split('.').last);
+      }
+
+      final unlocks = await query.orderBy('unlockedAt', descending: true).get();
+
+      if (unlocks.docs.isEmpty) return [];
+
+      final itemIds =
+          unlocks.docs.map((doc) => doc['itemId'] as String).toList();
+
+      // Fetch items in batches
+      final List<MarketplaceItem> items = [];
+      for (int i = 0; i < itemIds.length; i += 10) {
+        final batch = itemIds.skip(i).take(10).toList();
+        final itemDocs = await _firestore
+            .collection('marketplace_items')
+            .where(FieldPath.documentId, whereIn: batch)
+            .get();
+        items.addAll(
+            itemDocs.docs.map((doc) => MarketplaceItem.fromFirestore(doc)));
+      }
+
+      return items;
+    } catch (e) {
+      Logger.error('Error getting unlocked items: $e');
+      return [];
+    }
+  }
+
+  /// Get user's published items
+  Future<List<MarketplaceItem>> getMyItems(String creatorId,
+      {MarketplaceItemType? typeFilter}) async {
+    try {
+      Query query = _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId);
+
+      if (typeFilter != null) {
+        query = query.where('type',
+            isEqualTo: typeFilter.toString().split('.').last);
+      }
+
+      final snapshot =
+          await query.orderBy('publishedAt', descending: true).get();
+
+      return snapshot.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error getting my items: $e');
+      return [];
     }
   }
 
@@ -616,5 +1166,27 @@ class MarketplaceService {
       Logger.error('Error loading note ratings: $e');
       return [];
     }
+  }
+
+  /// Extract text content from flashcard deck for AI quality analysis
+  /// Concatenates front and back text from all cards
+  String _extractDeckContent(List<Flashcard> cards) {
+    final buffer = StringBuffer();
+
+    for (int i = 0; i < cards.length; i++) {
+      final card = cards[i];
+      buffer.writeln('Card ${i + 1}:');
+      buffer.writeln('Front: ${card.front}');
+      buffer.writeln('Back: ${card.back}');
+      if (card.hint != null && card.hint!.isNotEmpty) {
+        buffer.writeln('Hint: ${card.hint}');
+      }
+      buffer.writeln(); // Add blank line between cards
+    }
+
+    final content = buffer.toString();
+    Logger.info(
+        'Extracted deck content: ${content.length} characters from ${cards.length} cards');
+    return content;
   }
 }

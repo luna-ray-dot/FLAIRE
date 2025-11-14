@@ -123,6 +123,7 @@ dependencies:
   
   # Excel Export (for exam results)
   excel: ^4.0.3  # Create and read Excel files
+  xml: ^6.5.0  # XML parsing for Excel and other formats
   
   # Drag & Drop (for matching questions)
   flutter_reorderable_grid_view: ^4.0.0  # Drag-drop grid for matching questions

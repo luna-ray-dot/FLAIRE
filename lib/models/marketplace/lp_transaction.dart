@@ -111,10 +111,16 @@ class LPTransaction {
         return 'Streak Bonus';
       case LPTransactionType.notePublished:
         return 'Note Published';
+      case LPTransactionType.deckPublished:
+        return 'Deck Published';
       case LPTransactionType.notePurchased:
         return 'Note Purchased';
+      case LPTransactionType.deckPurchased:
+        return 'Deck Purchased';
       case LPTransactionType.noteSold:
         return 'Note Sold';
+      case LPTransactionType.deckSold:
+        return 'Deck Sold';
       case LPTransactionType.tip:
         return 'Tip Received';
       case LPTransactionType.refund:
@@ -145,12 +151,15 @@ enum LPTransactionType {
   streak, // Streak milestone
   notePublished, // Publish a note (small bonus)
   noteSold, // Note purchased by someone (70% of price)
+  deckPublished, // Publish a flashcard deck (same bonus as note)
+  deckSold, // Deck purchased by someone (70% of price)
   tip, // Receive tip from buyer
   bonus, // Special bonus (contests, events)
   referral, // Refer a friend
 
   // Spending LP
   notePurchased, // Buy a note from marketplace
+  deckPurchased, // Buy a flashcard deck from marketplace
 
   // System
   refund, // Refund for removed/plagiarized content

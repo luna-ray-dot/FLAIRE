@@ -1,15 +1,15 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
-import '../../models/marketplace/marketplace_note.dart';
+import '../../models/marketplace/marketplace_item.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../models/marketplace/lp_wallet.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/marketplace/note_card.dart';
 import '../../widgets/marketplace/lp_balance_widget.dart';
-import 'note_detail_screen.dart';
+import '../../widgets/marketplace/marketplace_item_card.dart';
+import 'item_detail_screen.dart';
 import 'publish_note_screen.dart';
 import 'my_earnings_screen.dart';
 import 'my_unlocked_notes_screen.dart';
@@ -37,12 +37,18 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   late TabController _tabController;
   final TextEditingController _searchController = TextEditingController();
 
-  List<MarketplaceNote> _notes = [];
-  List<MarketplaceNote> _trendingNotes = [];
+  // Updated to use MarketplaceItem (unified)
+  List<MarketplaceItem> _items = [];
+  List<MarketplaceItem> _trendingItems = [];
+
   LPWallet? _wallet;
   bool _isLoading = true;
   String _selectedSubject = 'All';
   String _sortBy = 'recent';
+
+  // 🆕 Content type filter
+  MarketplaceItemType?
+      _contentTypeFilter; // null = All, note = Notes only, deck = Decks only
 
   final List<String> _subjects = [
     'All',
@@ -78,16 +84,22 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
       // Load wallet
       final wallet = await _lpService.getWallet(widget.userId);
 
-      // Load trending notes
-      final trending = await _marketplaceService.getTrendingNotes(limit: 5);
+      // Load trending items (unified)
+      final trending = await _marketplaceService.getTrendingItems(
+        typeFilter: _contentTypeFilter,
+        limit: 5,
+      );
 
-      // Load all notes
-      final notes = await _marketplaceService.searchNotes(limit: 50);
+      // Load all items (unified)
+      final items = await _marketplaceService.searchItems(
+        typeFilter: _contentTypeFilter,
+        limit: 50,
+      );
 
       setState(() {
         _wallet = wallet;
-        _trendingNotes = trending;
-        _notes = notes;
+        _trendingItems = trending;
+        _items = items;
         _isLoading = false;
       });
     } catch (e) {
@@ -106,14 +118,15 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
     setState(() => _isLoading = true);
 
     try {
-      final notes = await _marketplaceService.searchNotes(
+      final items = await _marketplaceService.searchItems(
         query: _searchController.text.trim(),
+        typeFilter: _contentTypeFilter,
         subject: _selectedSubject == 'All' ? null : _selectedSubject,
         limit: 50,
       );
 
       setState(() {
-        _notes = _sortNotes(notes);
+        _items = _sortItems(items);
         _isLoading = false;
       });
     } catch (e) {
@@ -121,8 +134,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
     }
   }
 
-  List<MarketplaceNote> _sortNotes(List<MarketplaceNote> notes) {
-    final sorted = List<MarketplaceNote>.from(notes);
+  List<MarketplaceItem> _sortItems(List<MarketplaceItem> items) {
+    final sorted = List<MarketplaceItem>.from(items);
 
     switch (_sortBy) {
       case 'recent':
@@ -271,6 +284,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               // Search Bar
               _buildSearchBar(),
 
+              // 🆕 Content Type Filter
+              _buildContentTypeFilter(),
+
               // Subject Filters
               _buildSubjectFilters(),
 
@@ -335,7 +351,11 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               controller: _searchController,
               style: TextStyle(color: context.textPrimary),
               decoration: InputDecoration(
-                hintText: 'Search notes...',
+                hintText: _contentTypeFilter == null
+                    ? 'Search notes & decks...'
+                    : _contentTypeFilter == MarketplaceItemType.note
+                        ? 'Search notes...'
+                        : 'Search decks...',
                 hintStyle: TextStyle(
                     color: context.textSecondary.withValues(alpha: 0.5)),
                 prefixIcon: Icon(Icons.search, color: context.iconSecondary),
@@ -356,6 +376,115 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                 ),
               ),
               onSubmitted: (_) => _search(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 🆕 Content Type Filter Widget
+  Widget _buildContentTypeFilter() {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Row(
+        children: [
+          Text(
+            'Show:',
+            style: TextStyle(
+              color: context.textSecondary,
+              fontSize: 14,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Row(
+              children: [
+                _buildTypeChip('All', null, Icons.apps),
+                const SizedBox(width: 8),
+                _buildTypeChip(
+                    '📄 Notes', MarketplaceItemType.note, Icons.description),
+                const SizedBox(width: 8),
+                _buildTypeChip(
+                    '🎴 Decks', MarketplaceItemType.deck, Icons.style),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTypeChip(
+      String label, MarketplaceItemType? type, IconData icon) {
+    final isSelected = _contentTypeFilter == type;
+
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          _haptics.selectionClick();
+          setState(() {
+            _contentTypeFilter = type;
+          });
+          _loadData(); // Reload with new filter
+        },
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 12,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: isSelected
+                      ? [
+                          context.warningColor.withValues(alpha: 0.3),
+                          context.warningColor.withValues(alpha: 0.2),
+                        ]
+                      : [
+                          context.surfaceColor.withValues(alpha: 0.1),
+                          context.surfaceColor.withValues(alpha: 0.05),
+                        ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: isSelected
+                      ? context.warningColor.withValues(alpha: 0.5)
+                      : context.dividerColor.withValues(alpha: 0.2),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    icon,
+                    size: 16,
+                    color: isSelected
+                        ? context.warningColor
+                        : context.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      label,
+                      style: TextStyle(
+                        color: isSelected
+                            ? context.warningColor
+                            : context.textSecondary,
+                        fontSize: 12,
+                        fontWeight:
+                            isSelected ? FontWeight.bold : FontWeight.normal,
+                      ),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -471,7 +600,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
           _haptics.selectionClick();
           setState(() {
             _sortBy = value;
-            _notes = _sortNotes(_notes);
+            _items = _sortItems(_items);
           });
         },
         child: Chip(
@@ -497,7 +626,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   }
 
   Widget _buildBrowseTab() {
-    if (_notes.isEmpty) {
+    if (_items.isEmpty) {
       return _buildEmptyState();
     }
 
@@ -507,20 +636,25 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
       backgroundColor: context.surfaceColor,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: _notes.length,
+        itemCount: _items.length,
         itemBuilder: (context, index) {
-          return NoteCard(
-            note: _notes[index],
+          final item = _items[index];
+
+          return MarketplaceItemCard(
+            item: item,
+            isTrending: false,
+            showPreview: true,
             onTap: () {
               _haptics.lightImpact();
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => NoteDetailScreen(
-                    note: _notes[index],
+                  builder: (context) => ItemDetailScreen(
+                    item: item,
+                    userId: widget.userId,
                   ),
                 ),
-              ).then((_) => _loadData());
+              );
             },
           );
         },
@@ -529,7 +663,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   }
 
   Widget _buildTrendingTab() {
-    if (_trendingNotes.isEmpty) {
+    if (_trendingItems.isEmpty) {
       return _buildEmptyState();
     }
 
@@ -539,21 +673,25 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
       backgroundColor: context.surfaceColor,
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: _trendingNotes.length,
+        itemCount: _trendingItems.length,
         itemBuilder: (context, index) {
-          return NoteCard(
-            note: _trendingNotes[index],
+          final item = _trendingItems[index];
+
+          return MarketplaceItemCard(
+            item: item,
             isTrending: true,
+            showPreview: true,
             onTap: () {
               _haptics.lightImpact();
               Navigator.push(
                 context,
                 MaterialPageRoute(
-                  builder: (context) => NoteDetailScreen(
-                    note: _trendingNotes[index],
+                  builder: (context) => ItemDetailScreen(
+                    item: item,
+                    userId: widget.userId,
                   ),
                 ),
-              ).then((_) => _loadData());
+              );
             },
           );
         },
@@ -568,6 +706,12 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   }
 
   Widget _buildEmptyState() {
+    final filterText = _contentTypeFilter == null
+        ? 'items'
+        : _contentTypeFilter == MarketplaceItemType.note
+            ? 'notes'
+            : 'decks';
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -576,7 +720,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               size: 80, color: context.iconSecondary.withValues(alpha: 0.3)),
           const SizedBox(height: 16),
           Text(
-            'No notes found',
+            'No $filterText found',
             style: TextStyle(
               color: context.textSecondary.withValues(alpha: 0.5),
               fontSize: 18,
@@ -609,7 +753,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
       backgroundColor: context.warningColor,
       icon: Icon(Icons.add, color: context.onPrimaryColor),
       label: Text(
-        'Publish Note',
+        'Publish Content',
         style: TextStyle(
             color: context.onPrimaryColor, fontWeight: FontWeight.bold),
       ),

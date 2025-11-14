@@ -4,6 +4,8 @@ import 'package:flutter_animate/flutter_animate.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../models/flashcard.dart';
+import '../marketplace/publish_screen.dart';
 
 /// Preview screen for generated flashcards from documents
 /// Allows users to review, edit, and confirm flashcards before saving
@@ -195,7 +197,8 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
                   borderRadius: BorderRadius.circular(AppTheme.radiusS),
                   child: LinearProgressIndicator(
                     value: (_currentCardIndex + 1) / _cards.length,
-                    backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.2),
+                    backgroundColor:
+                        AppTheme.primaryColor.withValues(alpha: 0.2),
                     valueColor: AlwaysStoppedAnimation<Color>(
                       AppTheme.primaryColor,
                     ),
@@ -732,14 +735,21 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
 
       if (!mounted) return;
 
-      Navigator.pop(context, _cards.length); // Return number of saved cards
-
+      // Show success message
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('${_cards.length} flashcard(s) saved successfully!'),
           backgroundColor: AppTheme.successColor,
         ),
       );
+
+      // Show marketplace publishing suggestion
+      await _showMarketplaceSuggestion();
+
+      // Navigate back with card count
+      if (mounted) {
+        Navigator.pop(context, _cards.length);
+      }
     } catch (e) {
       if (!mounted) return;
 
@@ -753,6 +763,196 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
       if (mounted) {
         setState(() => _isSaving = false);
       }
+    }
+  }
+
+  /// Show dialog suggesting marketplace publishing
+  Future<void> _showMarketplaceSuggestion() async {
+    // Get subject name for display
+    final subjectDoc = await FirebaseFirestore.instance
+        .collection('subjects')
+        .doc(widget.subjectId)
+        .get();
+    final subjectName = subjectDoc.data()?['name'] ?? 'General';
+
+    if (!mounted) return;
+
+    final shouldPublish = await showDialog<bool>(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+        ),
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Icon(
+                Icons.rocket_launch,
+                color: AppTheme.primaryColor,
+                size: 28,
+              ),
+            ),
+            const SizedBox(width: 12),
+            const Expanded(
+              child: Text(
+                'Deck Created!',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '🎉 ${_cards.length} flashcards saved successfully!',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.primaryColor.withValues(alpha: 0.1),
+                    AppTheme.accentColor.withValues(alpha: 0.1),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                  width: 1,
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.store,
+                        color: AppTheme.primaryColor,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      const Text(
+                        'Publish to Marketplace',
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  const Text(
+                    '• Share your deck with other students\n'
+                    '• Earn Learning Points (LP) from sales\n'
+                    '• Help others learn this subject\n'
+                    '• Build your creator profile',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: AppTheme.textSecondary,
+                      height: 1.5,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'Would you like to publish "${widget.documentName}" to the marketplace?',
+              style: const TextStyle(
+                fontSize: 14,
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text(
+              'Maybe Later',
+              style: TextStyle(
+                color: AppTheme.textSecondary,
+              ),
+            ),
+          ),
+          ElevatedButton.icon(
+            onPressed: () => Navigator.pop(context, true),
+            icon: const Icon(Icons.publish),
+            label: const Text('Publish to Marketplace'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+              padding: const EdgeInsets.symmetric(
+                horizontal: 20,
+                vertical: 12,
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(8),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (shouldPublish == true && mounted) {
+      // Convert card data to Flashcard objects for PublishScreen
+      final flashcards = _cards
+          .map((cardData) => Flashcard(
+                id: '', // Will be set during publishing
+                userId: widget.userId,
+                subjectId: widget.subjectId,
+                documentId: widget.documentId,
+                deckId: '', // Will be set during publishing
+                front: cardData['front'] ?? '',
+                back: cardData['back'] ?? '',
+                topic: cardData['topic'] ?? 'General',
+                tags: [], // Will be set during publishing
+                difficulty: cardData['difficulty'] ?? 3,
+                createdAt: DateTime.now(),
+                nextReviewDate: DateTime.now().add(const Duration(days: 1)),
+                reviewCount: 0,
+                easeFactor: 2.5,
+                lastRating: CardRating.good,
+                interval: 1,
+                repetition: 0,
+                totalReviews: 0,
+                correctReviews: 0,
+                consecutiveCorrect: 0,
+              ))
+          .toList();
+
+      // Navigate to PublishScreen with pre-filled deck data
+      await Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (context) => PublishScreen(
+            userId: widget.userId,
+            initialDeckCards: flashcards,
+            initialTitle: widget.documentName,
+            initialSubject: subjectName,
+            initialDescription:
+                'Flashcard deck generated from "${widget.documentName}"',
+          ),
+        ),
+      );
     }
   }
 }

@@ -6,6 +6,7 @@ import 'package:file_picker/file_picker.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../models/marketplace/lp_transaction.dart';
+import '../../models/marketplace/marketplace_item.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
@@ -245,8 +246,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       // Show uploading dialog
       _showUploadingDialog();
 
-      // Publish note
-      await marketplaceService.publishNote(
+      // Publish note using unified marketplace API
+      await marketplaceService.publishItem(
+        type: MarketplaceItemType.note,
         creatorId: userId,
         title: _titleController.text.trim(),
         description: _descriptionController.text.trim(),
