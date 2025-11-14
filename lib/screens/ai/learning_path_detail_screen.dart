@@ -658,15 +658,42 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen> {
   }
 
   Future<void> _continuePath() async {
-    // Navigate to the next module or current module
-    // NOTE: /learning-module route not yet implemented - skipping navigation
-    // TODO: Implement LearningModuleScreen and add route to AppRouter
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Module view coming soon!'),
-        duration: Duration(seconds: 2),
-      ),
-    );
+    // Find the first non-completed module or the first module if all are new
+    LearningModule? nextModule;
+    int moduleIndex = 0;
+
+    for (int i = 0; i < widget.path.modules.length; i++) {
+      if (!widget.path.modules[i].completed) {
+        nextModule = widget.path.modules[i];
+        moduleIndex = i;
+        break;
+      }
+    }
+
+    // If all modules are completed, start from the beginning
+    if (nextModule == null && widget.path.modules.isNotEmpty) {
+      nextModule = widget.path.modules[0];
+      moduleIndex = 0;
+    }
+
+    if (nextModule != null) {
+      // Navigate to the learning module screen
+      Navigator.of(context).pushNamed(
+        AppRouter.learningModuleRoute,
+        arguments: {
+          'path': widget.path,
+          'module': nextModule,
+          'moduleIndex': moduleIndex,
+        },
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No modules available in this learning path'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   Future<void> _pausePath() async {

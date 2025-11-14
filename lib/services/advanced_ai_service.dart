@@ -1837,4 +1837,123 @@ Format the response as structured notes with clear headings and bullet points.
       rethrow;
     }
   }
+
+  /// Mark a specific module as complete within a learning path
+  Future<void> markModuleComplete(String pathId, String moduleId) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) throw Exception('User not authenticated');
+
+      // Get the learning path
+      final pathDoc =
+          await _firestore.collection('learning_paths').doc(pathId).get();
+
+      if (!pathDoc.exists) {
+        throw Exception('Learning path not found');
+      }
+
+      final pathData = pathDoc.data() as Map<String, dynamic>;
+      final modules =
+          List<Map<String, dynamic>>.from(pathData['modules'] ?? []);
+
+      // Find and update the module
+      bool moduleFound = false;
+      for (var i = 0; i < modules.length; i++) {
+        if (modules[i]['id'] == moduleId) {
+          modules[i]['completed'] = true;
+          modules[i]['completedAt'] = FieldValue.serverTimestamp();
+          moduleFound = true;
+          break;
+        }
+      }
+
+      if (!moduleFound) {
+        throw Exception('Module not found in learning path');
+      }
+
+      // Calculate new progress
+      final completedCount =
+          modules.where((m) => m['completed'] == true).length;
+      final progress = (completedCount / modules.length * 100).round();
+
+      // Update the learning path
+      await _firestore.collection('learning_paths').doc(pathId).update({
+        'modules': modules,
+        'progress': progress,
+        'completedModules': completedCount,
+        'inProgressModules':
+            modules.where((m) => m['completed'] == false).length,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // If all modules completed, mark path as completed
+      if (completedCount == modules.length) {
+        await _firestore.collection('learning_paths').doc(pathId).update({
+          'status': 'completed',
+          'completedAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      Logger.info('Module marked as complete: $moduleId in path $pathId');
+    } catch (e) {
+      Logger.error('Error marking module complete: $e');
+      rethrow;
+    }
+  }
+
+  /// Mark a specific module as incomplete within a learning path
+  Future<void> markModuleIncomplete(String pathId, String moduleId) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) throw Exception('User not authenticated');
+
+      // Get the learning path
+      final pathDoc =
+          await _firestore.collection('learning_paths').doc(pathId).get();
+
+      if (!pathDoc.exists) {
+        throw Exception('Learning path not found');
+      }
+
+      final pathData = pathDoc.data() as Map<String, dynamic>;
+      final modules =
+          List<Map<String, dynamic>>.from(pathData['modules'] ?? []);
+
+      // Find and update the module
+      bool moduleFound = false;
+      for (var i = 0; i < modules.length; i++) {
+        if (modules[i]['id'] == moduleId) {
+          modules[i]['completed'] = false;
+          modules[i]['completedAt'] = null;
+          moduleFound = true;
+          break;
+        }
+      }
+
+      if (!moduleFound) {
+        throw Exception('Module not found in learning path');
+      }
+
+      // Calculate new progress
+      final completedCount =
+          modules.where((m) => m['completed'] == true).length;
+      final progress = (completedCount / modules.length * 100).round();
+
+      // Update the learning path
+      await _firestore.collection('learning_paths').doc(pathId).update({
+        'modules': modules,
+        'progress': progress,
+        'completedModules': completedCount,
+        'inProgressModules':
+            modules.where((m) => m['completed'] == false).length,
+        'status': 'in_progress', // Always set back to in progress
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('Module marked as incomplete: $moduleId in path $pathId');
+    } catch (e) {
+      Logger.error('Error marking module incomplete: $e');
+      rethrow;
+    }
+  }
 }

@@ -71,6 +71,7 @@ import '../screens/ai_tutor/live_voice_chat_screen.dart';
 import '../screens/ai/path_review_screen.dart';
 import '../screens/ai/path_preview_screen.dart';
 import '../screens/ai/learning_path_detail_screen.dart';
+import '../screens/ai/learning_module_screen.dart';
 import '../screens/analytics/analytics_dashboard_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/profile/study_stats_screen.dart';
@@ -199,6 +200,7 @@ class AppRouter {
   static const String pathReviewRoute = '/ai/path-review';
   static const String pathPreviewRoute = '/ai/path-preview';
   static const String pathDetailRoute = '/ai/path-detail';
+  static const String learningModuleRoute = '/ai/learning-module';
   static const String analyticsDashboardRoute = '/analytics/dashboard';
   static const String registerRoute = '/register';
   static const String studyStatsRoute = '/profile/stats';
@@ -810,6 +812,30 @@ class AppRouter {
             builder: (_) => LearningPathDetailScreen(path: args),
             settings: settings,
           );
+        }
+        // Fallback if wrong argument type
+        return MaterialPageRoute(
+          builder: (_) => const AITutorMainScreen(),
+          settings: settings,
+        );
+
+      case learningModuleRoute:
+        final args = settings.arguments;
+        if (args is Map<String, dynamic>) {
+          final path = args['path'] as LearningPath?;
+          final module = args['module'] as LearningModule?;
+          final moduleIndex = args['moduleIndex'] as int?;
+
+          if (path != null && module != null && moduleIndex != null) {
+            return MaterialPageRoute(
+              builder: (_) => LearningModuleScreen(
+                path: path,
+                module: module,
+                moduleIndex: moduleIndex,
+              ),
+              settings: settings,
+            );
+          }
         }
         // Fallback if wrong argument type
         return MaterialPageRoute(
