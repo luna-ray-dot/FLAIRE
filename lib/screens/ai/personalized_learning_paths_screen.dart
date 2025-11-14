@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/advanced_ai_service.dart';
 import '../../models/ai_models.dart';
+import '../../navigation/app_router.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/loading_widget.dart';
 import '../../widgets/ui/error_widget.dart';
@@ -553,7 +554,7 @@ class _PersonalizedLearningPathsScreenState
   }
 
   void _reviewPath(LearningPath path) {
-    Navigator.of(context).pushNamed('/path-review', arguments: path);
+    Navigator.of(context).pushNamed(AppRouter.pathReviewRoute, arguments: path);
   }
 
   void _restartPath(LearningPath path) {
@@ -597,11 +598,12 @@ class _PersonalizedLearningPathsScreenState
   }
 
   void _previewPath(LearningPath path) {
-    Navigator.of(context).pushNamed('/path-preview', arguments: path);
+    Navigator.of(context)
+        .pushNamed(AppRouter.pathPreviewRoute, arguments: path);
   }
 
   void _openPath(LearningPath path) {
-    Navigator.of(context).pushNamed('/path-detail', arguments: path);
+    Navigator.of(context).pushNamed(AppRouter.pathDetailRoute, arguments: path);
   }
 
   List<LearningPath> _filterPaths(List<LearningPath> paths) {

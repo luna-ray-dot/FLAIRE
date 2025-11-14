@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/advanced_ai_service.dart';
 import '../../models/ai_models.dart';
+import '../../navigation/app_router.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/loading_widget.dart';
 import '../../providers/gradient_theme_provider.dart';
@@ -658,10 +659,14 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen> {
 
   Future<void> _continuePath() async {
     // Navigate to the next module or current module
-    Navigator.of(context).pushNamed('/learning-module', arguments: {
-      'path': widget.path,
-      'moduleIndex': widget.path.currentModuleIndex,
-    });
+    // NOTE: /learning-module route not yet implemented - skipping navigation
+    // TODO: Implement LearningModuleScreen and add route to AppRouter
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('Module view coming soon!'),
+        duration: Duration(seconds: 2),
+      ),
+    );
   }
 
   Future<void> _pausePath() async {
@@ -691,7 +696,10 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen> {
   }
 
   void _reviewPath() {
-    Navigator.of(context).pushNamed('/path-review', arguments: widget.path);
+    Navigator.of(context).pushNamed(
+      AppRouter.pathReviewRoute,
+      arguments: widget.path,
+    );
   }
 
   void _restartPath() {
@@ -737,7 +745,10 @@ class _LearningPathDetailScreenState extends State<LearningPathDetailScreen> {
   }
 
   void _previewPath() {
-    Navigator.of(context).pushNamed('/path-preview', arguments: widget.path);
+    Navigator.of(context).pushNamed(
+      AppRouter.pathPreviewRoute,
+      arguments: widget.path,
+    );
   }
 
   void _duplicatePath() {

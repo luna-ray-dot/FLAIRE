@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../models/gamification.dart';
+import '../models/ai_models.dart';
 import '../screens/onboarding/optimized_onboarding_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/study/study_screen.dart';
@@ -67,6 +68,9 @@ import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
 import '../screens/ai_tutor/live_voice_chat_screen.dart';
+import '../screens/ai/path_review_screen.dart';
+import '../screens/ai/path_preview_screen.dart';
+import '../screens/ai/learning_path_detail_screen.dart';
 import '../screens/analytics/analytics_dashboard_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/profile/study_stats_screen.dart';
@@ -192,6 +196,9 @@ class AppRouter {
   static const String liveVoiceChatRoute = '/ai-tutor/voice-chat';
   static const String organizedAIChatRoute = '/ai/organized-chat';
   static const String practiceSessionRoute = '/practice-session';
+  static const String pathReviewRoute = '/ai/path-review';
+  static const String pathPreviewRoute = '/ai/path-preview';
+  static const String pathDetailRoute = '/ai/path-detail';
   static const String analyticsDashboardRoute = '/analytics/dashboard';
   static const String registerRoute = '/register';
   static const String studyStatsRoute = '/profile/stats';
@@ -765,6 +772,48 @@ class AppRouter {
         final args = settings.arguments as Map<String, dynamic>? ?? {};
         return MaterialPageRoute(
           builder: (_) => PracticeSessionScreen(arguments: args),
+          settings: settings,
+        );
+
+      case pathReviewRoute:
+        final args = settings.arguments;
+        if (args is LearningPath) {
+          return MaterialPageRoute(
+            builder: (_) => PathReviewScreen(path: args),
+            settings: settings,
+          );
+        }
+        // Fallback if wrong argument type
+        return MaterialPageRoute(
+          builder: (_) => const AITutorMainScreen(),
+          settings: settings,
+        );
+
+      case pathPreviewRoute:
+        final args = settings.arguments;
+        if (args is LearningPath) {
+          return MaterialPageRoute(
+            builder: (_) => PathPreviewScreen(path: args),
+            settings: settings,
+          );
+        }
+        // Fallback if wrong argument type
+        return MaterialPageRoute(
+          builder: (_) => const AITutorMainScreen(),
+          settings: settings,
+        );
+
+      case pathDetailRoute:
+        final args = settings.arguments;
+        if (args is LearningPath) {
+          return MaterialPageRoute(
+            builder: (_) => LearningPathDetailScreen(path: args),
+            settings: settings,
+          );
+        }
+        // Fallback if wrong argument type
+        return MaterialPageRoute(
+          builder: (_) => const AITutorMainScreen(),
           settings: settings,
         );
 
