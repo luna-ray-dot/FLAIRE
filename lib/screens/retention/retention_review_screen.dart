@@ -677,14 +677,14 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
   }
 
   void _startWeakSpotPractice(WeakSpotAnalysis weakSpot) {
-    // Navigate to practice session for this weak spot
+    // Navigate to specialized weak spot practice session
     Navigator.pushNamed(
       context,
-      AppRouter.practiceSessionRoute,
+      AppRouter.weakSpotPracticeRoute,
       arguments: {
         'subject': weakSpot.subject,
         'topic': weakSpot.topic,
-        'mode': 'weak_spot_practice',
+        'initialMastery': weakSpot.masteryLevel,
       },
     );
   }

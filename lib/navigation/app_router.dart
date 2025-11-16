@@ -72,6 +72,7 @@ import '../screens/ai/path_review_screen.dart';
 import '../screens/ai/path_preview_screen.dart';
 import '../screens/ai/learning_path_detail_screen.dart';
 import '../screens/ai/learning_module_screen.dart';
+import '../screens/ai/weak_spot_practice_screen.dart';
 import '../screens/analytics/analytics_dashboard_screen.dart';
 import '../screens/auth/register_screen.dart';
 import '../screens/profile/study_stats_screen.dart';
@@ -201,6 +202,7 @@ class AppRouter {
   static const String pathPreviewRoute = '/ai/path-preview';
   static const String pathDetailRoute = '/ai/path-detail';
   static const String learningModuleRoute = '/ai/learning-module';
+  static const String weakSpotPracticeRoute = '/ai/weak-spot-practice';
   static const String analyticsDashboardRoute = '/analytics/dashboard';
   static const String registerRoute = '/register';
   static const String studyStatsRoute = '/profile/stats';
@@ -840,6 +842,17 @@ class AppRouter {
         // Fallback if wrong argument type
         return MaterialPageRoute(
           builder: (_) => const AITutorMainScreen(),
+          settings: settings,
+        );
+
+      case weakSpotPracticeRoute:
+        final args = settings.arguments as Map<String, dynamic>? ?? {};
+        return MaterialPageRoute(
+          builder: (_) => WeakSpotPracticeScreen(
+            subject: args['subject'] ?? 'Unknown',
+            topic: args['topic'] ?? 'Unknown',
+            initialMastery: args['initialMastery'] ?? 0.0,
+          ),
           settings: settings,
         );
 
