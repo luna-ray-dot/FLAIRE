@@ -8,7 +8,13 @@ import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../services/spaced_repetition_service.dart';
 import '../../services/ai/claude_service.dart';
 import '../../services/analytics/ai_analytics_service.dart';
+import '../../services/weak_spot_enhancement_service.dart';
 import '../../models/analytics/weak_spot_analysis.dart';
+import '../../models/note_snippet.dart';
+import '../../models/weak_spot_progress.dart';
+import '../../widgets/review/progress_timeline_widget.dart';
+import '../../widgets/review/related_notes_widget.dart';
+import '../review/failed_questions_flashcard_screen.dart';
 
 /// Phase 6: Review/Retention System
 /// Comprehensive review screen with:
@@ -30,6 +36,7 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
   final _claudeService = ClaudeService();
   final _firestore = FirebaseFirestore.instance;
   final _aiAnalyticsService = AIAnalyticsService();
+  final _enhancementService = WeakSpotEnhancementService();
 
   late TabController _tabController;
   bool _isLoading = true;
@@ -522,132 +529,196 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: GlassCard(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 12,
-                    height: 12,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    weakSpot.subject,
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 14,
-                    ),
-                  ),
-                  const Spacer(),
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: _getUrgencyColor(weakSpot.urgency)
-                          .withValues(alpha: 0.3),
-                      borderRadius: BorderRadius.circular(4),
-                    ),
-                    child: Text(
-                      weakSpot.urgency.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: _getUrgencyColor(weakSpot.urgency),
+        child: Theme(
+          data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+          child: ExpansionTile(
+            tilePadding: const EdgeInsets.all(16),
+            childrenPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+            leading: Container(
+              width: 12,
+              height: 12,
+              decoration: BoxDecoration(
+                color: color,
+                shape: BoxShape.circle,
+              ),
+            ),
+            title: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Text(
+                      weakSpot.subject,
+                      style: const TextStyle(
+                        color: Colors.white70,
+                        fontSize: 14,
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Text(
-                weakSpot.topic,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
+                    const Spacer(),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      decoration: BoxDecoration(
+                        color: _getUrgencyColor(weakSpot.urgency)
+                            .withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(4),
+                      ),
+                      child: Text(
+                        weakSpot.urgency.toUpperCase(),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          color: _getUrgencyColor(weakSpot.urgency),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+                const SizedBox(height: 8),
+                Text(
+                  weakSpot.topic,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+            subtitle: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Mastery Level',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.7),
+                              fontSize: 12,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          LinearProgressIndicator(
+                            value: weakSpot.masteryLevel,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.2),
+                            valueColor: AlwaysStoppedAnimation<Color>(color),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '${(weakSpot.masteryLevel * 100).toStringAsFixed(0)}%',
+                            style: TextStyle(
+                              color: color,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 16),
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
                         Text(
-                          'Mastery Level',
+                          '${weakSpot.correctAttempts}/${weakSpot.totalAttempts}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'Correct',
                           style: TextStyle(
                             color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 12,
                           ),
                         ),
-                        const SizedBox(height: 4),
-                        LinearProgressIndicator(
-                          value: weakSpot.masteryLevel,
-                          backgroundColor: Colors.white.withValues(alpha: 0.2),
-                          valueColor: AlwaysStoppedAnimation<Color>(color),
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${(weakSpot.masteryLevel * 100).toStringAsFixed(0)}%',
-                          style: TextStyle(
-                            color: color,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
                       ],
                     ),
-                  ),
-                  const SizedBox(width: 16),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      Text(
-                        '${weakSpot.correctAttempts}/${weakSpot.totalAttempts}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        'Correct',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.7),
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
+                  ],
+                ),
+                if (weakSpot.daysSinceLastReview > 0) ...[
+                  const SizedBox(height: 12),
+                  Text(
+                    'Last reviewed ${weakSpot.daysSinceLastReview} days ago',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 12,
+                    ),
                   ),
                 ],
-              ),
-              if (weakSpot.daysSinceLastReview > 0) ...[
                 const SizedBox(height: 12),
-                Text(
-                  'Last reviewed ${weakSpot.daysSinceLastReview} days ago',
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.6),
-                    fontSize: 12,
+                ElevatedButton.icon(
+                  onPressed: () => _startWeakSpotPractice(weakSpot),
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Practice Now'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: color,
+                    foregroundColor: Colors.white,
                   ),
                 ),
               ],
-              const SizedBox(height: 12),
-              ElevatedButton.icon(
-                onPressed: () => _startWeakSpotPractice(weakSpot),
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Practice Now'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: color,
-                  foregroundColor: Colors.white,
+            ),
+            children: [
+              // Progress Timeline Section
+              FutureBuilder<List<WeakSpotProgress>>(
+                future: _enhancementService.getProgressTimeline(
+                  userId: FirebaseAuth.instance.currentUser?.uid ?? '',
+                  subject: weakSpot.subject,
+                  topic: weakSpot.topic,
                 ),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    children: [
+                      const Divider(color: Colors.white24, height: 24),
+                      ProgressTimelineWidget(
+                        progressData: snapshot.data!,
+                        subject: weakSpot.subject,
+                        topic: weakSpot.topic,
+                      ),
+                    ],
+                  );
+                },
+              ),
+
+              // Related Notes Section
+              FutureBuilder<List<NoteSnippet>>(
+                future: _enhancementService.getRelatedNotes(
+                  userId: FirebaseAuth.instance.currentUser?.uid ?? '',
+                  subject: weakSpot.subject,
+                  topic: weakSpot.topic,
+                ),
+                builder: (context, snapshot) {
+                  if (!snapshot.hasData || snapshot.data!.isEmpty) {
+                    return const SizedBox.shrink();
+                  }
+                  return Column(
+                    children: [
+                      const Divider(color: Colors.white24, height: 24),
+                      RelatedNotesWidget(
+                        notes: snapshot.data!,
+                        subject: weakSpot.subject,
+                        topic: weakSpot.topic,
+                        onNoteClick: (note) {
+                          showDialog(
+                            context: context,
+                            builder: (context) => NoteDetailDialog(note: note),
+                          );
+                        },
+                      ),
+                    ],
+                  );
+                },
               ),
             ],
           ),
@@ -773,9 +844,42 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
                         style: const TextStyle(color: Colors.white70),
                       ),
                       const SizedBox(height: 16),
-                      ElevatedButton(
-                        onPressed: () => _generatePracticeQuestions(section),
-                        child: const Text('Generate Practice Questions'),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        FailedQuestionsFlashcardScreen(
+                                      subject: subject,
+                                      topic: topic,
+                                    ),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.style),
+                              label: const Text('View Flashcards'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.deepPurple,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () =>
+                                  _generatePracticeQuestions(section),
+                              icon: const Icon(Icons.psychology),
+                              label: const Text('AI Practice'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.blue,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),

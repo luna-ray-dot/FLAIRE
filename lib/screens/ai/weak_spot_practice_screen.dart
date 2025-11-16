@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:async';
 import '../../services/ai/claude_service.dart';
 import '../../services/analytics/ai_analytics_service.dart';
+import '../../services/weak_spot_enhancement_service.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
 import '../../theme/app_theme.dart';
@@ -36,6 +37,7 @@ class WeakSpotPracticeScreen extends StatefulWidget {
 class _WeakSpotPracticeScreenState extends State<WeakSpotPracticeScreen> {
   final _claudeService = ClaudeService();
   final _aiAnalyticsService = AIAnalyticsService();
+  final _enhancementService = WeakSpotEnhancementService();
 
   bool _isLoading = true;
   bool _isGeneratingQuestions = true;
@@ -365,24 +367,24 @@ Focus on common misconceptions, key concepts, and practical applications.
 
         if (showResult) {
           if (isCorrect) {
-            backgroundColor = AppTheme.successColor.withOpacity(0.2);
+            backgroundColor = AppTheme.successColor.withValues(alpha: 0.2);
             borderColor = AppTheme.successColor;
             icon = Icons.check_circle;
           } else if (isSelected) {
-            backgroundColor = AppTheme.errorColor.withOpacity(0.2);
+            backgroundColor = AppTheme.errorColor.withValues(alpha: 0.2);
             borderColor = AppTheme.errorColor;
             icon = Icons.cancel;
           } else {
-            backgroundColor = Colors.white.withOpacity(0.1);
-            borderColor = Colors.white.withOpacity(0.3);
+            backgroundColor = Colors.white.withValues(alpha: 0.1);
+            borderColor = Colors.white.withValues(alpha: 0.3);
           }
         } else {
           if (isSelected) {
-            backgroundColor = Colors.white.withOpacity(0.2);
+            backgroundColor = Colors.white.withValues(alpha: 0.2);
             borderColor = Colors.white;
           } else {
-            backgroundColor = Colors.white.withOpacity(0.1);
-            borderColor = Colors.white.withOpacity(0.3);
+            backgroundColor = Colors.white.withValues(alpha: 0.1);
+            borderColor = Colors.white.withValues(alpha: 0.3);
           }
         }
 
@@ -488,10 +490,10 @@ Focus on common misconceptions, key concepts, and practical applications.
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.3),
+        color: Colors.black.withValues(alpha: 0.3),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.2),
+            color: Colors.black.withValues(alpha: 0.2),
             blurRadius: 10,
             offset: const Offset(0, -5),
           ),
@@ -609,7 +611,7 @@ Focus on common misconceptions, key concepts, and practical applications.
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(20),
               ),
               child: Text(
@@ -672,10 +674,10 @@ Focus on common misconceptions, key concepts, and practical applications.
               Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: AppTheme.successColor.withOpacity(0.2),
+                  color: AppTheme.successColor.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: AppTheme.successColor.withOpacity(0.5),
+                    color: AppTheme.successColor.withValues(alpha: 0.5),
                   ),
                 ),
                 child: Row(
@@ -721,7 +723,7 @@ Focus on common misconceptions, key concepts, and practical applications.
           height: 80,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: color.withOpacity(0.2),
+            color: color.withValues(alpha: 0.2),
             border: Border.all(color: color, width: 3),
           ),
           child: Center(
@@ -792,7 +794,7 @@ Focus on common misconceptions, key concepts, and practical applications.
           width: 60,
           height: 60,
           decoration: BoxDecoration(
-            color: color.withOpacity(0.2),
+            color: color.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Icon(icon, color: color, size: 28),
@@ -850,13 +852,13 @@ Focus on common misconceptions, key concepts, and practical applications.
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: result.isCorrect
-            ? AppTheme.successColor.withOpacity(0.2)
-            : AppTheme.errorColor.withOpacity(0.2),
+            ? AppTheme.successColor.withValues(alpha: 0.2)
+            : AppTheme.errorColor.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: result.isCorrect
-              ? AppTheme.successColor.withOpacity(0.5)
-              : AppTheme.errorColor.withOpacity(0.5),
+              ? AppTheme.successColor.withValues(alpha: 0.5)
+              : AppTheme.errorColor.withValues(alpha: 0.5),
         ),
       ),
       child: Row(
@@ -966,6 +968,9 @@ Focus on common misconceptions, key concepts, and practical applications.
 
     // Update weak spot in background
     _updateWeakSpot(isCorrect);
+
+    // Save question to question bank
+    _saveQuestion(question, isCorrect);
   }
 
   Future<void> _updateWeakSpot(bool isCorrect) async {
@@ -988,6 +993,24 @@ Focus on common misconceptions, key concepts, and practical applications.
       _endingMastery = (_startingMastery + currentAccuracy) / 2;
     } catch (e) {
       debugPrint('Error updating weak spot: $e');
+    }
+  }
+
+  Future<void> _saveQuestion(
+      Map<String, dynamic> question, bool isCorrect) async {
+    try {
+      await _enhancementService.savePracticeQuestion(
+        subject: widget.subject,
+        topic: widget.topic,
+        question: question['question'] ?? '',
+        options: List<String>.from(question['options'] ?? []),
+        correctAnswer: question['correctAnswer'] ?? '',
+        explanation: question['explanation'] ?? '',
+        userAnswer: _selectedAnswer ?? '',
+        isCorrect: isCorrect,
+      );
+    } catch (e) {
+      debugPrint('Error saving question: $e');
     }
   }
 
@@ -1026,7 +1049,24 @@ Focus on common misconceptions, key concepts, and practical applications.
   }
 
   void _backToReview() {
+    // Record progress before leaving
+    _recordSessionProgress();
     Navigator.of(context).popUntil((route) => route.isFirst);
+  }
+
+  Future<void> _recordSessionProgress() async {
+    try {
+      await _enhancementService.recordProgress(
+        subject: widget.subject,
+        topic: widget.topic,
+        masteryLevel: _endingMastery,
+        activityType: 'practice',
+        questionsAttempted: _questions.length,
+        questionsCorrect: _correctAnswers,
+      );
+    } catch (e) {
+      debugPrint('Error recording progress: $e');
+    }
   }
 
   void _showHint(String hint) {
