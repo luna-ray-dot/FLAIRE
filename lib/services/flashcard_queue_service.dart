@@ -1,0 +1,729 @@
+/// Enterprise-grade Flashcard Queue Management Service
+///
+/// Manages the daily flashcard queue with unlock progression mechanics.
+/// Implements gamified learning where users must answer correctly to unlock next flashcard.
+///
+/// Features:
+/// - Daily flashcard queue generation
+/// - Sequential unlock mechanism (unlock-after-correct-answer)
+/// - Progress tracking per session
+/// - Queue persistence across app restarts
+/// - Smart flashcard ordering (spaced repetition + difficulty)
+/// - Session analytics and completion tracking
+library;
+
+import 'package:cloud_firestore/cloud_firestore.dart';
+import '../services/spaced_repetition_service.dart';
+import '../utils/logger.dart';
+import 'dart:async';
+
+/// Flashcard lock status
+enum FlashcardLockStatus {
+  locked, // Cannot access yet
+  unlocked, // Can access and answer
+  answered, // Already answered correctly
+  skipped, // User skipped this card
+}
+
+/// Queue item representing a flashcard in today's queue
+class FlashcardQueueItem {
+  final String id;
+  final String flashcardId;
+  final String userId;
+  final String subjectId;
+  final String subjectTitle;
+  final int position; // Position in queue (0-indexed)
+  final FlashcardLockStatus lockStatus;
+  final DateTime? unlockedAt;
+  final DateTime? answeredAt;
+  final bool? wasCorrect;
+  final int attemptCount;
+  final Map<String, dynamic>? flashcardData;
+  final DateTime queuedAt;
+
+  FlashcardQueueItem({
+    required this.id,
+    required this.flashcardId,
+    required this.userId,
+    required this.subjectId,
+    required this.subjectTitle,
+    required this.position,
+    required this.lockStatus,
+    this.unlockedAt,
+    this.answeredAt,
+    this.wasCorrect,
+    this.attemptCount = 0,
+    this.flashcardData,
+    required this.queuedAt,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'flashcardId': flashcardId,
+      'userId': userId,
+      'subjectId': subjectId,
+      'subjectTitle': subjectTitle,
+      'position': position,
+      'lockStatus': lockStatus.name,
+      'unlockedAt': unlockedAt != null ? Timestamp.fromDate(unlockedAt!) : null,
+      'answeredAt': answeredAt != null ? Timestamp.fromDate(answeredAt!) : null,
+      'wasCorrect': wasCorrect,
+      'attemptCount': attemptCount,
+      'flashcardData': flashcardData,
+      'queuedAt': Timestamp.fromDate(queuedAt),
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  factory FlashcardQueueItem.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return FlashcardQueueItem(
+      id: doc.id,
+      flashcardId: data['flashcardId'] as String,
+      userId: data['userId'] as String,
+      subjectId: data['subjectId'] as String,
+      subjectTitle: data['subjectTitle'] as String,
+      position: data['position'] as int,
+      lockStatus: FlashcardLockStatus.values.firstWhere(
+        (e) => e.name == data['lockStatus'],
+        orElse: () => FlashcardLockStatus.locked,
+      ),
+      unlockedAt: data['unlockedAt'] != null
+          ? (data['unlockedAt'] as Timestamp).toDate()
+          : null,
+      answeredAt: data['answeredAt'] != null
+          ? (data['answeredAt'] as Timestamp).toDate()
+          : null,
+      wasCorrect: data['wasCorrect'] as bool?,
+      attemptCount: data['attemptCount'] as int? ?? 0,
+      flashcardData: data['flashcardData'] as Map<String, dynamic>?,
+      queuedAt: (data['queuedAt'] as Timestamp).toDate(),
+    );
+  }
+
+  FlashcardQueueItem copyWith({
+    FlashcardLockStatus? lockStatus,
+    DateTime? unlockedAt,
+    DateTime? answeredAt,
+    bool? wasCorrect,
+    int? attemptCount,
+  }) {
+    return FlashcardQueueItem(
+      id: id,
+      flashcardId: flashcardId,
+      userId: userId,
+      subjectId: subjectId,
+      subjectTitle: subjectTitle,
+      position: position,
+      lockStatus: lockStatus ?? this.lockStatus,
+      unlockedAt: unlockedAt ?? this.unlockedAt,
+      answeredAt: answeredAt ?? this.answeredAt,
+      wasCorrect: wasCorrect ?? this.wasCorrect,
+      attemptCount: attemptCount ?? this.attemptCount,
+      flashcardData: flashcardData,
+      queuedAt: queuedAt,
+    );
+  }
+}
+
+/// Daily queue session model
+class DailyQueueSession {
+  final String id;
+  final String userId;
+  final DateTime date;
+  final List<String> flashcardIds;
+  final int totalFlashcards;
+  final int completedFlashcards;
+  final int correctAnswers;
+  final int incorrectAnswers;
+  final Duration totalTimeSpent;
+  final bool isCompleted;
+  final DateTime startedAt;
+  final DateTime? completedAt;
+
+  DailyQueueSession({
+    required this.id,
+    required this.userId,
+    required this.date,
+    required this.flashcardIds,
+    required this.totalFlashcards,
+    this.completedFlashcards = 0,
+    this.correctAnswers = 0,
+    this.incorrectAnswers = 0,
+    this.totalTimeSpent = Duration.zero,
+    this.isCompleted = false,
+    required this.startedAt,
+    this.completedAt,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'userId': userId,
+      'date': Timestamp.fromDate(date),
+      'flashcardIds': flashcardIds,
+      'totalFlashcards': totalFlashcards,
+      'completedFlashcards': completedFlashcards,
+      'correctAnswers': correctAnswers,
+      'incorrectAnswers': incorrectAnswers,
+      'totalTimeSpentSeconds': totalTimeSpent.inSeconds,
+      'isCompleted': isCompleted,
+      'startedAt': Timestamp.fromDate(startedAt),
+      'completedAt':
+          completedAt != null ? Timestamp.fromDate(completedAt!) : null,
+      'createdAt': FieldValue.serverTimestamp(),
+    };
+  }
+
+  factory DailyQueueSession.fromFirestore(DocumentSnapshot doc) {
+    final data = doc.data() as Map<String, dynamic>;
+    return DailyQueueSession(
+      id: doc.id,
+      userId: data['userId'] as String,
+      date: (data['date'] as Timestamp).toDate(),
+      flashcardIds: List<String>.from(data['flashcardIds'] as List),
+      totalFlashcards: data['totalFlashcards'] as int,
+      completedFlashcards: data['completedFlashcards'] as int? ?? 0,
+      correctAnswers: data['correctAnswers'] as int? ?? 0,
+      incorrectAnswers: data['incorrectAnswers'] as int? ?? 0,
+      totalTimeSpent:
+          Duration(seconds: data['totalTimeSpentSeconds'] as int? ?? 0),
+      isCompleted: data['isCompleted'] as bool? ?? false,
+      startedAt: (data['startedAt'] as Timestamp).toDate(),
+      completedAt: data['completedAt'] != null
+          ? (data['completedAt'] as Timestamp).toDate()
+          : null,
+    );
+  }
+
+  double get completionPercentage {
+    if (totalFlashcards == 0) return 0;
+    return (completedFlashcards / totalFlashcards * 100);
+  }
+
+  double get accuracyPercentage {
+    final totalAnswered = correctAnswers + incorrectAnswers;
+    if (totalAnswered == 0) return 0;
+    return (correctAnswers / totalAnswered * 100);
+  }
+}
+
+/// Flashcard Queue Service
+///
+/// Core functionality:
+/// 1. Generate daily queue from timetable and spaced repetition
+/// 2. Manage unlock progression (sequential unlocking)
+/// 3. Track session progress
+/// 4. Calculate optimal flashcard order
+class FlashcardQueueService {
+  static final FlashcardQueueService _instance =
+      FlashcardQueueService._internal();
+
+  factory FlashcardQueueService() => _instance;
+
+  FlashcardQueueService._internal();
+
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final SpacedRepetitionService _spacedRepetition = SpacedRepetitionService();
+  /// Collection names
+  static const String _queueCollection = 'daily_flashcard_queue';
+  static const String _sessionsCollection = 'daily_queue_sessions';
+  static const String _flashcardsCollection = 'flashcards';
+  static const String _timetablesCollection = 'timetables';
+
+  /// Generate today's flashcard queue for a user
+  ///
+  /// Algorithm:
+  /// 1. Get today's timetable entries
+  /// 2. For each subject, get flashcards due for review (spaced repetition)
+  /// 3. Sort by: priority (overdue > due today > upcoming) and difficulty
+  /// 4. Create queue with first card unlocked, rest locked
+  /// 5. Save to Firestore
+  Future<DailyQueueSession> generateTodaysQueue(String userId) async {
+    try {
+      Logger.info('Generating today\'s flashcard queue for user $userId');
+
+      final today = DateTime.now();
+      final todayStart = DateTime(today.year, today.month, today.day);
+      final todayEnd = todayStart.add(const Duration(days: 1));
+
+      // Check if queue already exists for today
+      final existingSessionQuery = await _firestore
+          .collection(_sessionsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .where('date', isLessThan: Timestamp.fromDate(todayEnd))
+          .limit(1)
+          .get();
+
+      if (existingSessionQuery.docs.isNotEmpty) {
+        Logger.info(
+            'Queue already exists for today, returning existing session');
+        return DailyQueueSession.fromFirestore(existingSessionQuery.docs.first);
+      }
+
+      // Get today's timetable entries
+      final timetablesQuery = await _firestore
+          .collection(_timetablesCollection)
+          .where('userId', isEqualTo: userId)
+          .where('isActive', isEqualTo: true)
+          .where('dayOfWeek', isEqualTo: _getDayOfWeek(today))
+          .get();
+
+      if (timetablesQuery.docs.isEmpty) {
+        Logger.info('No timetables found for today');
+        return _createEmptySession(userId, today);
+      }
+
+      // Collect all flashcards from all subjects scheduled for today
+      final allFlashcards = <Map<String, dynamic>>[];
+
+      for (final timetableDoc in timetablesQuery.docs) {
+        final timetableData = timetableDoc.data();
+        final subjectId = timetableData['subjectId'] as String;
+        final subjectTitle =
+            timetableData['subjectTitle'] as String? ?? 'Study Session';
+
+        // Get flashcards due for review
+        final flashcardsQuery = await _firestore
+            .collection(_flashcardsCollection)
+            .where('userId', isEqualTo: userId)
+            .where('subjectId', isEqualTo: subjectId)
+            .where('nextReviewDate',
+                isLessThanOrEqualTo: Timestamp.fromDate(todayEnd))
+            .orderBy('nextReviewDate', descending: false)
+            .limit(10) // Max 10 flashcards per subject per day
+            .get();
+
+        for (final flashcardDoc in flashcardsQuery.docs) {
+          final flashcardData = flashcardDoc.data();
+          allFlashcards.add({
+            'id': flashcardDoc.id,
+            'subjectId': subjectId,
+            'subjectTitle': subjectTitle,
+            'data': flashcardData,
+            'nextReviewDate':
+                (flashcardData['nextReviewDate'] as Timestamp).toDate(),
+            'priority': _calculatePriority(flashcardData, todayEnd),
+          });
+        }
+      }
+
+      if (allFlashcards.isEmpty) {
+        Logger.info('No flashcards due for review today');
+        return _createEmptySession(userId, today);
+      }
+
+      // Sort flashcards by priority and difficulty
+      allFlashcards.sort((a, b) {
+        // First sort by priority (overdue first)
+        final priorityComparison =
+            (b['priority'] as int).compareTo(a['priority'] as int);
+        if (priorityComparison != 0) return priorityComparison;
+
+        // Then sort by difficulty (easier first for better progression)
+        final aDifficulty = a['data']['difficulty'] ?? 'medium';
+        final bDifficulty = b['data']['difficulty'] ?? 'medium';
+        return _compareDifficulty(aDifficulty, bDifficulty);
+      });
+
+      // Create queue items
+      final queueItems = <FlashcardQueueItem>[];
+      final flashcardIds = <String>[];
+
+      for (int i = 0; i < allFlashcards.length; i++) {
+        final flashcard = allFlashcards[i];
+        final isFirst = i == 0;
+
+        final queueItem = FlashcardQueueItem(
+          id: '${userId}_${today.millisecondsSinceEpoch}_$i',
+          flashcardId: flashcard['id'] as String,
+          userId: userId,
+          subjectId: flashcard['subjectId'] as String,
+          subjectTitle: flashcard['subjectTitle'] as String,
+          position: i,
+          lockStatus: isFirst
+              ? FlashcardLockStatus.unlocked
+              : FlashcardLockStatus.locked,
+          unlockedAt: isFirst ? DateTime.now() : null,
+          flashcardData: flashcard['data'] as Map<String, dynamic>,
+          queuedAt: DateTime.now(),
+        );
+
+        // Save queue item to Firestore
+        await _firestore
+            .collection(_queueCollection)
+            .doc(queueItem.id)
+            .set(queueItem.toMap());
+
+        queueItems.add(queueItem);
+        flashcardIds.add(flashcard['id'] as String);
+      }
+
+      // Create session
+      final session = DailyQueueSession(
+        id: '${userId}_${today.millisecondsSinceEpoch}',
+        userId: userId,
+        date: today,
+        flashcardIds: flashcardIds,
+        totalFlashcards: flashcardIds.length,
+        startedAt: DateTime.now(),
+      );
+
+      // Save session to Firestore
+      await _firestore
+          .collection(_sessionsCollection)
+          .doc(session.id)
+          .set(session.toMap());
+
+      Logger.info(
+          'Successfully generated queue with ${queueItems.length} flashcards');
+
+      return session;
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to generate today\'s queue',
+        'userId: $userId',
+        e,
+        stackTrace,
+      );
+      rethrow;
+    }
+  }
+
+  /// Get current queue for user
+  Future<List<FlashcardQueueItem>> getCurrentQueue(String userId) async {
+    try {
+      final today = DateTime.now();
+      final todayStart = DateTime(today.year, today.month, today.day);
+      final todayEnd = todayStart.add(const Duration(days: 1));
+
+      final queueQuery = await _firestore
+          .collection(_queueCollection)
+          .where('userId', isEqualTo: userId)
+          .where('queuedAt',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .where('queuedAt', isLessThan: Timestamp.fromDate(todayEnd))
+          .orderBy('queuedAt')
+          .orderBy('position')
+          .get();
+
+      return queueQuery.docs
+          .map((doc) => FlashcardQueueItem.fromFirestore(doc))
+          .toList();
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to get current queue',
+        'userId: $userId',
+        e,
+        stackTrace,
+      );
+      return [];
+    }
+  }
+
+  /// Get next unlocked flashcard (the one user should study now)
+  Future<FlashcardQueueItem?> getNextUnlockedFlashcard(String userId) async {
+    try {
+      final queue = await getCurrentQueue(userId);
+
+      // Find first unlocked card that hasn't been answered correctly
+      for (final item in queue) {
+        if (item.lockStatus == FlashcardLockStatus.unlocked &&
+            item.wasCorrect != true) {
+          return item;
+        }
+      }
+
+      return null; // All cards answered or none unlocked
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to get next unlocked flashcard',
+        'userId: $userId',
+        e,
+        stackTrace,
+      );
+      return null;
+    }
+  }
+
+  /// Submit answer for flashcard and unlock next one if correct
+  ///
+  /// Returns: true if answer was correct and next card unlocked
+  Future<bool> submitFlashcardAnswer({
+    required String queueItemId,
+    required String userId,
+    required bool isCorrect,
+    required Duration timeSpent,
+  }) async {
+    try {
+      Logger.info('Submitting answer for queue item $queueItemId');
+
+      // Get queue item
+      final queueItemDoc =
+          await _firestore.collection(_queueCollection).doc(queueItemId).get();
+
+      if (!queueItemDoc.exists) {
+        Logger.warning('Queue item not found: $queueItemId');
+        return false;
+      }
+
+      final queueItem = FlashcardQueueItem.fromFirestore(queueItemDoc);
+
+      // Update queue item
+      await _firestore.collection(_queueCollection).doc(queueItemId).update({
+        'lockStatus': FlashcardLockStatus.answered.name,
+        'answeredAt': FieldValue.serverTimestamp(),
+        'wasCorrect': isCorrect,
+        'attemptCount': queueItem.attemptCount + 1,
+      });
+
+      // Update session statistics
+      await _updateSessionStatistics(userId, isCorrect, timeSpent);
+
+      // If correct, unlock next flashcard
+      if (isCorrect) {
+        await _unlockNextFlashcard(userId, queueItem.position);
+
+        // Update spaced repetition data for the flashcard
+        await _spacedRepetition.updateRepetitionData(
+          userId: userId,
+          lessonId: queueItem.flashcardId,
+          quality: 4, // Good quality (correct answer)
+        );
+
+        Logger.info('Answer correct - next flashcard unlocked');
+        return true;
+      } else {
+        // Update spaced repetition with low quality
+        await _spacedRepetition.updateRepetitionData(
+          userId: userId,
+          lessonId: queueItem.flashcardId,
+          quality: 1, // Poor quality (incorrect answer)
+        );
+
+        Logger.info('Answer incorrect - flashcard needs review');
+        return false;
+      }
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to submit flashcard answer',
+        'queueItemId: $queueItemId',
+        e,
+        stackTrace,
+      );
+      return false;
+    }
+  }
+
+  /// Unlock next flashcard in queue
+  Future<void> _unlockNextFlashcard(String userId, int currentPosition) async {
+    try {
+      final queue = await getCurrentQueue(userId);
+
+      // Find next locked flashcard
+      final nextCard = queue.firstWhere(
+        (item) =>
+            item.position == currentPosition + 1 &&
+            item.lockStatus == FlashcardLockStatus.locked,
+        orElse: () => queue.first, // Fallback (shouldn't happen)
+      );
+
+      if (nextCard.lockStatus == FlashcardLockStatus.locked) {
+        await _firestore.collection(_queueCollection).doc(nextCard.id).update({
+          'lockStatus': FlashcardLockStatus.unlocked.name,
+          'unlockedAt': FieldValue.serverTimestamp(),
+        });
+
+        Logger.info(
+            'Unlocked next flashcard at position ${currentPosition + 1}');
+      }
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to unlock next flashcard',
+        'currentPosition: $currentPosition',
+        e,
+        stackTrace,
+      );
+    }
+  }
+
+  /// Update session statistics
+  Future<void> _updateSessionStatistics(
+    String userId,
+    bool isCorrect,
+    Duration timeSpent,
+  ) async {
+    try {
+      final today = DateTime.now();
+      final todayStart = DateTime(today.year, today.month, today.day);
+      final todayEnd = todayStart.add(const Duration(days: 1));
+
+      final sessionQuery = await _firestore
+          .collection(_sessionsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .where('date', isLessThan: Timestamp.fromDate(todayEnd))
+          .limit(1)
+          .get();
+
+      if (sessionQuery.docs.isEmpty) {
+        Logger.warning('No session found for today');
+        return;
+      }
+
+      final sessionDoc = sessionQuery.docs.first;
+      final session = DailyQueueSession.fromFirestore(sessionDoc);
+
+      await sessionDoc.reference.update({
+        'completedFlashcards': session.completedFlashcards + 1,
+        'correctAnswers':
+            isCorrect ? session.correctAnswers + 1 : session.correctAnswers,
+        'incorrectAnswers': !isCorrect
+            ? session.incorrectAnswers + 1
+            : session.incorrectAnswers,
+        'totalTimeSpentSeconds':
+            session.totalTimeSpent.inSeconds + timeSpent.inSeconds,
+      });
+
+      // Check if session is complete
+      if (session.completedFlashcards + 1 >= session.totalFlashcards) {
+        await sessionDoc.reference.update({
+          'isCompleted': true,
+          'completedAt': FieldValue.serverTimestamp(),
+        });
+
+        Logger.info('Daily session completed!');
+      }
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to update session statistics',
+        'userId: $userId',
+        e,
+        stackTrace,
+      );
+    }
+  }
+
+  /// Get today's session
+  Future<DailyQueueSession?> getTodaysSession(String userId) async {
+    try {
+      final today = DateTime.now();
+      final todayStart = DateTime(today.year, today.month, today.day);
+      final todayEnd = todayStart.add(const Duration(days: 1));
+
+      final sessionQuery = await _firestore
+          .collection(_sessionsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .where('date', isLessThan: Timestamp.fromDate(todayEnd))
+          .limit(1)
+          .get();
+
+      if (sessionQuery.docs.isEmpty) {
+        return null;
+      }
+
+      return DailyQueueSession.fromFirestore(sessionQuery.docs.first);
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to get today\'s session',
+        'userId: $userId',
+        e,
+        stackTrace,
+      );
+      return null;
+    }
+  }
+
+  /// Clear completed queue items (cleanup)
+  Future<void> clearCompletedQueue(String userId) async {
+    try {
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final yesterdayEnd =
+          DateTime(yesterday.year, yesterday.month, yesterday.day)
+              .add(const Duration(days: 1));
+
+      final oldQueueQuery = await _firestore
+          .collection(_queueCollection)
+          .where('userId', isEqualTo: userId)
+          .where('queuedAt', isLessThan: Timestamp.fromDate(yesterdayEnd))
+          .get();
+
+      final batch = _firestore.batch();
+
+      for (final doc in oldQueueQuery.docs) {
+        batch.delete(doc.reference);
+      }
+
+      await batch.commit();
+
+      Logger.info('Cleared ${oldQueueQuery.docs.length} old queue items');
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to clear completed queue',
+        'userId: $userId',
+        e,
+        stackTrace,
+      );
+    }
+  }
+
+  /// Helper: Calculate flashcard priority
+  /// Higher number = higher priority
+  int _calculatePriority(
+      Map<String, dynamic> flashcardData, DateTime todayEnd) {
+    final nextReviewDate =
+        (flashcardData['nextReviewDate'] as Timestamp).toDate();
+    final now = DateTime.now();
+
+    if (nextReviewDate.isBefore(now)) {
+      // Overdue - highest priority
+      final daysOverdue = now.difference(nextReviewDate).inDays;
+      return 100 + daysOverdue; // More overdue = higher priority
+    } else if (nextReviewDate.isBefore(todayEnd)) {
+      // Due today - high priority
+      return 50;
+    } else {
+      // Due in future - lower priority
+      return 10;
+    }
+  }
+
+  /// Helper: Compare difficulty levels
+  int _compareDifficulty(String a, String b) {
+    const difficultyOrder = {'easy': 0, 'medium': 1, 'hard': 2, 'expert': 3};
+    final aValue = difficultyOrder[a] ?? 1;
+    final bValue = difficultyOrder[b] ?? 1;
+    return aValue.compareTo(bValue);
+  }
+
+  /// Helper: Get day of week
+  String _getDayOfWeek(DateTime date) {
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday',
+    ];
+    return days[date.weekday - 1];
+  }
+
+  /// Helper: Create empty session
+  DailyQueueSession _createEmptySession(String userId, DateTime date) {
+    return DailyQueueSession(
+      id: '${userId}_${date.millisecondsSinceEpoch}_empty',
+      userId: userId,
+      date: date,
+      flashcardIds: [],
+      totalFlashcards: 0,
+      startedAt: DateTime.now(),
+      isCompleted: true,
+      completedAt: DateTime.now(),
+    );
+  }
+}

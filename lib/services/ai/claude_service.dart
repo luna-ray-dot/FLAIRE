@@ -974,6 +974,174 @@ Return ONLY valid JSON (no markdown):
     }
   }
 
+  /// Generate flashcards from a topic
+  ///
+  /// Creates educational flashcards for a specific topic with key points
+  Future<List<Map<String, dynamic>>> generateFlashcardsFromTopic({
+    required String topic,
+    required List<String> keyPoints,
+    String? context,
+    int count = 5,
+    String difficulty = 'medium',
+  }) async {
+    try {
+      final keyPointsFormatted = keyPoints
+          .asMap()
+          .entries
+          .map((e) => '${e.key + 1}. ${e.value}')
+          .join('\n');
+
+      final prompt = """
+Create $count educational flashcards for the topic: "$topic"
+
+${context != null ? 'Context: $context\n' : ''}
+
+Key Points to Cover:
+$keyPointsFormatted
+
+Difficulty Level: $difficulty
+
+Create flashcards that:
+1. Are clear and concise
+2. Test understanding, not just memorization
+3. Cover the most important concepts
+4. Have comprehensive explanations
+5. Are appropriate for the difficulty level
+
+Return ONLY valid JSON array (no markdown):
+[
+  {
+    "front": "Question or prompt on the front of the flashcard",
+    "back": "Answer or key information on the back",
+    "explanation": "Detailed explanation to help understand the concept",
+    "difficulty": "easy|medium|hard"
+  }
+]
+
+Create exactly $count flashcards.
+""";
+
+      final response = await chat(
+        prompt,
+        temperature: 0.8, // Higher creativity for varied questions
+        maxTokens: 4096,
+      );
+
+      final flashcards = json.decode(response) as List<dynamic>;
+
+      return flashcards.cast<Map<String, dynamic>>();
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(e, stackTrace);
+      // Return empty list on error
+      return [];
+    }
+  }
+
+  /// Generate flashcards from raw content/notes
+  ///
+  /// Analyzes content and creates flashcards automatically
+  Future<List<Map<String, dynamic>>> generateFlashcardsFromContent({
+    required String content,
+    required String title,
+    int count = 10,
+    String difficulty = 'medium',
+  }) async {
+    try {
+      final prompt = '''
+Analyze the following educational content and create $count flashcards:
+
+Title: $title
+
+Content:
+$content
+
+Instructions:
+1. Identify the most important concepts, facts, and relationships
+2. Create flashcards that test understanding
+3. Ensure variety (definitions, applications, comparisons, examples)
+4. Make them clear and educational
+5. Difficulty level: $difficulty
+
+Return ONLY valid JSON array (no markdown):
+[
+  {
+    "front": "Question or prompt",
+    "back": "Answer or information",
+    "explanation": "Why this answer is correct and additional context",
+    "difficulty": "easy|medium|hard"
+  }
+]
+
+Create exactly $count flashcards covering different aspects of the content.
+''';
+
+      final response = await chat(
+        prompt,
+        temperature: 0.8,
+        maxTokens: 4096,
+      );
+
+      final flashcards = json.decode(response) as List<dynamic>;
+
+      return flashcards.cast<Map<String, dynamic>>();
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(e, stackTrace);
+      return [];
+    }
+  }
+
+  /// Generate flashcards from structured notes
+  ///
+  /// Creates flashcards from user's formatted study notes
+  Future<List<Map<String, dynamic>>> generateFlashcardsFromNotes({
+    required String notes,
+    required String subject,
+    int count = 10,
+  }) async {
+    try {
+      final prompt = '''
+Transform these study notes into $count effective flashcards:
+
+Subject: $subject
+
+Notes:
+$notes
+
+Guidelines:
+1. Extract key facts, concepts, and relationships
+2. Create clear question-answer pairs
+3. Add helpful explanations for each
+4. Cover breadth of the notes
+5. Make them suitable for spaced repetition
+
+Return ONLY valid JSON array (no markdown):
+[
+  {
+    "front": "Question based on the notes",
+    "back": "Concise answer",
+    "explanation": "Additional context and why it matters",
+    "difficulty": "easy|medium|hard"
+  }
+]
+
+Ensure flashcards are well-distributed across all content in the notes.
+''';
+
+      final response = await chat(
+        prompt,
+        temperature: 0.7,
+        maxTokens: 4096,
+      );
+
+      final flashcards = json.decode(response) as List<dynamic>;
+
+      return flashcards.cast<Map<String, dynamic>>();
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(e, stackTrace);
+      return [];
+    }
+  }
+
   /// Dispose of resources
   void dispose() {
     _client.close();

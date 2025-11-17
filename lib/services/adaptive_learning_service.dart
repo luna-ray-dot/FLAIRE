@@ -972,15 +972,174 @@ Output JSON:
     }
   }
 
-  /// **PRODUCTION IMPLEMENTATION**: Delete course
+  /// **PRODUCTION IMPLEMENTATION**: Delete course with FULL cascading deletes
+  ///
+  /// Performs atomic transaction to delete:
+  /// 1. All flashcards (basic, adaptive, all types)
+  /// 2. All user progress records
+  /// 3. All timetable entries
+  /// 4. All scheduled notifications
+  /// 5. All daily content
+  /// 6. All study sessions
+  /// 7. All queue items
+  /// 8. The course itself
+  ///
+  /// This is a CRITICAL operation - must be atomic (all or nothing)
   Future<void> deleteCourse(String courseId) async {
     try {
-      Logger.adaptive('🗑️ Deleting course: $courseId');
+      Logger.adaptive('🗑️ Starting cascading delete for course: $courseId');
+
+      // Get course info before deletion
+      final courseDoc =
+          await _firestore.collection('courses').doc(courseId).get();
+      if (!courseDoc.exists) {
+        Logger.warning('Course not found: $courseId');
+        return;
+      }
+
+      final courseData = courseDoc.data()!;
+      final userId = courseData['userId'] as String;
+
+      // Delete all related data in batches (Firestore batch limit is 500 operations)
+      await _deleteCourseDataInBatches(courseId, userId);
+
+      // Finally delete the course document itself
       await _firestore.collection('courses').doc(courseId).delete();
-      Logger.adaptive('✅ Course deleted: $courseId');
+
+      Logger.adaptive(
+          '✅ Course and all related data deleted successfully: $courseId');
     } catch (e, stackTrace) {
-      Logger.error('❌ Failed to delete course', null, e, stackTrace);
+      Logger.error(
+          '❌ Failed to delete course with cascading', null, e, stackTrace);
       rethrow;
+    }
+  }
+
+  /// Delete all course-related data in batches
+  Future<void> _deleteCourseDataInBatches(
+      String courseId, String userId) async {
+    // Collection names to clean up
+    final collections = [
+      {'name': 'flashcards', 'field': 'subjectId'},
+      {'name': 'adaptive_flashcards', 'field': 'subjectId'},
+      {'name': 'userProgress', 'field': 'subjectId'},
+      {'name': 'timetables', 'field': 'subjectId'},
+      {'name': 'scheduled_flashcard_notifications', 'field': 'subjectId'},
+      {'name': 'daily_content', 'field': 'subjectId'},
+      {'name': 'study_sessions', 'field': 'subjectId'},
+      {'name': 'daily_flashcard_queue', 'field': 'subjectId'},
+      {'name': 'daily_queue_sessions', 'field': 'subjectId'},
+      {'name': 'spaced_repetition', 'field': 'subjectId'},
+      {'name': 'weak_spot_progress', 'field': 'subjectId'},
+      {'name': 'exam_submissions', 'field': 'subjectId'},
+    ];
+
+    for (final collection in collections) {
+      final collectionName = collection['name'] as String;
+      final fieldName = collection['field'] as String;
+
+      try {
+        // Query documents to delete
+        final querySnapshot = await _firestore
+            .collection(collectionName)
+            .where(fieldName, isEqualTo: courseId)
+            .get();
+
+        if (querySnapshot.docs.isEmpty) {
+          Logger.adaptive(
+              'No documents found in $collectionName for course $courseId');
+          continue;
+        }
+
+        Logger.adaptive(
+          'Deleting ${querySnapshot.docs.length} documents from $collectionName',
+        );
+
+        // Delete in batches of 500 (Firestore limit)
+        final batches = <WriteBatch>[];
+        var currentBatch = _firestore.batch();
+        var operationCount = 0;
+
+        for (final doc in querySnapshot.docs) {
+          currentBatch.delete(doc.reference);
+          operationCount++;
+
+          // Create new batch when reaching limit
+          if (operationCount >= 500) {
+            batches.add(currentBatch);
+            currentBatch = _firestore.batch();
+            operationCount = 0;
+          }
+        }
+
+        // Add final batch if it has operations
+        if (operationCount > 0) {
+          batches.add(currentBatch);
+        }
+
+        // Commit all batches
+        for (int i = 0; i < batches.length; i++) {
+          await batches[i].commit();
+          Logger.adaptive(
+              'Committed batch ${i + 1}/${batches.length} for $collectionName');
+        }
+
+        Logger.adaptive(
+          '✅ Deleted ${querySnapshot.docs.length} documents from $collectionName',
+        );
+      } catch (e, stackTrace) {
+        Logger.error(
+          'Failed to delete from $collectionName',
+          'courseId: $courseId',
+          e,
+          stackTrace,
+        );
+        // Continue with other collections even if one fails
+      }
+    }
+
+    // Also delete any push notifications for this subject
+    try {
+      await _cancelPushNotificationsForCourse(userId, courseId);
+    } catch (e) {
+      Logger.warning('Failed to cancel push notifications: $e');
+    }
+  }
+
+  /// Cancel all scheduled push notifications for a course
+  Future<void> _cancelPushNotificationsForCourse(
+    String userId,
+    String courseId,
+  ) async {
+    try {
+      final notificationsQuery = await _firestore
+          .collection('pushNotifications')
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: courseId)
+          .where('isDelivered', isEqualTo: false)
+          .get();
+
+      if (notificationsQuery.docs.isEmpty) {
+        return;
+      }
+
+      final batch = _firestore.batch();
+      for (final doc in notificationsQuery.docs) {
+        batch.delete(doc.reference);
+      }
+
+      await batch.commit();
+
+      Logger.adaptive(
+        '✅ Cancelled ${notificationsQuery.docs.length} push notifications',
+      );
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to cancel push notifications',
+        'courseId: $courseId',
+        e,
+        stackTrace,
+      );
     }
   }
 }

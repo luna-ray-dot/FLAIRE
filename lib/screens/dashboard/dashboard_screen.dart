@@ -17,6 +17,7 @@ import '../../widgets/dashboard/friend_activity_feed_widget.dart';
 import '../../widgets/dashboard/xp_decay_warning_widget.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
+import '../../widgets/gamification/gamification_dashboard.dart';
 import '../../utils/logger.dart';
 import '../../config/payment_config.dart';
 import '../../services/marketplace/marketplace_service.dart';
@@ -354,6 +355,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               ],
                             ),
                           ),
+
+                        // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===
+                        Container(
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: const GamificationDashboard(isCompact: true),
+                        ),
 
                         // === PRIORITY 1: XP DECAY WARNINGS (CRITICAL) ===
                         ..._buildXPDecayWarnings(),

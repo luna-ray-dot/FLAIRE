@@ -8,6 +8,7 @@ import '../../providers/auth_provider.dart';
 // Removed unused loading_widgets import
 import '../../widgets/loading/app_loading_screen.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/documents/document_upload_dialog.dart';
 import 'create_course_screen.dart';
 import '../../config/responsive_typography.dart';
 
@@ -51,6 +52,12 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
         iconTheme: const IconThemeData(color: Colors.white),
         backgroundColor: AppTheme.primaryColor,
         actions: [
+          // Upload Document Button - NEW!
+          IconButton(
+            icon: const Icon(Icons.upload_file),
+            tooltip: 'Upload Document',
+            onPressed: _uploadDocument,
+          ),
           IconButton(
             icon: const Icon(Icons.edit),
             onPressed: _editCourse,
@@ -766,6 +773,31 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
   }
 
   // Actions
+  /// **NEW**: Upload document to generate flashcards automatically
+  void _uploadDocument() {
+    DocumentUploadDialog.show(
+      context: context,
+      courseId: widget.course.id,
+      courseTitle: widget.course.title,
+      onComplete: () {
+        // Refresh course data after upload
+        final provider = context.read<AdaptiveLearningProvider>();
+        final authProvider = context.read<AuthProvider>();
+        if (authProvider.user != null) {
+          provider.loadCourses(authProvider.user!.id);
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Flashcards generated! Start studying now.'),
+            backgroundColor: AppTheme.successColor,
+            duration: Duration(seconds: 3),
+          ),
+        );
+      },
+    );
+  }
+
   void _editCourse() {
     Navigator.push(
       context,

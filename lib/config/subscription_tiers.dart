@@ -2,6 +2,7 @@
 ///
 /// This file defines all subscription plans, pricing, features, and Stripe product IDs.
 /// Use this as reference when setting up Stripe products and implementing payment flows.
+library;
 
 import '../models/subscription_enums.dart';
 

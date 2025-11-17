@@ -10,6 +10,7 @@ import '../core/result/result.dart';
 import '../core/error/error_handler.dart';
 import '../utils/logger.dart';
 import 'sound_service.dart';
+import 'deep_link_handler.dart';
 
 /// Comprehensive notification service with Firebase Cloud Messaging
 class NotificationService {
@@ -396,25 +397,61 @@ class NotificationService {
   /// Handle notification actions
   Future<void> _handleNotificationAction(
       String? type, Map<String, dynamic> data) async {
-    switch (type) {
-      case studyReminder:
-        // Navigate to study screen
-        break;
-      case examNotification:
-        // Navigate to exam screen
-        break;
-      case achievementAlert:
-        // Navigate to achievements screen
-        break;
-      case battleInvite:
-        // Navigate to battle screen
-        break;
-      case groupMessage:
-        // Navigate to group chat
-        break;
-      default:
-        // Navigate to dashboard
-        break;
+    try {
+      // Convert FCM data to deep link payload format
+      String payload;
+
+      switch (type) {
+        case studyReminder:
+          // Check if it's a specific session or general study reminder
+          if (data.containsKey('sessionId')) {
+            payload = DeepLinkHandler.createFlashcardSessionPayload(
+              sessionId: data['sessionId'] as String,
+              subject: data['subject'] as String? ?? 'Study',
+              topic: data['topic'] as String? ?? 'Review',
+            );
+          } else {
+            payload = DeepLinkHandler.createDailyQueuePayload();
+          }
+          break;
+
+        case examNotification:
+          payload = DeepLinkHandler.createExamReminderPayload(
+            examId: data['examId'] as String? ?? '',
+            examTitle: data['examTitle'] as String?,
+          );
+          break;
+
+        case achievementAlert:
+          payload = DeepLinkHandler.createAchievementPayload(
+            achievementId: data['achievementId'] as String? ?? '',
+            achievementTitle: data['achievementTitle'] as String?,
+          );
+          break;
+
+        case battleInvite:
+          payload = DeepLinkHandler.createBattleInvitePayload(
+            battleId: data['battleId'] as String? ?? '',
+            opponentName: data['opponentName'] as String?,
+          );
+          break;
+
+        case groupMessage:
+          // Group messages don't have a specific deep link type yet
+          // Fall back to generic payload
+          payload = DeepLinkHandler.createDailyQueuePayload();
+          break;
+
+        default:
+          // Default to dashboard/daily queue
+          payload = DeepLinkHandler.createDailyQueuePayload();
+          break;
+      }
+
+      // Use deep link handler for navigation
+      await DeepLinkHandler().handleDeepLink(payload);
+    } catch (e) {
+      Logger.error('Error handling notification action: $e');
     }
   }
 
@@ -422,6 +459,9 @@ class NotificationService {
   void _handleLocalNotificationTap(String payload) {
     // Parse payload and handle accordingly
     Logger.info('Handling local notification tap: $payload');
+
+    // Use deep link handler for navigation
+    DeepLinkHandler().handleDeepLink(payload);
   }
 
   /// Cancel all notifications

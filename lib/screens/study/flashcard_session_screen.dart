@@ -22,6 +22,7 @@ import '../../services/analytics_events.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/flashcard.dart' as srs_model;
 import '../marketplace/publish_screen.dart';
+import '../../services/flashcard_queue_service.dart';
 
 /// Flashcard Session Screen for studying with flashcards
 class FlashcardSessionScreen extends StatefulWidget {
@@ -49,6 +50,18 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   late final AIRouter _aiRouter;
   late final bool _aiEnabled;
 
+  // Queue service
+  final FlashcardQueueService _queueService = FlashcardQueueService();
+
+  // Queue state
+  int _answeredCount = 0;
+  int _totalQueueCards = 0;
+  bool _loadingQueue = false;
+
+  // XP animation state
+  bool _showingXpGain = false;
+  int _xpGained = 0;
+
   @override
   void initState() {
     super.initState();
@@ -57,11 +70,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     final backends = <AIBackend>[];
 
     final openaiKey = EnvironmentConfig.openAIApiKey; // '' in dev if missing
-    backends.add(
-      OpenAIBackend(
-        ChatGPTServiceV2(apiKey: openaiKey),
-      ),
-    );
+    backends.add(OpenAIBackend(ChatGPTServiceV2(apiKey: openaiKey)));
 
     final geminiKey = EnvironmentConfig.geminiApiKey;
     if (geminiKey.isNotEmpty) {
@@ -78,15 +87,19 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
         openaiKey.isNotEmpty || geminiKey.isNotEmpty || claudeKey.isNotEmpty;
     // ignore: unawaited_futures
     _analytics.logEvent(
-        eventName: AnalyticsEvents.studySessionViewOpened,
-        parameters: {
-          'session_id': widget.sessionId,
-          'subject': widget.subject,
-          'topic': widget.topic,
-        });
+      eventName: AnalyticsEvents.studySessionViewOpened,
+      parameters: {
+        'session_id': widget.sessionId,
+        'subject': widget.subject,
+        'topic': widget.topic,
+      },
+    );
     // Initialize audio service lazily
     // ignore: unawaited_futures
     _audio.initialize();
+
+    // Load queue progress
+    _loadQueueProgress();
   }
 
   @override
@@ -129,17 +142,20 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             onPressed: () async {
               final provider = context.read<StudyProvider>();
               if (provider.currentFlashcards.isEmpty) return;
-              final idx = (_currentIndex - 1)
-                  .clamp(0, provider.currentFlashcards.length - 1);
+              final idx = (_currentIndex - 1).clamp(
+                0,
+                provider.currentFlashcards.length - 1,
+              );
               final card = provider.currentFlashcards[idx];
               await _audio.speakText(text: card.question);
               // ignore: unawaited_futures
               _analytics.logEvent(
-                  eventName: AnalyticsEvents.ttsQuestionSpoken,
-                  parameters: {
-                    'session_id': widget.sessionId,
-                    'index': _currentIndex,
-                  });
+                eventName: AnalyticsEvents.ttsQuestionSpoken,
+                parameters: {
+                  'session_id': widget.sessionId,
+                  'index': _currentIndex,
+                },
+              );
             },
           ),
           IconButton(
@@ -148,126 +164,206 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             onPressed: () async {
               final provider = context.read<StudyProvider>();
               if (provider.currentFlashcards.isEmpty) return;
-              final idx = (_currentIndex - 1)
-                  .clamp(0, provider.currentFlashcards.length - 1);
+              final idx = (_currentIndex - 1).clamp(
+                0,
+                provider.currentFlashcards.length - 1,
+              );
               final card = provider.currentFlashcards[idx];
               await _audio.speakText(text: card.answer);
               // ignore: unawaited_futures
               _analytics.logEvent(
-                  eventName: AnalyticsEvents.ttsAnswerSpoken,
-                  parameters: {
-                    'session_id': widget.sessionId,
-                    'index': _currentIndex,
-                  });
+                eventName: AnalyticsEvents.ttsAnswerSpoken,
+                parameters: {
+                  'session_id': widget.sessionId,
+                  'index': _currentIndex,
+                },
+              );
             },
           ),
         ],
       ),
-      body: Consumer<StudyProvider>(
-        builder: (context, studyProvider, child) {
-          if (studyProvider.isLoading) {
-            return _buildResponsiveContainer(
-              const GlassCard(
-                child: SizedBox(
-                  height: 200,
-                  child: Center(child: LoadingWidget()),
+      body: Stack(
+        children: [
+          // Main content
+          Consumer<StudyProvider>(
+            builder: (context, studyProvider, child) {
+              if (studyProvider.isLoading) {
+                return _buildResponsiveContainer(
+                  const GlassCard(
+                    child: SizedBox(
+                      height: 200,
+                      child: Center(child: LoadingWidget()),
+                    ),
+                  ),
+                );
+              }
+
+              if (studyProvider.currentFlashcards.isEmpty) {
+                return _buildNoCardsState();
+              }
+
+              return _buildResponsiveContainer(
+                GlassCard(
+                  child: Padding(
+                    padding: const EdgeInsets.all(AppTheme.spacingM),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        _buildSessionHeader(
+                          total: studyProvider.currentFlashcards.length,
+                        ),
+                        const SizedBox(height: AppTheme.spacingM),
+                        Expanded(
+                          child: UniversalFlashcardDeck(
+                            controller: _deckController,
+                            questions: studyProvider.currentFlashcards
+                                .map(
+                                  (flashcard) => {
+                                    'id': flashcard.id,
+                                    'question': flashcard.question,
+                                    'options': [
+                                      flashcard.answer,
+                                      'Show Answer',
+                                      'Skip',
+                                      'Mark as Known',
+                                    ],
+                                    'correctAnswer': flashcard.answer,
+                                    'explanation': flashcard.explanation,
+                                    'hint': (flashcard.hints.isNotEmpty
+                                        ? flashcard.hints.first
+                                        : null),
+                                    'difficulty': flashcard.difficulty,
+                                  },
+                                )
+                                .toList(),
+                            sessionId: widget.sessionId,
+                            subject: widget.subject,
+                            topic: widget.topic,
+                            timePerQuestion:
+                                null, // No time limit for study sessions
+                            onAnswerSubmitted: (answer, questionIndex) {
+                              final flashcard = studyProvider
+                                  .currentFlashcards[questionIndex];
+                              _submitRating(
+                                _mapRatingAnswer(answer),
+                                flashcardId: flashcard.id,
+                              );
+                              // ignore: unawaited_futures
+                              _analytics.logEvent(
+                                eventName: AnalyticsEvents.studyAnswerSubmitted,
+                                parameters: {
+                                  'session_id': widget.sessionId,
+                                  'question_index': questionIndex + 1,
+                                },
+                              );
+                            },
+                            onDeckCompleted: () async {
+                              // ignore: unawaited_futures
+                              _analytics.logEvent(
+                                eventName: AnalyticsEvents.studyDeckCompleted,
+                                parameters: {
+                                  'session_id': widget.sessionId,
+                                  'total_cards':
+                                      studyProvider.currentFlashcards.length,
+                                },
+                              );
+                              await _completeSession();
+                            },
+                            showExplanations:
+                                true, // Show explanations in study mode
+                            allowFlip: true, // Allow flipping in study mode
+                            mode: 'study',
+                            autoAdvance: true, // Auto-advance in study mode
+                            onQuestionChanged: (i) {
+                              if (mounted) setState(() => _currentIndex = i);
+                              // ignore: unawaited_futures
+                              _analytics.logEvent(
+                                eventName:
+                                    AnalyticsEvents.flashcardQuestionChanged,
+                                parameters: {
+                                  'context': 'study',
+                                  'session_id': widget.sessionId,
+                                  'question_index': i,
+                                },
+                              );
+                            },
+                          ),
+                        ),
+                        const SizedBox(height: AppTheme.spacingM),
+                        _buildSmartToolbar(),
+                      ],
+                    ),
+                  ),
                 ),
-              ),
-            );
-          }
+              );
+            },
+          ),
 
-          if (studyProvider.currentFlashcards.isEmpty) {
-            return _buildNoCardsState();
-          }
-
-          return _buildResponsiveContainer(
-            GlassCard(
-              child: Padding(
-                padding: const EdgeInsets.all(AppTheme.spacingM),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _buildSessionHeader(
-                      total: studyProvider.currentFlashcards.length,
-                    ),
-                    const SizedBox(height: AppTheme.spacingM),
-                    Expanded(
-                      child: UniversalFlashcardDeck(
-                        controller: _deckController,
-                        questions: studyProvider.currentFlashcards
-                            .map((flashcard) => {
-                                  'id': flashcard.id,
-                                  'question': flashcard.question,
-                                  'options': [
-                                    flashcard.answer,
-                                    'Show Answer',
-                                    'Skip',
-                                    'Mark as Known'
-                                  ],
-                                  'correctAnswer': flashcard.answer,
-                                  'explanation': flashcard.explanation,
-                                  'hint': (flashcard.hints.isNotEmpty
-                                      ? flashcard.hints.first
-                                      : null),
-                                  'difficulty': flashcard.difficulty,
-                                })
-                            .toList(),
-                        sessionId: widget.sessionId,
-                        subject: widget.subject,
-                        topic: widget.topic,
-                        timePerQuestion:
-                            null, // No time limit for study sessions
-                        onAnswerSubmitted: (answer, questionIndex) {
-                          final flashcard =
-                              studyProvider.currentFlashcards[questionIndex];
-                          _submitRating(_mapRatingAnswer(answer),
-                              flashcardId: flashcard.id);
-                          // ignore: unawaited_futures
-                          _analytics.logEvent(
-                              eventName: AnalyticsEvents.studyAnswerSubmitted,
-                              parameters: {
-                                'session_id': widget.sessionId,
-                                'question_index': questionIndex + 1,
-                              });
-                        },
-                        onDeckCompleted: () async {
-                          // ignore: unawaited_futures
-                          _analytics.logEvent(
-                              eventName: AnalyticsEvents.studyDeckCompleted,
-                              parameters: {
-                                'session_id': widget.sessionId,
-                                'total_cards':
-                                    studyProvider.currentFlashcards.length,
-                              });
-                          await _completeSession();
-                        },
-                        showExplanations:
-                            true, // Show explanations in study mode
-                        allowFlip: true, // Allow flipping in study mode
-                        mode: 'study',
-                        autoAdvance: true, // Auto-advance in study mode
-                        onQuestionChanged: (i) {
-                          if (mounted) setState(() => _currentIndex = i);
-                          // ignore: unawaited_futures
-                          _analytics.logEvent(
-                              eventName:
-                                  AnalyticsEvents.flashcardQuestionChanged,
-                              parameters: {
-                                'context': 'study',
-                                'session_id': widget.sessionId,
-                                'question_index': i,
-                              });
-                        },
+          // XP Gain Animation Overlay
+          if (_showingXpGain)
+            Positioned(
+              top: MediaQuery.of(context).size.height * 0.3,
+              left: 0,
+              right: 0,
+              child: Center(
+                child: TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 500),
+                  builder: (context, value, child) {
+                    return Transform.scale(
+                      scale: 0.5 + (value * 0.5),
+                      child: Opacity(
+                        opacity: value,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                AppTheme.successColor,
+                                AppTheme.successColor.withValues(alpha: 0.8),
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(50),
+                            boxShadow: [
+                              BoxShadow(
+                                color: AppTheme.successColor.withValues(
+                                  alpha: 0.3,
+                                ),
+                                blurRadius: 20,
+                                spreadRadius: 5,
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(
+                                Icons.stars,
+                                color: Colors.white,
+                                size: 28,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                '+$_xpGained XP',
+                                style: ResponsiveTypography.headline2(context)
+                                    .copyWith(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(height: AppTheme.spacingM),
-                    _buildSmartToolbar(),
-                  ],
+                    );
+                  },
                 ),
               ),
             ),
-          );
-        },
+        ],
       ),
     );
   }
@@ -312,32 +408,33 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     }
     final provider = context.read<StudyProvider>();
     if (provider.currentFlashcards.isEmpty) return;
-    final idx =
-        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final idx = (_currentIndex - 1).clamp(
+      0,
+      provider.currentFlashcards.length - 1,
+    );
     final card = provider.currentFlashcards[idx];
     final result = await _aiRouter.chat({
       'task': 'tutoring',
       'messages': [
         {
           'role': 'system',
-          'content': 'You are a patient tutor. Explain concisely and clearly.'
+          'content': 'You are a patient tutor. Explain concisely and clearly.',
         },
         {
           'role': 'user',
-          'content': 'Explain: ${card.question}. Answer: ${card.answer}'
-        }
-      ]
+          'content': 'Explain: ${card.question}. Answer: ${card.answer}',
+        },
+      ],
     });
     final content = result.isSuccess
         ? (result.data!['choices']?[0]?['message']?['content'] ?? 'No response')
         : (result.errorMessage ?? 'AI error');
     _showGlassBottomSheet('AI Explanation', content.toString());
     // ignore: unawaited_futures
-    _analytics
-        .logEvent(eventName: AnalyticsEvents.aiExplainRequested, parameters: {
-      'session_id': widget.sessionId,
-      'index': _currentIndex,
-    });
+    _analytics.logEvent(
+      eventName: AnalyticsEvents.aiExplainRequested,
+      parameters: {'session_id': widget.sessionId, 'index': _currentIndex},
+    );
   }
 
   Future<void> _showAIMnemonic() async {
@@ -349,46 +446,49 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     }
     final provider = context.read<StudyProvider>();
     if (provider.currentFlashcards.isEmpty) return;
-    final idx =
-        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final idx = (_currentIndex - 1).clamp(
+      0,
+      provider.currentFlashcards.length - 1,
+    );
     final card = provider.currentFlashcards[idx];
     final result = await _aiRouter.chat({
       'task': 'creative',
       'messages': [
         {
           'role': 'system',
-          'content': 'Create a short, memorable mnemonic for the concept.'
+          'content': 'Create a short, memorable mnemonic for the concept.',
         },
         {
           'role': 'user',
           'content':
-              'Make a mnemonic for: ${card.question}. Correct answer: ${card.answer}'
-        }
-      ]
+              'Make a mnemonic for: ${card.question}. Correct answer: ${card.answer}',
+        },
+      ],
     });
     final content = result.isSuccess
         ? (result.data!['choices']?[0]?['message']?['content'] ?? 'No response')
         : (result.errorMessage ?? 'AI error');
     _showGlassBottomSheet('AI Mnemonic', content.toString());
     // ignore: unawaited_futures
-    _analytics
-        .logEvent(eventName: AnalyticsEvents.aiMnemonicRequested, parameters: {
-      'session_id': widget.sessionId,
-      'index': _currentIndex,
-    });
+    _analytics.logEvent(
+      eventName: AnalyticsEvents.aiMnemonicRequested,
+      parameters: {'session_id': widget.sessionId, 'index': _currentIndex},
+    );
   }
 
   Future<void> _bookmarkCurrent() async {
     final provider = context.read<StudyProvider>();
     if (provider.currentFlashcards.isEmpty) return;
-    final idx =
-        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final idx = (_currentIndex - 1).clamp(
+      0,
+      provider.currentFlashcards.length - 1,
+    );
     final card = provider.currentFlashcards[idx];
 
     // optimistic UI
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Bookmarking card...')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Bookmarking card...')));
 
     // Resolve current user
     final auth = context.read<AuthProvider>();
@@ -411,16 +511,17 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     if (res.isSuccess) {
       // ignore: unawaited_futures
       _analytics.logEvent(
-          eventName: AnalyticsEvents.flashcardBookmarked,
-          parameters: {
-            'session_id': widget.sessionId,
-            'flashcard_id': card.id,
-            'subject': widget.subject,
-            'topic': widget.topic,
-          });
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Bookmarked current card')),
+        eventName: AnalyticsEvents.flashcardBookmarked,
+        parameters: {
+          'session_id': widget.sessionId,
+          'flashcard_id': card.id,
+          'subject': widget.subject,
+          'topic': widget.topic,
+        },
       );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Bookmarked current card')));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(res.errorMessage ?? 'Bookmark failed')),
@@ -431,16 +532,18 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   Future<void> _unbookmarkCurrent() async {
     final provider = context.read<StudyProvider>();
     if (provider.currentFlashcards.isEmpty) return;
-    final idx =
-        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final idx = (_currentIndex - 1).clamp(
+      0,
+      provider.currentFlashcards.length - 1,
+    );
     final card = provider.currentFlashcards[idx];
 
     final auth = context.read<AuthProvider>();
     final userId = auth.user?.id;
     if (userId == null || userId.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('You must be signed in')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('You must be signed in')));
       return;
     }
 
@@ -451,9 +554,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     );
 
     if (res.isSuccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Removed bookmark')),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(const SnackBar(content: Text('Removed bookmark')));
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(res.errorMessage ?? 'Unbookmark failed')),
@@ -505,7 +608,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     }
 
     final res = await provider.listBookmarks(
-        userId: userId, sessionId: widget.sessionId);
+      userId: userId,
+      sessionId: widget.sessionId,
+    );
     if (!mounted) return;
     if (res.isError) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -526,25 +631,30 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 500),
               child: items.isEmpty
-                  ? Text('No bookmarks for this session',
-                      style: ResponsiveTypography.body1(context))
+                  ? Text(
+                      'No bookmarks for this session',
+                      style: ResponsiveTypography.body1(context),
+                    )
                   : ListView.separated(
                       itemCount: items.length,
                       separatorBuilder: (_, __) => const Divider(height: 1),
                       itemBuilder: (context, index) {
                         final b = items[index];
                         return ListTile(
-                          leading: const Icon(Icons.bookmark,
-                              color: AppTheme.primaryColor),
+                          leading: const Icon(
+                            Icons.bookmark,
+                            color: AppTheme.primaryColor,
+                          ),
                           title: Text(b['flashcardId'] ?? 'Unknown card'),
                           subtitle: Text(
-                              '${b['subject'] ?? ''} • ${b['topic'] ?? ''}'),
+                            '${b['subject'] ?? ''} • ${b['topic'] ?? ''}',
+                          ),
                           trailing: Text(
                             (b['updatedAt'] is Timestamp)
                                 ? (b['updatedAt'] as Timestamp)
-                                    .toDate()
-                                    .toLocal()
-                                    .toString()
+                                      .toDate()
+                                      .toLocal()
+                                      .toString()
                                 : '',
                             style: ResponsiveTypography.label2(context),
                           ),
@@ -576,37 +686,93 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   }
 
   Widget _buildSessionHeader({required int total}) {
-    return Wrap(
-      spacing: AppTheme.spacingS,
-      runSpacing: AppTheme.spacingS,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Chip(
-          avatar: const Icon(Icons.book, size: 18),
-          label: Text(
-            widget.subject,
-            style: ResponsiveTypography.label1(context),
+        // Queue progress indicator (if available)
+        if (_totalQueueCards > 0 && !_loadingQueue)
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            margin: const EdgeInsets.only(bottom: AppTheme.spacingM),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                width: 1,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.queue_play_next,
+                  size: 18,
+                  color: AppTheme.primaryColor,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Today\'s Queue: $_answeredCount/$_totalQueueCards cards',
+                  style: ResponsiveTypography.label1(context).copyWith(
+                    color: AppTheme.primaryColor,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                SizedBox(
+                  width: 80,
+                  height: 6,
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(3),
+                    child: LinearProgressIndicator(
+                      value: _answeredCount / _totalQueueCards,
+                      backgroundColor: AppTheme.primaryColor.withValues(
+                        alpha: 0.2,
+                      ),
+                      valueColor: const AlwaysStoppedAnimation<Color>(
+                        AppTheme.primaryColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
-        ),
-        Chip(
-          avatar: const Icon(Icons.topic, size: 18),
-          label: Text(
-            widget.topic,
-            style: ResponsiveTypography.label1(context),
-          ),
-        ),
-        Chip(
-          avatar: const Icon(Icons.layers, size: 18),
-          label: Text(
-            '$total cards',
-            style: ResponsiveTypography.label1(context),
-          ),
-        ),
-        Chip(
-          avatar: const Icon(Icons.timeline, size: 18),
-          label: Text(
-            '$_currentIndex / $total',
-            style: ResponsiveTypography.label1(context),
-          ),
+
+        // Original session info chips
+        Wrap(
+          spacing: AppTheme.spacingS,
+          runSpacing: AppTheme.spacingS,
+          children: [
+            Chip(
+              avatar: const Icon(Icons.book, size: 18),
+              label: Text(
+                widget.subject,
+                style: ResponsiveTypography.label1(context),
+              ),
+            ),
+            Chip(
+              avatar: const Icon(Icons.topic, size: 18),
+              label: Text(
+                widget.topic,
+                style: ResponsiveTypography.label1(context),
+              ),
+            ),
+            Chip(
+              avatar: const Icon(Icons.layers, size: 18),
+              label: Text(
+                '$total cards',
+                style: ResponsiveTypography.label1(context),
+              ),
+            ),
+            Chip(
+              avatar: const Icon(Icons.timeline, size: 18),
+              label: Text(
+                '$_currentIndex / $total',
+                style: ResponsiveTypography.label1(context),
+              ),
+            ),
+          ],
         ),
       ],
     );
@@ -650,9 +816,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
               const SizedBox(height: AppTheme.spacingM),
               Text(
                 'There are no flashcards available for this session. Please try again later.',
-                style: ResponsiveTypography.body1(context).copyWith(
-                  color: AppTheme.textTertiary,
-                ),
+                style: ResponsiveTypography.body1(
+                  context,
+                ).copyWith(color: AppTheme.textTertiary),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: AppTheme.spacingXL),
@@ -675,6 +841,61 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     setState(() {
       _ratings[flashcardId] = rating;
     });
+
+    // If correct answer, show XP gain animation
+    if (rating == 'easy' || rating == 'good') {
+      _showXpGainAnimation(10);
+    }
+  }
+
+  /// Load today's queue progress
+  Future<void> _loadQueueProgress() async {
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+
+    if (userId == null) return;
+
+    setState(() {
+      _loadingQueue = true;
+    });
+
+    try {
+      final queue = await _queueService.getCurrentQueue(userId);
+      final answered = queue
+          .where(
+            (item) =>
+                item.lockStatus == FlashcardLockStatus.answered &&
+                item.wasCorrect == true,
+          )
+          .length;
+
+      setState(() {
+        _answeredCount = answered;
+        _totalQueueCards = queue.length;
+        _loadingQueue = false;
+      });
+    } catch (e) {
+      setState(() {
+        _loadingQueue = false;
+      });
+    }
+  }
+
+  /// Show XP gain animation
+  void _showXpGainAnimation(int xp) {
+    setState(() {
+      _showingXpGain = true;
+      _xpGained = xp;
+    });
+
+    // Hide animation after 2 seconds
+    Future.delayed(const Duration(seconds: 2), () {
+      if (mounted) {
+        setState(() {
+          _showingXpGain = false;
+        });
+      }
+    });
   }
 
   Future<void> _completeSession() async {
@@ -682,8 +903,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
         context.read<StudyProvider>().currentFlashcards.length) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content:
-              Text('Please rate all flashcards before completing the session'),
+          content: Text(
+            'Please rate all flashcards before completing the session',
+          ),
           backgroundColor: AppTheme.warningColor,
         ),
       );
@@ -750,9 +972,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       context: context,
       barrierDismissible: false,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
         title: Row(
           children: [
             Container(
@@ -771,10 +991,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             const Expanded(
               child: Text(
                 'Deck Mastered!',
-                style: TextStyle(
-                  fontSize: 20,
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
               ),
             ),
           ],
@@ -785,10 +1002,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
           children: [
             Text(
               '🎉 Congratulations! You achieved $masteryPercentage% mastery!',
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
-              ),
+              style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w500),
             ),
             const SizedBox(height: 16),
             Container(
@@ -857,9 +1071,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             onPressed: () => Navigator.pop(context, false),
             child: const Text(
               'Maybe Later',
-              style: TextStyle(
-                color: AppTheme.textSecondary,
-              ),
+              style: TextStyle(color: AppTheme.textSecondary),
             ),
           ),
           ElevatedButton.icon(
@@ -869,10 +1081,7 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppTheme.successColor,
               foregroundColor: Colors.white,
-              padding: const EdgeInsets.symmetric(
-                horizontal: 20,
-                vertical: 12,
-              ),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(8),
               ),
@@ -885,28 +1094,30 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     if (shouldPublish == true && mounted) {
       // Convert session flashcards to SRS flashcards for marketplace
       final srsFlashcards = flashcards
-          .map((card) => srs_model.Flashcard(
-                id: card.id,
-                userId: userId,
-                subjectId: '', // Will be filled by marketplace service
-                documentId: '',
-                deckId: '',
-                front: card.question,
-                back: card.answer,
-                topic: widget.topic,
-                tags: card.tags,
-                difficulty: _mapDifficultyToInt(card.difficulty),
-                createdAt: DateTime.now(),
-                nextReviewDate: DateTime.now().add(const Duration(days: 1)),
-                reviewCount: 0,
-                easeFactor: 2.5,
-                lastRating: srs_model.CardRating.good,
-                interval: 1,
-                repetition: 0,
-                totalReviews: 0,
-                correctReviews: 0,
-                consecutiveCorrect: 0,
-              ))
+          .map(
+            (card) => srs_model.Flashcard(
+              id: card.id,
+              userId: userId,
+              subjectId: '', // Will be filled by marketplace service
+              documentId: '',
+              deckId: '',
+              front: card.question,
+              back: card.answer,
+              topic: widget.topic,
+              tags: card.tags,
+              difficulty: _mapDifficultyToInt(card.difficulty),
+              createdAt: DateTime.now(),
+              nextReviewDate: DateTime.now().add(const Duration(days: 1)),
+              reviewCount: 0,
+              easeFactor: 2.5,
+              lastRating: srs_model.CardRating.good,
+              interval: 1,
+              repetition: 0,
+              totalReviews: 0,
+              correctReviews: 0,
+              consecutiveCorrect: 0,
+            ),
+          )
           .toList();
 
       // Navigate to PublishScreen with pre-filled deck data
@@ -984,8 +1195,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             },
             child: Text(
               'Exit',
-              style: ResponsiveTypography.label1(context)
-                  .copyWith(color: Colors.white),
+              style: ResponsiveTypography.label1(
+                context,
+              ).copyWith(color: Colors.white),
             ),
           ),
         ],
@@ -1005,17 +1217,25 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('• Tap "Show Answer" to reveal the answer',
-                style: ResponsiveTypography.body1(context)),
+            Text(
+              '• Tap "Show Answer" to reveal the answer',
+              style: ResponsiveTypography.body1(context),
+            ),
             const SizedBox(height: 8),
-            Text('• Rate your confidence after seeing the answer',
-                style: ResponsiveTypography.body1(context)),
+            Text(
+              '• Rate your confidence after seeing the answer',
+              style: ResponsiveTypography.body1(context),
+            ),
             const SizedBox(height: 8),
-            Text('• Use Previous/Next to navigate between cards',
-                style: ResponsiveTypography.body1(context)),
+            Text(
+              '• Use Previous/Next to navigate between cards',
+              style: ResponsiveTypography.body1(context),
+            ),
             const SizedBox(height: 8),
-            Text('• Complete the session when you\'re done',
-                style: ResponsiveTypography.body1(context)),
+            Text(
+              '• Complete the session when you\'re done',
+              style: ResponsiveTypography.body1(context),
+            ),
           ],
         ),
         actions: [

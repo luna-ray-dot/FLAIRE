@@ -31,8 +31,23 @@ class DocumentExtractionService {
         throw Exception('File path is null');
       }
 
+      // Use extractFromFile to do the actual extraction
+      return await extractFromFile(File(filePath));
+    } catch (e) {
+      debugPrint('❌ Document extraction error: $e');
+      rethrow;
+    }
+  }
+
+  /// Extract text from a File object
+  Future<DocumentResult> extractFromFile(File file) async {
+    try {
+      final filePath = file.path;
+      final fileName = filePath.split('/').last;
+      final extension = fileName.split('.').last.toLowerCase();
+      final fileSize = await file.length();
+
       // Extract text based on file type
-      final extension = file.extension?.toLowerCase();
       String extractedText;
 
       switch (extension) {
@@ -52,10 +67,10 @@ class DocumentExtractionService {
       }
 
       return DocumentResult(
-        fileName: file.name,
+        fileName: fileName,
         filePath: filePath,
-        fileSize: file.size,
-        fileType: extension ?? 'unknown',
+        fileSize: fileSize,
+        fileType: extension,
         extractedText: extractedText,
         wordCount: _countWords(extractedText),
         characterCount: extractedText.length,
@@ -204,6 +219,9 @@ class DocumentResult {
     }
     return '${(fileSize / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
+
+  /// Alias for extractedText (for convenience)
+  String get text => extractedText;
 
   @override
   String toString() {

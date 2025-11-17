@@ -1,6 +1,5 @@
 // ignore_for_file: duplicate_import
 // Removed unnecessary dart:ui import
-import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
@@ -20,6 +19,8 @@ import 'help_support_screen.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import '../../widgets/journal/floating_journal_button.dart';
+import '../../widgets/gamification/gamification_dashboard.dart';
+import '../../services/flashcard_progression_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -506,160 +507,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildXPSection(user) {
-    final stats = user.statistics ?? {};
-    final totalXP = stats['totalXP'] ?? 0;
-    final currentLevel = _calculateLevel(totalXP);
-    final xpForCurrentLevel = _getXPForLevel(currentLevel);
-    final xpForNextLevel = _getXPForLevel(currentLevel + 1);
-    final currentLevelXP = totalXP - xpForCurrentLevel;
-    final xpNeeded = xpForNextLevel - xpForCurrentLevel;
-    final progress = (currentLevelXP / xpNeeded).clamp(0.0, 1.0);
-
-    return SliverToBoxAdapter(
+    // Use the comprehensive Gamification Dashboard (non-compact mode)
+    return const SliverToBoxAdapter(
       child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: AnimatedCard(
-          child: GlassCard(
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                children: [
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          AppTheme.gradientText(
-                            'Level $currentLevel',
-                            style: ResponsiveTypography.headline2(context),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            '$totalXP XP',
-                            style: ResponsiveTypography.body1(context).copyWith(
-                              color: Colors.white.withValues(alpha: 0.8),
-                            ),
-                          ),
-                        ],
-                      ),
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.primaryGradient,
-                          shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(
-                              color:
-                                  AppTheme.primaryColor.withValues(alpha: 0.4),
-                              blurRadius: 20,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Icon(
-                          Icons.stars,
-                          size: 40,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 20),
-                  Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Level ${currentLevel + 1}',
-                            style:
-                                ResponsiveTypography.caption1(context).copyWith(
-                              color: Colors.white.withValues(alpha: 0.7),
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          Text(
-                            '${xpForNextLevel - totalXP} XP to go',
-                            style:
-                                ResponsiveTypography.caption1(context).copyWith(
-                              color: Colors.white.withValues(alpha: 0.7),
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ClipRRect(
-                        borderRadius: BorderRadius.circular(10),
-                        child: LinearProgressIndicator(
-                          value: progress,
-                          minHeight: 12,
-                          backgroundColor: Colors.white.withValues(alpha: 0.2),
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            AppTheme.accentColor,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Center(
-                        child: Text(
-                          '${(progress * 100).toInt()}% complete',
-                          style:
-                              ResponsiveTypography.caption1(context).copyWith(
-                            color: Colors.white.withValues(alpha: 0.6),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
+        padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        child: GamificationDashboard(isCompact: false),
       ),
     );
   }
 
-  int _calculateLevel(int xp) {
-    // Simple level formula: level = floor(sqrt(XP / 100))
-    return (sqrt(xp / 100)).floor() + 1;
-  }
-
-  int _getXPForLevel(int level) {
-    // XP required to reach a level: XP = 100 * (level - 1)^2
-    return 100 * (level - 1) * (level - 1);
-  }
-
   Widget _buildAchievementsPreview(user) {
-    // Sample achievements - in production, fetch from user's actual achievements
-    final achievements = [
-      {
-        'icon': Icons.emoji_events,
-        'name': 'First Steps',
-        'color': AppTheme.warningColor,
-        'unlocked': true
-      },
-      {
-        'icon': Icons.local_fire_department,
-        'name': '7-Day Streak',
-        'color': Colors.orange,
-        'unlocked': true
-      },
-      {
-        'icon': Icons.school,
-        'name': 'Scholar',
-        'color': AppTheme.primaryColor,
-        'unlocked': true
-      },
-      {
-        'icon': Icons.star,
-        'name': 'Perfect Score',
-        'color': Colors.amber,
-        'unlocked': false
-      },
-    ];
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      return const SliverToBoxAdapter(child: SizedBox.shrink());
+    }
+
+    final progressionService = FlashcardProgressionService();
 
     return SliverToBoxAdapter(
       child: Padding(
@@ -698,29 +563,135 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            AnimatedCard(
-              child: GlassCard(
-                child: Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceAround,
-                    children: achievements.map((achievement) {
-                      return _buildAchievementBadge(
-                        achievement['icon'] as IconData,
-                        achievement['name'] as String,
-                        achievement['color'] as Color,
-                        achievement['unlocked'] as bool,
-                      );
-                    }).toList(),
+            // Achievements Grid from FlashcardProgressionService
+            FutureBuilder<List<Map<String, dynamic>>>(
+              future: progressionService.getRecentAchievements(userId),
+              builder: (context, snapshot) {
+                if (snapshot.connectionState == ConnectionState.waiting) {
+                  return const AnimatedCard(
+                    child: GlassCard(
+                      child: Padding(
+                        padding: EdgeInsets.all(40),
+                        child: Center(
+                          child: CircularProgressIndicator(
+                            valueColor:
+                                AlwaysStoppedAnimation<Color>(Colors.white),
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                final achievements = snapshot.data ?? [];
+                if (achievements.isEmpty) {
+                  return AnimatedCard(
+                    child: GlassCard(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.emoji_events_outlined,
+                                size: 48,
+                                color: Colors.white.withValues(alpha: 0.5),
+                              ),
+                              const SizedBox(height: 12),
+                              Text(
+                                'No achievements yet',
+                                style: ResponsiveTypography.body1(context)
+                                    .copyWith(
+                                  color: Colors.white.withValues(alpha: 0.7),
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                'Start studying to earn achievements!',
+                                style: ResponsiveTypography.caption1(context)
+                                    .copyWith(
+                                  color: Colors.white.withValues(alpha: 0.5),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                }
+
+                // Display achievements in grid (2 columns for compact view)
+                return AnimatedCard(
+                  child: GlassCard(
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: GridView.builder(
+                        shrinkWrap: true,
+                        physics: const NeverScrollableScrollPhysics(),
+                        gridDelegate:
+                            const SliverGridDelegateWithFixedCrossAxisCount(
+                          crossAxisCount: 4,
+                          mainAxisSpacing: 16,
+                          crossAxisSpacing: 16,
+                          childAspectRatio: 0.75,
+                        ),
+                        itemCount:
+                            achievements.length.clamp(0, 4), // Max 4 in preview
+                        itemBuilder: (context, index) {
+                          final achievement = achievements[index];
+                          return _buildAchievementBadge(
+                            _getAchievementIcon(achievement['type'] as String),
+                            achievement['title'] as String,
+                            _getAchievementColor(achievement['type'] as String),
+                            achievement['unlockedAt'] != null,
+                          );
+                        },
+                      ),
+                    ),
                   ),
-                ),
-              ),
+                );
+              },
             ),
             const SizedBox(height: 16),
           ],
         ),
       ),
     );
+  }
+
+  IconData _getAchievementIcon(String type) {
+    switch (type) {
+      case 'first_card':
+        return Icons.play_circle_outline;
+      case 'study_streak':
+        return Icons.local_fire_department;
+      case 'perfect_score':
+        return Icons.star;
+      case 'level_up':
+        return Icons.trending_up;
+      case 'milestone':
+        return Icons.emoji_events;
+      default:
+        return Icons.workspace_premium;
+    }
+  }
+
+  Color _getAchievementColor(String type) {
+    switch (type) {
+      case 'first_card':
+        return AppTheme.primaryColor;
+      case 'study_streak':
+        return Colors.orange;
+      case 'perfect_score':
+        return Colors.amber;
+      case 'level_up':
+        return AppTheme.successColor;
+      case 'milestone':
+        return AppTheme.warningColor;
+      default:
+        return AppTheme.accentColor;
+    }
   }
 
   Widget _buildAchievementBadge(
