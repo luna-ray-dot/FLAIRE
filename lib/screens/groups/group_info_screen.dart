@@ -23,6 +23,7 @@ import 'group_settings_screen.dart';
 import 'group_notification_settings_screen.dart';
 import 'scheduled_messages_screen.dart';
 import 'member_analytics_dashboard_screen.dart';
+import 'transfer_ownership_screen.dart';
 import '../../widgets/report_member_dialog.dart';
 
 /// 🚀 PHASE 1: Group Info Screen - WhatsApp-Level Group Details
@@ -2074,15 +2075,27 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
           ),
           if (isOwner)
             TextButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(context); // Close dialog
-                // Navigate to transfer ownership screen (future feature)
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Transfer ownership feature coming soon'),
-                    backgroundColor: Colors.blue,
+
+                // Navigate to transfer ownership screen
+                final result = await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => TransferOwnershipScreen(
+                      group: widget.group,
+                      currentOwnerId: _currentUserId!,
+                    ),
                   ),
                 );
+
+                // Refresh group info if ownership was transferred
+                if (result == true && mounted) {
+                  setState(() {
+                    // Trigger reload of member data
+                    _loadMembers();
+                  });
+                }
               },
               child: const Text('Transfer Ownership'),
             ),
