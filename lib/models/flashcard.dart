@@ -3,7 +3,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 enum CardRating { again, hard, good, easy }
 
 class Flashcard {
-
   Flashcard({
     required this.id,
     required this.userId,
@@ -27,11 +26,23 @@ class Flashcard {
     required this.correctReviews,
     required this.consecutiveCorrect,
     this.lastReviewedAt,
+    // NEW FIELDS for concept-test flashcards
+    this.type = 'basic',
+    this.concept,
+    this.conceptNotes,
+    this.example,
+    this.question,
+    this.options,
+    this.correctAnswer,
+    this.explanation,
+    this.attempts = 0,
+    this.correctAttempts = 0,
+    this.lastResult,
   });
 
   factory Flashcard.fromFirestore(DocumentSnapshot doc) {
     final Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
-    
+
     return Flashcard(
       id: doc.id,
       userId: data['userId'] ?? '',
@@ -44,15 +55,15 @@ class Flashcard {
       topic: data['topic'] ?? '',
       tags: List<String>.from(data['tags'] ?? []),
       difficulty: data['difficulty'] ?? 1,
-      createdAt: data['createdAt'] != null 
+      createdAt: data['createdAt'] != null
           ? (data['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
-      nextReviewDate: data['nextReviewDate'] != null 
+      nextReviewDate: data['nextReviewDate'] != null
           ? (data['nextReviewDate'] as Timestamp).toDate()
           : DateTime.now(),
       reviewCount: data['reviewCount'] ?? 0,
       easeFactor: (data['easeFactor'] ?? 2.5).toDouble(),
-      lastRating: data['lastRating'] != null 
+      lastRating: data['lastRating'] != null
           ? CardRating.values.firstWhere(
               (e) => e.toString().split('.').last == data['lastRating'],
               orElse: () => CardRating.good,
@@ -63,9 +74,22 @@ class Flashcard {
       totalReviews: data['totalReviews'] ?? 0,
       correctReviews: data['correctReviews'] ?? 0,
       consecutiveCorrect: data['consecutiveCorrect'] ?? 0,
-      lastReviewedAt: data['lastReviewedAt'] != null 
+      lastReviewedAt: data['lastReviewedAt'] != null
           ? (data['lastReviewedAt'] as Timestamp).toDate()
           : null,
+      // NEW FIELDS
+      type: data['type'] ?? 'basic',
+      concept: data['concept'],
+      conceptNotes: data['conceptNotes'],
+      example: data['example'],
+      question: data['question'],
+      options:
+          data['options'] != null ? List<String>.from(data['options']) : null,
+      correctAnswer: data['correctAnswer'],
+      explanation: data['explanation'],
+      attempts: data['attempts'] ?? 0,
+      correctAttempts: data['correctAttempts'] ?? 0,
+      lastResult: data['lastResult'],
     );
   }
 
@@ -83,7 +107,7 @@ class Flashcard {
       topic: data['topic'] ?? '',
       tags: List<String>.from(data['tags'] ?? []),
       difficulty: data['difficulty'] ?? 1,
-      createdAt: data['createdAt'] is Timestamp 
+      createdAt: data['createdAt'] is Timestamp
           ? (data['createdAt'] as Timestamp).toDate()
           : data['createdAt'] is String
               ? DateTime.parse(data['createdAt'])
@@ -95,7 +119,7 @@ class Flashcard {
               : DateTime.now(),
       reviewCount: data['reviewCount'] ?? 0,
       easeFactor: (data['easeFactor'] ?? 2.5).toDouble(),
-      lastRating: data['lastRating'] != null 
+      lastRating: data['lastRating'] != null
           ? CardRating.values.firstWhere(
               (e) => e.toString().split('.').last == data['lastRating'],
               orElse: () => CardRating.good,
@@ -111,6 +135,19 @@ class Flashcard {
           : data['lastReviewedAt'] is String
               ? DateTime.parse(data['lastReviewedAt'])
               : null,
+      // NEW FIELDS
+      type: data['type'] ?? 'basic',
+      concept: data['concept'],
+      conceptNotes: data['conceptNotes'],
+      example: data['example'],
+      question: data['question'],
+      options:
+          data['options'] != null ? List<String>.from(data['options']) : null,
+      correctAnswer: data['correctAnswer'],
+      explanation: data['explanation'],
+      attempts: data['attempts'] ?? 0,
+      correctAttempts: data['correctAttempts'] ?? 0,
+      lastResult: data['lastResult'],
     );
   }
   final String id;
@@ -129,7 +166,7 @@ class Flashcard {
   final int reviewCount;
   final double easeFactor; // SRS algorithm
   final CardRating? lastRating;
-  
+
   // SM-2 Algorithm fields
   final int interval;
   final int repetition;
@@ -137,6 +174,19 @@ class Flashcard {
   final int correctReviews;
   final int consecutiveCorrect;
   final DateTime? lastReviewedAt;
+
+  // NEW FIELDS for concept-test flashcards (LEARN-THEN-TEST model)
+  final String type; // 'basic' or 'concept_test'
+  final String? concept; // Concept name/title
+  final String? conceptNotes; // Detailed explanation for learning
+  final String? example; // Practical example
+  final String? question; // Test question
+  final List<String>? options; // Multiple choice options
+  final int? correctAnswer; // Index of correct option (0-3)
+  final String? explanation; // Explanation of why the answer is correct
+  final int attempts; // Total answer attempts
+  final int correctAttempts; // Number of correct attempts
+  final bool? lastResult; // Last answer result (true=correct, false=incorrect)
 
   Map<String, dynamic> toFirestore() {
     return {
@@ -160,7 +210,20 @@ class Flashcard {
       'totalReviews': totalReviews,
       'correctReviews': correctReviews,
       'consecutiveCorrect': consecutiveCorrect,
-      'lastReviewedAt': lastReviewedAt != null ? Timestamp.fromDate(lastReviewedAt!) : null,
+      'lastReviewedAt':
+          lastReviewedAt != null ? Timestamp.fromDate(lastReviewedAt!) : null,
+      // NEW FIELDS
+      'type': type,
+      'concept': concept,
+      'conceptNotes': conceptNotes,
+      'example': example,
+      'question': question,
+      'options': options,
+      'correctAnswer': correctAnswer,
+      'explanation': explanation,
+      'attempts': attempts,
+      'correctAttempts': correctAttempts,
+      'lastResult': lastResult,
     };
   }
 
@@ -187,6 +250,18 @@ class Flashcard {
     int? correctReviews,
     int? consecutiveCorrect,
     DateTime? lastReviewedAt,
+    // NEW FIELDS
+    String? type,
+    String? concept,
+    String? conceptNotes,
+    String? example,
+    String? question,
+    List<String>? options,
+    int? correctAnswer,
+    String? explanation,
+    int? attempts,
+    int? correctAttempts,
+    bool? lastResult,
   }) {
     return Flashcard(
       id: id ?? this.id,
@@ -211,6 +286,18 @@ class Flashcard {
       correctReviews: correctReviews ?? this.correctReviews,
       consecutiveCorrect: consecutiveCorrect ?? this.consecutiveCorrect,
       lastReviewedAt: lastReviewedAt ?? this.lastReviewedAt,
+      // NEW FIELDS
+      type: type ?? this.type,
+      concept: concept ?? this.concept,
+      conceptNotes: conceptNotes ?? this.conceptNotes,
+      example: example ?? this.example,
+      question: question ?? this.question,
+      options: options ?? this.options,
+      correctAnswer: correctAnswer ?? this.correctAnswer,
+      explanation: explanation ?? this.explanation,
+      attempts: attempts ?? this.attempts,
+      correctAttempts: correctAttempts ?? this.correctAttempts,
+      lastResult: lastResult ?? this.lastResult,
     );
   }
 

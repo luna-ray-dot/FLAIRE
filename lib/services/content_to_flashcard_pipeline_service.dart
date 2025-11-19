@@ -498,7 +498,7 @@ class ContentToFlashcardPipelineService {
             count: 5,
           );
 
-          // Save flashcards to Firestore
+          // Save flashcards to Firestore with NEW CONCEPT-TEST structure
           for (final flashcardData in topicFlashcards) {
             final flashcardRef =
                 _firestore.collection(_flashcardsCollection).doc();
@@ -506,16 +506,40 @@ class ContentToFlashcardPipelineService {
             await flashcardRef.set({
               'userId': userId,
               'subjectId': courseId,
-              'type': 'basic',
-              'front': flashcardData['front'],
-              'back': flashcardData['back'],
-              'explanation': flashcardData['explanation'],
+              'type':
+                  'concept_test', // NEW: Changed from 'basic' to 'concept_test'
+
+              // NEW FIELDS - Learning content (front of card)
+              'concept': flashcardData['concept'] ?? topicTitle,
+              'conceptNotes': flashcardData['conceptNotes'] ?? '',
+              'example': flashcardData['example'] ?? '',
+
+              // NEW FIELDS - Testing content (back of card)
+              'question': flashcardData['question'] ?? '',
+              'options': flashcardData['options'] ?? [],
+              'correctAnswer': flashcardData['correctAnswer'] ?? 0,
+
+              // Keep for backwards compatibility (empty for concept_test type)
+              'front': '', // Not used for concept_test type
+              'back': '', // Not used for concept_test type
+              'explanation': flashcardData['explanation'] ?? '',
+
+              // Metadata
               'difficulty': flashcardData['difficulty'] ?? 'medium',
               'tags': [chapterTitle, topicTitle],
+              'topic': topicTitle,
+
+              // SRS fields
               'nextReviewDate': Timestamp.fromDate(DateTime.now()),
               'repetitions': 0,
               'easeFactor': 2.5,
               'interval': 0,
+
+              // NEW FIELDS - Performance tracking
+              'attempts': 0,
+              'correctAttempts': 0,
+              'lastResult': null,
+
               'createdAt': FieldValue.serverTimestamp(),
             });
 

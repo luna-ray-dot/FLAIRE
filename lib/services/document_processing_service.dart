@@ -491,12 +491,20 @@ class DocumentProcessingService {
 
             for (final card in cards) {
               allFlashcards.add({
-                'front': card['front'],
-                'back': card['back'],
+                'concept': card['concept'] ?? 'Concept',
+                'conceptNotes': card['conceptNotes'] ?? '',
+                'example': card['example'] ?? '',
+                'question': card['question'] ?? '',
+                'options': card['options'] ?? [],
+                'correctAnswer': card['correctAnswer'] ?? 0,
+                'explanation': card['explanation'] ?? '',
+                'front': '', // Keep for backwards compatibility
+                'back': '', // Keep for backwards compatibility
                 'topic': card['tags']?.isNotEmpty == true
                     ? card['tags'][0]
                     : topic['topicName'] ?? 'General',
                 'difficulty': card['difficulty'] ?? 3,
+                'type': 'concept_test',
               });
             }
           }

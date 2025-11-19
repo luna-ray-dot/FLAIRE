@@ -992,7 +992,7 @@ Return ONLY valid JSON (no markdown):
           .join('\n');
 
       final prompt = """
-Create $count educational flashcards for the topic: "$topic"
+Create $count educational flashcards using the LEARN-THEN-TEST format for the topic: "$topic"
 
 ${context != null ? 'Context: $context\n' : ''}
 
@@ -1001,30 +1001,51 @@ $keyPointsFormatted
 
 Difficulty Level: $difficulty
 
-Create flashcards that:
-1. Are clear and concise
-2. Test understanding, not just memorization
-3. Cover the most important concepts
-4. Have comprehensive explanations
-5. Are appropriate for the difficulty level
+CRITICAL FORMAT REQUIREMENTS:
+- FRONT = Concept notes for READING and LEARNING (3-4 sentences minimum)
+- BACK = Practical example + Test question with 4 multiple choice options
 
-Return ONLY valid JSON array (no markdown):
+Create flashcards that:
+1. Have substantial conceptNotes for learning (not just definitions)
+2. Include real-world examples demonstrating the concept
+3. Test APPLICATION and understanding, not just memorization
+4. Have 4 plausible multiple choice options
+5. Provide detailed explanations
+
+Return ONLY valid JSON array (no markdown, no code blocks):
 [
   {
-    "front": "Question or prompt on the front of the flashcard",
-    "back": "Answer or key information on the back",
-    "explanation": "Detailed explanation to help understand the concept",
-    "difficulty": "easy|medium|hard"
+    "concept": "Concept name or title",
+    "conceptNotes": "Detailed explanation for reading and understanding. Should be 3-4 complete sentences that teach the concept thoroughly. Include key terminology, relationships, and why this concept matters.",
+    "example": "Practical real-world example demonstrating the concept in action. Should be 2-3 sentences showing how this concept applies in a concrete scenario.",
+    "question": "Application question that tests understanding and critical thinking. Should require applying the concept to a new situation, not just recalling facts.",
+    "options": [
+      "Option A - plausible but incorrect distractor",
+      "Option B - correct answer that demonstrates understanding",
+      "Option C - plausible but incorrect distractor",
+      "Option D - plausible but incorrect distractor"
+    ],
+    "correctAnswer": 1,
+    "explanation": "Detailed explanation of why option B is correct and why the other options are incorrect. Should reinforce the concept and help learning.",
+    "difficulty": "$difficulty"
   }
 ]
+
+IMPORTANT RULES:
+1. conceptNotes MUST be substantial (minimum 3-4 sentences)
+2. example MUST show the concept in a real-world context
+3. question MUST test application, not just recall
+4. All 4 options MUST be plausible to make students think
+5. correctAnswer is the zero-based index (0, 1, 2, or 3)
+6. explanation MUST explain why the correct answer is right AND why others are wrong
 
 Create exactly $count flashcards.
 """;
 
       final response = await chat(
         prompt,
-        temperature: 0.8, // Higher creativity for varied questions
-        maxTokens: 4096,
+        temperature: 0.7, // Balanced creativity for educational content
+        maxTokens: 8192, // Increased for longer content
       );
 
       final flashcards = json.decode(response) as List<dynamic>;
@@ -1048,7 +1069,7 @@ Create exactly $count flashcards.
   }) async {
     try {
       final prompt = '''
-Analyze the following educational content and create $count flashcards:
+Analyze the following educational content and create $count flashcards using the LEARN-THEN-TEST format:
 
 Title: $title
 
@@ -1057,28 +1078,45 @@ $content
 
 Instructions:
 1. Identify the most important concepts, facts, and relationships
-2. Create flashcards that test understanding
-3. Ensure variety (definitions, applications, comparisons, examples)
-4. Make them clear and educational
+2. Create concept-based flashcards with learning content on front
+3. Include practical examples and application questions
+4. Ensure variety (definitions, applications, comparisons, cause-effect)
 5. Difficulty level: $difficulty
 
-Return ONLY valid JSON array (no markdown):
+Return ONLY valid JSON array (no markdown, no code blocks):
 [
   {
-    "front": "Question or prompt",
-    "back": "Answer or information",
-    "explanation": "Why this answer is correct and additional context",
-    "difficulty": "easy|medium|hard"
+    "concept": "Concept name or title",
+    "conceptNotes": "Detailed explanation for reading and understanding. Minimum 3-4 complete sentences that teach the concept thoroughly.",
+    "example": "Practical real-world example demonstrating the concept. 2-3 sentences showing concrete application.",
+    "question": "Application question testing understanding and critical thinking, not just memorization.",
+    "options": [
+      "Option A - plausible but incorrect",
+      "Option B - correct answer",
+      "Option C - plausible but incorrect",
+      "Option D - plausible but incorrect"
+    ],
+    "correctAnswer": 1,
+    "explanation": "Detailed explanation of why the correct answer is right and why others are wrong.",
+    "difficulty": "$difficulty"
   }
 ]
+
+CRITICAL RULES:
+- conceptNotes must be substantial (3-4+ sentences)
+- example must show real-world application
+- question must test APPLICATION, not memorization
+- All options must be plausible
+- correctAnswer is zero-based index (0-3)
+- explanation must teach, not just confirm
 
 Create exactly $count flashcards covering different aspects of the content.
 ''';
 
       final response = await chat(
         prompt,
-        temperature: 0.8,
-        maxTokens: 4096,
+        temperature: 0.7,
+        maxTokens: 8192, // Increased for longer content
       );
 
       final flashcards = json.decode(response) as List<dynamic>;
