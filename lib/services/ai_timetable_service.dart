@@ -77,11 +77,26 @@ class AITimetableService {
         startDate: startDate,
       );
 
-      // Step 4: Generate daily lessons using Claude
+      // Step 4: Generate timetable ID for linking lessons and flashcards
+      final timetableRef = _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc();
+      final timetableId = timetableRef.id;
+
+      // Extract courseId from first exam (if available)
+      // Note: For multi-course timetables, each lesson will use its subject-specific courseId
+      final primaryCourseId = exams.isNotEmpty ? exams.first.courseId : null;
+
+      // Step 5: Generate daily lessons using Claude with auto-flashcard generation
       final dailyLessons = await _generateDailyLessons(
         studyPlan: studyPlan,
         materials: materials,
         userId: userId,
+        timetableId: timetableId,
+        courseId: primaryCourseId,
+        exams: exams, // Pass exams for subject-specific courseId lookup
       );
 
       // Step 5: Create and save timetable document
@@ -332,15 +347,29 @@ Respond with ONLY the JSON object.''';
     required Map<String, dynamic> studyPlan,
     required Map<String, List<Map<String, dynamic>>> materials,
     required String userId,
+    required String timetableId,
+    String? courseId,
+    List<Exam>? exams,
   }) async {
     final dailyLessons = <Map<String, dynamic>>[];
     final dailySchedule = studyPlan['dailySchedule'] as List<dynamic>? ?? [];
 
     Logger.info('Generating ${dailySchedule.length} daily lessons...');
 
+    // Build subject-to-courseId mapping for multi-course timetables
+    final subjectToCourseId = <String, String>{};
+    if (exams != null) {
+      for (final exam in exams) {
+        if (exam.courseId != null) {
+          subjectToCourseId[exam.subject] = exam.courseId!;
+        }
+      }
+    }
+
     int lessonCount = 0;
     for (final day in dailySchedule) {
       final dayData = day as Map<String, dynamic>;
+      final dayNumber = dayData['dayNumber'] as int;
       final subjects = dayData['subjects'] as List<dynamic>? ?? [];
 
       final lessonsForDay = <Map<String, dynamic>>[];
@@ -364,6 +393,10 @@ Respond with ONLY the JSON object.''';
             difficulty: _determineDifficulty(sessionType),
           );
 
+          // Generate unique lesson ID
+          final lessonId = '${timetableId}_day${dayNumber}_${lessonCount}';
+          lesson['id'] = lessonId;
+
           // Enhance lesson with material references
           lesson['materials'] = (lesson['materials'] as List<dynamic>? ?? [])
               .cast<String>()
@@ -384,6 +417,24 @@ Respond with ONLY the JSON object.''';
           lessonCount++;
 
           Logger.info('Generated lesson $lessonCount: $subject - $topic');
+
+          // AUTO-GENERATE FLASHCARDS FROM LESSON CONTENT
+          // This is the critical integration point that enables seamless automation
+          final lessonCourseId = subjectToCourseId[subject] ?? courseId ?? 'general';
+          
+          // Fire and forget - don't block lesson generation on flashcard creation
+          _autoGenerateFlashcardsForLesson(
+            userId: userId,
+            courseId: lessonCourseId,
+            timetableId: timetableId,
+            dayNumber: dayNumber,
+            lessonId: lessonId,
+            lesson: lesson,
+          ).catchError((error) {
+            Logger.error('Background flashcard generation failed for lesson $lessonId: $error');
+            // Continue without blocking - flashcards are enhancement, not requirement
+          });
+
         } catch (e) {
           Logger.error('Error generating lesson for $subject - $topic: $e');
 
@@ -414,6 +465,7 @@ Respond with ONLY the JSON object.''';
     }
 
     Logger.info('Successfully generated $lessonCount AI lessons');
+    Logger.info('Auto-flashcard generation initiated for all lessons');
     return dailyLessons;
   }
 
@@ -430,6 +482,178 @@ Respond with ONLY the JSON object.''';
         return 'advanced';
       default:
         return 'intermediate';
+    }
+  }
+
+  /// Auto-generate flashcards from lesson content
+  ///
+  /// Creates flashcards from lesson concepts and teaching points,
+  /// linking them to the lesson and timetable day for seamless integration
+  ///
+  /// This enables the complete automation flow:
+  /// Upload Materials → Generate Timetable → Create Lessons → Auto-Generate Flashcards
+  Future<void> _autoGenerateFlashcardsForLesson({
+    required String userId,
+    required String courseId,
+    required String timetableId,
+    required int dayNumber,
+    required String lessonId,
+    required Map<String, dynamic> lesson,
+  }) async {
+    try {
+      // Extract lesson content for flashcard generation
+      final subject = lesson['subject'] as String? ?? 'General';
+      final topic = lesson['topic'] as String? ?? lesson['title'] as String;
+      final difficulty = lesson['difficulty'] as String? ?? 'medium';
+
+      // Build comprehensive content from lesson structure
+      final contentBuilder = StringBuffer();
+      contentBuilder.writeln('Topic: $topic');
+      contentBuilder.writeln();
+
+      // Extract learning objectives
+      final objectives = lesson['learningObjectives'] as List<dynamic>? ?? [];
+      if (objectives.isNotEmpty) {
+        contentBuilder.writeln('Learning Objectives:');
+        for (final obj in objectives) {
+          contentBuilder.writeln('- $obj');
+        }
+        contentBuilder.writeln();
+      }
+
+      // Extract concepts from lesson phases
+      final phases = lesson['phases'] as List<dynamic>? ?? [];
+      for (final phase in phases) {
+        final phaseData = phase as Map<String, dynamic>;
+        final concepts = phaseData['concepts'] as List<dynamic>? ?? [];
+        final teachingPoints = phaseData['teachingPoints'] as List<dynamic>? ?? [];
+
+        // Add concepts
+        if (concepts.isNotEmpty) {
+          contentBuilder.writeln('Key Concepts:');
+          for (final concept in concepts) {
+            if (concept is Map<String, dynamic>) {
+              contentBuilder.writeln('• ${concept['name']}');
+              contentBuilder.writeln('  ${concept['explanation']}');
+              if (concept['example'] != null) {
+                contentBuilder.writeln('  Example: ${concept['example']}');
+              }
+            }
+          }
+          contentBuilder.writeln();
+        }
+
+        // Add teaching points
+        if (teachingPoints.isNotEmpty) {
+          contentBuilder.writeln('Teaching Points:');
+          for (final point in teachingPoints) {
+            contentBuilder.writeln('- $point');
+          }
+          contentBuilder.writeln();
+        }
+      }
+
+      // Extract key takeaways from summary phase
+      final summaryPhase = phases.lastWhere(
+        (p) => (p as Map<String, dynamic>)['name'] == 'Summary',
+        orElse: () => <String, dynamic>{},
+      ) as Map<String, dynamic>;
+      
+      final keyTakeaways = summaryPhase['keyTakeaways'] as List<dynamic>? ?? [];
+      if (keyTakeaways.isNotEmpty) {
+        contentBuilder.writeln('Key Takeaways:');
+        for (final takeaway in keyTakeaways) {
+          contentBuilder.writeln('• $takeaway');
+        }
+      }
+
+      final lessonContent = contentBuilder.toString();
+
+      // Skip if no substantial content
+      if (lessonContent.length < 100) {
+        Logger.info('Skipping flashcard generation - insufficient lesson content');
+        return;
+      }
+
+      // Generate flashcards using Claude
+      Logger.info('Auto-generating flashcards for lesson: $topic...');
+      final flashcards = await _claudeService.generateFlashcardsFromContent(
+        content: lessonContent,
+        title: topic,
+        count: 5, // Generate 5 flashcards per lesson
+        difficulty: difficulty,
+      );
+
+      if (flashcards.isEmpty) {
+        Logger.warning('No flashcards generated for lesson: $topic');
+        return;
+      }
+
+      // Save flashcards to Firestore with proper linking
+      final batch = _firestore.batch();
+      int flashcardCount = 0;
+
+      for (final flashcard in flashcards) {
+        final flashcardRef = _firestore
+            .collection('flashcards')
+            .doc(userId)
+            .collection('cards')
+            .doc();
+
+        batch.set(flashcardRef, {
+          // Core flashcard data (LEARN-THEN-TEST format)
+          'concept': flashcard['concept'],
+          'conceptNotes': flashcard['conceptNotes'],
+          'example': flashcard['example'],
+          'question': flashcard['question'],
+          'options': flashcard['options'],
+          'correctAnswer': flashcard['correctAnswer'],
+          'explanation': flashcard['explanation'],
+          'difficulty': flashcard['difficulty'],
+
+          // Linking metadata - connects to lesson and timetable
+          'courseId': courseId,
+          'subject': subject,
+          'topic': topic,
+          'lessonId': lessonId, // Links to specific lesson
+          'timetableId': timetableId, // Links to timetable
+          'timetableDay': dayNumber, // Links to specific day in timetable
+          'autoGenerated': true, // Marks as system-generated
+          'source': 'lesson_auto_generation', // Tracks generation source
+
+          // Spaced repetition fields (SM-2 algorithm)
+          'easeFactor': 2.5,
+          'interval': 1,
+          'repetitions': 0,
+          'nextReviewDate': Timestamp.fromDate(DateTime.now()),
+          'lastReviewDate': null,
+          'reviewHistory': [],
+
+          // Status tracking
+          'status': 'new',
+          'mastered': false,
+          'timesReviewed': 0,
+          'timesCorrect': 0,
+          'timesIncorrect': 0,
+
+          // Timestamps
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+          'userId': userId,
+        });
+
+        flashcardCount++;
+      }
+
+      // Commit all flashcards in a single batch
+      await batch.commit();
+
+      Logger.info(
+          'Successfully auto-generated $flashcardCount flashcards for lesson: $topic');
+    } catch (e, stackTrace) {
+      Logger.error('Error auto-generating flashcards for lesson: $e');
+      Logger.error('Stack trace: $stackTrace');
+      // Don't rethrow - flashcard generation failure shouldn't break timetable creation
     }
   }
 
