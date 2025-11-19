@@ -346,4 +346,387 @@ class TimetableStudyService {
       };
     }
   }
+
+  /// Mark lesson as completed with performance metrics
+  ///
+  /// Links lesson completion to flashcard performance for comprehensive tracking
+  Future<void> completeLesson({
+    required String userId,
+    required String lessonId,
+    required String timetableId,
+    required int studyTimeMinutes,
+    required double comprehensionScore,
+  }) async {
+    try {
+      Logger.info('Marking lesson $lessonId as completed');
+
+      // Update lesson in timetable
+      final timetableDoc = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .get();
+
+      if (!timetableDoc.exists) {
+        throw Exception('Timetable not found');
+      }
+
+      final timetableData = timetableDoc.data()!;
+      final weeklySchedule =
+          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+
+      // Find and update the specific lesson
+      bool lessonFound = false;
+      for (var i = 0; i < weeklySchedule.length; i++) {
+        final week = weeklySchedule[i] as Map<String, dynamic>;
+        final lessons = List<Map<String, dynamic>>.from(
+            (week['lessons'] as List<dynamic>?)
+                    ?.map((l) => l as Map<String, dynamic>) ??
+                []);
+
+        for (var j = 0; j < lessons.length; j++) {
+          if (lessons[j]['lessonId'] == lessonId) {
+            lessons[j]['completed'] = true;
+            lessons[j]['completedAt'] = Timestamp.now();
+            lessons[j]['studyTimeMinutes'] = studyTimeMinutes;
+            lessons[j]['comprehensionScore'] = comprehensionScore;
+            week['lessons'] = lessons;
+            weeklySchedule[i] = week;
+            lessonFound = true;
+            break;
+          }
+        }
+        if (lessonFound) break;
+      }
+
+      if (!lessonFound) {
+        throw Exception('Lesson $lessonId not found in timetable');
+      }
+
+      // Update timetable with modified schedule
+      await timetableDoc.reference.update({
+        'weeklySchedule': weeklySchedule,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+
+      // Check flashcard performance for this lesson
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('lessonId', isEqualTo: lessonId)
+          .get();
+
+      if (flashcardsSnapshot.docs.isNotEmpty) {
+        int totalAttempts = 0;
+        int totalCorrect = 0;
+
+        for (final doc in flashcardsSnapshot.docs) {
+          final data = doc.data();
+          totalAttempts += (data['attempts'] as num?)?.toInt() ?? 0;
+          totalCorrect += (data['correctAttempts'] as num?)?.toInt() ?? 0;
+        }
+
+        final successRate = totalAttempts > 0
+            ? (totalCorrect / totalAttempts)
+            : comprehensionScore / 5.0;
+
+        // If poor performance (< 70%), schedule review lesson
+        if (successRate < 0.70) {
+          Logger.warning(
+              'Poor performance on lesson $lessonId ($successRate), scheduling review');
+          await _scheduleReviewLesson(
+            userId: userId,
+            timetableId: timetableId,
+            originalLessonId: lessonId,
+            scheduledFor: DateTime.now().add(Duration(days: 2)),
+            reason:
+                'Low success rate: ${(successRate * 100).toStringAsFixed(1)}%',
+          );
+        }
+      }
+
+      // Update overall course progress
+      await _updateCourseProgress(userId, timetableId);
+
+      Logger.info('Lesson $lessonId marked as completed successfully');
+    } catch (e) {
+      Logger.error('Error marking lesson as completed: $e');
+      rethrow;
+    }
+  }
+
+  /// Schedule a review lesson for struggling topics
+  Future<void> _scheduleReviewLesson({
+    required String userId,
+    required String timetableId,
+    required String originalLessonId,
+    required DateTime scheduledFor,
+    required String reason,
+  }) async {
+    try {
+      // Get original lesson details
+      final timetableDoc = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .get();
+
+      if (!timetableDoc.exists) return;
+
+      final timetableData = timetableDoc.data()!;
+      final weeklySchedule =
+          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+
+      // Find original lesson
+      Map<String, dynamic>? originalLesson;
+      for (final week in weeklySchedule) {
+        final weekMap = week as Map<String, dynamic>;
+        final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+        for (final lesson in lessons) {
+          final lessonMap = lesson as Map<String, dynamic>;
+          if (lessonMap['lessonId'] == originalLessonId) {
+            originalLesson = lessonMap;
+            break;
+          }
+        }
+        if (originalLesson != null) break;
+      }
+
+      if (originalLesson == null) return;
+
+      // Create review lesson
+      final reviewLessonId =
+          'review_${DateTime.now().millisecondsSinceEpoch}_$originalLessonId';
+      final scheduledDateStr =
+          '${scheduledFor.year}-${scheduledFor.month.toString().padLeft(2, '0')}-${scheduledFor.day.toString().padLeft(2, '0')}';
+
+      // Find the week for scheduled date
+      final weekIndex = weeklySchedule.indexWhere((week) {
+        final weekMap = week as Map<String, dynamic>;
+        final weekStart = weekMap['weekStart'] as String?;
+        final weekEnd = weekMap['weekEnd'] as String?;
+        if (weekStart == null || weekEnd == null) return false;
+        return scheduledDateStr.compareTo(weekStart) >= 0 &&
+            scheduledDateStr.compareTo(weekEnd) <= 0;
+      });
+
+      if (weekIndex >= 0) {
+        final week = weeklySchedule[weekIndex] as Map<String, dynamic>;
+        final lessons = List<Map<String, dynamic>>.from(
+            (week['lessons'] as List<dynamic>?)
+                    ?.map((l) => l as Map<String, dynamic>) ??
+                []);
+
+        // Add review lesson
+        lessons.add({
+          'lessonId': reviewLessonId,
+          'date': scheduledDateStr,
+          'subject': originalLesson['subject'],
+          'topicTitle': '${originalLesson['topicTitle']} (Review)',
+          'studyMaterials': originalLesson['studyMaterials'],
+          'isReview': true,
+          'originalLessonId': originalLessonId,
+          'reviewReason': reason,
+          'completed': false,
+        });
+
+        week['lessons'] = lessons;
+        weeklySchedule[weekIndex] = week;
+
+        // Update timetable
+        await timetableDoc.reference.update({
+          'weeklySchedule': weeklySchedule,
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+
+        Logger.info(
+            'Review lesson $reviewLessonId scheduled for $scheduledDateStr');
+      }
+    } catch (e) {
+      Logger.error('Error scheduling review lesson: $e');
+    }
+  }
+
+  /// Update overall course progress
+  Future<void> _updateCourseProgress(String userId, String timetableId) async {
+    try {
+      final timetableDoc = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .get();
+
+      if (!timetableDoc.exists) return;
+
+      final timetableData = timetableDoc.data()!;
+      final weeklySchedule =
+          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+
+      int totalLessons = 0;
+      int completedLessons = 0;
+      double totalComprehension = 0.0;
+      int lessonsWithScores = 0;
+
+      for (final week in weeklySchedule) {
+        final weekMap = week as Map<String, dynamic>;
+        final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+
+        for (final lesson in lessons) {
+          final lessonMap = lesson as Map<String, dynamic>;
+          totalLessons++;
+
+          if (lessonMap['completed'] == true) {
+            completedLessons++;
+            final score = (lessonMap['comprehensionScore'] as num?)?.toDouble();
+            if (score != null) {
+              totalComprehension += score;
+              lessonsWithScores++;
+            }
+          }
+        }
+      }
+
+      final progressPercentage =
+          totalLessons > 0 ? (completedLessons / totalLessons * 100) : 0.0;
+      final avgComprehension = lessonsWithScores > 0
+          ? (totalComprehension / lessonsWithScores)
+          : 0.0;
+
+      // Update timetable with progress metrics
+      await timetableDoc.reference.update({
+        'progressPercentage': progressPercentage,
+        'completedLessons': completedLessons,
+        'totalLessons': totalLessons,
+        'avgComprehension': avgComprehension,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info(
+          'Course progress updated: $completedLessons/$totalLessons (${progressPercentage.toStringAsFixed(1)}%)');
+    } catch (e) {
+      Logger.error('Error updating course progress: $e');
+    }
+  }
+
+  /// Get user's progress dashboard
+  ///
+  /// Returns comprehensive progress metrics across all timetables
+  Future<Map<String, dynamic>> getProgressDashboard(String userId) async {
+    try {
+      final timetableSnapshot = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      if (timetableSnapshot.docs.isEmpty) {
+        return {
+          'totalLessons': 0,
+          'completedLessons': 0,
+          'progressPercentage': 0.0,
+          'onSchedule': true,
+          'lessonsAhead': 0,
+          'lessonsBehind': 0,
+          'avgComprehension': 0.0,
+          'weakTopics': <Map<String, dynamic>>[],
+        };
+      }
+
+      int totalLessons = 0;
+      int completedLessons = 0;
+      int shouldBeCompleted = 0;
+      double totalComprehension = 0.0;
+      int lessonsWithScores = 0;
+      final weakTopics = <Map<String, dynamic>>[];
+
+      final today = DateTime.now();
+      final todayStr =
+          '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+      for (final timetableDoc in timetableSnapshot.docs) {
+        final timetableData = timetableDoc.data();
+        final weeklySchedule =
+            timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+
+        for (final week in weeklySchedule) {
+          final weekMap = week as Map<String, dynamic>;
+          final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+
+          for (final lesson in lessons) {
+            final lessonMap = lesson as Map<String, dynamic>;
+            final lessonDate = lessonMap['date'] as String?;
+
+            totalLessons++;
+
+            // Check if lesson should be completed by now
+            if (lessonDate != null && lessonDate.compareTo(todayStr) < 0) {
+              shouldBeCompleted++;
+            }
+
+            if (lessonMap['completed'] == true) {
+              completedLessons++;
+              final score =
+                  (lessonMap['comprehensionScore'] as num?)?.toDouble();
+              if (score != null) {
+                totalComprehension += score;
+                lessonsWithScores++;
+
+                // Track weak topics (comprehension < 3.5 out of 5)
+                if (score < 3.5) {
+                  weakTopics.add({
+                    'topic': lessonMap['topicTitle'],
+                    'subject': lessonMap['subject'],
+                    'comprehensionScore': score,
+                    'lessonId': lessonMap['lessonId'],
+                  });
+                }
+              }
+            }
+          }
+        }
+      }
+
+      final progressPercentage =
+          totalLessons > 0 ? (completedLessons / totalLessons * 100) : 0.0;
+      final onSchedule = completedLessons >= shouldBeCompleted;
+      final lessonsAhead =
+          onSchedule ? (completedLessons - shouldBeCompleted) : 0;
+      final lessonsBehind =
+          !onSchedule ? (shouldBeCompleted - completedLessons) : 0;
+      final avgComprehension = lessonsWithScores > 0
+          ? (totalComprehension / lessonsWithScores)
+          : 0.0;
+
+      // Sort weak topics by comprehension score (lowest first)
+      weakTopics.sort((a, b) => (a['comprehensionScore'] as double)
+          .compareTo(b['comprehensionScore'] as double));
+
+      return {
+        'totalLessons': totalLessons,
+        'completedLessons': completedLessons,
+        'progressPercentage': progressPercentage,
+        'onSchedule': onSchedule,
+        'lessonsAhead': lessonsAhead,
+        'lessonsBehind': lessonsBehind,
+        'avgComprehension': avgComprehension,
+        'weakTopics': weakTopics.take(5).toList(), // Top 5 weak topics
+      };
+    } catch (e) {
+      Logger.error('Error getting progress dashboard: $e');
+      return {
+        'totalLessons': 0,
+        'completedLessons': 0,
+        'progressPercentage': 0.0,
+        'onSchedule': true,
+        'lessonsAhead': 0,
+        'lessonsBehind': 0,
+        'avgComprehension': 0.0,
+        'weakTopics': <Map<String, dynamic>>[],
+      };
+    }
+  }
 }

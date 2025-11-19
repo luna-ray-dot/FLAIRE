@@ -1180,6 +1180,87 @@ Ensure flashcards are well-distributed across all content in the notes.
     }
   }
 
+  /// Generate variation flashcard for failed concept
+  ///
+  /// Creates a NEW flashcard testing the same concept from a different angle
+  /// to prevent memorization and ensure true understanding
+  ///
+  /// Returns a single flashcard with NEW example and question
+  Future<Map<String, dynamic>> generateVariationFlashcard({
+    required String originalConcept,
+    required String originalQuestion,
+    required String userId,
+  }) async {
+    try {
+      final prompt = '''
+You are an expert educational content creator. A student failed to answer this flashcard correctly:
+
+**Original Concept:** $originalConcept
+
+**Original Question:** $originalQuestion
+
+Generate a VARIATION flashcard that:
+1. Tests the SAME underlying concept
+2. Uses a DIFFERENT example/scenario
+3. Asks the question in a DIFFERENT way
+4. Maintains similar difficulty level
+5. Has 4 multiple choice options with one correct answer
+
+The goal is to test true understanding, not memorization of the previous answer.
+
+Return ONLY valid JSON (no markdown):
+{
+  "concept": "Same concept as original",
+  "conceptNotes": "Brief explanation of the concept (2-3 sentences)",
+  "example": "NEW real-world example illustrating the concept",
+  "question": "NEW question testing the same concept differently",
+  "options": ["Option A", "Option B", "Option C", "Option D"],
+  "correctAnswer": 0,
+  "explanation": "Why the correct answer is right and what the concept teaches"
+}
+
+Make the variation creative but educationally sound.
+''';
+
+      final response = await chat(
+        prompt,
+        systemPrompt:
+            'You are an expert at creating educational content that tests true understanding.',
+        temperature: 0.8, // Higher temperature for creative variations
+        maxTokens: 2048,
+      );
+
+      // Parse JSON response
+      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
+      if (jsonMatch == null) {
+        throw Exception('Failed to parse variation flashcard JSON');
+      }
+
+      final jsonStr = jsonMatch.group(0)!;
+      final variationData = json.decode(jsonStr) as Map<String, dynamic>;
+
+      return variationData;
+    } catch (e, stackTrace) {
+      ErrorHandler.handleError(e, stackTrace);
+      // Return fallback variation if AI fails
+      return {
+        'concept': originalConcept,
+        'conceptNotes': 'Review the concept again to strengthen understanding.',
+        'example': 'Consider how this concept applies in different contexts.',
+        'question': 'How would you explain $originalConcept in your own words?',
+        'options': [
+          'I understand it fully and can teach it',
+          'I understand the basics',
+          'I need to review more',
+          'I\'m still confused'
+        ],
+        'correctAnswer': 0,
+        'explanation':
+            'True mastery means being able to explain and apply the concept in various situations.',
+      };
+    }
+  }
+
   /// Dispose of resources
   void dispose() {
     _client.close();

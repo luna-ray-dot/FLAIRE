@@ -1080,4 +1080,389 @@ Return ONLY valid JSON (no markdown):
     ];
     return days[index % 7];
   }
+
+  /// Analyze flashcard performance and adapt timetable dynamically
+  ///
+  /// Adjusts future lessons based on student's mastery levels:
+  /// - Reduces time on mastered topics (>90% success rate)
+  /// - Adds extra review sessions for struggling topics (<60% success rate)
+  /// - Reallocates saved time to weak areas
+  Future<Map<String, dynamic>> adaptTimetableBasedOnPerformance({
+    required String userId,
+    required String timetableId,
+  }) async {
+    try {
+      Logger.info(
+          'Analyzing performance for timetable adaptation: $timetableId');
+
+      // Step 1: Analyze topic-wise flashcard performance
+      final performanceMap = await _analyzeTopicPerformance(userId);
+
+      if (performanceMap.isEmpty) {
+        Logger.warning('No performance data available for adaptation');
+        return {
+          'success': false,
+          'message': 'Insufficient performance data',
+        };
+      }
+
+      // Step 2: Identify adjustments needed
+      final adjustments = <Map<String, dynamic>>[];
+
+      for (final entry in performanceMap.entries) {
+        final topic = entry.key;
+        final perf = entry.value;
+        final successRate = perf['successRate'] as double;
+
+        if (successRate >= 0.90) {
+          // MASTERED: Reduce time allocation
+          adjustments.add({
+            'topic': topic,
+            'action': 'reduce',
+            'reason':
+                'High mastery (${(successRate * 100).toStringAsFixed(1)}%)',
+            'timeSaved': 60, // minutes
+            'priority': 'low',
+          });
+        } else if (successRate < 0.60) {
+          // STRUGGLING: Add extra review sessions
+          adjustments.add({
+            'topic': topic,
+            'action': 'expand',
+            'reason':
+                'Needs improvement (${(successRate * 100).toStringAsFixed(1)}%)',
+            'timeAdded': 120, // minutes
+            'priority': 'high',
+          });
+        }
+      }
+
+      if (adjustments.isEmpty) {
+        Logger.info('No adjustments needed - all topics performing well');
+        return {
+          'success': true,
+          'message': 'Timetable already optimized',
+          'adjustments': [],
+        };
+      }
+
+      // Step 3: Apply adjustments to timetable
+      int lessonsReduced = 0;
+      int lessonsAdded = 0;
+
+      for (final adjustment in adjustments) {
+        if (adjustment['action'] == 'reduce') {
+          final result = await _reduceLessonsForTopic(
+            userId: userId,
+            timetableId: timetableId,
+            topic: adjustment['topic'] as String,
+            timeSaved: adjustment['timeSaved'] as int,
+          );
+          if (result) lessonsReduced++;
+        } else if (adjustment['action'] == 'expand') {
+          final result = await _addReviewSessionsForTopic(
+            userId: userId,
+            timetableId: timetableId,
+            topic: adjustment['topic'] as String,
+            timeAdded: adjustment['timeAdded'] as int,
+          );
+          if (result) lessonsAdded++;
+        }
+      }
+
+      // Step 4: Send notification about changes
+      await _notifyTimetableAdjustment(userId, adjustments);
+
+      Logger.info(
+          'Timetable adapted: $lessonsReduced reduced, $lessonsAdded added');
+
+      return {
+        'success': true,
+        'message': 'Timetable adapted based on performance',
+        'adjustments': adjustments,
+        'lessonsReduced': lessonsReduced,
+        'lessonsAdded': lessonsAdded,
+      };
+    } catch (e) {
+      Logger.error('Error adapting timetable: $e');
+      return {
+        'success': false,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// Analyze performance metrics for each topic from flashcard data
+  Future<Map<String, Map<String, dynamic>>> _analyzeTopicPerformance(
+    String userId,
+  ) async {
+    try {
+      final performanceMap = <String, Map<String, dynamic>>{};
+
+      // Get all flashcards for user
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      if (flashcardsSnapshot.docs.isEmpty) {
+        return performanceMap;
+      }
+
+      // Group flashcards by topic
+      final topicFlashcards = <String, List<Map<String, dynamic>>>{};
+
+      for (final doc in flashcardsSnapshot.docs) {
+        final data = doc.data();
+        final topic = data['topic'] as String? ?? 'Unknown';
+        topicFlashcards.putIfAbsent(topic, () => []).add(data);
+      }
+
+      // Calculate metrics per topic
+      for (final entry in topicFlashcards.entries) {
+        final topic = entry.key;
+        final cards = entry.value;
+
+        if (cards.isEmpty) continue;
+
+        int totalAttempts = 0;
+        int totalCorrect = 0;
+
+        for (final card in cards) {
+          totalAttempts += (card['attempts'] as num?)?.toInt() ?? 0;
+          totalCorrect += (card['correctAttempts'] as num?)?.toInt() ?? 0;
+        }
+
+        final successRate =
+            totalAttempts > 0 ? (totalCorrect / totalAttempts) : 0.0;
+
+        final avgAttempts = totalAttempts / cards.length;
+
+        String masteryLevel;
+        if (successRate >= 0.85) {
+          masteryLevel = 'high';
+        } else if (successRate >= 0.65) {
+          masteryLevel = 'medium';
+        } else {
+          masteryLevel = 'low';
+        }
+
+        performanceMap[topic] = {
+          'successRate': successRate,
+          'averageAttempts': avgAttempts,
+          'masteryLevel': masteryLevel,
+          'cardsStudied': cards.length,
+          'totalAttempts': totalAttempts,
+          'totalCorrect': totalCorrect,
+        };
+      }
+
+      return performanceMap;
+    } catch (e) {
+      Logger.error('Error analyzing topic performance: $e');
+      return {};
+    }
+  }
+
+  /// Reduce lesson time for mastered topics
+  Future<bool> _reduceLessonsForTopic({
+    required String userId,
+    required String timetableId,
+    required String topic,
+    required int timeSaved,
+  }) async {
+    try {
+      final timetableDoc = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .get();
+
+      if (!timetableDoc.exists) return false;
+
+      final timetableData = timetableDoc.data()!;
+      final weeklySchedule = List<Map<String, dynamic>>.from(
+          (timetableData['weeklySchedule'] as List<dynamic>?)
+                  ?.map((w) => w as Map<String, dynamic>) ??
+              []);
+
+      bool modified = false;
+
+      // Find future lessons for this topic and mark some as optional/review
+      for (var i = 0; i < weeklySchedule.length; i++) {
+        final week = weeklySchedule[i];
+        final lessons = List<Map<String, dynamic>>.from(
+            (week['lessons'] as List<dynamic>?)
+                    ?.map((l) => l as Map<String, dynamic>) ??
+                []);
+
+        for (var j = 0; j < lessons.length; j++) {
+          final lesson = lessons[j];
+          final lessonTopic = lesson['topicTitle'] as String?;
+          final lessonDate = lesson['date'] as String?;
+
+          // Only modify future lessons
+          if (lessonTopic != null &&
+              lessonTopic.contains(topic) &&
+              lessonDate != null &&
+              _isFutureDate(lessonDate)) {
+            // Reduce duration or mark as optional
+            lesson['duration'] = ((lesson['duration'] as int?) ?? 90) - 30;
+            lesson['optional'] = true;
+            lesson['adaptedReason'] = 'Mastered - reduced time allocation';
+            lessons[j] = lesson;
+            modified = true;
+            Logger.info('Reduced lesson time for topic: $topic');
+            break; // Only modify first matching lesson
+          }
+        }
+
+        week['lessons'] = lessons;
+        weeklySchedule[i] = week;
+        if (modified) break;
+      }
+
+      if (modified) {
+        await timetableDoc.reference.update({
+          'weeklySchedule': weeklySchedule,
+          'lastUpdated': FieldValue.serverTimestamp(),
+          'adaptedAt': FieldValue.serverTimestamp(),
+        });
+        return true;
+      }
+
+      return false;
+    } catch (e) {
+      Logger.error('Error reducing lessons for topic $topic: $e');
+      return false;
+    }
+  }
+
+  /// Add extra review sessions for struggling topics
+  Future<bool> _addReviewSessionsForTopic({
+    required String userId,
+    required String timetableId,
+    required String topic,
+    required int timeAdded,
+  }) async {
+    try {
+      final timetableDoc = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .get();
+
+      if (!timetableDoc.exists) return false;
+
+      final timetableData = timetableDoc.data()!;
+      final weeklySchedule = List<Map<String, dynamic>>.from(
+          (timetableData['weeklySchedule'] as List<dynamic>?)
+                  ?.map((w) => w as Map<String, dynamic>) ??
+              []);
+
+      // Find the next available slot to add review session
+      final now = DateTime.now();
+      final reviewDate = now.add(Duration(days: 2));
+      final reviewDateStr =
+          '${reviewDate.year}-${reviewDate.month.toString().padLeft(2, '0')}-${reviewDate.day.toString().padLeft(2, '0')}';
+
+      // Find the week containing the review date
+      for (var i = 0; i < weeklySchedule.length; i++) {
+        final week = weeklySchedule[i];
+        final weekStart = week['weekStart'] as String?;
+        final weekEnd = week['weekEnd'] as String?;
+
+        if (weekStart != null &&
+            weekEnd != null &&
+            reviewDateStr.compareTo(weekStart) >= 0 &&
+            reviewDateStr.compareTo(weekEnd) <= 0) {
+          // Add review lesson to this week
+          final lessons = List<Map<String, dynamic>>.from(
+              (week['lessons'] as List<dynamic>?)
+                      ?.map((l) => l as Map<String, dynamic>) ??
+                  []);
+
+          final reviewLessonId =
+              'review_${DateTime.now().millisecondsSinceEpoch}_$topic';
+
+          lessons.add({
+            'lessonId': reviewLessonId,
+            'date': reviewDateStr,
+            'subject': topic,
+            'topicTitle': '$topic (Extra Review)',
+            'duration': timeAdded,
+            'sessionType': 'intensive_review',
+            'isReview': true,
+            'adaptedReason': 'Added for performance improvement',
+            'completed': false,
+            'studyMaterials': {
+              'content':
+                  'Intensive review session focusing on weak areas in $topic',
+              'focus': 'weak_spots',
+            },
+          });
+
+          week['lessons'] = lessons;
+          weeklySchedule[i] = week;
+
+          await timetableDoc.reference.update({
+            'weeklySchedule': weeklySchedule,
+            'lastUpdated': FieldValue.serverTimestamp(),
+            'adaptedAt': FieldValue.serverTimestamp(),
+          });
+
+          Logger.info(
+              'Added review session for topic $topic on $reviewDateStr');
+          return true;
+        }
+      }
+
+      return false;
+    } catch (e) {
+      Logger.error('Error adding review sessions for topic $topic: $e');
+      return false;
+    }
+  }
+
+  /// Send notification about timetable adjustments
+  Future<void> _notifyTimetableAdjustment(
+    String userId,
+    List<Map<String, dynamic>> adjustments,
+  ) async {
+    try {
+      final notificationRef = _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('notifications')
+          .doc();
+
+      await notificationRef.set({
+        'type': 'timetable_adapted',
+        'title': 'Your Study Plan Has Been Optimized! 🎯',
+        'message':
+            'Based on your flashcard performance, we\'ve adjusted your timetable to focus on areas that need more attention.',
+        'adjustments': adjustments,
+        'createdAt': FieldValue.serverTimestamp(),
+        'read': false,
+      });
+
+      Logger.info('Sent timetable adjustment notification to user $userId');
+    } catch (e) {
+      Logger.error('Error sending notification: $e');
+    }
+  }
+
+  /// Check if a date string is in the future
+  bool _isFutureDate(String dateStr) {
+    try {
+      final date = DateTime.parse(dateStr);
+      final now = DateTime.now();
+      final today = DateTime(now.year, now.month, now.day);
+      return date.isAfter(today);
+    } catch (e) {
+      return false;
+    }
+  }
 }
