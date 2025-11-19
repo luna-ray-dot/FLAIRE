@@ -158,13 +158,13 @@ class StudySessionService {
         'updatedAt': FieldValue.serverTimestamp(),
       };
 
-      if (lessonId != null ||
-          topic != null ||
+      if (topic != null ||
           completionPercentage != null ||
           timeSpentMinutes != null ||
           lastPosition != null) {
-        final lessonProgress = <String, dynamic>{};
-        if (lessonId != null) lessonProgress['lessonId'] = lessonId;
+        final lessonProgress = <String, dynamic>{
+          'lessonId': lessonId, // Always set lessonId
+        };
         if (topic != null) lessonProgress['topic'] = topic;
         if (completionPercentage != null) {
           lessonProgress['completionPercentage'] = completionPercentage;

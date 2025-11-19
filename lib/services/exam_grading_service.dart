@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart as pw';
+// import 'package:pdf/pdf.dart';
+// import 'package:pdf/widgets.dart as pw';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
 import 'code_execution_service.dart';
@@ -930,6 +930,7 @@ class ExamGradingService {
   }
 
   /// Generate PDF report
+  /// TODO: Uncomment when pdf package is available
   Future<void> _generatePDFReport({
     required String userId,
     required String submissionId,
@@ -937,6 +938,15 @@ class ExamGradingService {
     required Map<String, dynamic> submissionData,
   }) async {
     try {
+      Logger.info('PDF report generation skipped (pdf package not available)');
+
+      // Mark as generated (placeholder)
+      await _firestore.collection('exam_submissions').doc(submissionId).update({
+        'pdfReportGenerated': false,
+        'pdfGenerationNote': 'PDF package not available',
+      });
+
+      /* COMMENTED OUT UNTIL PDF PACKAGE IS ADDED
       final pdf = pw.Document();
 
       pdf.addPage(
@@ -1014,10 +1024,11 @@ class ExamGradingService {
         'pdfReportGenerated': true,
         'pdfSize': pdfBytes.length,
       });
+      */
 
-      Logger.info('PDF report generated for submission $submissionId');
+      Logger.info('PDF report placeholder saved for submission $submissionId');
     } catch (e) {
-      Logger.error('Error generating PDF report: $e');
+      Logger.error('Error in PDF report placeholder: $e');
     }
   }
 
