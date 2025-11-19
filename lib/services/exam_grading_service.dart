@@ -1,9 +1,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:pdf/pdf.dart';
-import 'package:pdf/widgets.dart' as pw;
+import 'package:pdf/widgets.dart as pw';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
 import 'code_execution_service.dart';
+import 'exam_feedback_service.dart';
 
 /// Service for grading exams and generating result reports
 ///
@@ -12,18 +13,22 @@ import 'code_execution_service.dart';
 /// - Cheating detection and penalties
 /// - PDF report generation
 /// - Results distribution
+/// - Exam feedback loop (triggers adaptive learning)
 class ExamGradingService {
   final FirebaseFirestore _firestore;
   final ClaudeService _claudeService;
   final CodeExecutionService _codeExecutionService;
+  final ExamFeedbackService? _feedbackService;
 
   ExamGradingService({
     FirebaseFirestore? firestore,
     required ClaudeService claudeService,
     CodeExecutionService? codeExecutionService,
+    ExamFeedbackService? feedbackService,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _claudeService = claudeService,
-        _codeExecutionService = codeExecutionService ?? CodeExecutionService();
+        _codeExecutionService = codeExecutionService ?? CodeExecutionService(),
+        _feedbackService = feedbackService;
 
   /// Submit exam and grade it
   Future<Map<String, dynamic>> submitAndGradeExam({
@@ -115,6 +120,24 @@ class ExamGradingService {
         examData: examData,
         submissionData: submissionData,
       );
+
+      // Step 8: TRIGGER EXAM FEEDBACK LOOP (Adaptive Learning)
+      // This closes the learning loop: Study → Exam → Analyze → Adapt
+      if (_feedbackService != null) {
+        // Fire-and-forget: Don't block exam submission on feedback processing
+        _feedbackService!
+            .processExamFeedback(
+          userId: userId,
+          submissionId: submissionId,
+        )
+            .catchError((error) {
+          Logger.error('Background exam feedback processing failed: $error');
+          // Continue without blocking - feedback is enhancement
+          return <String, dynamic>{'success': false, 'error': error.toString()};
+        });
+
+        Logger.info('Exam feedback processing initiated in background');
+      }
 
       Logger.info(
         'Exam graded: $percentage% ($earnedPoints/$totalPoints points)',
