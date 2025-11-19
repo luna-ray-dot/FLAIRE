@@ -104,7 +104,7 @@ class AutoExamSchedulerService {
         for (final topic in unit.topics) {
           totalTopics++;
           topicsList.add(topic.title);
-          // Topic model doesn't have subtopics, estimate from keyPoints
+          // Topic model doesn't have subtopics - using keyPoints count as estimate
           totalSubtopics += topic.keyPoints.length;
         }
       }
@@ -183,6 +183,8 @@ Generate the complete exam schedule now:''';
     try {
       final response = await _claudeService.chat(
         prompt,
+        systemPrompt:
+            'You are an expert educational AI assistant specializing in curriculum planning and exam scheduling.',
         temperature: 0.3, // Lower temperature for consistent scheduling
         maxTokens: 4096,
       );

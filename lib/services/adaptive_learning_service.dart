@@ -1200,11 +1200,11 @@ Output JSON:
       // For now, log the plan
       final totalTopics = course.chapters.fold<int>(
         0,
-        (total, chapter) =>
-            total +
+        (chapterSum, chapter) =>
+            chapterSum +
             chapter.units.fold<int>(
               0,
-              (unitTotal, unit) => unitTotal + unit.topics.length,
+              (unitSum, unit) => unitSum + unit.topics.length,
             ),
       );
 
