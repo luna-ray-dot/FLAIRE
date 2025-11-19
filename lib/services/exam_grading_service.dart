@@ -5,6 +5,7 @@ import '../utils/logger.dart';
 import 'ai/claude_service.dart';
 import 'code_execution_service.dart';
 import 'exam_feedback_service.dart';
+import 'study_session_service.dart';
 
 /// Service for grading exams and generating result reports
 ///
@@ -14,21 +15,26 @@ import 'exam_feedback_service.dart';
 /// - PDF report generation
 /// - Results distribution
 /// - Exam feedback loop (triggers adaptive learning)
+/// - Session continuity tracking
 class ExamGradingService {
   final FirebaseFirestore _firestore;
   final ClaudeService _claudeService;
   final CodeExecutionService _codeExecutionService;
   final ExamFeedbackService? _feedbackService;
+  final StudySessionService _sessionService;
 
   ExamGradingService({
     FirebaseFirestore? firestore,
     required ClaudeService claudeService,
     CodeExecutionService? codeExecutionService,
     ExamFeedbackService? feedbackService,
+    StudySessionService? sessionService,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _claudeService = claudeService,
         _codeExecutionService = codeExecutionService ?? CodeExecutionService(),
-        _feedbackService = feedbackService;
+        _feedbackService = feedbackService,
+        _sessionService =
+            sessionService ?? StudySessionService(firestore: firestore);
 
   /// Submit exam and grade it
   Future<Map<String, dynamic>> submitAndGradeExam({
@@ -39,6 +45,24 @@ class ExamGradingService {
   }) async {
     try {
       Logger.info('Grading exam $examId for user $userId');
+
+      // Get exam data first to extract courseId
+      final examDoc = await _firestore.collection('exams').doc(examId).get();
+      if (!examDoc.exists) {
+        throw Exception('Exam not found');
+      }
+
+      final examData = examDoc.data()!;
+      final courseId = examData['courseId'] as String? ??
+          examData['subject'] as String? ??
+          '';
+
+      // Start or get unified study session for exam
+      final unifiedSessionId = await _sessionService.startSession(
+        userId: userId,
+        courseId: courseId,
+        examId: examId,
+      );
 
       // Step 1: Check for cheating
       final cheatingDetected = suspiciousActivities.length >= 3;
@@ -51,14 +75,16 @@ class ExamGradingService {
         );
       }
 
-      // Step 2: Get exam questions
-      final examDoc = await _firestore.collection('exams').doc(examId).get();
-      if (!examDoc.exists) {
-        throw Exception('Exam not found');
-      }
-
-      final examData = examDoc.data()!;
+      // Step 2: Get exam questions (already loaded above)
       final questions = examData['questions'] as List<dynamic>;
+
+      // Track exam progress in session
+      await _sessionService.updateExamProgress(
+        sessionId: unifiedSessionId,
+        examId: examId,
+        totalQuestions: questions.length,
+        answeredQuestions: answers.length,
+      );
 
       // Step 3: Grade each question
       final gradingResults = <Map<String, dynamic>>[];

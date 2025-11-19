@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
 import 'spaced_repetition_service.dart';
+import 'study_session_service.dart';
 
 /// Service to manage study sessions based on generated timetables
 ///
@@ -10,15 +11,19 @@ class TimetableStudyService {
   final FirebaseFirestore _firestore;
   final ClaudeService _claudeService;
   final SpacedRepetitionService _spacedRepetition;
+  final StudySessionService _sessionService;
 
   TimetableStudyService({
     FirebaseFirestore? firestore,
     required ClaudeService claudeService,
     SpacedRepetitionService? spacedRepetition,
+    StudySessionService? sessionService,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _claudeService = claudeService,
         _spacedRepetition =
-            spacedRepetition ?? SpacedRepetitionService(firestore: firestore);
+            spacedRepetition ?? SpacedRepetitionService(firestore: firestore),
+        _sessionService =
+            sessionService ?? StudySessionService(firestore: firestore);
 
   /// Get today's lessons from active timetable
   Future<List<Map<String, dynamic>>> getTodaysLessons(String userId) async {
@@ -85,10 +90,18 @@ class TimetableStudyService {
   }) async {
     try {
       final lessonId = lesson['lessonId'] as String;
+      final courseId = lesson['courseId'] as String? ?? '';
       final sessionId =
           'session_${DateTime.now().millisecondsSinceEpoch}_$lessonId';
 
-      // Create session document
+      // Start unified study session tracking
+      final unifiedSessionId = await _sessionService.startSession(
+        userId: userId,
+        courseId: courseId,
+        lessonId: lessonId,
+      );
+
+      // Create legacy session document (for backwards compatibility)
       await _firestore
           .collection('users')
           .doc(userId)
@@ -96,6 +109,7 @@ class TimetableStudyService {
           .doc(sessionId)
           .set({
         'sessionId': sessionId,
+        'unifiedSessionId': unifiedSessionId, // Link to unified session
         'lessonId': lessonId,
         'subject': lesson['subject'],
         'topic': lesson['topicTitle'],
@@ -106,10 +120,12 @@ class TimetableStudyService {
         'focusDuration': lesson['duration'] ?? 60,
       });
 
-      Logger.info('Started study session: $sessionId');
+      Logger.info(
+          'Started study session: $sessionId (unified: $unifiedSessionId)');
 
       return {
         'sessionId': sessionId,
+        'unifiedSessionId': unifiedSessionId,
         'lesson': lesson,
         'questions': lesson['questions'] ?? [],
       };
@@ -221,6 +237,7 @@ class TimetableStudyService {
       final sessionData = sessionDoc.data()!;
       final answers = sessionData['answers'] as Map<String, dynamic>? ?? {};
       final lessonId = sessionData['lessonId'] as String;
+      final unifiedSessionId = sessionData['unifiedSessionId'] as String?;
 
       // Calculate average quality
       final qualities = answers.values
@@ -230,6 +247,23 @@ class TimetableStudyService {
       final avgQuality = qualities.isEmpty
           ? 0
           : (qualities.reduce((a, b) => a + b) / qualities.length).round();
+
+      // Calculate study time
+      final startTime = (sessionData['startTime'] as Timestamp?)?.toDate();
+      final endTime = DateTime.now();
+      final studyTimeMinutes =
+          startTime != null ? endTime.difference(startTime).inMinutes : 0;
+
+      // Update unified session with lesson progress
+      if (unifiedSessionId != null) {
+        await _sessionService.updateLessonProgress(
+          sessionId: unifiedSessionId,
+          lessonId: lessonId,
+          topic: sessionData['topic'] as String?,
+          completionPercentage: 100,
+          timeSpentMinutes: studyTimeMinutes,
+        );
+      }
 
       // Update session as complete
       await sessionDoc.reference.update({
@@ -280,6 +314,7 @@ class TimetableStudyService {
         'nextReview': nextReview,
         'mastery': mastery,
         'weakSpot': avgQuality < 3,
+        'unifiedSessionId': unifiedSessionId,
       };
     } catch (e) {
       Logger.error('Error completing session: $e');

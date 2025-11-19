@@ -14,6 +14,7 @@ library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/spaced_repetition_service.dart';
+import '../services/study_session_service.dart';
 import '../utils/logger.dart';
 import 'dart:async';
 
@@ -280,6 +281,7 @@ class FlashcardQueueService {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final SpacedRepetitionService _spacedRepetition = SpacedRepetitionService();
+  final StudySessionService _sessionService = StudySessionService();
 
   /// Collection names
   static const String _queueCollection = 'daily_flashcard_queue';
@@ -526,12 +528,53 @@ class FlashcardQueueService {
 
       final queueItem = FlashcardQueueItem.fromFirestore(queueItemDoc);
 
+      // Get or create unified study session
+      final activeSession = await _sessionService.getActiveSession(userId);
+      String? unifiedSessionId;
+
+      if (activeSession == null) {
+        // Start new session for flashcards
+        unifiedSessionId = await _sessionService.startSession(
+          userId: userId,
+          courseId: queueItem.courseId ?? queueItem.subjectId,
+          queueId: queueItem.id,
+        );
+      } else {
+        unifiedSessionId = activeSession['sessionId'] as String?;
+      }
+
+      // Update unified session with flashcard progress
+      if (unifiedSessionId != null) {
+        final currentQueue = await getCurrentQueue(userId);
+        final totalCards = currentQueue.length;
+        final completedCards = currentQueue
+            .where((item) => item.lockStatus == FlashcardLockStatus.answered)
+            .length;
+        final correctCards = currentQueue
+            .where((item) =>
+                item.lockStatus == FlashcardLockStatus.answered &&
+                item.wasCorrect == true)
+            .length;
+
+        await _sessionService.updateFlashcardProgress(
+          sessionId: unifiedSessionId,
+          queueId: queueItem.id,
+          totalCards: totalCards,
+          completedCards: completedCards + 1, // +1 for current card
+          currentCardIndex: queueItem.position,
+          correctAnswers: correctCards + (isCorrect ? 1 : 0),
+          incorrectAnswers:
+              (completedCards + 1) - (correctCards + (isCorrect ? 1 : 0)),
+        );
+      }
+
       // Update queue item
       await _firestore.collection(_queueCollection).doc(queueItemId).update({
         'lockStatus': FlashcardLockStatus.answered.name,
         'answeredAt': FieldValue.serverTimestamp(),
         'wasCorrect': isCorrect,
         'attemptCount': queueItem.attemptCount + 1,
+        'unifiedSessionId': unifiedSessionId, // Link to unified session
       });
 
       // Update session statistics
