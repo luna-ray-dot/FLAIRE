@@ -104,7 +104,8 @@ class AutoExamSchedulerService {
         for (final topic in unit.topics) {
           totalTopics++;
           topicsList.add(topic.title);
-          totalSubtopics += topic.subtopics.length;
+          // Topic model doesn't have subtopics, estimate from keyPoints
+          totalSubtopics += topic.keyPoints.length;
         }
       }
     }
@@ -180,7 +181,7 @@ You are an expert educational planner. Generate an optimal exam schedule for thi
 Generate the complete exam schedule now:''';
 
     try {
-      final response = await _claudeService.sendMessage(
+      final response = await _claudeService.chat(
         prompt,
         temperature: 0.3, // Lower temperature for consistent scheduling
         maxTokens: 4096,

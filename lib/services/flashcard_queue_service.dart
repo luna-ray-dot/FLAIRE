@@ -41,6 +41,14 @@ class FlashcardQueueItem {
   final Map<String, dynamic>? flashcardData;
   final DateTime queuedAt;
 
+  // NEW: Timetable integration fields
+  final String? lessonId; // Link to timetable lesson
+  final String? courseId; // Course ID (same as subjectId but explicit)
+  final DateTime? lessonDate; // When lesson was scheduled
+  final String? topicTitle; // Topic from lesson
+  final int
+      priority; // Priority level (100=yesterday incomplete, 80=due, 50=new)
+
   FlashcardQueueItem({
     required this.id,
     required this.flashcardId,
@@ -55,6 +63,11 @@ class FlashcardQueueItem {
     this.attemptCount = 0,
     this.flashcardData,
     required this.queuedAt,
+    this.lessonId,
+    this.courseId,
+    this.lessonDate,
+    this.topicTitle,
+    this.priority = 50,
   });
 
   Map<String, dynamic> toMap() {
@@ -72,6 +85,11 @@ class FlashcardQueueItem {
       'attemptCount': attemptCount,
       'flashcardData': flashcardData,
       'queuedAt': Timestamp.fromDate(queuedAt),
+      'lessonId': lessonId,
+      'courseId': courseId,
+      'lessonDate': lessonDate != null ? Timestamp.fromDate(lessonDate!) : null,
+      'topicTitle': topicTitle,
+      'priority': priority,
       'createdAt': FieldValue.serverTimestamp(),
     };
   }
@@ -99,6 +117,13 @@ class FlashcardQueueItem {
       attemptCount: data['attemptCount'] as int? ?? 0,
       flashcardData: data['flashcardData'] as Map<String, dynamic>?,
       queuedAt: (data['queuedAt'] as Timestamp).toDate(),
+      lessonId: data['lessonId'] as String?,
+      courseId: data['courseId'] as String?,
+      lessonDate: data['lessonDate'] != null
+          ? (data['lessonDate'] as Timestamp).toDate()
+          : null,
+      topicTitle: data['topicTitle'] as String?,
+      priority: data['priority'] as int? ?? 50,
     );
   }
 
@@ -123,6 +148,11 @@ class FlashcardQueueItem {
       attemptCount: attemptCount ?? this.attemptCount,
       flashcardData: flashcardData,
       queuedAt: queuedAt,
+      lessonId: lessonId,
+      courseId: courseId,
+      lessonDate: lessonDate,
+      topicTitle: topicTitle,
+      priority: priority,
     );
   }
 }
@@ -142,6 +172,13 @@ class DailyQueueSession {
   final DateTime startedAt;
   final DateTime? completedAt;
 
+  // NEW: Course and lesson tracking
+  final String? courseId; // Which course this session is for
+  final String? courseName; // Course title
+  final String? lessonId; // Which lesson this relates to
+  final String? lessonTopic; // Topic being studied
+  final Map<String, int>? performanceByTopic; // Track performance per topic
+
   DailyQueueSession({
     required this.id,
     required this.userId,
@@ -155,6 +192,11 @@ class DailyQueueSession {
     this.isCompleted = false,
     required this.startedAt,
     this.completedAt,
+    this.courseId,
+    this.courseName,
+    this.lessonId,
+    this.lessonTopic,
+    this.performanceByTopic,
   });
 
   Map<String, dynamic> toMap() {
@@ -172,6 +214,11 @@ class DailyQueueSession {
       'startedAt': Timestamp.fromDate(startedAt),
       'completedAt':
           completedAt != null ? Timestamp.fromDate(completedAt!) : null,
+      if (courseId != null) 'courseId': courseId,
+      if (courseName != null) 'courseName': courseName,
+      if (lessonId != null) 'lessonId': lessonId,
+      if (lessonTopic != null) 'lessonTopic': lessonTopic,
+      if (performanceByTopic != null) 'performanceByTopic': performanceByTopic,
       'createdAt': FieldValue.serverTimestamp(),
     };
   }
@@ -193,6 +240,13 @@ class DailyQueueSession {
       startedAt: (data['startedAt'] as Timestamp).toDate(),
       completedAt: data['completedAt'] != null
           ? (data['completedAt'] as Timestamp).toDate()
+          : null,
+      courseId: data['courseId'] as String?,
+      courseName: data['courseName'] as String?,
+      lessonId: data['lessonId'] as String?,
+      lessonTopic: data['lessonTopic'] as String?,
+      performanceByTopic: data['performanceByTopic'] != null
+          ? Map<String, int>.from(data['performanceByTopic'])
           : null,
     );
   }
@@ -226,6 +280,7 @@ class FlashcardQueueService {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final SpacedRepetitionService _spacedRepetition = SpacedRepetitionService();
+
   /// Collection names
   static const String _queueCollection = 'daily_flashcard_queue';
   static const String _sessionsCollection = 'daily_queue_sessions';
@@ -725,5 +780,296 @@ class FlashcardQueueService {
       isCompleted: true,
       completedAt: DateTime.now(),
     );
+  }
+
+  // ==================== NEW: TIMETABLE-AWARE METHODS ====================
+
+  /// Get flashcards for a specific lesson
+  Future<List<Map<String, dynamic>>> _getFlashcardsForLesson({
+    required String userId,
+    required String lessonId,
+  }) async {
+    try {
+      final flashcardsQuery = await _firestore
+          .collection(_flashcardsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('lessonId', isEqualTo: lessonId)
+          .get();
+
+      return flashcardsQuery.docs.map((doc) {
+        return {
+          'id': doc.id,
+          'data': doc.data(),
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Failed to get flashcards for lesson: $e');
+      return [];
+    }
+  }
+
+  /// Get incomplete flashcards from yesterday for a specific course
+  Future<List<Map<String, dynamic>>> _getIncompleteFlashcardsFromYesterday({
+    required String userId,
+    required String courseId,
+  }) async {
+    try {
+      final yesterday = DateTime.now().subtract(const Duration(days: 1));
+      final yesterdayStr =
+          '${yesterday.year}-${yesterday.month.toString().padLeft(2, '0')}-${yesterday.day.toString().padLeft(2, '0')}';
+
+      final flashcardsQuery = await _firestore
+          .collection(_flashcardsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: courseId)
+          .where('lastResult', isEqualTo: false)
+          .get();
+
+      // Filter by timetableDay if available
+      final yesterdayCards = flashcardsQuery.docs.where((doc) {
+        final data = doc.data();
+        final timetableDay = data['timetableDay'] as String?;
+        return timetableDay == yesterdayStr ||
+            timetableDay == null; // Include cards without date
+      }).toList();
+
+      return yesterdayCards.map((doc) {
+        return {
+          'id': doc.id,
+          'data': doc.data(),
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Failed to get yesterday\'s incomplete flashcards: $e');
+      return [];
+    }
+  }
+
+  /// Get due flashcards for a specific course
+  Future<List<Map<String, dynamic>>> _getDueCardsForCourse({
+    required String userId,
+    required String courseId,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final flashcardsQuery = await _firestore
+          .collection(_flashcardsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: courseId)
+          .where('nextReviewDate', isLessThanOrEqualTo: Timestamp.fromDate(now))
+          .orderBy('nextReviewDate')
+          .limit(10) // Max 10 due cards per course
+          .get();
+
+      return flashcardsQuery.docs.map((doc) {
+        return {
+          'id': doc.id,
+          'data': doc.data(),
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Failed to get due cards for course: $e');
+      return [];
+    }
+  }
+
+  /// Generate timetable-aware queue per course (MULTI-COURSE SUPPORT)
+  ///
+  /// This replaces the old generateTodaysQueue with timetable integration
+  Future<Map<String, DailyQueueSession>> generateTodaysQueuePerCourse(
+      String userId) async {
+    try {
+      Logger.info(
+          'Generating timetable-aware queue per course for user $userId');
+
+      final today = DateTime.now();
+      final sessionsByCourse = <String, DailyQueueSession>{};
+
+      // Get today's lessons from TimetableStudyService
+      // NOTE: This requires TimetableStudyService to be accessible
+      // For now, we'll get lessons directly from Firestore
+      final todaysLessons = await _getTodaysLessonsFromFirestore(userId);
+
+      if (todaysLessons.isEmpty) {
+        Logger.info('No lessons scheduled for today');
+        return sessionsByCourse;
+      }
+
+      // Generate queue for each lesson/course
+      for (final lesson in todaysLessons) {
+        final courseId =
+            lesson['courseId'] as String? ?? lesson['subject'] as String;
+        final lessonId =
+            lesson['lessonId'] as String? ?? lesson['id'] as String;
+        final courseName =
+            lesson['courseName'] as String? ?? lesson['subject'] as String;
+        final topicTitle = lesson['topicTitle'] as String? ??
+            lesson['topic'] as String? ??
+            'Study Session';
+
+        // Priority 1: Yesterday's incomplete (100)
+        final yesterdayIncomplete = await _getIncompleteFlashcardsFromYesterday(
+          userId: userId,
+          courseId: courseId,
+        );
+
+        // Priority 2: Due reviews (80)
+        final dueCards = await _getDueCardsForCourse(
+          userId: userId,
+          courseId: courseId,
+        );
+
+        // Priority 3: Today's lesson flashcards (50)
+        final lessonCards = await _getFlashcardsForLesson(
+          userId: userId,
+          lessonId: lessonId,
+        );
+
+        // Combine with priority ordering
+        final allFlashcards = <Map<String, dynamic>>[];
+        allFlashcards.addAll(yesterdayIncomplete.map((c) => {
+              ...c,
+              'priority': 100,
+              'source': 'yesterday_incomplete',
+            }));
+        allFlashcards.addAll(dueCards.map((c) => {
+              ...c,
+              'priority': 80,
+              'source': 'due_review',
+            }));
+        allFlashcards.addAll(lessonCards.map((c) => {
+              ...c,
+              'priority': 50,
+              'source': 'lesson',
+            }));
+
+        if (allFlashcards.isEmpty) {
+          Logger.info('No flashcards for course $courseId, skipping');
+          continue;
+        }
+
+        // Sort by priority (highest first)
+        allFlashcards.sort(
+            (a, b) => (b['priority'] as int).compareTo(a['priority'] as int));
+
+        // Create queue items
+        final queueItems = <FlashcardQueueItem>[];
+        final flashcardIds = <String>[];
+
+        for (int i = 0; i < allFlashcards.length; i++) {
+          final flashcard = allFlashcards[i];
+          final flashcardData = flashcard['data'] as Map<String, dynamic>;
+
+          final queueItem = FlashcardQueueItem(
+            id: '${userId}_${today.millisecondsSinceEpoch}_${flashcard['id']}_$i',
+            flashcardId: flashcard['id'] as String,
+            userId: userId,
+            subjectId: courseId,
+            subjectTitle: courseName,
+            position: i,
+            lockStatus: i == 0
+                ? FlashcardLockStatus.unlocked
+                : FlashcardLockStatus.locked,
+            unlockedAt: i == 0 ? DateTime.now() : null,
+            flashcardData: flashcardData,
+            queuedAt: DateTime.now(),
+            lessonId: lessonId,
+            courseId: courseId,
+            lessonDate: today,
+            topicTitle: topicTitle,
+            priority: flashcard['priority'] as int,
+          );
+
+          // Save to Firestore
+          await _firestore
+              .collection(_queueCollection)
+              .doc(queueItem.id)
+              .set(queueItem.toMap());
+
+          queueItems.add(queueItem);
+          flashcardIds.add(flashcard['id'] as String);
+        }
+
+        // Create session for this course
+        final session = DailyQueueSession(
+          id: '${userId}_${today.millisecondsSinceEpoch}_$courseId',
+          userId: userId,
+          date: today,
+          flashcardIds: flashcardIds,
+          totalFlashcards: flashcardIds.length,
+          startedAt: DateTime.now(),
+          courseId: courseId,
+          courseName: courseName,
+          lessonId: lessonId,
+          lessonTopic: topicTitle,
+        );
+
+        // Save session
+        await _firestore
+            .collection(_sessionsCollection)
+            .doc(session.id)
+            .set(session.toMap());
+
+        sessionsByCourse[courseId] = session;
+
+        Logger.info(
+            'Generated queue for course $courseName: ${flashcardIds.length} cards');
+      }
+
+      return sessionsByCourse;
+    } catch (e, stackTrace) {
+      Logger.error(
+          'Failed to generate timetable-aware queue', null, e, stackTrace);
+      return {};
+    }
+  }
+
+  /// Get today's lessons from Firestore (helper method)
+  Future<List<Map<String, dynamic>>> _getTodaysLessonsFromFirestore(
+      String userId) async {
+    try {
+      final today = DateTime.now();
+      final todayStr =
+          '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+      // Try to get from AI-generated timetables
+      final timetableSnapshot = await _firestore
+          .collection(_timetablesCollection)
+          .doc(userId)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .limit(1)
+          .get();
+
+      if (timetableSnapshot.docs.isEmpty) {
+        return [];
+      }
+
+      final timetableData = timetableSnapshot.docs.first.data();
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
+
+      // Find today's lessons
+      final todaysLessons = <Map<String, dynamic>>[];
+      for (final lesson in dailyLessons) {
+        final lessonMap = lesson as Map<String, dynamic>;
+        final lessonDate = lessonMap['date'] as String?;
+
+        if (lessonDate == todayStr) {
+          todaysLessons.add({
+            ...lessonMap,
+            'courseId': lessonMap['subject'] ?? lessonMap['courseId'],
+            'courseName': lessonMap['subject'] ?? 'Study Session',
+            'lessonId': lessonMap['lessonId'] ?? lessonMap['id'],
+            'topicTitle': lessonMap['topicTitle'] ?? lessonMap['topic'],
+          });
+        }
+      }
+
+      return todaysLessons;
+    } catch (e) {
+      Logger.error('Failed to get today\'s lessons from Firestore: $e');
+      return [];
+    }
   }
 }
