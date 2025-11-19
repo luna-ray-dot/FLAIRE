@@ -291,15 +291,22 @@ class FlashcardQueueService {
 
   /// Generate today's flashcard queue for a user
   ///
+  /// ENHANCED with timetable awareness - Priority ordering:
+  /// 1. Yesterday's incomplete flashcards (MUST complete before new content)
+  /// 2. Due review cards (spaced repetition maintenance)
+  /// 3. Today's lesson flashcards (aligned with timetable)
+  ///
   /// Algorithm:
-  /// 1. Get today's timetable entries
-  /// 2. For each subject, get flashcards due for review (spaced repetition)
-  /// 3. Sort by: priority (overdue > due today > upcoming) and difficulty
-  /// 4. Create queue with first card unlocked, rest locked
-  /// 5. Save to Firestore
+  /// 1. Get today's timetable lesson(s)
+  /// 2. Get yesterday's incomplete lesson flashcards (PRIORITY #1)
+  /// 3. Get due review cards (PRIORITY #2)
+  /// 4. Get flashcards for today's lessons (PRIORITY #3)
+  /// 5. Sort by priority and create queue
+  /// 6. First card unlocked, rest locked
+  /// 7. Save to Firestore
   Future<DailyQueueSession> generateTodaysQueue(String userId) async {
     try {
-      Logger.info('Generating today\'s flashcard queue for user $userId');
+      Logger.info('Generating timetable-aware queue for user $userId');
 
       final today = DateTime.now();
       final todayStart = DateTime(today.year, today.month, today.day);
@@ -320,61 +327,103 @@ class FlashcardQueueService {
         return DailyQueueSession.fromFirestore(existingSessionQuery.docs.first);
       }
 
-      // Get today's timetable entries
-      final timetablesQuery = await _firestore
-          .collection(_timetablesCollection)
-          .where('userId', isEqualTo: userId)
-          .where('isActive', isEqualTo: true)
-          .where('dayOfWeek', isEqualTo: _getDayOfWeek(today))
-          .get();
+      // STAGE 1: Get today's lessons from timetable
+      final todaysLessons = await _getTodaysLessonsFromFirestore(userId);
 
-      if (timetablesQuery.docs.isEmpty) {
-        Logger.info('No timetables found for today');
+      if (todaysLessons.isEmpty) {
+        Logger.info('No lessons scheduled for today');
         return _createEmptySession(userId, today);
       }
 
-      // Collect all flashcards from all subjects scheduled for today
+      // Collect all flashcards with proper prioritization
       final allFlashcards = <Map<String, dynamic>>[];
 
-      for (final timetableDoc in timetablesQuery.docs) {
-        final timetableData = timetableDoc.data();
-        final subjectId = timetableData['subjectId'] as String;
-        final subjectTitle =
-            timetableData['subjectTitle'] as String? ?? 'Study Session';
+      for (final lesson in todaysLessons) {
+        final courseId =
+            lesson['courseId'] as String? ?? lesson['subject'] as String;
+        final lessonId =
+            lesson['lessonId'] as String? ?? lesson['id'] as String;
+        final courseName =
+            lesson['courseName'] as String? ?? lesson['subject'] as String;
+        final topicTitle = lesson['topicTitle'] as String? ??
+            lesson['topic'] as String? ??
+            'Study Session';
 
-        // Get flashcards due for review
-        final flashcardsQuery = await _firestore
-            .collection(_flashcardsCollection)
-            .where('userId', isEqualTo: userId)
-            .where('subjectId', isEqualTo: subjectId)
-            .where('nextReviewDate',
-                isLessThanOrEqualTo: Timestamp.fromDate(todayEnd))
-            .orderBy('nextReviewDate', descending: false)
-            .limit(10) // Max 10 flashcards per subject per day
-            .get();
+        // PRIORITY 1: Yesterday's incomplete flashcards (100)
+        // These MUST be completed before moving to new content
+        final yesterdayIncomplete = await _getIncompleteFlashcardsFromYesterday(
+          userId: userId,
+          courseId: courseId,
+        );
 
-        for (final flashcardDoc in flashcardsQuery.docs) {
-          final flashcardData = flashcardDoc.data();
+        for (final flashcard in yesterdayIncomplete) {
           allFlashcards.add({
-            'id': flashcardDoc.id,
-            'subjectId': subjectId,
-            'subjectTitle': subjectTitle,
-            'data': flashcardData,
-            'nextReviewDate':
-                (flashcardData['nextReviewDate'] as Timestamp).toDate(),
-            'priority': _calculatePriority(flashcardData, todayEnd),
+            'id': flashcard['id'],
+            'subjectId': courseId,
+            'subjectTitle': courseName,
+            'data': flashcard['data'],
+            'priority': 100, // HIGHEST PRIORITY
+            'source': 'yesterday_incomplete',
+            'lessonId': lessonId,
+            'topicTitle': topicTitle,
           });
+        }
+
+        // PRIORITY 2: Due review cards (80)
+        // Spaced repetition maintenance
+        final dueCards = await _getDueCardsForCourse(
+          userId: userId,
+          courseId: courseId,
+        );
+
+        for (final flashcard in dueCards) {
+          // Skip if already in yesterday's incomplete
+          if (!allFlashcards.any((f) => f['id'] == flashcard['id'])) {
+            allFlashcards.add({
+              'id': flashcard['id'],
+              'subjectId': courseId,
+              'subjectTitle': courseName,
+              'data': flashcard['data'],
+              'priority': 80, // HIGH PRIORITY
+              'source': 'due_review',
+              'lessonId': lessonId,
+              'topicTitle': topicTitle,
+            });
+          }
+        }
+
+        // PRIORITY 3: Today's lesson flashcards (50)
+        // New content from today's timetable
+        final lessonFlashcards = await _getFlashcardsForLesson(
+          userId: userId,
+          lessonId: lessonId,
+        );
+
+        for (final flashcard in lessonFlashcards) {
+          // Skip if already in queue (due reviews or incomplete)
+          if (!allFlashcards.any((f) => f['id'] == flashcard['id'])) {
+            allFlashcards.add({
+              'id': flashcard['id'],
+              'subjectId': courseId,
+              'subjectTitle': courseName,
+              'data': flashcard['data'],
+              'priority': 50, // MEDIUM PRIORITY
+              'source': 'todays_lesson',
+              'lessonId': lessonId,
+              'topicTitle': topicTitle,
+            });
+          }
         }
       }
 
       if (allFlashcards.isEmpty) {
-        Logger.info('No flashcards due for review today');
+        Logger.info('No flashcards available for today');
         return _createEmptySession(userId, today);
       }
 
-      // Sort flashcards by priority and difficulty
+      // Sort by priority (highest first), then by difficulty (easier first)
       allFlashcards.sort((a, b) {
-        // First sort by priority (overdue first)
+        // First sort by priority (higher = more important)
         final priorityComparison =
             (b['priority'] as int).compareTo(a['priority'] as int);
         if (priorityComparison != 0) return priorityComparison;
@@ -392,6 +441,7 @@ class FlashcardQueueService {
       for (int i = 0; i < allFlashcards.length; i++) {
         final flashcard = allFlashcards[i];
         final isFirst = i == 0;
+        final flashcardData = flashcard['data'] as Map<String, dynamic>;
 
         final queueItem = FlashcardQueueItem(
           id: '${userId}_${today.millisecondsSinceEpoch}_$i',
@@ -404,8 +454,12 @@ class FlashcardQueueService {
               ? FlashcardLockStatus.unlocked
               : FlashcardLockStatus.locked,
           unlockedAt: isFirst ? DateTime.now() : null,
-          flashcardData: flashcard['data'] as Map<String, dynamic>,
+          flashcardData: flashcardData,
           queuedAt: DateTime.now(),
+          lessonId: flashcard['lessonId'] as String?,
+          courseId: flashcard['subjectId'] as String,
+          topicTitle: flashcard['topicTitle'] as String?,
+          priority: flashcard['priority'] as int,
         );
 
         // Save queue item to Firestore
@@ -434,8 +488,18 @@ class FlashcardQueueService {
           .doc(session.id)
           .set(session.toMap());
 
+      // Log priority breakdown
+      final yesterdayCount =
+          allFlashcards.where((f) => f['priority'] == 100).length;
+      final dueCount = allFlashcards.where((f) => f['priority'] == 80).length;
+      final lessonCount =
+          allFlashcards.where((f) => f['priority'] == 50).length;
+
       Logger.info(
-          'Successfully generated queue with ${queueItems.length} flashcards');
+          'Successfully generated timetable-aware queue: ${queueItems.length} total');
+      Logger.info('  - Yesterday incomplete: $yesterdayCount (Priority 100)');
+      Logger.info('  - Due reviews: $dueCount (Priority 80)');
+      Logger.info('  - Today\'s lesson: $lessonCount (Priority 50)');
 
       return session;
     } catch (e, stackTrace) {
