@@ -23,6 +23,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/flashcard.dart' as srs_model;
 import '../marketplace/publish_screen.dart';
 import '../../services/flashcard_queue_service.dart';
+import '../../widgets/study/lesson_progress_widgets.dart';
 
 /// Flashcard Session Screen for studying with flashcards
 class FlashcardSessionScreen extends StatefulWidget {
@@ -209,6 +210,8 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
+                        // Lesson progress indicator
+                        const LessonProgressIndicator(),
                         _buildSessionHeader(
                           total: studyProvider.currentFlashcards.length,
                         ),
@@ -350,9 +353,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                                 '+$_xpGained XP',
                                 style: ResponsiveTypography.headline2(context)
                                     .copyWith(
-                                      color: Colors.white,
-                                      fontWeight: FontWeight.bold,
-                                    ),
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ],
                           ),
@@ -652,9 +655,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                           trailing: Text(
                             (b['updatedAt'] is Timestamp)
                                 ? (b['updatedAt'] as Timestamp)
-                                      .toDate()
-                                      .toLocal()
-                                      .toString()
+                                    .toDate()
+                                    .toLocal()
+                                    .toString()
                                 : '',
                             style: ResponsiveTypography.label2(context),
                           ),

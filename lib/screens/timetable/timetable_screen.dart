@@ -13,6 +13,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import 'ai_timetable_generation_screen.dart';
+import '../../widgets/timetable/adaptation_widgets.dart';
 
 class TimetableScreen extends StatefulWidget {
   const TimetableScreen({super.key});
@@ -353,44 +354,13 @@ class _TimetableScreenState extends State<TimetableScreen>
                                     ),
                               ),
                             ),
-                            // "Adapted" badge if AI modified this event
+                            // "Adapted" badge with tooltip if AI modified this event
                             if (event['wasAdapted'] == true ||
                                 event['isAdapted'] == true) ...[
                               const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: 6, vertical: 2),
-                                decoration: BoxDecoration(
-                                  gradient: const LinearGradient(
-                                    colors: [
-                                      Color(0xFF3F51B5),
-                                      Color(0xFF009688)
-                                    ],
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                  ),
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    Icon(
-                                      Icons.auto_awesome,
-                                      size: 10,
-                                      color: context.onPrimaryColor,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Text(
-                                      'Adapted',
-                                      style: TextStyle(
-                                        color: context.onPrimaryColor,
-                                        fontSize: 9,
-                                        fontWeight: FontWeight.w600,
-                                        letterSpacing: 0.5,
-                                      ),
-                                    ),
-                                  ],
-                                ),
+                              AdaptationIndicator(
+                                reason: event['adaptationReason'] ??
+                                    'AI optimized your schedule',
                               ),
                             ],
                           ],
