@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/study_provider.dart';
+import '../../providers/lesson_progress_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/universal/universal_flashcard_deck.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -101,6 +102,11 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
     // Load queue progress
     _loadQueueProgress();
+
+    // Initialize lesson progress tracking
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _initializeLessonProgress();
+    });
   }
 
   @override
@@ -236,6 +242,13 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                                         ? flashcard.hints.first
                                         : null),
                                     'difficulty': flashcard.difficulty,
+                                    // Recycling metadata (if available)
+                                    'timesReused':
+                                        0, // Would come from Firestore
+                                    'isVariation':
+                                        false, // Would come from Firestore
+                                    'variationNumber':
+                                        1, // Would come from Firestore
                                   },
                                 )
                                 .toList(),
@@ -840,15 +853,87 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     );
   }
 
+  /// Initialize lesson progress tracking
+  void _initializeLessonProgress() {
+    final studyProvider = context.read<StudyProvider>();
+    final progressProvider = context.read<LessonProgressProvider>();
+
+    if (studyProvider.currentFlashcards.isEmpty) return;
+
+    // Start tracking with session ID as lesson ID
+    progressProvider.startLesson(
+      lessonId: widget.sessionId,
+      totalFlashcards: studyProvider.currentFlashcards.length,
+    );
+  }
+
+  /// Update progress after answering a flashcard
+  void _updateLessonProgress(String rating) {
+    final progressProvider = context.read<LessonProgressProvider>();
+
+    // Consider 'easy' and 'good' as correct, others as incorrect
+    final isCorrect = rating == 'easy' || rating == 'good';
+
+    progressProvider.updateProgress(isCorrect: isCorrect);
+  }
+
+  /// Complete lesson and show celebration dialog if eligible
+  Future<void> _completeLessonIfEligible() async {
+    final progressProvider = context.read<LessonProgressProvider>();
+    final authProvider = context.read<AuthProvider>();
+
+    if (!progressProvider.canCompleteLesson) return;
+
+    final userId = authProvider.user?.id;
+    if (userId == null) return;
+
+    // Complete the lesson
+    final result = await progressProvider.completeLesson(
+      userId: userId,
+      timetableId: 'default', // You may want to pass actual timetable ID
+      studyTimeMinutes: 30, // Calculate actual time or pass from session
+    );
+
+    if (result.isSuccess && mounted) {
+      // Show completion dialog
+      _showCompletionDialog(result.data!);
+    }
+  }
+
+  /// Show lesson completion celebration dialog
+  void _showCompletionDialog(dynamic completionResult) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => LessonCompletionDialog(
+        comprehensionScore: completionResult.comprehensionScore,
+        flashcardsCompleted: completionResult.flashcardsCompleted,
+        flashcardAccuracy: completionResult.flashcardAccuracy,
+        onContinue: () {
+          Navigator.of(context).pop();
+          context.read<LessonProgressProvider>().clearCompletionResult();
+        },
+      ),
+    );
+  }
+
   void _submitRating(String rating, {required String flashcardId}) {
     setState(() {
       _ratings[flashcardId] = rating;
     });
 
+    // Update lesson progress
+    _updateLessonProgress(rating);
+
     // If correct answer, show XP gain animation
     if (rating == 'easy' || rating == 'good') {
       _showXpGainAnimation(10);
     }
+
+    // Check if lesson can be completed
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _completeLessonIfEligible();
+    });
   }
 
   /// Load today's queue progress

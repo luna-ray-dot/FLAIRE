@@ -422,6 +422,10 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
                 isFlipped: isFlipped,
                 mode: widget.mode,
                 allowFlip: widget.allowFlip,
+                // Recycling metadata
+                timesReused: currentQuestionData['timesReused'] as int?,
+                isVariation: currentQuestionData['isVariation'] as bool?,
+                variationNumber: currentQuestionData['variationNumber'] as int?,
               ),
             ),
           ),

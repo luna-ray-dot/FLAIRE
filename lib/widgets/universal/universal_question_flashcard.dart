@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/vs2015.dart'; // VS Code dark theme
+import '../study/lesson_progress_widgets.dart';
 
 class UniversalQuestionFlashcard extends StatefulWidget {
   const UniversalQuestionFlashcard({
@@ -38,6 +39,10 @@ class UniversalQuestionFlashcard extends StatefulWidget {
     // Matching question fields
     this.matchingPairs,
     this.matchingOptions,
+    // Recycling metadata
+    this.timesReused,
+    this.isVariation,
+    this.variationNumber,
   });
   final String question;
   final List<String> options;
@@ -75,6 +80,11 @@ class UniversalQuestionFlashcard extends StatefulWidget {
   // Matching question fields
   final Map<String, String>? matchingPairs;
   final List<String>? matchingOptions;
+
+  // Recycling metadata
+  final int? timesReused;
+  final bool? isVariation;
+  final int? variationNumber;
 
   @override
   State<UniversalQuestionFlashcard> createState() =>
@@ -225,6 +235,16 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             _buildProgressIndicator(),
             if (widget.timeRemaining != null) _buildTimer(),
             _buildModeIndicator(),
+            // Recycling badge (if applicable)
+            if (widget.timesReused != null && widget.timesReused! > 0 ||
+                widget.isVariation == true)
+              FlashcardRecyclingBadge(
+                flashcard: {
+                  'timesReused': widget.timesReused ?? 0,
+                  'isVariation': widget.isVariation ?? false,
+                  'variationNumber': widget.variationNumber ?? 1,
+                },
+              ),
           ],
         ),
       ),
