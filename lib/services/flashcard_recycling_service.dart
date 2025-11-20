@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'ai/claude_service.dart';
 
 /// Flashcard Recycling Service - Smart Flashcard Reuse & Variation
 ///
@@ -12,10 +13,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// (multiple perspectives on difficult concepts).
 class FlashcardRecyclingService {
   final FirebaseFirestore _firestore;
+  final ClaudeService _claudeService;
 
   FlashcardRecyclingService({
     FirebaseFirestore? firestore,
-  }) : _firestore = firestore ?? FirebaseFirestore.instance;
+    ClaudeService? claudeService,
+  })  : _firestore = firestore ?? FirebaseFirestore.instance,
+        _claudeService = claudeService ?? ClaudeService();
 
   /// Find existing flashcards that can be reused for a lesson
   ///
@@ -145,9 +149,15 @@ class FlashcardRecyclingService {
 
       final variationNumber = variationsQuery.docs.length + 1;
 
-      // In a real implementation, you'd call Claude API here to generate
-      // a new question/example for the same concept.
-      // For now, we'll create a placeholder structure.
+      // Generate AI-powered variation using Claude
+      print(
+          'Calling Claude to generate variation #$variationNumber for concept: ${originalFlashcardData['concept']}');
+
+      final variationData = await _claudeService.generateVariationFlashcard(
+        originalConcept: originalFlashcardData['concept'] ?? '',
+        originalQuestion: originalFlashcardData['question'] ?? '',
+        userId: userId,
+      );
 
       final variationRef = _firestore.collection('flashcards').doc();
 
@@ -155,18 +165,15 @@ class FlashcardRecyclingService {
         'userId': userId,
         'type': 'concept_test',
         'lessonId': originalFlashcardData['lessonId'],
-        'concept': originalFlashcardData['concept'],
-        'conceptNotes': originalFlashcardData['conceptNotes'],
 
-        // These would be AI-generated variations in production:
-        'question':
-            '${originalFlashcardData['question']} (Variation $variationNumber)',
-        'example':
-            '${originalFlashcardData['example']} (Alternative example $variationNumber)',
-        'options': originalFlashcardData['options'], // Would be regenerated
-        'correctAnswer': originalFlashcardData['correctAnswer'],
-        'explanation':
-            '${originalFlashcardData['explanation']} (From different perspective)',
+        // AI-generated variation content
+        'concept': variationData['concept'],
+        'conceptNotes': variationData['conceptNotes'],
+        'question': variationData['question'],
+        'example': variationData['example'],
+        'options': variationData['options'],
+        'correctAnswer': variationData['correctAnswer'],
+        'explanation': variationData['explanation'],
 
         // Variation metadata
         'originalFlashcardId': originalFlashcardId,
@@ -396,25 +403,145 @@ class FlashcardRecyclingService {
     required String userId,
     required String concept,
   }) async {
-    // Simple exact match for now
-    // In production, you'd use:
-    // - Embeddings similarity (vector search)
-    // - Fuzzy matching
-    // - Stemming/lemmatization
+    // Multi-tier search strategy for maximum recall:
+    // 1. Exact match (fastest)
+    // 2. Normalized fuzzy match (case-insensitive, trimmed)
+    // 3. Word-level similarity (partial matching)
 
-    final query = await _firestore
+    final conceptLower = concept.toLowerCase().trim();
+
+    // Step 1: Try exact match first
+    final exactQuery = await _firestore
         .collection('flashcards')
         .where('userId', isEqualTo: userId)
         .where('concept', isEqualTo: concept)
         .where('isVariation', isEqualTo: false) // Only original flashcards
         .get();
 
-    return query.docs
-        .map((doc) => {
-              'id': doc.id,
-              ...doc.data(),
-            })
-        .toList();
+    if (exactQuery.docs.isNotEmpty) {
+      return exactQuery.docs
+          .map((doc) => {
+                'id': doc.id,
+                ...doc.data(),
+              })
+          .toList();
+    }
+
+    // Step 2: Fuzzy matching - get all user's flashcards and score them
+    print(
+        'No exact match found for "$concept", trying fuzzy similarity search...');
+
+    final allFlashcardsQuery = await _firestore
+        .collection('flashcards')
+        .where('userId', isEqualTo: userId)
+        .where('isVariation', isEqualTo: false)
+        .get();
+
+    final similarFlashcards = <Map<String, dynamic>>[];
+
+    for (final doc in allFlashcardsQuery.docs) {
+      final data = doc.data();
+      final cardConcept = (data['concept'] as String?)?.toLowerCase().trim();
+
+      if (cardConcept == null || cardConcept.isEmpty) continue;
+
+      // Calculate similarity score
+      final similarity = _calculateConceptSimilarity(conceptLower, cardConcept);
+
+      // Threshold: 70% similarity or higher
+      if (similarity >= 0.7) {
+        print(
+            '  Found similar concept: "$cardConcept" (similarity: ${(similarity * 100).toStringAsFixed(1)}%)');
+        similarFlashcards.add({
+          'id': doc.id,
+          ...data,
+          '_similarityScore': similarity,
+        });
+      }
+    }
+
+    // Sort by similarity score (highest first)
+    similarFlashcards.sort((a, b) => (b['_similarityScore'] as double)
+        .compareTo(a['_similarityScore'] as double));
+
+    return similarFlashcards;
+  }
+
+  /// Calculate similarity between two concepts
+  ///
+  /// Uses multiple strategies:
+  /// - Exact match: 1.0
+  /// - Levenshtein distance (edit distance)
+  /// - Word overlap (Jaccard similarity)
+  /// - Substring matching
+  double _calculateConceptSimilarity(String concept1, String concept2) {
+    if (concept1 == concept2) return 1.0;
+
+    // Normalize
+    final c1 = concept1.toLowerCase().trim();
+    final c2 = concept2.toLowerCase().trim();
+
+    // Word-level similarity (Jaccard index)
+    final words1 = c1.split(RegExp(r'\s+'));
+    final words2 = c2.split(RegExp(r'\s+'));
+
+    final set1 = words1.toSet();
+    final set2 = words2.toSet();
+
+    final intersection = set1.intersection(set2).length;
+    final union = set1.union(set2).length;
+
+    final jaccardSimilarity = union > 0 ? intersection / union : 0.0;
+
+    // Levenshtein distance (normalized)
+    final editDistance = _levenshteinDistance(c1, c2);
+    final maxLength = c1.length > c2.length ? c1.length : c2.length;
+    final levenshteinSimilarity =
+        maxLength > 0 ? 1.0 - (editDistance / maxLength) : 0.0;
+
+    // Substring matching
+    final substringScore = c1.contains(c2) || c2.contains(c1) ? 0.5 : 0.0;
+
+    // Weighted average (favor word overlap for concepts)
+    return (jaccardSimilarity * 0.5) +
+        (levenshteinSimilarity * 0.3) +
+        (substringScore * 0.2);
+  }
+
+  /// Calculate Levenshtein distance (edit distance) between two strings
+  int _levenshteinDistance(String s1, String s2) {
+    if (s1 == s2) return 0;
+    if (s1.isEmpty) return s2.length;
+    if (s2.isEmpty) return s1.length;
+
+    final len1 = s1.length;
+    final len2 = s2.length;
+
+    // Create distance matrix
+    final d = List.generate(len1 + 1, (i) => List<int>.filled(len2 + 1, 0));
+
+    // Initialize first row and column
+    for (int i = 0; i <= len1; i++) {
+      d[i][0] = i;
+    }
+    for (int j = 0; j <= len2; j++) {
+      d[0][j] = j;
+    }
+
+    // Calculate distances
+    for (int i = 1; i <= len1; i++) {
+      for (int j = 1; j <= len2; j++) {
+        final cost = s1[i - 1] == s2[j - 1] ? 0 : 1;
+
+        d[i][j] = [
+          d[i - 1][j] + 1, // deletion
+          d[i][j - 1] + 1, // insertion
+          d[i - 1][j - 1] + cost, // substitution
+        ].reduce((a, b) => a < b ? a : b);
+      }
+    }
+
+    return d[len1][len2];
   }
 
   /// Select best flashcard from multiple options
