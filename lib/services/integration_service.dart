@@ -1377,6 +1377,287 @@ class IntegrationService {
     }
   }
 
+  /// Generate detailed analytics for a completed exam submission
+  Future<Result<Map<String, dynamic>>> generateExamAnalytics({
+    required String submissionId,
+  }) async {
+    try {
+      // Get the submission data
+      final submissionDoc = await _firestore
+          .collection('exam_submissions')
+          .doc(submissionId)
+          .get();
+
+      if (!submissionDoc.exists) {
+        return Result.error('Submission not found');
+      }
+
+      final submissionData = submissionDoc.data()!;
+      final userId = submissionData['userId'];
+      final examId = submissionData['examId'];
+      final answers = submissionData['answers'] as Map<String, dynamic>?;
+      final gradingResults = submissionData['gradingResults'] as List<dynamic>?;
+
+      if (gradingResults == null || answers == null) {
+        return Result.error('Grading data not available');
+      }
+
+      // 1. Topic Performance Analysis
+      final topicScores = <String, Map<String, dynamic>>{};
+      for (final result in gradingResults) {
+        final resultMap = result as Map<String, dynamic>;
+        final topic = resultMap['topic'] ?? 'General';
+        final pointsEarned =
+            (resultMap['pointsEarned'] as num?)?.toDouble() ?? 0.0;
+        final pointsPossible =
+            (resultMap['pointsPossible'] as num?)?.toDouble() ?? 0.0;
+
+        if (!topicScores.containsKey(topic)) {
+          topicScores[topic] = {
+            'topic': topic,
+            'earned': 0.0,
+            'possible': 0.0,
+            'correct': 0,
+            'total': 0,
+          };
+        }
+
+        topicScores[topic]!['earned'] =
+            (topicScores[topic]!['earned'] as double) + pointsEarned;
+        topicScores[topic]!['possible'] =
+            (topicScores[topic]!['possible'] as double) + pointsPossible;
+        topicScores[topic]!['total'] =
+            (topicScores[topic]!['total'] as int) + 1;
+
+        if (pointsEarned >= pointsPossible * 0.7) {
+          // 70% or more = correct
+          topicScores[topic]!['correct'] =
+              (topicScores[topic]!['correct'] as int) + 1;
+        }
+      }
+
+      // Calculate percentages for each topic
+      final topicPerformance = topicScores.values.map((topic) {
+        final earned = topic['earned'] as double;
+        final possible = topic['possible'] as double;
+        final percentage = possible > 0 ? (earned / possible * 100) : 0.0;
+
+        return {
+          'topic': topic['topic'],
+          'percentage': percentage,
+          'correct': topic['correct'],
+          'total': topic['total'],
+          'pointsEarned': earned,
+          'pointsPossible': possible,
+        };
+      }).toList();
+
+      // Sort by percentage (lowest first to highlight weak areas)
+      topicPerformance.sort((a, b) =>
+          (a['percentage'] as double).compareTo(b['percentage'] as double));
+
+      // 2. Identify Weak Areas (< 70%)
+      final weakAreas = topicPerformance
+          .where((topic) => (topic['percentage'] as double) < 70.0)
+          .toList();
+
+      // 3. Historical Comparison
+      final historicalData = await _getHistoricalExamData(userId, examId);
+      final averageScore = historicalData['averageScore'] ?? 0.0;
+      final currentScore =
+          ((submissionData['score'] as num?)?.toDouble() ?? 0.0);
+      final improvement = currentScore - averageScore;
+
+      // 4. Time Management Analysis
+      final examDuration = submissionData['examDuration'] ?? 0;
+      final totalQuestions = gradingResults.length;
+      final avgTimePerQuestion =
+          totalQuestions > 0 ? examDuration / totalQuestions : 0;
+
+      // Analyze if time pressure affected performance
+      final lastThirdStart = (totalQuestions * 2 / 3).floor();
+      final lastThirdResults = gradingResults.skip(lastThirdStart);
+      final lastThirdCorrect = lastThirdResults.where((r) {
+        final result = r as Map<String, dynamic>;
+        final earned = (result['pointsEarned'] as num?)?.toDouble() ?? 0.0;
+        final possible = (result['pointsPossible'] as num?)?.toDouble() ?? 0.0;
+        return earned >= possible * 0.7;
+      }).length;
+
+      final lastThirdAccuracy = lastThirdResults.isNotEmpty
+          ? (lastThirdCorrect / lastThirdResults.length * 100)
+          : 0.0;
+
+      final firstThirdResults =
+          gradingResults.take((totalQuestions / 3).floor());
+      final firstThirdCorrect = firstThirdResults.where((r) {
+        final result = r as Map<String, dynamic>;
+        final earned = (result['pointsEarned'] as num?)?.toDouble() ?? 0.0;
+        final possible = (result['pointsPossible'] as num?)?.toDouble() ?? 0.0;
+        return earned >= possible * 0.7;
+      }).length;
+
+      final firstThirdAccuracy = firstThirdResults.isNotEmpty
+          ? (firstThirdCorrect / firstThirdResults.length * 100)
+          : 0.0;
+
+      final timePressureImpact = firstThirdAccuracy - lastThirdAccuracy;
+
+      // 5. Study Recommendations
+      final recommendations = <String>[];
+
+      if (weakAreas.isNotEmpty) {
+        final topWeak = weakAreas.first;
+        recommendations.add(
+            'Focus on ${topWeak['topic']}: ${(topWeak['percentage'] as double).toStringAsFixed(1)}% mastery');
+      }
+
+      if (improvement < 0) {
+        recommendations.add(
+            'Score decreased by ${improvement.abs().toStringAsFixed(1)}%. Review fundamentals.');
+      } else if (improvement > 10) {
+        recommendations.add(
+            'Great improvement! (+${improvement.toStringAsFixed(1)}%). Keep up the momentum.');
+      }
+
+      if (timePressureImpact > 15) {
+        recommendations.add(
+            'Practice time management: accuracy dropped ${timePressureImpact.toStringAsFixed(1)}% in final questions');
+      }
+
+      if (avgTimePerQuestion < 60) {
+        recommendations.add(
+            'You completed questions quickly (${avgTimePerQuestion.toStringAsFixed(0)}s avg). Review for accuracy.');
+      }
+
+      if (currentScore >= 90) {
+        recommendations.add('Excellent performance! Consider advanced topics.');
+      } else if (currentScore < 60) {
+        recommendations
+            .add('Schedule 1-on-1 tutoring to address fundamental gaps.');
+      }
+
+      // 6. Question Type Analysis
+      final questionTypes = <String, Map<String, dynamic>>{};
+      for (final result in gradingResults) {
+        final resultMap = result as Map<String, dynamic>;
+        final type = resultMap['questionType'] ?? 'multiple_choice';
+        final pointsEarned =
+            (resultMap['pointsEarned'] as num?)?.toDouble() ?? 0.0;
+        final pointsPossible =
+            (resultMap['pointsPossible'] as num?)?.toDouble() ?? 0.0;
+
+        if (!questionTypes.containsKey(type)) {
+          questionTypes[type] = {
+            'type': type,
+            'earned': 0.0,
+            'possible': 0.0,
+            'count': 0,
+          };
+        }
+
+        questionTypes[type]!['earned'] =
+            (questionTypes[type]!['earned'] as double) + pointsEarned;
+        questionTypes[type]!['possible'] =
+            (questionTypes[type]!['possible'] as double) + pointsPossible;
+        questionTypes[type]!['count'] =
+            (questionTypes[type]!['count'] as int) + 1;
+      }
+
+      final questionTypePerformance = questionTypes.values.map((type) {
+        final earned = type['earned'] as double;
+        final possible = type['possible'] as double;
+        final percentage = possible > 0 ? (earned / possible * 100) : 0.0;
+
+        return {
+          'type': type['type'],
+          'percentage': percentage,
+          'count': type['count'],
+        };
+      }).toList();
+
+      // Build complete analytics response
+      return Result.success({
+        'submissionId': submissionId,
+        'examId': examId,
+        'currentScore': currentScore,
+        'totalPoints': submissionData['totalPoints'] ?? 0.0,
+        'topicPerformance': topicPerformance,
+        'weakAreas': weakAreas,
+        'historicalComparison': {
+          'averageScore': averageScore,
+          'currentScore': currentScore,
+          'improvement': improvement,
+          'trend': improvement > 0
+              ? 'improving'
+              : improvement < 0
+                  ? 'declining'
+                  : 'stable',
+          'totalExamsTaken': historicalData['totalExamsTaken'] ?? 1,
+        },
+        'timeManagement': {
+          'totalTime': examDuration,
+          'avgTimePerQuestion': avgTimePerQuestion,
+          'firstThirdAccuracy': firstThirdAccuracy,
+          'lastThirdAccuracy': lastThirdAccuracy,
+          'timePressureImpact': timePressureImpact,
+          'timePressure': timePressureImpact > 15
+              ? 'high'
+              : timePressureImpact > 5
+                  ? 'moderate'
+                  : 'low',
+        },
+        'questionTypePerformance': questionTypePerformance,
+        'recommendations': recommendations,
+        'generatedAt': DateTime.now().toIso8601String(),
+      });
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'generateExamAnalytics');
+      return Result.error('Failed to generate analytics: $e');
+    }
+  }
+
+  /// Helper: Get historical exam performance data
+  Future<Map<String, dynamic>> _getHistoricalExamData(
+    String userId,
+    String examId,
+  ) async {
+    try {
+      // Get all previous submissions for this user (same exam or similar)
+      final historicalSnapshot = await _firestore
+          .collection('exam_submissions')
+          .where('userId', isEqualTo: userId)
+          .where('status', isEqualTo: 'graded')
+          .orderBy('submittedAt', descending: true)
+          .limit(10)
+          .get();
+
+      if (historicalSnapshot.docs.isEmpty) {
+        return {'averageScore': 0.0, 'totalExamsTaken': 0};
+      }
+
+      double totalScore = 0.0;
+      int count = 0;
+
+      for (final doc in historicalSnapshot.docs) {
+        final data = doc.data();
+        final score = (data['score'] as num?)?.toDouble() ?? 0.0;
+        totalScore += score;
+        count++;
+      }
+
+      final averageScore = count > 0 ? totalScore / count : 0.0;
+
+      return {
+        'averageScore': averageScore,
+        'totalExamsTaken': count,
+      };
+    } catch (e) {
+      Logger.error('Error fetching historical exam data: $e');
+      return {'averageScore': 0.0, 'totalExamsTaken': 0};
+    }
+  }
+
   Future<Result<List<Map<String, dynamic>>>> getReviewSessions() async {
     try {
       return Result.success(<Map<String, dynamic>>[]);
