@@ -1,0 +1,638 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Flashcard Recycling Service - Smart Flashcard Reuse & Variation
+///
+/// Eliminates redundant flashcard generation and improves learning:
+/// - Reuses flashcards across courses (avoid duplicates)
+/// - Generates variations for failed concepts (deeper understanding)
+/// - Builds a personal knowledge base that grows over time
+/// - Cross-course flashcard linking
+///
+/// This creates efficiency (no redundant generation) and effectiveness
+/// (multiple perspectives on difficult concepts).
+class FlashcardRecyclingService {
+  final FirebaseFirestore _firestore;
+
+  FlashcardRecyclingService({
+    FirebaseFirestore? firestore,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  /// Find existing flashcards that can be reused for a lesson
+  ///
+  /// This is called during flashcard generation to avoid creating
+  /// duplicates when the user already has flashcards on the same concepts.
+  Future<FlashcardRecyclingResult> findReusableFlashcards({
+    required String userId,
+    required String lessonId,
+    required String lessonTopic,
+    required List<String> conceptsToLearn,
+  }) async {
+    try {
+      print(
+          'Searching for reusable flashcards for topic: $lessonTopic (${conceptsToLearn.length} concepts)');
+
+      final reusableFlashcards = <ReusableFlashcard>[];
+      final conceptsNeedingNew = <String>[];
+
+      // Search for each concept
+      for (final concept in conceptsToLearn) {
+        // Find flashcards with similar concepts
+        final existingFlashcards = await _findSimilarFlashcards(
+          userId: userId,
+          concept: concept,
+        );
+
+        if (existingFlashcards.isNotEmpty) {
+          // Found reusable flashcard(s)
+          final best = _selectBestFlashcard(existingFlashcards);
+
+          reusableFlashcards.add(ReusableFlashcard(
+            flashcardId: best['id'] as String,
+            concept: best['concept'] as String,
+            question: best['question'] as String,
+            originalLessonId: best['lessonId'] as String?, // Where it came from
+            timesReused: best['timesReused'] as int? ?? 0,
+            lastReusedAt: best['lastReusedAt'] as Timestamp?,
+            performanceData: {
+              'attemptsCount': best['attemptsCount'] ?? 0,
+              'correctCount': best['correctCount'] ?? 0,
+              'confidence': best['confidence'] ?? 3,
+            },
+          ));
+
+          print('✅ Found reusable flashcard for concept: $concept');
+        } else {
+          // No existing flashcard, need to generate new
+          conceptsNeedingNew.add(concept);
+          print('🆕 Need new flashcard for concept: $concept');
+        }
+      }
+
+      final reuseRate = conceptsToLearn.isNotEmpty
+          ? reusableFlashcards.length / conceptsToLearn.length
+          : 0.0;
+
+      print(
+          'Recycling result: ${reusableFlashcards.length} reusable, ${conceptsNeedingNew.length} need new (${(reuseRate * 100).toStringAsFixed(1)}% reuse rate)');
+
+      return FlashcardRecyclingResult(
+        reusableFlashcards: reusableFlashcards,
+        conceptsNeedingNew: conceptsNeedingNew,
+        totalConcepts: conceptsToLearn.length,
+        reuseRate: reuseRate,
+      );
+    } catch (e, stackTrace) {
+      print('Error finding reusable flashcards: $e\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Link existing flashcard to new lesson (reuse)
+  ///
+  /// This creates a cross-reference so the same flashcard can be used
+  /// in multiple lessons/courses without duplication.
+  Future<void> linkFlashcardToLesson({
+    required String flashcardId,
+    required String newLessonId,
+    required String userId,
+  }) async {
+    try {
+      final flashcardRef = _firestore.collection('flashcards').doc(flashcardId);
+
+      await _firestore.runTransaction((transaction) async {
+        final flashcardDoc = await transaction.get(flashcardRef);
+
+        if (!flashcardDoc.exists) {
+          throw Exception('Flashcard not found');
+        }
+
+        // Update flashcard metadata
+        transaction.update(flashcardRef, {
+          'linkedLessonIds': FieldValue.arrayUnion([newLessonId]),
+          'timesReused': FieldValue.increment(1),
+          'lastReusedAt': FieldValue.serverTimestamp(),
+        });
+      });
+
+      print('✅ Linked flashcard $flashcardId to lesson $newLessonId');
+    } catch (e) {
+      print('Error linking flashcard to lesson: $e');
+      rethrow;
+    }
+  }
+
+  /// Generate variation flashcard for failed concept
+  ///
+  /// When user fails a flashcard, this creates a variation with:
+  /// - Same concept (core knowledge)
+  /// - Different question/example (tests true understanding)
+  /// - Link to original (for tracking)
+  Future<String> generateVariationFlashcard({
+    required String originalFlashcardId,
+    required String userId,
+    required Map<String, dynamic> originalFlashcardData,
+  }) async {
+    try {
+      print(
+          'Generating variation for flashcard: $originalFlashcardId (concept: ${originalFlashcardData['concept']})');
+
+      // Get existing variations count
+      final variationsQuery = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('originalFlashcardId', isEqualTo: originalFlashcardId)
+          .get();
+
+      final variationNumber = variationsQuery.docs.length + 1;
+
+      // In a real implementation, you'd call Claude API here to generate
+      // a new question/example for the same concept.
+      // For now, we'll create a placeholder structure.
+
+      final variationRef = _firestore.collection('flashcards').doc();
+
+      await variationRef.set({
+        'userId': userId,
+        'type': 'concept_test',
+        'lessonId': originalFlashcardData['lessonId'],
+        'concept': originalFlashcardData['concept'],
+        'conceptNotes': originalFlashcardData['conceptNotes'],
+
+        // These would be AI-generated variations in production:
+        'question':
+            '${originalFlashcardData['question']} (Variation $variationNumber)',
+        'example':
+            '${originalFlashcardData['example']} (Alternative example $variationNumber)',
+        'options': originalFlashcardData['options'], // Would be regenerated
+        'correctAnswer': originalFlashcardData['correctAnswer'],
+        'explanation':
+            '${originalFlashcardData['explanation']} (From different perspective)',
+
+        // Variation metadata
+        'originalFlashcardId': originalFlashcardId,
+        'isVariation': true,
+        'variationNumber': variationNumber,
+        'generatedReason': 'failed_original',
+
+        // Performance tracking (starts fresh)
+        'attemptsCount': 0,
+        'correctCount': 0,
+        'confidence': 3, // Medium confidence initially
+        'nextReviewDate': Timestamp.fromDate(
+          DateTime.now().add(Duration(hours: 24)),
+        ),
+
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      print(
+          '✅ Generated variation flashcard: ${variationRef.id} (Variation #$variationNumber)');
+
+      return variationRef.id;
+    } catch (e, stackTrace) {
+      print('Error generating variation flashcard: $e\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Handle incorrect flashcard answer
+  ///
+  /// This is the trigger point - when user fails, generate variation
+  Future<VariationGenerationResult> handleIncorrectAnswer({
+    required String flashcardId,
+    required String userId,
+    bool autoGenerateVariation = true,
+  }) async {
+    try {
+      // Get flashcard data
+      final flashcardDoc =
+          await _firestore.collection('flashcards').doc(flashcardId).get();
+
+      if (!flashcardDoc.exists) {
+        throw Exception('Flashcard not found');
+      }
+
+      final flashcardData = flashcardDoc.data()!;
+      final attemptsCount = flashcardData['attemptsCount'] as int? ?? 0;
+      final correctCount = flashcardData['correctCount'] as int? ?? 0;
+
+      // Calculate failure rate
+      final failureRate = attemptsCount > 0
+          ? (attemptsCount - correctCount) / attemptsCount
+          : 0.0;
+
+      // Determine if variation is needed
+      bool shouldGenerateVariation = false;
+      String reason = '';
+
+      if (autoGenerateVariation) {
+        if (failureRate >= 0.50 && attemptsCount >= 3) {
+          // Failed 50%+ of attempts after 3+ tries
+          shouldGenerateVariation = true;
+          reason =
+              'High failure rate: ${(failureRate * 100).toStringAsFixed(0)}% after $attemptsCount attempts';
+        } else if (attemptsCount >= 5 && correctCount == 0) {
+          // Never answered correctly after 5 tries
+          shouldGenerateVariation = true;
+          reason = 'Never answered correctly after $attemptsCount attempts';
+        }
+      }
+
+      String? variationId;
+
+      if (shouldGenerateVariation) {
+        // Generate variation
+        variationId = await generateVariationFlashcard(
+          originalFlashcardId: flashcardId,
+          userId: userId,
+          originalFlashcardData: flashcardData,
+        );
+
+        // Record variation generation
+        await _recordVariationGeneration(
+          originalFlashcardId: flashcardId,
+          variationId: variationId,
+          reason: reason,
+        );
+      }
+
+      return VariationGenerationResult(
+        variationGenerated: shouldGenerateVariation,
+        variationId: variationId,
+        reason: reason,
+        failureRate: failureRate,
+        attemptsCount: attemptsCount,
+      );
+    } catch (e, stackTrace) {
+      print('Error handling incorrect answer: $e\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Get recycling statistics for user
+  Future<RecyclingStatistics> getRecyclingStatistics({
+    required String userId,
+  }) async {
+    try {
+      // Get all user's flashcards
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      int totalFlashcards = flashcardsSnapshot.docs.length;
+      int reusedFlashcards = 0;
+      int variationFlashcards = 0;
+      int originalFlashcards = 0;
+      int totalReuses = 0;
+
+      for (final doc in flashcardsSnapshot.docs) {
+        final data = doc.data();
+        final timesReused = data['timesReused'] as int? ?? 0;
+        final isVariation = data['isVariation'] as bool? ?? false;
+
+        if (isVariation) {
+          variationFlashcards++;
+        } else if (timesReused > 0) {
+          reusedFlashcards++;
+          totalReuses += timesReused;
+        } else {
+          originalFlashcards++;
+        }
+      }
+
+      final reuseRate =
+          totalFlashcards > 0 ? reusedFlashcards / totalFlashcards : 0.0;
+      final variationRate =
+          totalFlashcards > 0 ? variationFlashcards / totalFlashcards : 0.0;
+
+      // Estimate time saved (assuming 30 seconds per flashcard generation)
+      final timeSavedMinutes = (totalReuses * 0.5).round();
+
+      return RecyclingStatistics(
+        totalFlashcards: totalFlashcards,
+        originalFlashcards: originalFlashcards,
+        reusedFlashcards: reusedFlashcards,
+        variationFlashcards: variationFlashcards,
+        totalReuses: totalReuses,
+        reuseRate: reuseRate,
+        variationRate: variationRate,
+        estimatedTimeSavedMinutes: timeSavedMinutes,
+      );
+    } catch (e, stackTrace) {
+      print('Error getting recycling statistics: $e\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Get flashcard lineage (original + all variations)
+  Future<FlashcardLineage> getFlashcardLineage({
+    required String flashcardId,
+  }) async {
+    try {
+      // Get original flashcard
+      final flashcardDoc =
+          await _firestore.collection('flashcards').doc(flashcardId).get();
+
+      if (!flashcardDoc.exists) {
+        throw Exception('Flashcard not found');
+      }
+
+      final flashcardData = flashcardDoc.data()!;
+      final isVariation = flashcardData['isVariation'] as bool? ?? false;
+
+      String originalId = flashcardId;
+
+      // If this is a variation, find the original
+      if (isVariation) {
+        originalId = flashcardData['originalFlashcardId'] as String;
+      }
+
+      // Get all variations
+      final variationsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('originalFlashcardId', isEqualTo: originalId)
+          .orderBy('createdAt')
+          .get();
+
+      final variations = variationsSnapshot.docs
+          .map((doc) => {
+                'id': doc.id,
+                'variationNumber': doc.data()['variationNumber'] ?? 0,
+                'question': doc.data()['question'] ?? '',
+                'attemptsCount': doc.data()['attemptsCount'] ?? 0,
+                'correctCount': doc.data()['correctCount'] ?? 0,
+                'createdAt': doc.data()['createdAt'],
+              })
+          .toList();
+
+      // Get original flashcard data
+      final originalDoc =
+          await _firestore.collection('flashcards').doc(originalId).get();
+      final originalData = originalDoc.data()!;
+
+      return FlashcardLineage(
+        originalId: originalId,
+        originalConcept: originalData['concept'] as String? ?? '',
+        originalQuestion: originalData['question'] as String? ?? '',
+        totalVariations: variations.length,
+        variations: variations,
+        linkedLessonIds:
+            List<String>.from(originalData['linkedLessonIds'] ?? []),
+      );
+    } catch (e, stackTrace) {
+      print('Error getting flashcard lineage: $e\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  // ============================================================================
+  // PRIVATE HELPER METHODS
+  // ============================================================================
+
+  /// Find flashcards with similar concepts
+  Future<List<Map<String, dynamic>>> _findSimilarFlashcards({
+    required String userId,
+    required String concept,
+  }) async {
+    // Simple exact match for now
+    // In production, you'd use:
+    // - Embeddings similarity (vector search)
+    // - Fuzzy matching
+    // - Stemming/lemmatization
+
+    final query = await _firestore
+        .collection('flashcards')
+        .where('userId', isEqualTo: userId)
+        .where('concept', isEqualTo: concept)
+        .where('isVariation', isEqualTo: false) // Only original flashcards
+        .get();
+
+    return query.docs
+        .map((doc) => {
+              'id': doc.id,
+              ...doc.data(),
+            })
+        .toList();
+  }
+
+  /// Select best flashcard from multiple options
+  Map<String, dynamic> _selectBestFlashcard(
+    List<Map<String, dynamic>> flashcards,
+  ) {
+    if (flashcards.length == 1) {
+      return flashcards.first;
+    }
+
+    // Scoring algorithm:
+    // - Higher accuracy = better
+    // - Lower reuse count = fresher
+    // - Recent use = more relevant
+
+    double bestScore = -1;
+    Map<String, dynamic>? bestFlashcard;
+
+    for (final flashcard in flashcards) {
+      final attemptsCount = flashcard['attemptsCount'] as int? ?? 0;
+      final correctCount = flashcard['correctCount'] as int? ?? 0;
+      final timesReused = flashcard['timesReused'] as int? ?? 0;
+
+      // Calculate accuracy score (0-1)
+      final accuracyScore =
+          attemptsCount > 0 ? correctCount / attemptsCount : 0.5;
+
+      // Penalize heavily reused flashcards (diminishing returns)
+      final reuseScore = 1.0 / (1 + timesReused * 0.1);
+
+      // Combined score
+      final score = accuracyScore * 0.7 + reuseScore * 0.3;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestFlashcard = flashcard;
+      }
+    }
+
+    return bestFlashcard ?? flashcards.first;
+  }
+
+  /// Record variation generation
+  Future<void> _recordVariationGeneration({
+    required String originalFlashcardId,
+    required String variationId,
+    required String reason,
+  }) async {
+    // Record in flashcard metadata
+    await _firestore.collection('flashcards').doc(originalFlashcardId).update({
+      'variationIds': FieldValue.arrayUnion([variationId]),
+      'variationCount': FieldValue.increment(1),
+      'lastVariationGeneratedAt': FieldValue.serverTimestamp(),
+      'lastVariationReason': reason,
+    });
+  }
+}
+
+// ============================================================================
+// DATA MODELS
+// ============================================================================
+
+/// Result of finding reusable flashcards
+class FlashcardRecyclingResult {
+  final List<ReusableFlashcard> reusableFlashcards;
+  final List<String> conceptsNeedingNew;
+  final int totalConcepts;
+  final double reuseRate; // 0.0 to 1.0
+
+  FlashcardRecyclingResult({
+    required this.reusableFlashcards,
+    required this.conceptsNeedingNew,
+    required this.totalConcepts,
+    required this.reuseRate,
+  });
+
+  String getSummary() {
+    return '''
+♻️ Flashcard Recycling Summary:
+  Reusable: ${reusableFlashcards.length}
+  Need New: ${conceptsNeedingNew.length}
+  Reuse Rate: ${(reuseRate * 100).toStringAsFixed(1)}%
+  
+  ${reuseRate >= 0.5 ? '🎉 Great! Saving time by reusing flashcards!' : '🆕 Mostly new concepts - building knowledge base'}
+''';
+  }
+}
+
+/// Reusable flashcard information
+class ReusableFlashcard {
+  final String flashcardId;
+  final String concept;
+  final String question;
+  final String? originalLessonId;
+  final int timesReused;
+  final Timestamp? lastReusedAt;
+  final Map<String, dynamic> performanceData;
+
+  ReusableFlashcard({
+    required this.flashcardId,
+    required this.concept,
+    required this.question,
+    this.originalLessonId,
+    required this.timesReused,
+    this.lastReusedAt,
+    required this.performanceData,
+  });
+}
+
+/// Result of variation generation
+class VariationGenerationResult {
+  final bool variationGenerated;
+  final String? variationId;
+  final String reason;
+  final double failureRate;
+  final int attemptsCount;
+
+  VariationGenerationResult({
+    required this.variationGenerated,
+    this.variationId,
+    required this.reason,
+    required this.failureRate,
+    required this.attemptsCount,
+  });
+
+  String getSummary() {
+    if (variationGenerated) {
+      return '''
+🔄 Variation Generated!
+  Reason: $reason
+  Failure Rate: ${(failureRate * 100).toStringAsFixed(0)}%
+  Attempts: $attemptsCount
+  
+  💡 New flashcard created to test your understanding from a different angle!
+''';
+    } else {
+      return 'No variation needed yet - keep practicing!';
+    }
+  }
+}
+
+/// Recycling statistics for user
+class RecyclingStatistics {
+  final int totalFlashcards;
+  final int originalFlashcards;
+  final int reusedFlashcards;
+  final int variationFlashcards;
+  final int totalReuses;
+  final double reuseRate;
+  final double variationRate;
+  final int estimatedTimeSavedMinutes;
+
+  RecyclingStatistics({
+    required this.totalFlashcards,
+    required this.originalFlashcards,
+    required this.reusedFlashcards,
+    required this.variationFlashcards,
+    required this.totalReuses,
+    required this.reuseRate,
+    required this.variationRate,
+    required this.estimatedTimeSavedMinutes,
+  });
+
+  String getSummary() {
+    final hours = estimatedTimeSavedMinutes ~/ 60;
+    final minutes = estimatedTimeSavedMinutes % 60;
+
+    return '''
+♻️ Flashcard Recycling Statistics:
+
+📊 Overview:
+  Total Flashcards: $totalFlashcards
+  • Original: $originalFlashcards
+  • Reused: $reusedFlashcards
+  • Variations: $variationFlashcards
+
+📈 Efficiency:
+  Reuse Rate: ${(reuseRate * 100).toStringAsFixed(1)}%
+  Variation Rate: ${(variationRate * 100).toStringAsFixed(1)}%
+  Total Reuses: $totalReuses
+
+⏱️ Time Saved:
+  ${hours}h ${minutes}m saved by reusing flashcards!
+  
+  ${reuseRate >= 0.3 ? '🎉 Excellent recycling efficiency!' : '🌱 Building your knowledge base - reuse will increase over time'}
+''';
+  }
+}
+
+/// Flashcard lineage (original + variations)
+class FlashcardLineage {
+  final String originalId;
+  final String originalConcept;
+  final String originalQuestion;
+  final int totalVariations;
+  final List<Map<String, dynamic>> variations;
+  final List<String> linkedLessonIds;
+
+  FlashcardLineage({
+    required this.originalId,
+    required this.originalConcept,
+    required this.originalQuestion,
+    required this.totalVariations,
+    required this.variations,
+    required this.linkedLessonIds,
+  });
+
+  String getSummary() {
+    return '''
+🌳 Flashcard Lineage:
+
+Original Concept: $originalConcept
+Question: $originalQuestion
+
+Variations: $totalVariations
+Linked Lessons: ${linkedLessonIds.length}
+
+${variations.isEmpty ? 'No variations yet' : 'Variations help test true understanding!'}
+''';
+  }
+}
