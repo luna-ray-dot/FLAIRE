@@ -28,6 +28,7 @@ import '../services/ai_timetable_service.dart';
 import '../services/timetable_study_service.dart';
 import '../services/document_service.dart';
 import '../services/chatgpt_service.dart';
+import '../services/auto_exam_scheduler_service.dart';
 import 'ai/claude_service.dart';
 import '../utils/logger.dart';
 
@@ -50,6 +51,7 @@ class IntegrationService {
     TimetableStudyService? timetableStudyService,
     ClaudeService? claudeService,
     ChatGPTService? chatGPTServiceOld,
+    AutoExamSchedulerService? autoExamSchedulerService,
   })  : _chatGPTService = chatGPTService,
         _databaseService = databaseService,
         _pdfService = pdfService,
@@ -89,6 +91,11 @@ class IntegrationService {
     _adaptiveService =
         adaptiveService ?? AdaptiveTimetableService(firestore: firestore);
     _queueService = queueService ?? FlashcardQueueService();
+    _autoExamScheduler = autoExamSchedulerService ??
+        AutoExamSchedulerService(
+          claudeService: claude,
+          firestore: firestore,
+        );
   }
 
   final ChatGPTServiceV2 _chatGPTService;
@@ -110,6 +117,7 @@ class IntegrationService {
   late final LessonProgressService _progressService;
   late final AdaptiveTimetableService _adaptiveService;
   late final FlashcardQueueService _queueService;
+  late final AutoExamSchedulerService _autoExamScheduler;
 
   // Onboarding
   Future<Result<StudentProfile>> completeOnboarding({
@@ -747,6 +755,19 @@ class IntegrationService {
             'flashcardAccuracy': lessonResult.flashcardAccuracy,
             'studyTimeMinutes': lessonResult.studyTimeMinutes,
           };
+
+          // 3.5 AUTO EXAM GENERATION: Check if milestone reached to generate next exam
+          final courseId = exam.subject; // courseId stored in subject field
+          if (courseId.isNotEmpty) {
+            checkAndGenerateExamsForMilestone(
+              userId: exam.userId,
+              courseId: courseId,
+              lessonId: examId,
+            ).catchError((e) {
+              Logger.warning(
+                  '⚠️ Failed to auto-generate exams for milestone: $e');
+            });
+          }
         }
 
         // 4. DOCUMENT PIPELINE SERVICE: Extract weak topics for study material generation
@@ -1820,4 +1841,96 @@ class IntegrationService {
   LessonProgressService get progressService => _progressService;
   AdaptiveTimetableService get adaptiveService => _adaptiveService;
   FlashcardQueueService get queueService => _queueService;
+  AutoExamSchedulerService get autoExamScheduler => _autoExamScheduler;
+
+  // ============================================================================
+  // AUTO EXAM GENERATION INTEGRATION
+  // ============================================================================
+
+  /// Check if chapter/topic is complete and auto-generate exams
+  /// Called after lesson completion to check milestones
+  Future<void> checkAndGenerateExamsForMilestone({
+    required String userId,
+    required String courseId,
+    required String lessonId,
+  }) async {
+    try {
+      Logger.info(
+          '🎓 Checking milestone completion for lesson: $lessonId in course: $courseId');
+
+      // Step 1: Verify course exists
+      final courseDoc =
+          await _firestore.collection('courses').doc(courseId).get();
+      if (!courseDoc.exists) {
+        Logger.warning('Course not found: $courseId');
+        return;
+      }
+
+      // Step 2: Get all lessons/topics for this course
+      final lessonsQuery = await _firestore
+          .collection('lessons')
+          .where('userId', isEqualTo: userId)
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      final completedLessons = lessonsQuery.docs
+          .where((doc) => doc.data()['completed'] == true)
+          .length;
+      final totalLessons = lessonsQuery.docs.length;
+
+      Logger.info(
+          '📊 Course progress: $completedLessons/$totalLessons lessons completed');
+
+      // Step 3: Check for chapter completion (trigger chapter exam)
+      final completionPercentage = totalLessons > 0
+          ? (completedLessons / totalLessons * 100).round()
+          : 0;
+
+      bool shouldGenerateExams = false;
+      String examType = '';
+
+      // Generate chapter exam at every 25% milestone
+      if (completionPercentage >= 25 && completionPercentage % 25 == 0) {
+        shouldGenerateExams = true;
+        examType = completionPercentage == 100
+            ? 'final_comprehensive_exam'
+            : 'chapter_${completionPercentage ~/ 25}_exam';
+      } else if (completionPercentage == 50) {
+        shouldGenerateExams = true;
+        examType = 'midterm_exam';
+      }
+
+      // Step 4: Check if exam already exists for this milestone
+      if (shouldGenerateExams) {
+        final existingExams = await _firestore
+            .collection('exams')
+            .where('userId', isEqualTo: userId)
+            .where('courseId', isEqualTo: courseId)
+            .where('examType', isEqualTo: examType)
+            .where('isAutoGenerated', isEqualTo: true)
+            .get();
+
+        if (existingExams.docs.isNotEmpty) {
+          Logger.info(
+              '✅ Exam already exists for milestone: $examType (${completionPercentage}%)');
+          return;
+        }
+
+        // Step 5: Generate exams using AI scheduler
+        Logger.info(
+            '🤖 Generating $examType at ${completionPercentage}% course completion');
+        await _autoExamScheduler.generateExamScheduleForCourse(
+          courseId: courseId,
+          userId: userId,
+          studyHoursPerDay: 2, // Default 2 hours/day
+        );
+
+        Logger.info('✅ Auto-generated exams for milestone: $examType');
+      }
+    } catch (e, stackTrace) {
+      Logger.error(
+          '❌ Error checking milestone for exam generation: $e\n$stackTrace');
+      // Don't throw - this is a background enhancement, shouldn't break lesson completion
+    }
+  }
 }

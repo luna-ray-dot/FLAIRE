@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:convert';
 import 'ai/claude_service.dart';
 
 /// Flashcard Recycling Service - Smart Flashcard Reuse & Variation
@@ -598,6 +599,171 @@ class FlashcardRecyclingService {
       'lastVariationReason': reason,
     });
   }
+
+  // ============================================================================
+  // EXAM QUESTION RECYCLING INTEGRATION
+  // ============================================================================
+
+  /// Find reusable exam questions from previous exams
+  ///
+  /// Reuses questions across similar exams to maintain consistency
+  /// and track student progress on specific topics
+  Future<ExamQuestionRecyclingResult> findReusableExamQuestions({
+    required String userId,
+    required String courseId,
+    required List<String> topics,
+    required int questionCount,
+  }) async {
+    try {
+      print(
+          '🔍 Searching for reusable exam questions for ${topics.length} topics, course: $courseId');
+
+      final reusableQuestions = <Map<String, dynamic>>[];
+      final topicsNeedingNew = <String>[];
+
+      // Get all previous exams for this course
+      final examsSnapshot = await _firestore
+          .collection('exams')
+          .where('userId', isEqualTo: userId)
+          .where('subject', isEqualTo: courseId) // courseId stored as subject
+          .where('status', isEqualTo: 'completed')
+          .get();
+
+      // Extract all questions from previous exams
+      final previousQuestions = <Map<String, dynamic>>[];
+      for (final examDoc in examsSnapshot.docs) {
+        final questions = (examDoc.data()['questions'] as List<dynamic>?) ?? [];
+        for (final q in questions) {
+          if (q is Map<String, dynamic>) {
+            previousQuestions.add({
+              ...q,
+              'examId': examDoc.id,
+              'examTitle': examDoc.data()['title'],
+            });
+          }
+        }
+      }
+
+      print(
+          '📚 Found ${previousQuestions.length} questions from ${examsSnapshot.docs.length} previous exams');
+
+      // For each topic, try to find matching questions
+      for (final topic in topics) {
+        final matchingQuestions = previousQuestions.where((q) {
+          final questionTopics = (q['topics'] as List<dynamic>?)
+                  ?.map((t) => t.toString().toLowerCase())
+                  .toList() ??
+              [];
+          return questionTopics.contains(topic.toLowerCase());
+        }).toList();
+
+        if (matchingQuestions.isNotEmpty) {
+          // Select best question based on effectiveness
+          final bestQuestion = _selectBestExamQuestion(matchingQuestions);
+          reusableQuestions.add(bestQuestion);
+          print('✅ Found reusable question for topic: $topic');
+        } else {
+          topicsNeedingNew.add(topic);
+          print('🆕 Need new question for topic: $topic');
+        }
+      }
+
+      final reuseRate =
+          topics.isNotEmpty ? reusableQuestions.length / topics.length : 0.0;
+
+      print(
+          '📊 Exam question recycling: ${reusableQuestions.length} reusable, ${topicsNeedingNew.length} need new (${(reuseRate * 100).toStringAsFixed(1)}% reuse)');
+
+      return ExamQuestionRecyclingResult(
+        reusableQuestions: reusableQuestions,
+        topicsNeedingNew: topicsNeedingNew,
+        totalTopics: topics.length,
+        reuseRate: reuseRate,
+      );
+    } catch (e, stackTrace) {
+      print('❌ Error finding reusable exam questions: $e\n$stackTrace');
+      return ExamQuestionRecyclingResult(
+        reusableQuestions: [],
+        topicsNeedingNew: topics,
+        totalTopics: topics.length,
+        reuseRate: 0.0,
+      );
+    }
+  }
+
+  /// Select best exam question from candidates
+  Map<String, dynamic> _selectBestExamQuestion(
+      List<Map<String, dynamic>> questions) {
+    if (questions.isEmpty) throw Exception('No questions to select from');
+    questions.sort((a, b) {
+      final scoreA = _calculateQuestionEffectiveness(a);
+      final scoreB = _calculateQuestionEffectiveness(b);
+      return scoreB.compareTo(scoreA);
+    });
+    return questions.first;
+  }
+
+  /// Calculate question effectiveness score
+  double _calculateQuestionEffectiveness(Map<String, dynamic> question) {
+    final timesUsed = (question['timesUsed'] as num?)?.toDouble() ?? 1.0;
+    final difficulty = question['difficulty'] as String? ?? 'medium';
+    double score = 1.0;
+    score += (timesUsed - 1) * 0.5;
+    score = score.clamp(1.0, 2.0);
+    if (difficulty == 'medium') {
+      score *= 1.2;
+    } else if (difficulty == 'hard') {
+      score *= 1.1;
+    }
+    return score;
+  }
+
+  /// Generate variations of failed exam questions
+  Future<List<Map<String, dynamic>>> generateExamQuestionVariations({
+    required String userId,
+    required Map<String, dynamic> originalQuestion,
+    required int variationCount,
+  }) async {
+    try {
+      print(
+          '🔄 Generating $variationCount variations for question: ${originalQuestion['question']}');
+
+      final prompt = '''
+Generate $variationCount variations of this exam question keeping the SAME concept and difficulty:
+
+**ORIGINAL:**
+Type: ${originalQuestion['type']}
+Question: ${originalQuestion['question']}
+Correct Answer: ${originalQuestion['correctAnswer']}
+Topic: ${(originalQuestion['topics'] as List?)?.join(', ') ?? 'Unknown'}
+Difficulty: ${originalQuestion['difficulty']}
+
+Output JSON array format:
+[{"question": "...", "type": "${originalQuestion['type']}", "correctAnswer": "...", "topics": ${originalQuestion['topics']}, "difficulty": "${originalQuestion['difficulty']}", "explanation": "...", "points": ${originalQuestion['points'] ?? 10}}]
+''';
+
+      final response = await _claudeService.chat(
+        prompt,
+        systemPrompt: 'Create equivalent exam question variations.',
+        temperature: 0.7,
+        maxTokens: 2048,
+      );
+
+      final jsonMatch = RegExp(r'\[[\s\S]*\]').firstMatch(response);
+      if (jsonMatch == null) {
+        throw Exception('Failed to parse question variations');
+      }
+
+      final variations = (json.decode(jsonMatch.group(0)!) as List)
+          .cast<Map<String, dynamic>>();
+
+      print('✅ Generated ${variations.length} question variations');
+      return variations;
+    } catch (e, stackTrace) {
+      print('❌ Error generating question variations: $e\n$stackTrace');
+      return [];
+    }
+  }
 }
 
 // ============================================================================
@@ -731,7 +897,6 @@ class RecyclingStatistics {
   }
 }
 
-/// Flashcard lineage (original + variations)
 class FlashcardLineage {
   final String originalId;
   final String originalConcept;
@@ -762,4 +927,18 @@ Linked Lessons: ${linkedLessonIds.length}
 ${variations.isEmpty ? 'No variations yet' : 'Variations help test true understanding!'}
 ''';
   }
+}
+
+/// Result from exam question recycling search
+class ExamQuestionRecyclingResult {
+  ExamQuestionRecyclingResult({
+    required this.reusableQuestions,
+    required this.topicsNeedingNew,
+    required this.totalTopics,
+    required this.reuseRate,
+  });
+  final List<Map<String, dynamic>> reusableQuestions;
+  final List<String> topicsNeedingNew;
+  final int totalTopics;
+  final double reuseRate; // 0.0 to 1.0
 }
