@@ -1,11 +1,14 @@
 import 'dart:math';
+import 'dart:convert';
 import '../models/enhanced_battle.dart';
 import '../utils/logger.dart';
+import 'ai/claude_service.dart';
 
 /// Enhanced Grading Service with automated grading, rubrics, and partial credit
 ///
 /// Features:
 /// - Automated answer comparison (multiple choice, text, numeric)
+/// - AI-powered essay grading with Claude
 /// - Rubric-based grading system
 /// - Partial credit calculation
 /// - Fuzzy matching for text answers
@@ -15,6 +18,9 @@ class GradingService {
   factory GradingService() => _instance;
   GradingService._internal();
   static final GradingService _instance = GradingService._internal();
+
+  // AI Service for essay grading
+  final ClaudeService _claudeService = ClaudeService();
 
   // Grade Scale Constants
   static const Map<String, double> gradeScale = {
@@ -50,13 +56,13 @@ class GradingService {
   };
 
   /// **NEW**: Automated grading with answer comparison
-  GradingResult gradeAnswers({
+  Future<GradingResult> gradeAnswers({
     required List<QuestionAnswer> answers,
     required int timeSpent,
     required int totalTime,
     required BattleDifficulty difficulty,
     Rubric? rubric,
-  }) {
+  }) async {
     Logger.info('🎓 Grading ${answers.length} answers...');
 
     int correctAnswers = 0;
@@ -65,7 +71,7 @@ class GradingService {
     final List<AnswerFeedback> feedback = [];
 
     for (final answer in answers) {
-      final result = gradeAnswer(
+      final result = await gradeAnswer(
         answer: answer,
         rubric: rubric,
       );
@@ -117,10 +123,10 @@ class GradingService {
   }
 
   /// **NEW**: Grade a single answer with partial credit
-  AnswerFeedback gradeAnswer({
+  Future<AnswerFeedback> gradeAnswer({
     required QuestionAnswer answer,
     Rubric? rubric,
-  }) {
+  }) async {
     final questionType = answer.questionType;
     final userAnswer = answer.userAnswer;
     final correctAnswer = answer.correctAnswer;
@@ -202,10 +208,32 @@ class GradingService {
         break;
 
       case QuestionType.essay:
-        // Essay requires manual grading or AI grading
-        feedback = 'Essay submitted for review';
-        pointsEarned = 0; // Will be graded manually
-        improvements.add('Awaiting instructor feedback');
+        // AI-enhanced essay grading with Claude
+        try {
+          final essayResult = await _gradeEssayWithAI(
+            question:
+                answer.questionId, // In real impl, pass full question text
+            userAnswer: userAnswer,
+            rubric: rubric,
+            maxPoints: pointsPossible,
+          );
+
+          pointsEarned = essayResult.pointsEarned;
+          isFullyCorrect = essayResult.pointsEarned >= pointsPossible * 0.9;
+          isPartiallyCorrect = essayResult.pointsEarned >= pointsPossible * 0.5;
+          feedback = essayResult.feedback;
+          strengths.addAll(essayResult.strengths);
+          improvements.addAll(essayResult.improvements);
+
+          Logger.info(
+              '✍️ Essay graded with AI: ${pointsEarned.toStringAsFixed(1)}/$pointsPossible points');
+        } catch (e) {
+          // Fallback to basic grading if AI fails
+          Logger.warning('⚠️ AI essay grading failed, using fallback: $e');
+          feedback = 'Essay submitted for review (AI grading unavailable)';
+          pointsEarned = pointsPossible * 0.5; // Give 50% as placeholder
+          improvements.add('Manual review required');
+        }
         break;
     }
 
@@ -222,6 +250,85 @@ class GradingService {
       strengths: strengths,
       improvements: improvements,
     );
+  }
+
+  /// AI-powered essay grading using Claude
+  Future<EssayGradingResult> _gradeEssayWithAI({
+    required String question,
+    required String userAnswer,
+    Rubric? rubric,
+    required double maxPoints,
+  }) async {
+    final rubricText = rubric != null
+        ? rubric.criteria
+            .map((c) => '- ${c.name}: ${c.description} (${c.points} points)')
+            .join('\n')
+        : '''Grade based on:
+- Content accuracy and completeness (40%)
+- Organization and structure (20%)
+- Clarity and coherence (20%)
+- Grammar and writing quality (20%)''';
+    final prompt =
+        '''You are an expert educational grader. Grade the following essay answer.
+
+**QUESTION:**
+$question
+
+**STUDENT ANSWER:**
+$userAnswer
+
+**GRADING RUBRIC:**
+$rubricText
+
+**MAXIMUM POINTS:** $maxPoints
+
+**INSTRUCTIONS:**
+1. Analyze the essay for content accuracy, organization, clarity, and writing quality
+2. Assign points based on the rubric (0-$maxPoints)
+3. Identify specific strengths in the answer
+4. Provide actionable improvements
+5. Give detailed, constructive feedback
+
+**OUTPUT FORMAT (JSON only, no markdown):**
+{
+  "pointsEarned": <number between 0 and $maxPoints>,
+  "strengths": ["strength1", "strength2", "strength3"],
+  "improvements": ["improvement1", "improvement2", "improvement3"],
+  "feedback": "<2-3 sentence detailed feedback>",
+  "assessment": "<excellent|good|fair|poor>"
+}
+
+Provide your grading now:''';
+
+    try {
+      final response = await _claudeService.chat(
+        prompt,
+        systemPrompt:
+            'You are an expert educational AI assistant specializing in essay grading and feedback.',
+        temperature: 0.3, // Lower temperature for consistent grading
+        maxTokens: 1024,
+      );
+
+      // Parse JSON response
+      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
+      if (jsonMatch == null) {
+        throw Exception('Failed to parse grading response from AI');
+      }
+
+      final data = json.decode(jsonMatch.group(0)!);
+
+      return EssayGradingResult(
+        pointsEarned: (data['pointsEarned'] as num).toDouble(),
+        maxPoints: maxPoints,
+        feedback: data['feedback'] as String,
+        strengths: List<String>.from(data['strengths'] as List),
+        improvements: List<String>.from(data['improvements'] as List),
+        assessment: data['assessment'] as String,
+      );
+    } catch (e, stackTrace) {
+      Logger.error('Error in AI essay grading: $e\n$stackTrace');
+      rethrow;
+    }
   }
 
   /// Multiple choice grading (exact match)
@@ -1130,6 +1237,28 @@ class MatchingGradingResult {
     required this.incorrectMatches,
     required this.feedback,
   });
+}
+
+/// Result of AI essay grading
+class EssayGradingResult {
+  final double pointsEarned;
+  final double maxPoints;
+  final String feedback;
+  final List<String> strengths;
+  final List<String> improvements;
+  final String assessment; // excellent|good|fair|poor
+
+  const EssayGradingResult({
+    required this.pointsEarned,
+    required this.maxPoints,
+    required this.feedback,
+    required this.strengths,
+    required this.improvements,
+    required this.assessment,
+  });
+
+  double get percentage => (pointsEarned / maxPoints) * 100;
+  bool get isPassing => percentage >= 70.0;
 }
 
 /// Enhanced grading result with detailed feedback

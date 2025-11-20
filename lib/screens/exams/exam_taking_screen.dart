@@ -1,18 +1,24 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'dart:async';
+import 'package:cloud_firestore/cloud_firestore.dart';
 // Removed unnecessary dart:ui import
 import '../../providers/exam_provider.dart';
+import '../../providers/lesson_progress_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/exams/exam_timer_widget.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/universal/universal_flashcard_deck.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
+import '../../widgets/study/lesson_progress_widgets.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
 import '../../services/grading_service.dart';
+import '../../services/lesson_progress_service.dart';
 import '../../models/enhanced_battle.dart' show BattleDifficulty;
+import '../../utils/logger.dart';
 
 /// Exam Taking Screen for taking exams
 class ExamTakingScreen extends StatefulWidget {
@@ -30,14 +36,18 @@ class ExamTakingScreen extends StatefulWidget {
 
 class _ExamTakingScreenState extends State<ExamTakingScreen> {
   late PageController _pageController;
-  final int _currentQuestionIndex = 0;
+  int _currentQuestionIndex = 0;
   final Map<String, dynamic> _answers = {};
   Timer? _timer;
+  Timer? _autoSaveTimer;
   int _timeRemaining = 0; // in seconds
   bool _isSubmitting = false;
   bool _examStarted = false;
   final AnalyticsService _analytics = AnalyticsService();
   final GradingService _gradingService = GradingService();
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  String? _progressDocId;
+  int _totalQuestions = 0;
 
   @override
   void initState() {
@@ -50,20 +60,37 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
   void dispose() {
     _pageController.dispose();
     _timer?.cancel();
+    _autoSaveTimer?.cancel();
     super.dispose();
   }
 
   Future<void> _loadExam() async {
     final examProvider = context.read<ExamProvider>();
+    final authProvider = context.read<AuthProvider>();
+
+    // Check for saved progress first
+    await _loadSavedProgress(authProvider.user!.id);
+
     final result = await examProvider.startExam(examId: widget.examId);
 
     if (result.isSuccess && mounted) {
       final examData = result.data!;
+      final rawQuestions = examData['questions'] as List<dynamic>? ?? [];
+      _totalQuestions = rawQuestions.length;
+
       setState(() {
-        _timeRemaining = (examData['durationMinutes'] ?? 60) * 60;
+        if (_timeRemaining == 0) {
+          // Only set if not loaded from saved progress
+          _timeRemaining = (examData['durationMinutes'] ?? 60) * 60;
+        }
         _examStarted = true;
       });
+
+      // Initialize lesson progress tracking
+      _initializeExamProgress();
+
       _startTimer();
+      _startAutoSave();
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -72,6 +99,125 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
         ),
       );
       Navigator.of(context).pop();
+    }
+  }
+
+  /// Initialize exam as a lesson for progress tracking
+  void _initializeExamProgress() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+
+      final progressProvider = context.read<LessonProgressProvider>();
+      progressProvider.startLesson(
+        lessonId: widget.examId,
+        totalFlashcards: _totalQuestions,
+      );
+
+      Logger.info(
+          '📖 Initialized exam progress tracking: $_totalQuestions questions');
+    });
+  }
+
+  /// Load saved exam progress if it exists
+  Future<void> _loadSavedProgress(String userId) async {
+    try {
+      _progressDocId = '${userId}_${widget.examId}';
+      final doc = await _firestore
+          .collection('exam_progress')
+          .doc(_progressDocId)
+          .get();
+
+      if (doc.exists && mounted) {
+        final data = doc.data()!;
+        setState(() {
+          _answers.clear();
+          _answers.addAll(Map<String, dynamic>.from(data['answers'] ?? {}));
+          _timeRemaining = data['timeRemaining'] ?? _timeRemaining;
+          _currentQuestionIndex = data['currentQuestionIndex'] ?? 0;
+        });
+
+        // Show resume dialog
+        _showResumeDialog();
+      }
+    } catch (e) {
+      Logger.error('Error loading saved progress: $e');
+    }
+  }
+
+  /// Show dialog to resume or start over
+  void _showResumeDialog() {
+    if (!mounted) return;
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: const Text('Resume Exam?'),
+        content: Text(
+            'You have unfinished progress with ${_answers.length} answered questions. '
+            'Would you like to resume or start over?'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _clearProgress();
+              setState(() {
+                _answers.clear();
+                _currentQuestionIndex = 0;
+              });
+            },
+            child: const Text('Start Over'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+            ),
+            child: const Text('Resume'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Start auto-save timer (every 30 seconds)
+  void _startAutoSave() {
+    _autoSaveTimer = Timer.periodic(const Duration(seconds: 30), (timer) {
+      _saveProgress();
+    });
+  }
+
+  /// Save exam progress to Firestore
+  Future<void> _saveProgress() async {
+    if (_progressDocId == null || !_examStarted) return;
+
+    try {
+      await _firestore.collection('exam_progress').doc(_progressDocId).set({
+        'examId': widget.examId,
+        'userId': context.read<AuthProvider>().user!.id,
+        'answers': _answers,
+        'timeRemaining': _timeRemaining,
+        'currentQuestionIndex': _currentQuestionIndex,
+        'lastSaved': FieldValue.serverTimestamp(),
+        'totalQuestions': _totalQuestions,
+      });
+
+      Logger.debug(
+          '💾 Progress auto-saved: ${_answers.length}/$_totalQuestions answered');
+    } catch (e) {
+      Logger.error('Error saving progress: $e');
+    }
+  }
+
+  /// Clear saved progress
+  Future<void> _clearProgress() async {
+    if (_progressDocId == null) return;
+
+    try {
+      await _firestore.collection('exam_progress').doc(_progressDocId).delete();
+      Logger.info('🗑️ Cleared saved progress');
+    } catch (e) {
+      Logger.error('Error clearing progress: $e');
     }
   }
 
@@ -157,15 +303,32 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
                       mode: 'exam',
                       onAnswerSubmitted: (String answer, int questionIndex) {
                         final question = questions[questionIndex];
+                        final questionId = question['id'] as String;
+                        final correctAnswer =
+                            question['correctAnswer'] as String? ?? '';
+                        final isCorrect = answer.toLowerCase().trim() ==
+                            correctAnswer.toLowerCase().trim();
+
                         setState(() {
-                          _answers[question['id'] as String] = answer;
+                          _answers[questionId] = answer;
+                          _currentQuestionIndex = questionIndex;
                         });
+
+                        // Update lesson progress tracking
+                        final progressProvider =
+                            context.read<LessonProgressProvider>();
+                        progressProvider.updateProgress(isCorrect: isCorrect);
+
+                        Logger.debug(
+                            '📝 Answer recorded: Q${questionIndex + 1} = ${isCorrect ? "✓" : "✗"}');
+
                         // ignore: unawaited_futures
                         _analytics.logEvent(
                             eventName: AnalyticsEvents.examAnswerSubmitted,
                             parameters: {
                               'exam_id': widget.examId,
                               'question_index': questionIndex + 1,
+                              'is_correct': isCorrect,
                             });
                       },
                       onDeckCompleted: () {
@@ -363,7 +526,7 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
     }
 
     // Grade the exam using GradingService
-    final gradingResult = _gradingService.gradeAnswers(
+    final gradingResult = await _gradingService.gradeAnswers(
       answers: gradingAnswers,
       timeSpent: timeSpentSeconds,
       totalTime: totalTimeSeconds,
@@ -410,6 +573,32 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
       final correctAnswers =
           gradingResult.feedback?.where((f) => f.isFullyCorrect).length ?? 0;
 
+      // Clear saved progress after successful submission
+      await _clearProgress();
+
+      // Complete lesson progress tracking
+      final progressProvider = context.read<LessonProgressProvider>();
+      final authProvider = context.read<AuthProvider>();
+
+      if (progressProvider.canCompleteLesson) {
+        final lessonResult = await progressProvider.completeLesson(
+          userId: authProvider.user!.id,
+          timetableId: 'exam_${widget.examId}',
+          studyTimeMinutes: timeSpentSeconds ~/ 60,
+          difficulty: (exam['difficulty'] as String?) ?? 'medium',
+        );
+
+        // Show completion dialog with celebration
+        if (lessonResult.isSuccess && mounted) {
+          final completionData = lessonResult.data!;
+          await _showCompletionDialog(
+            completionData,
+            gradingResult,
+            correctAnswers,
+          );
+        }
+      }
+
       // ignore: unawaited_futures
       _analytics.logExamCompleted(
         examId: widget.examId,
@@ -420,14 +609,17 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
         correctAnswers: correctAnswers,
         duration: Duration(seconds: timeSpentSeconds),
       );
-      Navigator.of(context).pop();
-      AppRouter.pushNamed(
-        context,
-        AppRouter.examResultsRoute,
-        arguments: {
-          'examId': widget.examId,
-        },
-      );
+
+      if (mounted) {
+        Navigator.of(context).pop();
+        AppRouter.pushNamed(
+          context,
+          AppRouter.examResultsRoute,
+          arguments: {
+            'examId': widget.examId,
+          },
+        );
+      }
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -448,7 +640,7 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
       builder: (context) => AlertDialog(
         title: const Text('Exit Exam'),
         content: const Text(
-            'Are you sure you want to exit? Your progress will be lost.'),
+            'Are you sure you want to exit? Your progress will be saved.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
@@ -462,6 +654,28 @@ class _ExamTakingScreenState extends State<ExamTakingScreen> {
             child: const Text('Exit'),
           ),
         ],
+      ),
+    );
+  }
+
+  /// Show lesson completion celebration dialog
+  Future<void> _showCompletionDialog(
+    LessonCompletionResult completionResult,
+    GradingResult gradingResult,
+    int correctAnswers,
+  ) async {
+    if (!mounted) return;
+
+    await showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => LessonCompletionDialog(
+        comprehensionScore: completionResult.comprehensionScore,
+        flashcardsCompleted: _totalQuestions,
+        flashcardAccuracy: completionResult.flashcardAccuracy,
+        onContinue: () {
+          Navigator.of(context).pop();
+        },
       ),
     );
   }

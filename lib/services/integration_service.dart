@@ -644,6 +644,8 @@ class IntegrationService {
   Future<Result<Map<String, dynamic>>> completeExam({
     required String examId,
     required List<Map<String, dynamic>> studentAnswers,
+    String? timetableId,
+    int? studyTimeMinutes,
   }) async {
     try {
       final examRes = await _databaseService.getExamById(examId);
@@ -651,6 +653,7 @@ class IntegrationService {
       final exam = examRes.data;
       if (exam == null) return Result.error('Exam not found');
 
+      // Analyze exam results with AI
       final ai = await _chatGPTService.analyzeExamResults(
         examData: exam.toFirestore(),
         studentAnswers: studentAnswers,
@@ -658,40 +661,259 @@ class IntegrationService {
       );
       if (ai.isError) return Result.error(ai.errorMessage!);
       final analysis = ai.data!;
+
+      final percentage = (analysis['percentage'] as num?)?.toDouble() ?? 0.0;
+      final score = (analysis['score'] as num?)?.toInt() ?? 0;
+
       final updated = exam.copyWith(
         endTime: DateTime.now(),
         timeSpent: analysis['timeSpent'],
-        score: analysis['score'],
-        percentage: analysis['percentage'],
+        score: score,
+        percentage: percentage,
         passed: analysis['passed'],
         analysis: analysis,
-        status: 'completed',
+        status: 'graded',
         updatedAt: DateTime.now(),
       );
+
       final save = await _databaseService.saveExam(updated);
       if (save.isError) return Result.error(save.errorMessage!);
+
+      // Save failed questions for review
       await _saveFailedQuestionsFromExam(updated, analysis);
-      return Result.success({'exam': updated, 'analysis': analysis});
-    } catch (e) {
+
+      // ============================================================================
+      // PHASE 2 INTEGRATION: Adaptive Learning Services
+      // ============================================================================
+
+      try {
+        // 1. FLASHCARD QUEUE SERVICE: Prioritize failed questions
+        final failedQuestions =
+            analysis['failedQuestions'] as List<dynamic>? ?? [];
+        final partiallyCorrectQuestions =
+            analysis['partiallyCorrectQuestions'] as List<dynamic>? ?? [];
+
+        for (final questionData in failedQuestions) {
+          final questionId = questionData['questionId'] ?? questionData['id'];
+          if (questionId != null) {
+            await queueService.addFlashcardToQueue(
+              userId: exam.userId,
+              flashcardId: questionId.toString(),
+              priority: 10, // High priority for fully wrong answers
+            );
+          }
+        }
+
+        for (final questionData in partiallyCorrectQuestions) {
+          final questionId = questionData['questionId'] ?? questionData['id'];
+          if (questionId != null) {
+            await queueService.addFlashcardToQueue(
+              userId: exam.userId,
+              flashcardId: questionId.toString(),
+              priority: 5, // Medium priority for partial credit
+            );
+          }
+        }
+
+        Logger.info(
+            '📚 Added ${failedQuestions.length + partiallyCorrectQuestions.length} questions to priority queue');
+
+        // 2. ADAPTIVE TIMETABLE SERVICE: Adjust schedule if poor performance
+        if (percentage < 70.0 && timetableId != null) {
+          Logger.info(
+              '📉 Low score detected ($percentage%), adapting timetable...');
+
+          final adaptationResult = await adaptiveService.adaptTimetable(
+            userId: exam.userId,
+            timetableId: timetableId,
+            applyChanges: true,
+          );
+
+          Logger.info(
+              '📅 Timetable adapted: ${adaptationResult.adjustmentsMade.length} adjustments made');
+
+          // Add to analysis
+          analysis['timetableAdapted'] = true;
+          analysis['adaptationDetails'] = {
+            'totalTopicsAnalyzed': adaptationResult.totalTopicsAnalyzed,
+            'adjustmentsMade': adaptationResult.adjustmentsMade.length,
+            'timeReduced': adaptationResult.totalTimeReduced.inMinutes,
+            'timeAdded': adaptationResult.totalTimeAdded.inMinutes,
+            'strugglingTopics': adaptationResult.strugglingTopics,
+          };
+        }
+
+        // 3. LESSON PROGRESS SERVICE: Mark exam as completed lesson
+        if (timetableId != null && studyTimeMinutes != null) {
+          final lessonResult = await progressService.completeLesson(
+            userId: exam.userId,
+            lessonId: examId,
+            timetableId: timetableId,
+            studyTimeMinutes: studyTimeMinutes,
+          );
+
+          Logger.info(
+              '✅ Exam recorded as completed lesson: Score ${lessonResult.comprehensionScore}/5.0');
+
+          analysis['lessonTracking'] = {
+            'comprehensionScore': lessonResult.comprehensionScore,
+            'flashcardAccuracy': lessonResult.flashcardAccuracy,
+            'studyTimeMinutes': lessonResult.studyTimeMinutes,
+          };
+        }
+
+        // 4. DOCUMENT PIPELINE SERVICE: Extract weak topics for study material generation
+        final weakTopics = analysis['weakTopics'] as List<dynamic>? ?? [];
+        if (weakTopics.isNotEmpty) {
+          Logger.info(
+              '📝 Identified ${weakTopics.length} weak topics for additional study');
+
+          analysis['studyRecommendations'] = weakTopics.map((topic) {
+            return {
+              'topic': topic,
+              'recommendation': 'Review and practice this topic',
+              'priority': 'high',
+            };
+          }).toList();
+        }
+      } catch (e, stackTrace) {
+        // Log integration errors but don't fail the exam completion
+        Logger.error('⚠️ Error in Phase 2 integration: $e\n$stackTrace');
+        analysis['integrationErrors'] = e.toString();
+      }
+
+      return Result.success({
+        'exam': updated.toMap(),
+        'analysis': analysis,
+      });
+    } catch (e, stackTrace) {
       _errorHandler.handleError(e, context: 'completeExam');
+      Logger.error('❌ Error completing exam: $e\n$stackTrace');
       return Result.error('Failed to complete exam: $e');
     }
   }
 
   // Exams - provider support
-  Future<Result<List<Map<String, dynamic>>>> getUpcomingExams() async {
+  Future<Result<List<Map<String, dynamic>>>> getUpcomingExams({
+    String? userId,
+    int limit = 50,
+  }) async {
     try {
-      // For now, return empty list; can be wired to DB query (status active)
-      return Result.success(<Map<String, dynamic>>[]);
+      final uid = userId ?? _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      final now = DateTime.now();
+      final querySnapshot = await _firestore
+          .collection('exams')
+          .where('userId', isEqualTo: uid)
+          .where('status', whereIn: ['draft', 'active', 'scheduled'])
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .get();
+
+      final exams = querySnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          ...data,
+          'id': doc.id,
+        };
+      }).toList();
+
+      // Filter exams that are scheduled in the future or active
+      final upcomingExams = exams.where((exam) {
+        final startTime = exam['startTime'];
+        if (startTime == null) return true; // Include if no start time set
+        if (startTime is Timestamp) {
+          return startTime
+              .toDate()
+              .isAfter(now.subtract(const Duration(hours: 1)));
+        }
+        return true;
+      }).toList();
+
+      return Result.success(upcomingExams);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getUpcomingExams');
       return Result.error('Failed to get upcoming exams: $e');
     }
   }
 
-  Future<Result<List<Map<String, dynamic>>>> getExamHistory() async {
+  Future<Result<List<Map<String, dynamic>>>> getExamHistory({
+    String? userId,
+    int limit = 100,
+  }) async {
     try {
-      // For now, return empty list; can be wired to DB query (status completed)
+      final uid = userId ?? _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      // Query exam submissions collection for completed exams
+      final submissionsSnapshot = await _firestore
+          .collection('exam_submissions')
+          .where('userId', isEqualTo: uid)
+          .orderBy('submittedAt', descending: true)
+          .limit(limit)
+          .get();
+
+      final submissions = submissionsSnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          ...data,
+          'id': doc.id,
+        };
+      }).toList();
+
+      // Also get completed exams from main exams collection
+      final completedExamsSnapshot = await _firestore
+          .collection('exams')
+          .where('userId', isEqualTo: uid)
+          .where('status', whereIn: ['completed', 'graded'])
+          .orderBy('updatedAt', descending: true)
+          .limit(limit)
+          .get();
+
+      final completedExams = completedExamsSnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          ...data,
+          'id': doc.id,
+        };
+      }).toList();
+
+      // Merge and deduplicate
+      final Map<String, Map<String, dynamic>> mergedMap = {};
+      for (final exam in completedExams) {
+        mergedMap[exam['id'] as String] = exam;
+      }
+      for (final submission in submissions) {
+        final examId = submission['examId'] as String?;
+        if (examId != null && !mergedMap.containsKey(examId)) {
+          mergedMap[examId] = submission;
+        }
+      }
+
+      final history = mergedMap.values.toList()
+        ..sort((a, b) {
+          final aTime = a['submittedAt'] ?? a['updatedAt'] ?? a['endTime'];
+          final bTime = b['submittedAt'] ?? b['updatedAt'] ?? b['endTime'];
+          if (aTime == null) return 1;
+          if (bTime == null) return -1;
+          final aDate = aTime is Timestamp
+              ? aTime.toDate()
+              : DateTime.parse(aTime.toString());
+          final bDate = bTime is Timestamp
+              ? bTime.toDate()
+              : DateTime.parse(bTime.toString());
+          return bDate.compareTo(aDate); // Descending order
+        });
+
+      return Result.success(history);
+    } catch (e) {
+      _errorHandler.handleError(e, context: 'getExamHistory');
+      return Result.error('Failed to get exam history: $e');
       return Result.success(<Map<String, dynamic>>[]);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getExamHistory');
