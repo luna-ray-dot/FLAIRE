@@ -18,19 +18,76 @@ import 'analytics_events.dart';
 import '../models/presence.dart';
 import '../services/quest_integration_service.dart';
 import '../services/xp_integration_service.dart';
+import '../services/document_to_study_pipeline_service.dart';
+import '../services/flashcard_recycling_service.dart';
+import '../services/lesson_progress_service.dart';
+import '../services/adaptive_timetable_service.dart';
+import '../services/flashcard_queue_service.dart';
+import '../services/ai_timetable_service.dart';
+import '../services/timetable_study_service.dart';
+import '../services/document_service.dart';
+import '../services/chatgpt_service.dart';
+import 'ai/claude_service.dart';
 
 /// Integration layer bridging ChatGPT v2 and DatabaseService for UI flows
 /// This class intentionally exposes only the methods consumed by UIIntegrationService and providers.
+///
+/// ✨ PHASE 2 INTEGRATION: Now includes all Phase 2 services for enhanced study flow
 class IntegrationService {
   IntegrationService({
     required ChatGPTServiceV2 chatGPTService,
     required DatabaseService databaseService,
     required PDFProcessingService pdfService,
     AIRouter? aiRouter,
+    DocumentToStudyPipelineService? pipelineService,
+    FlashcardRecyclingService? recyclingService,
+    LessonProgressService? progressService,
+    AdaptiveTimetableService? adaptiveService,
+    FlashcardQueueService? queueService,
+    AITimetableService? aiTimetableService,
+    TimetableStudyService? timetableStudyService,
+    ClaudeService? claudeService,
+    ChatGPTService? chatGPTServiceOld,
   })  : _chatGPTService = chatGPTService,
         _databaseService = databaseService,
         _pdfService = pdfService,
-        _aiRouter = aiRouter;
+        _aiRouter = aiRouter {
+    // Initialize Phase 2 services with proper dependencies
+    final FirebaseFirestore firestore = FirebaseFirestore.instance;
+    final ClaudeService claude = claudeService ?? ClaudeService();
+    final ChatGPTService chatGPTOld =
+        chatGPTServiceOld ?? ChatGPTService(apiKey: '');
+    final DocumentService docService =
+        DocumentService(chatGPTService: chatGPTOld);
+    final AITimetableService aiTimetable = aiTimetableService ??
+        AITimetableService(
+          claudeService: claude,
+          documentService: docService,
+          firestore: firestore,
+        );
+    final TimetableStudyService timetableStudy = timetableStudyService ??
+        TimetableStudyService(claudeService: claude, firestore: firestore);
+
+    _pipelineService = pipelineService ??
+        DocumentToStudyPipelineService(
+          timetable: aiTimetable,
+          claudeService: claude,
+          firestore: firestore,
+        );
+    _recyclingService = recyclingService ??
+        FlashcardRecyclingService(
+          firestore: firestore,
+          claudeService: claude,
+        );
+    _progressService = progressService ??
+        LessonProgressService(
+          firestore: firestore,
+          timetableStudyService: timetableStudy,
+        );
+    _adaptiveService =
+        adaptiveService ?? AdaptiveTimetableService(firestore: firestore);
+    _queueService = queueService ?? FlashcardQueueService();
+  }
 
   final ChatGPTServiceV2 _chatGPTService;
   final DatabaseService _databaseService;
@@ -42,6 +99,13 @@ class IntegrationService {
   final QuestIntegrationService _questIntegration = QuestIntegrationService();
   final XPIntegrationService _xpIntegration = XPIntegrationService();
   final SubscriptionService _subscriptionService = SubscriptionService();
+
+  // ✨ Phase 2 Services - Enhanced Study Flow
+  late final DocumentToStudyPipelineService _pipelineService;
+  late final FlashcardRecyclingService _recyclingService;
+  late final LessonProgressService _progressService;
+  late final AdaptiveTimetableService _adaptiveService;
+  late final FlashcardQueueService _queueService;
 
   // Onboarding
   Future<Result<StudentProfile>> completeOnboarding({
@@ -1539,4 +1603,16 @@ class IntegrationService {
       await _databaseService.saveFailedQuestion(q);
     }
   }
+
+  // ============================================================================
+  // PHASE 2 SERVICE ACCESSORS
+  // ============================================================================
+
+  /// Provides access to Phase 2 services for providers and UI
+
+  DocumentToStudyPipelineService get pipelineService => _pipelineService;
+  FlashcardRecyclingService get recyclingService => _recyclingService;
+  LessonProgressService get progressService => _progressService;
+  AdaptiveTimetableService get adaptiveService => _adaptiveService;
+  FlashcardQueueService get queueService => _queueService;
 }
