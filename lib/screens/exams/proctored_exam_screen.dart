@@ -2,11 +2,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:provider/provider.dart';
+import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import '../../providers/exam_provider.dart';
 import '../../models/exam.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../utils/logger.dart';
 
 class ProctoredExamScreen extends StatefulWidget {
   const ProctoredExamScreen({
@@ -28,15 +30,23 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
   int _currentQuestionIndex = 0;
   final Map<int, String> _answers = {};
   Timer? _examTimer;
+  Timer? _faceDetectionTimer;
   int _timeRemaining = 0;
   String _proctoringStatus = 'Initializing...';
-  final List<String> _suspiciousActivities = [];
+  final List<Map<String, dynamic>> _suspiciousActivities = [];
+
+  // Face detection
+  FaceDetector? _faceDetector;
+  int _noFaceDetectedCount = 0;
+  int _multipleFacesCount = 0;
+  int _lookingAwayCount = 0;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _timeRemaining = widget.exam.durationMinutes * 60;
+    _initializeFaceDetector();
     _initializeCamera();
   }
 
@@ -45,14 +55,30 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
     WidgetsBinding.instance.removeObserver(this);
     _cameraController?.dispose();
     _examTimer?.cancel();
+    _faceDetectionTimer?.cancel();
+    _faceDetector?.close();
     super.dispose();
+  }
+
+  void _initializeFaceDetector() {
+    final options = FaceDetectorOptions(
+      enableContours: true,
+      enableClassification: true,
+      enableTracking: true,
+      performanceMode: FaceDetectorMode.fast,
+    );
+    _faceDetector = FaceDetector(options: options);
+    Logger.info('Face detector initialized');
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.paused ||
         state == AppLifecycleState.inactive) {
-      _recordSuspiciousActivity('App minimized or backgrounded during exam');
+      _recordSuspiciousActivity(
+        'App minimized or backgrounded during exam',
+        severity: 'critical',
+      );
     }
   }
 
@@ -98,6 +124,11 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
       } else {
         _submitExam();
       }
+    });
+
+    // Start face detection every 2 seconds
+    _faceDetectionTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+      _performFaceDetection();
     });
 
     // Start proctoring
@@ -171,9 +202,28 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
   }
 
   void _confirmSubmit() {
-    // Submit exam
-    context.read<ExamProvider>().submitExam(widget.exam.id,
-        _answers.map((key, value) => MapEntry(key.toString(), value)));
+    // Stop face detection
+    _faceDetectionTimer?.cancel();
+
+    // Prepare proctoring summary
+    final proctoringData = {
+      'suspiciousActivities': _suspiciousActivities,
+      'totalSuspiciousCount': _suspiciousActivities.length,
+      'noFaceDetections': _noFaceDetectedCount,
+      'multipleFaceDetections': _multipleFacesCount,
+      'lookingAwayDetections': _lookingAwayCount,
+      'examDuration': widget.exam.durationMinutes * 60 - _timeRemaining,
+    };
+
+    Logger.info(
+        'Exam submission with ${_suspiciousActivities.length} suspicious activities');
+
+    // Submit exam with proctoring data
+    context.read<ExamProvider>().submitExam(
+          widget.exam.id,
+          _answers.map((key, value) => MapEntry(key.toString(), value)),
+          proctoringData: proctoringData,
+        );
 
     // Show results
     Navigator.pop(context);
@@ -185,19 +235,109 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
     // Implementation depends on your results screen
   }
 
-  void _recordSuspiciousActivity(String activity) {
+  void _recordSuspiciousActivity(String activity,
+      {String severity = 'medium'}) {
+    final activityData = {
+      'activity': activity,
+      'timestamp': DateTime.now().toIso8601String(),
+      'severity': severity, // low, medium, high, critical
+      'questionNumber': _currentQuestionIndex + 1,
+    };
+
     setState(() {
-      _suspiciousActivities.add(activity);
+      _suspiciousActivities.add(activityData);
     });
 
-    // Show warning
+    Logger.warning('Suspicious activity detected: $activity');
+
+    // Show warning with color based on severity
+    final color = severity == 'critical'
+        ? Colors.red[900]!
+        : severity == 'high'
+            ? Colors.red
+            : severity == 'medium'
+                ? Colors.orange
+                : Colors.yellow[700]!;
+
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Warning: $activity'),
-        backgroundColor: Colors.red,
-        duration: const Duration(seconds: 3),
+        content: Text('⚠️ Warning: $activity'),
+        backgroundColor: color,
+        duration: Duration(seconds: severity == 'critical' ? 5 : 3),
       ),
     );
+  }
+
+  Future<void> _performFaceDetection() async {
+    if (_cameraController == null ||
+        !_cameraController!.value.isInitialized ||
+        _faceDetector == null) {
+      return;
+    }
+
+    try {
+      // Capture image from camera
+      final image = await _cameraController!.takePicture();
+      final inputImage = InputImage.fromFilePath(image.path);
+
+      // Detect faces
+      final faces = await _faceDetector!.processImage(inputImage);
+
+      // Analyze face detection results
+      if (faces.isEmpty) {
+        _noFaceDetectedCount++;
+        if (_noFaceDetectedCount >= 3) {
+          // 3 consecutive detections = 6 seconds
+          _recordSuspiciousActivity(
+            'No face detected for ${_noFaceDetectedCount * 2} seconds',
+            severity: _noFaceDetectedCount >= 5 ? 'high' : 'medium',
+          );
+        }
+        setState(() {
+          _proctoringStatus = '⚠️ No face detected';
+        });
+      } else if (faces.length > 1) {
+        _multipleFacesCount++;
+        _recordSuspiciousActivity(
+          'Multiple faces detected (${faces.length} faces)',
+          severity: 'high',
+        );
+        setState(() {
+          _proctoringStatus = '⚠️ Multiple faces detected';
+        });
+      } else {
+        // Exactly one face detected - analyze head pose
+        final face = faces.first;
+        _noFaceDetectedCount = 0; // Reset counter
+
+        // Check head rotation (looking away)
+        // Yaw: horizontal rotation (left/right)
+        // Pitch: vertical rotation (up/down)
+        final yaw = face.headEulerAngleY ?? 0;
+        final pitch = face.headEulerAngleX ?? 0;
+
+        if (yaw.abs() > 30 || pitch.abs() > 20) {
+          _lookingAwayCount++;
+          if (_lookingAwayCount >= 2) {
+            _recordSuspiciousActivity(
+              'Looking away from screen (yaw: ${yaw.toStringAsFixed(1)}°, pitch: ${pitch.toStringAsFixed(1)}°)',
+              severity: _lookingAwayCount >= 5 ? 'medium' : 'low',
+            );
+          }
+          setState(() {
+            _proctoringStatus = '⚠️ Please look at the screen';
+          });
+        } else {
+          _lookingAwayCount = 0; // Reset counter
+          setState(() {
+            _proctoringStatus = '✓ Face detected';
+          });
+        }
+      }
+    } catch (e) {
+      Logger.error('Face detection error: $e');
+      // Don't penalize for technical errors
+    }
   }
 
   String _formatTime(int seconds) {

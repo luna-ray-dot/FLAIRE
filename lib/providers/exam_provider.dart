@@ -240,7 +240,11 @@ class ExamProvider extends ChangeNotifier {
   }
 
   /// Submit exam
-  Future<void> submitExam(String examId, Map<String, dynamic> answers) async {
+  Future<void> submitExam(
+    String examId,
+    Map<String, dynamic> answers, {
+    Map<String, dynamic>? proctoringData,
+  }) async {
     _setLoading(true);
     try {
       // Create exam submission document in Firestore
@@ -252,6 +256,7 @@ class ExamProvider extends ChangeNotifier {
         'answers': answers,
         'submittedAt': Timestamp.fromDate(DateTime.now()),
         'status': 'submitted',
+        if (proctoringData != null) 'proctoringData': proctoringData,
       };
 
       await submissionRef.set(submissionData);
