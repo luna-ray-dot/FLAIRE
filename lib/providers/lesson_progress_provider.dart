@@ -29,8 +29,8 @@ class LessonProgressProvider extends ChangeNotifier {
   String? _error;
 
   // Streak tracking
-  int _currentStreak = 0;
-  int _streakBonus = 0;
+  final int _currentStreak = 0;
+  final int _streakBonus = 0;
 
   // ============================================================================
   // GETTERS
