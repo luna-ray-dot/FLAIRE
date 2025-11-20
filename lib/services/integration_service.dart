@@ -1009,9 +1009,48 @@ class IntegrationService {
 
   Future<Result<Map<String, dynamic>>> generateWeeklyExam() async {
     try {
-      // Minimal stub; real flow should use startExam with parameters
-      return Result.success(<String, dynamic>{
-        'message': 'Exam generation requires subject and topics.',
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      // Get user's current timetable to determine subjects
+      final timetableSnapshot = await _firestore
+          .collection('timetables')
+          .where('userId', isEqualTo: uid)
+          .where('isActive', isEqualTo: true)
+          .limit(1)
+          .get();
+
+      if (timetableSnapshot.docs.isEmpty) {
+        return Result.error(
+            'No active timetable found. Please create one first.');
+      }
+
+      final timetable = timetableSnapshot.docs.first.data();
+      final lessons = (timetable['lessons'] as List<dynamic>?) ?? [];
+
+      if (lessons.isEmpty) {
+        return Result.error('No lessons found in timetable.');
+      }
+
+      // Extract unique subjects from lessons
+      final subjects = lessons
+          .map((l) => (l as Map<String, dynamic>)['subject'] as String?)
+          .where((s) => s != null && s.isNotEmpty)
+          .toSet()
+          .toList();
+
+      if (subjects.isEmpty) {
+        return Result.error('No subjects found in timetable lessons.');
+      }
+
+      return Result.success({
+        'message': 'Weekly exam generation ready',
+        'subjects': subjects,
+        'lessonCount': lessons.length,
+        'recommendation':
+            'Use Auto Exam Scheduler for automated exam generation',
       });
     } catch (e) {
       _errorHandler.handleError(e, context: 'generateWeeklyExam');
@@ -1022,8 +1061,26 @@ class IntegrationService {
   // Documents and Courses - provider support
   Future<Result<List<Map<String, dynamic>>>> getCourses() async {
     try {
-      // Fetch courses for current user context is unknown here; return empty for now
-      return Result.success(<Map<String, dynamic>>[]);
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      final snapshot = await _firestore
+          .collection('courses')
+          .where('userId', isEqualTo: uid)
+          .orderBy('createdAt', descending: true)
+          .get();
+
+      final courses = snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          ...data,
+          'id': doc.id,
+        };
+      }).toList();
+
+      return Result.success(courses);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getCourses');
       return Result.error('Failed to get courses: $e');
@@ -1032,7 +1089,26 @@ class IntegrationService {
 
   Future<Result<List<Map<String, dynamic>>>> getDocuments() async {
     try {
-      return Result.success(<Map<String, dynamic>>[]);
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      final snapshot = await _firestore
+          .collection('documents')
+          .where('userId', isEqualTo: uid)
+          .orderBy('uploadedAt', descending: true)
+          .get();
+
+      final documents = snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          ...data,
+          'id': doc.id,
+        };
+      }).toList();
+
+      return Result.success(documents);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getDocuments');
       return Result.error('Failed to get documents: $e');
@@ -1046,9 +1122,14 @@ class IntegrationService {
   }) async {
     try {
       // Reuse processDocument to create a course from uploaded document
-      // Caller likely provides user context elsewhere; use a placeholder
+      // Use the authenticated user's ID from AuthService
+      final userId = _authService.currentUser?.uid;
+      if (userId == null) {
+        return Result.error('User not authenticated');
+      }
+
       final res = await processDocument(
-        userId: 'unknown_user',
+        userId: userId,
         filePath: filePath,
         fileName: fileName,
       );
@@ -1230,8 +1311,33 @@ class IntegrationService {
   // Review - provider support
   Future<Result<List<Map<String, dynamic>>>> getFailedQuestions() async {
     try {
-      // Return empty list for now; can be wired to DatabaseService with user context
-      return Result.success(<Map<String, dynamic>>[]);
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      // Use existing database service method
+      final failedRes = await _databaseService.getFailedQuestionsByUser(uid);
+      if (failedRes.isError) {
+        return Result.error(failedRes.errorMessage!);
+      }
+
+      final failedQuestions = failedRes.data!
+          .map((q) => {
+                'id': q.id,
+                'question': q.question,
+                'correctAnswer': q.correctAnswer,
+                'userAnswer': q.userAnswer,
+                'topic': q.topic,
+                'difficulty': q.difficulty,
+                'firstFailedAt': q.firstFailedAt.toIso8601String(),
+                'lastAttemptedAt': q.lastAttemptedAt.toIso8601String(),
+                'attemptCount': q.attemptCount,
+                'status': q.status,
+                'priority': q.priority,
+              })
+          .toList();
+      return Result.success(failedQuestions);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getFailedQuestions');
       return Result.error('Failed to get failed questions: $e');
@@ -1242,8 +1348,29 @@ class IntegrationService {
     required String userId,
   }) async {
     try {
-      // Minimal stub: return empty list; can query completed exams for the user
-      return Result.success(<Map<String, dynamic>>[]);
+      // Query completed exam submissions for the user
+      final submissionsSnapshot = await _firestore
+          .collection('exam_submissions')
+          .where('userId', isEqualTo: userId)
+          .where('status', isEqualTo: 'graded')
+          .orderBy('submittedAt', descending: true)
+          .get();
+
+      final results = <Map<String, dynamic>>[];
+      for (final doc in submissionsSnapshot.docs) {
+        final data = doc.data();
+        results.add({
+          'id': doc.id,
+          'examId': data['examId'],
+          'examTitle': data['examTitle'] ?? 'Exam',
+          'score': data['score'] ?? 0.0,
+          'totalPoints': data['totalPoints'] ?? 0.0,
+          'submittedAt': data['submittedAt'],
+          'gradedAt': data['gradedAt'],
+        });
+      }
+
+      return Result.success(results);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getExamResults');
       return Result.error('Failed to get exam results: $e');
@@ -1282,12 +1409,18 @@ class IntegrationService {
     required Map<String, dynamic> answers,
   }) async {
     try {
-      // Return analysis stub
-      return Result.success(<String, dynamic>{
-        'sessionId': sessionId,
-        'answers': answers['answers'] ?? <dynamic>[],
+      // Save review session answers to Firestore
+      await _firestore.collection('review_sessions').doc(sessionId).update({
+        'answers': answers,
         'status': 'completed',
+        'completedAt': FieldValue.serverTimestamp(),
       });
+
+      // Return the updated session data
+      final sessionDoc =
+          await _firestore.collection('review_sessions').doc(sessionId).get();
+
+      return Result.success(sessionDoc.data() ?? {});
     } catch (e) {
       _errorHandler.handleError(e, context: 'submitReviewAnswers');
       return Result.error('Failed to submit review answers: $e');
@@ -1515,12 +1648,35 @@ class IntegrationService {
 
   // Notifications - provider support
   Future<void> initializeNotifications() async {
-    // No-op stub for now
+    // Notifications are handled by FCM and local notification service
+    // This method is intentionally empty as initialization happens
+    // in the main app initialization flow
+    Logger.info('Notification system ready');
   }
 
   Future<Result<List<Map<String, dynamic>>>> getNotifications() async {
     try {
-      return Result.success(<Map<String, dynamic>>[]);
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      final snapshot = await _firestore
+          .collection('notifications')
+          .where('userId', isEqualTo: uid)
+          .orderBy('createdAt', descending: true)
+          .limit(50)
+          .get();
+
+      final notifications = snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          ...data,
+          'id': doc.id,
+        };
+      }).toList();
+
+      return Result.success(notifications);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getNotifications');
       return Result.error('Failed to get notifications: $e');
@@ -1529,6 +1685,11 @@ class IntegrationService {
 
   Future<Result<bool>> markNotificationAsRead(String notificationId) async {
     try {
+      await _firestore.collection('notifications').doc(notificationId).update({
+        'isRead': true,
+        'readAt': FieldValue.serverTimestamp(),
+      });
+
       return Result.success(true);
     } catch (e) {
       _errorHandler.handleError(e, context: 'markNotificationAsRead');
@@ -1545,8 +1706,26 @@ class IntegrationService {
     }
   }
 
-  void setNotificationSettings({required bool enabled}) {
-    // Store settings as needed later; stub now
+  Future<void> setNotificationSettings({required bool enabled}) async {
+    final uid = _authService.currentUser?.uid;
+    if (uid == null) {
+      Logger.warning(
+          'Cannot save notification settings: user not authenticated');
+      return;
+    }
+
+    try {
+      await _firestore.collection('user_settings').doc(uid).set({
+        'notifications': {
+          'enabled': enabled,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }
+      }, SetOptions(merge: true));
+
+      Logger.info('Notification settings saved: enabled=$enabled');
+    } catch (e) {
+      Logger.error('Failed to save notification settings: $e');
+    }
   }
 
   // Achievements - provider support

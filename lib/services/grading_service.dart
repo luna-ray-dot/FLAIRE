@@ -230,9 +230,26 @@ class GradingService {
         } catch (e) {
           // Fallback to basic grading if AI fails
           Logger.warning('⚠️ AI essay grading failed, using fallback: $e');
-          feedback = 'Essay submitted for review (AI grading unavailable)';
-          pointsEarned = pointsPossible * 0.5; // Give 50% as placeholder
-          improvements.add('Manual review required');
+
+          // Simple word count and structure analysis as fallback
+          final words = userAnswer.trim().split(RegExp(r'\s+'));
+          final wordCount = words.length;
+          final hasParagraphs = userAnswer.contains('\n\n');
+          final hasCapitalization = userAnswer.isNotEmpty &&
+              userAnswer[0] == userAnswer[0].toUpperCase();
+
+          // Award points based on effort and structure
+          double effortScore = 0.0;
+          if (wordCount >= 50) effortScore += 0.2;
+          if (wordCount >= 100) effortScore += 0.1;
+          if (wordCount >= 200) effortScore += 0.1;
+          if (hasParagraphs) effortScore += 0.1;
+          if (hasCapitalization) effortScore += 0.05;
+
+          pointsEarned = pointsPossible * (0.4 + effortScore).clamp(0.0, 0.7);
+          feedback =
+              'Essay submitted ($wordCount words). Automatic grading unavailable - manual review recommended.';
+          improvements.add('AI grading service temporarily unavailable');
         }
         break;
     }
