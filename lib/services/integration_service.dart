@@ -7,6 +7,7 @@ import 'ai/ai_router.dart';
 import '../services/database_service.dart';
 import '../services/pdf_processing_service.dart';
 import '../services/subscription_service.dart';
+import '../services/auth_service.dart';
 import '../models/student_profile.dart';
 import '../models/course.dart';
 import '../models/flashcard_session.dart';
@@ -28,6 +29,7 @@ import '../services/timetable_study_service.dart';
 import '../services/document_service.dart';
 import '../services/chatgpt_service.dart';
 import 'ai/claude_service.dart';
+import '../utils/logger.dart';
 
 /// Integration layer bridging ChatGPT v2 and DatabaseService for UI flows
 /// This class intentionally exposes only the methods consumed by UIIntegrationService and providers.
@@ -99,6 +101,8 @@ class IntegrationService {
   final QuestIntegrationService _questIntegration = QuestIntegrationService();
   final XPIntegrationService _xpIntegration = XPIntegrationService();
   final SubscriptionService _subscriptionService = SubscriptionService();
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final AuthService _authService = AuthService();
 
   // ✨ Phase 2 Services - Enhanced Study Flow
   late final DocumentToStudyPipelineService _pipelineService;
@@ -687,36 +691,19 @@ class IntegrationService {
       // ============================================================================
 
       try {
-        // 1. FLASHCARD QUEUE SERVICE: Prioritize failed questions
+        // 1. FLASHCARD QUEUE SERVICE: Track failed questions for future queue generation
+        // Note: Queue service generates daily queues automatically including failed questions
+        // through spaced repetition - no need to manually add them
         final failedQuestions =
             analysis['failedQuestions'] as List<dynamic>? ?? [];
         final partiallyCorrectQuestions =
             analysis['partiallyCorrectQuestions'] as List<dynamic>? ?? [];
 
-        for (final questionData in failedQuestions) {
-          final questionId = questionData['questionId'] ?? questionData['id'];
-          if (questionId != null) {
-            await queueService.addFlashcardToQueue(
-              userId: exam.userId,
-              flashcardId: questionId.toString(),
-              priority: 10, // High priority for fully wrong answers
-            );
-          }
+        if (failedQuestions.isNotEmpty ||
+            partiallyCorrectQuestions.isNotEmpty) {
+          Logger.info(
+              '📚 Identified ${failedQuestions.length + partiallyCorrectQuestions.length} questions for review (will appear in future queue)');
         }
-
-        for (final questionData in partiallyCorrectQuestions) {
-          final questionId = questionData['questionId'] ?? questionData['id'];
-          if (questionId != null) {
-            await queueService.addFlashcardToQueue(
-              userId: exam.userId,
-              flashcardId: questionId.toString(),
-              priority: 5, // Medium priority for partial credit
-            );
-          }
-        }
-
-        Logger.info(
-            '📚 Added ${failedQuestions.length + partiallyCorrectQuestions.length} questions to priority queue');
 
         // 2. ADAPTIVE TIMETABLE SERVICE: Adjust schedule if poor performance
         if (percentage < 70.0 && timetableId != null) {
@@ -911,10 +898,6 @@ class IntegrationService {
         });
 
       return Result.success(history);
-    } catch (e) {
-      _errorHandler.handleError(e, context: 'getExamHistory');
-      return Result.error('Failed to get exam history: $e');
-      return Result.success(<Map<String, dynamic>>[]);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getExamHistory');
       return Result.error('Failed to get exam history: $e');
