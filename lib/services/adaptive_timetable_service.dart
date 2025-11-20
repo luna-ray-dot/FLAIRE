@@ -1,0 +1,561 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+
+/// Adaptive Timetable Service - Performance-Based Timetable Adaptation
+///
+/// Dynamically adjusts timetables based on actual student performance:
+/// - Reduces time for mastered topics (>85% accuracy)
+/// - Adds time for struggling topics (<70% accuracy)
+/// - Optimizes learning path efficiency
+/// - Provides transparent adjustment history
+///
+/// This creates a truly adaptive learning experience where the timetable
+/// evolves with the student's progress, maximizing efficiency.
+class AdaptiveTimetableService {
+  final FirebaseFirestore _firestore;
+
+  AdaptiveTimetableService({
+    FirebaseFirestore? firestore,
+  }) : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  /// Analyze performance and adapt timetable
+  ///
+  /// This is the main entry point - call this after lesson completion
+  /// or on a schedule (e.g., weekly) to keep timetable optimized.
+  Future<TimetableAdaptationResult> adaptTimetable({
+    required String userId,
+    required String timetableId,
+    bool applyChanges = true,
+  }) async {
+    try {
+      print('Starting timetable adaptation for user: $userId');
+
+      // Step 1: Analyze flashcard performance by topic
+      final performanceAnalysis = await _analyzeTopicPerformance(
+        userId: userId,
+        timetableId: timetableId,
+      );
+
+      print(
+          'Performance analysis complete: ${performanceAnalysis.length} topics analyzed');
+
+      // Step 2: Determine adjustments needed
+      final adjustments = _calculateAdjustments(performanceAnalysis);
+
+      print('Adjustments calculated: ${adjustments.length} adjustments needed');
+
+      // Step 3: Apply adjustments if requested
+      if (applyChanges && adjustments.isNotEmpty) {
+        await _applyAdjustments(
+          userId: userId,
+          timetableId: timetableId,
+          adjustments: adjustments,
+        );
+
+        // Record adjustment history
+        await _recordAdaptationHistory(
+          userId: userId,
+          timetableId: timetableId,
+          adjustments: adjustments,
+        );
+
+        print('Adjustments applied successfully');
+      }
+
+      // Calculate impact statistics
+      final impact = _calculateImpact(adjustments);
+
+      return TimetableAdaptationResult(
+        totalTopicsAnalyzed: performanceAnalysis.length,
+        adjustmentsMade: adjustments,
+        totalTimeReduced: impact['timeReduced'] as Duration,
+        totalTimeAdded: impact['timeAdded'] as Duration,
+        netTimeChange: impact['netChange'] as Duration,
+        masteredTopics: performanceAnalysis
+            .where((p) => p.accuracyRate >= 0.85)
+            .map((p) => p.topic)
+            .toList(),
+        strugglingTopics: performanceAnalysis
+            .where((p) => p.accuracyRate < 0.70)
+            .map((p) => p.topic)
+            .toList(),
+        appliedChanges: applyChanges,
+        timestamp: DateTime.now(),
+      );
+    } catch (e, stackTrace) {
+      print('Error adapting timetable: $e\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Analyze flashcard performance by topic
+  Future<List<TopicPerformance>> _analyzeTopicPerformance({
+    required String userId,
+    required String timetableId,
+  }) async {
+    // Get all lessons in the timetable
+    final lessonsSnapshot = await _firestore
+        .collection('timetables')
+        .doc(userId)
+        .collection('ai_generated')
+        .doc(timetableId)
+        .collection('lessons')
+        .get();
+
+    final performances = <TopicPerformance>[];
+
+    for (final lessonDoc in lessonsSnapshot.docs) {
+      final lessonData = lessonDoc.data();
+      final lessonId = lessonDoc.id;
+      final topic = lessonData['topic'] as String? ?? 'Unknown';
+      final studyTimeMinutes = lessonData['studyTimeMinutes'] as int? ?? 45;
+
+      // Query flashcards for this lesson
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('lessonId', isEqualTo: lessonId)
+          .get();
+
+      if (flashcardsSnapshot.docs.isEmpty) {
+        // No flashcards yet, skip this topic
+        continue;
+      }
+
+      // Calculate performance metrics
+      int totalAttempts = 0;
+      int correctAttempts = 0;
+      int totalCards = flashcardsSnapshot.docs.length;
+      double avgConfidence = 0.0;
+
+      for (final flashcardDoc in flashcardsSnapshot.docs) {
+        final flashcardData = flashcardDoc.data();
+        final attempts = flashcardData['attemptsCount'] as int? ?? 0;
+        final correct = flashcardData['correctCount'] as int? ?? 0;
+        final confidence = flashcardData['confidence'] as int? ?? 3;
+
+        totalAttempts += attempts;
+        correctAttempts += correct;
+        avgConfidence += confidence;
+      }
+
+      if (totalAttempts == 0) {
+        // No attempts yet, skip
+        continue;
+      }
+
+      avgConfidence = avgConfidence / totalCards;
+      final accuracyRate = correctAttempts / totalAttempts;
+      final avgAttemptsPerCard = totalAttempts / totalCards;
+
+      // Determine mastery level
+      String masteryLevel;
+      if (accuracyRate >= 0.85) {
+        masteryLevel = 'mastered'; // >85%
+      } else if (accuracyRate >= 0.70) {
+        masteryLevel = 'proficient'; // 70-85%
+      } else if (accuracyRate >= 0.50) {
+        masteryLevel = 'developing'; // 50-70%
+      } else {
+        masteryLevel = 'struggling'; // <50%
+      }
+
+      performances.add(TopicPerformance(
+        lessonId: lessonId,
+        topic: topic,
+        accuracyRate: accuracyRate,
+        avgAttemptsPerCard: avgAttemptsPerCard,
+        avgConfidence: avgConfidence,
+        totalCards: totalCards,
+        totalAttempts: totalAttempts,
+        correctAttempts: correctAttempts,
+        masteryLevel: masteryLevel,
+        currentStudyTimeMinutes: studyTimeMinutes,
+      ));
+    }
+
+    return performances;
+  }
+
+  /// Calculate adjustments needed based on performance
+  List<TimetableAdjustment> _calculateAdjustments(
+    List<TopicPerformance> performances,
+  ) {
+    final adjustments = <TimetableAdjustment>[];
+
+    for (final perf in performances) {
+      if (perf.accuracyRate >= 0.85) {
+        // MASTERED (>85%): Reduce time by 30%
+        final timeReduction = (perf.currentStudyTimeMinutes * 0.3).round();
+        final newTime = perf.currentStudyTimeMinutes - timeReduction;
+
+        adjustments.add(TimetableAdjustment(
+          lessonId: perf.lessonId,
+          topic: perf.topic,
+          action: 'reduce',
+          reason:
+              'High mastery: ${(perf.accuracyRate * 100).toStringAsFixed(1)}% accuracy',
+          currentTimeMinutes: perf.currentStudyTimeMinutes,
+          newTimeMinutes: newTime,
+          timeDeltaMinutes: -timeReduction,
+          accuracyRate: perf.accuracyRate,
+          masteryLevel: perf.masteryLevel,
+        ));
+      } else if (perf.accuracyRate < 0.70) {
+        // STRUGGLING (<70%): Add 50% more time
+        final timeAddition = (perf.currentStudyTimeMinutes * 0.5).round();
+        final newTime = perf.currentStudyTimeMinutes + timeAddition;
+
+        adjustments.add(TimetableAdjustment(
+          lessonId: perf.lessonId,
+          topic: perf.topic,
+          action: 'expand',
+          reason:
+              'Needs improvement: ${(perf.accuracyRate * 100).toStringAsFixed(1)}% accuracy',
+          currentTimeMinutes: perf.currentStudyTimeMinutes,
+          newTimeMinutes: newTime,
+          timeDeltaMinutes: timeAddition,
+          accuracyRate: perf.accuracyRate,
+          masteryLevel: perf.masteryLevel,
+        ));
+      }
+      // 70-85% is proficient, no adjustment needed
+    }
+
+    return adjustments;
+  }
+
+  /// Apply adjustments to timetable
+  Future<void> _applyAdjustments({
+    required String userId,
+    required String timetableId,
+    required List<TimetableAdjustment> adjustments,
+  }) async {
+    final batch = _firestore.batch();
+
+    for (final adj in adjustments) {
+      final lessonRef = _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .collection('lessons')
+          .doc(adj.lessonId);
+
+      // Update lesson time
+      batch.update(lessonRef, {
+        'studyTimeMinutes': adj.newTimeMinutes,
+        'adaptedAt': FieldValue.serverTimestamp(),
+        'adaptationReason': adj.reason,
+        'originalTimeMinutes': adj.currentTimeMinutes,
+      });
+    }
+
+    // Update timetable metadata
+    final timetableRef = _firestore
+        .collection('timetables')
+        .doc(userId)
+        .collection('ai_generated')
+        .doc(timetableId);
+
+    batch.update(timetableRef, {
+      'lastAdaptedAt': FieldValue.serverTimestamp(),
+      'adaptationCount': FieldValue.increment(1),
+      'totalAdjustments': FieldValue.increment(adjustments.length),
+    });
+
+    await batch.commit();
+  }
+
+  /// Record adaptation history for transparency
+  Future<void> _recordAdaptationHistory({
+    required String userId,
+    required String timetableId,
+    required List<TimetableAdjustment> adjustments,
+  }) async {
+    final historyRef = _firestore
+        .collection('timetables')
+        .doc(userId)
+        .collection('ai_generated')
+        .doc(timetableId)
+        .collection('adaptation_history')
+        .doc();
+
+    final impact = _calculateImpact(adjustments);
+
+    await historyRef.set({
+      'timestamp': FieldValue.serverTimestamp(),
+      'adjustments': adjustments
+          .map((adj) => {
+                'lessonId': adj.lessonId,
+                'topic': adj.topic,
+                'action': adj.action,
+                'reason': adj.reason,
+                'currentTimeMinutes': adj.currentTimeMinutes,
+                'newTimeMinutes': adj.newTimeMinutes,
+                'timeDeltaMinutes': adj.timeDeltaMinutes,
+                'accuracyRate': adj.accuracyRate,
+                'masteryLevel': adj.masteryLevel,
+              })
+          .toList(),
+      'totalAdjustments': adjustments.length,
+      'timeReducedMinutes': (impact['timeReduced'] as Duration).inMinutes,
+      'timeAddedMinutes': (impact['timeAdded'] as Duration).inMinutes,
+      'netChangeMinutes': (impact['netChange'] as Duration).inMinutes,
+      'masteredTopics': adjustments.where((a) => a.action == 'reduce').length,
+      'strugglingTopics': adjustments.where((a) => a.action == 'expand').length,
+    });
+  }
+
+  /// Calculate impact of adjustments
+  Map<String, dynamic> _calculateImpact(List<TimetableAdjustment> adjustments) {
+    int timeReducedMinutes = 0;
+    int timeAddedMinutes = 0;
+
+    for (final adj in adjustments) {
+      if (adj.timeDeltaMinutes < 0) {
+        timeReducedMinutes += adj.timeDeltaMinutes.abs();
+      } else {
+        timeAddedMinutes += adj.timeDeltaMinutes;
+      }
+    }
+
+    final netChangeMinutes = timeAddedMinutes - timeReducedMinutes;
+
+    return {
+      'timeReduced': Duration(minutes: timeReducedMinutes),
+      'timeAdded': Duration(minutes: timeAddedMinutes),
+      'netChange': Duration(minutes: netChangeMinutes),
+    };
+  }
+
+  /// Get adaptation history for a timetable
+  Future<List<Map<String, dynamic>>> getAdaptationHistory({
+    required String userId,
+    required String timetableId,
+    int limit = 10,
+  }) async {
+    final historySnapshot = await _firestore
+        .collection('timetables')
+        .doc(userId)
+        .collection('ai_generated')
+        .doc(timetableId)
+        .collection('adaptation_history')
+        .orderBy('timestamp', descending: true)
+        .limit(limit)
+        .get();
+
+    return historySnapshot.docs.map((doc) => doc.data()).toList();
+  }
+
+  /// Get current adaptation status
+  Future<AdaptationStatus> getAdaptationStatus({
+    required String userId,
+    required String timetableId,
+  }) async {
+    // Analyze current performance
+    final performanceAnalysis = await _analyzeTopicPerformance(
+      userId: userId,
+      timetableId: timetableId,
+    );
+
+    // Calculate potential adjustments (without applying)
+    final adjustments = _calculateAdjustments(performanceAnalysis);
+
+    // Get history
+    final history = await getAdaptationHistory(
+      userId: userId,
+      timetableId: timetableId,
+      limit: 1,
+    );
+
+    final lastAdaptation =
+        history.isNotEmpty ? history.first['timestamp'] as Timestamp : null;
+
+    return AdaptationStatus(
+      totalTopics: performanceAnalysis.length,
+      masteredTopics:
+          performanceAnalysis.where((p) => p.accuracyRate >= 0.85).length,
+      proficientTopics: performanceAnalysis
+          .where((p) => p.accuracyRate >= 0.70 && p.accuracyRate < 0.85)
+          .length,
+      strugglingTopics:
+          performanceAnalysis.where((p) => p.accuracyRate < 0.70).length,
+      pendingAdjustments: adjustments.length,
+      recommendedAction: adjustments.isEmpty
+          ? 'No adjustments needed - timetable is optimal'
+          : 'Adjustments recommended - call adaptTimetable()',
+      lastAdaptedAt: lastAdaptation?.toDate(),
+      potentialTimeSaved:
+          _calculateImpact(adjustments)['timeReduced'] as Duration,
+      potentialTimeAdded:
+          _calculateImpact(adjustments)['timeAdded'] as Duration,
+    );
+  }
+}
+
+// ============================================================================
+// DATA MODELS
+// ============================================================================
+
+/// Topic performance metrics
+class TopicPerformance {
+  final String lessonId;
+  final String topic;
+  final double accuracyRate; // 0.0 to 1.0
+  final double avgAttemptsPerCard;
+  final double avgConfidence; // 1-5 scale
+  final int totalCards;
+  final int totalAttempts;
+  final int correctAttempts;
+  final String masteryLevel; // mastered, proficient, developing, struggling
+  final int currentStudyTimeMinutes;
+
+  TopicPerformance({
+    required this.lessonId,
+    required this.topic,
+    required this.accuracyRate,
+    required this.avgAttemptsPerCard,
+    required this.avgConfidence,
+    required this.totalCards,
+    required this.totalAttempts,
+    required this.correctAttempts,
+    required this.masteryLevel,
+    required this.currentStudyTimeMinutes,
+  });
+}
+
+/// Timetable adjustment action
+class TimetableAdjustment {
+  final String lessonId;
+  final String topic;
+  final String action; // 'reduce' or 'expand'
+  final String reason;
+  final int currentTimeMinutes;
+  final int newTimeMinutes;
+  final int timeDeltaMinutes; // Negative for reduction, positive for addition
+  final double accuracyRate;
+  final String masteryLevel;
+
+  TimetableAdjustment({
+    required this.lessonId,
+    required this.topic,
+    required this.action,
+    required this.reason,
+    required this.currentTimeMinutes,
+    required this.newTimeMinutes,
+    required this.timeDeltaMinutes,
+    required this.accuracyRate,
+    required this.masteryLevel,
+  });
+}
+
+/// Result of timetable adaptation
+class TimetableAdaptationResult {
+  final int totalTopicsAnalyzed;
+  final List<TimetableAdjustment> adjustmentsMade;
+  final Duration totalTimeReduced;
+  final Duration totalTimeAdded;
+  final Duration netTimeChange;
+  final List<String> masteredTopics;
+  final List<String> strugglingTopics;
+  final bool appliedChanges;
+  final DateTime timestamp;
+
+  TimetableAdaptationResult({
+    required this.totalTopicsAnalyzed,
+    required this.adjustmentsMade,
+    required this.totalTimeReduced,
+    required this.totalTimeAdded,
+    required this.netTimeChange,
+    required this.masteredTopics,
+    required this.strugglingTopics,
+    required this.appliedChanges,
+    required this.timestamp,
+  });
+
+  /// Generate human-readable summary
+  String getSummary() {
+    final buffer = StringBuffer();
+    buffer.writeln('📊 Timetable Adaptation Summary');
+    buffer.writeln('');
+    buffer.writeln('Analyzed: $totalTopicsAnalyzed topics');
+    buffer.writeln('Adjustments: ${adjustmentsMade.length}');
+    buffer.writeln('');
+
+    if (masteredTopics.isNotEmpty) {
+      buffer.writeln('✅ Mastered (${masteredTopics.length}):');
+      for (final topic in masteredTopics) {
+        buffer.writeln('  • $topic');
+      }
+      buffer.writeln('');
+    }
+
+    if (strugglingTopics.isNotEmpty) {
+      buffer.writeln('⚠️ Need Focus (${strugglingTopics.length}):');
+      for (final topic in strugglingTopics) {
+        buffer.writeln('  • $topic');
+      }
+      buffer.writeln('');
+    }
+
+    buffer.writeln('⏱️ Time Impact:');
+    buffer.writeln('  Reduced: ${totalTimeReduced.inMinutes} minutes');
+    buffer.writeln('  Added: ${totalTimeAdded.inMinutes} minutes');
+    buffer.writeln('  Net Change: ${netTimeChange.inMinutes} minutes');
+    buffer.writeln('');
+
+    if (netTimeChange.inMinutes < 0) {
+      buffer.writeln(
+          '🎉 You saved ${netTimeChange.inMinutes.abs()} minutes by mastering topics quickly!');
+    } else if (netTimeChange.inMinutes > 0) {
+      buffer.writeln(
+          '📚 Added ${netTimeChange.inMinutes} minutes to struggling topics for better mastery.');
+    } else {
+      buffer.writeln('⚖️ Perfectly balanced - time reallocated efficiently.');
+    }
+
+    return buffer.toString();
+  }
+}
+
+/// Current adaptation status
+class AdaptationStatus {
+  final int totalTopics;
+  final int masteredTopics;
+  final int proficientTopics;
+  final int strugglingTopics;
+  final int pendingAdjustments;
+  final String recommendedAction;
+  final DateTime? lastAdaptedAt;
+  final Duration potentialTimeSaved;
+  final Duration potentialTimeAdded;
+
+  AdaptationStatus({
+    required this.totalTopics,
+    required this.masteredTopics,
+    required this.proficientTopics,
+    required this.strugglingTopics,
+    required this.pendingAdjustments,
+    required this.recommendedAction,
+    this.lastAdaptedAt,
+    required this.potentialTimeSaved,
+    required this.potentialTimeAdded,
+  });
+
+  /// Get distribution summary
+  String getDistributionSummary() {
+    return '''
+📊 Performance Distribution:
+  ✅ Mastered (>85%): $masteredTopics topics
+  ⭐ Proficient (70-85%): $proficientTopics topics
+  ⚠️ Struggling (<70%): $strugglingTopics topics
+  
+📈 Pending Adjustments: $pendingAdjustments
+💡 Recommendation: $recommendedAction
+
+⏱️ Potential Impact:
+  Time Saved: ${potentialTimeSaved.inMinutes} min
+  Time Added: ${potentialTimeAdded.inMinutes} min
+''';
+  }
+}
