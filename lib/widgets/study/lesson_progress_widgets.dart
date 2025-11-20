@@ -186,7 +186,7 @@ class LessonCompletionDialog extends StatelessWidget {
               style: TextStyle(
                 fontSize: 24,
                 fontWeight: FontWeight.bold,
-                color: AppTheme.textColor,
+                color: AppTheme.textPrimary,
               ),
             ),
             const SizedBox(height: 8),
@@ -277,8 +277,9 @@ class LessonCompletionDialog extends StatelessWidget {
 
   String _getPerformanceMessage(double score) {
     if (score >= 4.5) return 'Outstanding! You\'ve mastered this material.';
-    if (score >= 4.0)
+    if (score >= 4.0) {
       return 'Great job! You\'re understanding the concepts well.';
+    }
     if (score >= 3.0) return 'Good progress! Keep practicing to improve.';
     return 'Keep going! Review the material and try again.';
   }

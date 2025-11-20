@@ -397,7 +397,7 @@ Respond with ONLY the JSON object.''';
           );
 
           // Generate unique lesson ID
-          final lessonId = '${timetableId}_day$dayNumber\_$lessonCount';
+          final lessonId = '${timetableId}_day${dayNumber}_$lessonCount';
           lesson['id'] = lessonId;
 
           // Enhance lesson with material references

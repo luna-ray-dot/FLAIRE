@@ -62,13 +62,13 @@ class AdaptationBadge extends StatelessWidget {
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
-        children: [
+        children: const [
           Icon(
             Icons.auto_fix_high,
             size: 10,
             color: AppTheme.accentColor,
           ),
-          const SizedBox(width: 4),
+          SizedBox(width: 4),
           Text(
             'Adapted',
             style: TextStyle(
