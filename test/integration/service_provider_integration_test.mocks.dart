@@ -3,21 +3,27 @@
 // Do not manually edit this file.
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
-import 'dart:async' as _i3;
+import 'dart:async' as _i9;
 
-import 'package:flaire/core/result/result.dart' as _i4;
-import 'package:flaire/models/course.dart' as _i8;
-import 'package:flaire/models/exam.dart' as _i10;
-import 'package:flaire/models/failed_question.dart' as _i12;
-import 'package:flaire/models/flashcard_session.dart' as _i9;
-import 'package:flaire/models/presence.dart' as _i7;
-import 'package:flaire/models/student_profile.dart' as _i5;
-import 'package:flaire/services/chatgpt_service_v2.dart' as _i13;
-import 'package:flaire/services/database_service.dart' as _i11;
-import 'package:flaire/services/integration_service.dart' as _i2;
-import 'package:flaire/services/streaming_ai_service.dart' as _i14;
+import 'package:flaire/core/result/result.dart' as _i10;
+import 'package:flaire/models/course.dart' as _i14;
+import 'package:flaire/models/exam.dart' as _i16;
+import 'package:flaire/models/failed_question.dart' as _i18;
+import 'package:flaire/models/flashcard_session.dart' as _i15;
+import 'package:flaire/models/presence.dart' as _i13;
+import 'package:flaire/models/student_profile.dart' as _i11;
+import 'package:flaire/services/adaptive_timetable_service.dart' as _i5;
+import 'package:flaire/services/auto_exam_scheduler_service.dart' as _i7;
+import 'package:flaire/services/chatgpt_service_v2.dart' as _i19;
+import 'package:flaire/services/database_service.dart' as _i17;
+import 'package:flaire/services/document_to_study_pipeline_service.dart' as _i2;
+import 'package:flaire/services/flashcard_queue_service.dart' as _i6;
+import 'package:flaire/services/flashcard_recycling_service.dart' as _i3;
+import 'package:flaire/services/integration_service.dart' as _i8;
+import 'package:flaire/services/lesson_progress_service.dart' as _i4;
+import 'package:flaire/services/streaming_ai_service.dart' as _i20;
 import 'package:mockito/mockito.dart' as _i1;
-import 'package:mockito/src/dummies.dart' as _i6;
+import 'package:mockito/src/dummies.dart' as _i12;
 
 // ignore_for_file: type=lint
 // ignore_for_file: avoid_redundant_argument_values
@@ -33,17 +39,137 @@ import 'package:mockito/src/dummies.dart' as _i6;
 // ignore_for_file: camel_case_types
 // ignore_for_file: subtype_of_sealed_class
 
+class _FakeDocumentToStudyPipelineService_0 extends _i1.SmartFake
+    implements _i2.DocumentToStudyPipelineService {
+  _FakeDocumentToStudyPipelineService_0(
+    Object parent,
+    Invocation parentInvocation,
+  ) : super(
+          parent,
+          parentInvocation,
+        );
+}
+
+class _FakeFlashcardRecyclingService_1 extends _i1.SmartFake
+    implements _i3.FlashcardRecyclingService {
+  _FakeFlashcardRecyclingService_1(
+    Object parent,
+    Invocation parentInvocation,
+  ) : super(
+          parent,
+          parentInvocation,
+        );
+}
+
+class _FakeLessonProgressService_2 extends _i1.SmartFake
+    implements _i4.LessonProgressService {
+  _FakeLessonProgressService_2(
+    Object parent,
+    Invocation parentInvocation,
+  ) : super(
+          parent,
+          parentInvocation,
+        );
+}
+
+class _FakeAdaptiveTimetableService_3 extends _i1.SmartFake
+    implements _i5.AdaptiveTimetableService {
+  _FakeAdaptiveTimetableService_3(
+    Object parent,
+    Invocation parentInvocation,
+  ) : super(
+          parent,
+          parentInvocation,
+        );
+}
+
+class _FakeFlashcardQueueService_4 extends _i1.SmartFake
+    implements _i6.FlashcardQueueService {
+  _FakeFlashcardQueueService_4(
+    Object parent,
+    Invocation parentInvocation,
+  ) : super(
+          parent,
+          parentInvocation,
+        );
+}
+
+class _FakeAutoExamSchedulerService_5 extends _i1.SmartFake
+    implements _i7.AutoExamSchedulerService {
+  _FakeAutoExamSchedulerService_5(
+    Object parent,
+    Invocation parentInvocation,
+  ) : super(
+          parent,
+          parentInvocation,
+        );
+}
+
 /// A class which mocks [IntegrationService].
 ///
 /// See the documentation for Mockito's code generation for more information.
 class MockIntegrationService extends _i1.Mock
-    implements _i2.IntegrationService {
+    implements _i8.IntegrationService {
   MockIntegrationService() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<_i4.Result<_i5.StudentProfile>> completeOnboarding({
+  _i2.DocumentToStudyPipelineService get pipelineService => (super.noSuchMethod(
+        Invocation.getter(#pipelineService),
+        returnValue: _FakeDocumentToStudyPipelineService_0(
+          this,
+          Invocation.getter(#pipelineService),
+        ),
+      ) as _i2.DocumentToStudyPipelineService);
+
+  @override
+  _i3.FlashcardRecyclingService get recyclingService => (super.noSuchMethod(
+        Invocation.getter(#recyclingService),
+        returnValue: _FakeFlashcardRecyclingService_1(
+          this,
+          Invocation.getter(#recyclingService),
+        ),
+      ) as _i3.FlashcardRecyclingService);
+
+  @override
+  _i4.LessonProgressService get progressService => (super.noSuchMethod(
+        Invocation.getter(#progressService),
+        returnValue: _FakeLessonProgressService_2(
+          this,
+          Invocation.getter(#progressService),
+        ),
+      ) as _i4.LessonProgressService);
+
+  @override
+  _i5.AdaptiveTimetableService get adaptiveService => (super.noSuchMethod(
+        Invocation.getter(#adaptiveService),
+        returnValue: _FakeAdaptiveTimetableService_3(
+          this,
+          Invocation.getter(#adaptiveService),
+        ),
+      ) as _i5.AdaptiveTimetableService);
+
+  @override
+  _i6.FlashcardQueueService get queueService => (super.noSuchMethod(
+        Invocation.getter(#queueService),
+        returnValue: _FakeFlashcardQueueService_4(
+          this,
+          Invocation.getter(#queueService),
+        ),
+      ) as _i6.FlashcardQueueService);
+
+  @override
+  _i7.AutoExamSchedulerService get autoExamScheduler => (super.noSuchMethod(
+        Invocation.getter(#autoExamScheduler),
+        returnValue: _FakeAutoExamSchedulerService_5(
+          this,
+          Invocation.getter(#autoExamScheduler),
+        ),
+      ) as _i7.AutoExamSchedulerService);
+
+  @override
+  _i9.Future<_i10.Result<_i11.StudentProfile>> completeOnboarding({
     required String? userId,
     required Map<String, String>? answers,
   }) =>
@@ -56,8 +182,8 @@ class MockIntegrationService extends _i1.Mock
             #answers: answers,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<_i5.StudentProfile>>.value(
-            _i6.dummyValue<_i4.Result<_i5.StudentProfile>>(
+        returnValue: _i9.Future<_i10.Result<_i11.StudentProfile>>.value(
+            _i12.dummyValue<_i10.Result<_i11.StudentProfile>>(
           this,
           Invocation.method(
             #completeOnboarding,
@@ -68,10 +194,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i5.StudentProfile>>);
+      ) as _i9.Future<_i10.Result<_i11.StudentProfile>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveOnboardingAnswers({
+  _i9.Future<_i10.Result<void>> saveOnboardingAnswers({
     required String? userId,
     required Map<String, String>? answers,
   }) =>
@@ -84,8 +210,8 @@ class MockIntegrationService extends _i1.Mock
             #answers: answers,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveOnboardingAnswers,
@@ -96,23 +222,23 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Stream<List<_i7.PresenceParticipant>> streamExamPresence(
+  _i9.Stream<List<_i13.PresenceParticipant>> streamExamPresence(
           String? examId) =>
       (super.noSuchMethod(
         Invocation.method(
           #streamExamPresence,
           [examId],
         ),
-        returnValue: _i3.Stream<List<_i7.PresenceParticipant>>.empty(),
-      ) as _i3.Stream<List<_i7.PresenceParticipant>>);
+        returnValue: _i9.Stream<List<_i13.PresenceParticipant>>.empty(),
+      ) as _i9.Stream<List<_i13.PresenceParticipant>>);
 
   @override
-  _i3.Future<_i4.Result<void>> joinExamPresence({
+  _i9.Future<_i10.Result<void>> joinExamPresence({
     required String? examId,
-    required _i7.PresenceParticipant? participant,
+    required _i13.PresenceParticipant? participant,
   }) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -123,8 +249,8 @@ class MockIntegrationService extends _i1.Mock
             #participant: participant,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #joinExamPresence,
@@ -135,10 +261,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> heartbeatExamPresence({
+  _i9.Future<_i10.Result<void>> heartbeatExamPresence({
     required String? examId,
     required String? userId,
   }) =>
@@ -151,8 +277,8 @@ class MockIntegrationService extends _i1.Mock
             #userId: userId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #heartbeatExamPresence,
@@ -163,10 +289,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> leaveExamPresence({
+  _i9.Future<_i10.Result<void>> leaveExamPresence({
     required String? examId,
     required String? userId,
   }) =>
@@ -179,8 +305,8 @@ class MockIntegrationService extends _i1.Mock
             #userId: userId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #leaveExamPresence,
@@ -191,10 +317,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<int>> generateExamQuestions({
+  _i9.Future<_i10.Result<int>> generateExamQuestions({
     required String? examId,
     required String? sourceText,
     required int? count,
@@ -213,8 +339,8 @@ class MockIntegrationService extends _i1.Mock
             #subject: subject,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<int>>.value(_i6.dummyValue<_i4.Result<int>>(
+        returnValue: _i9.Future<_i10.Result<int>>.value(
+            _i12.dummyValue<_i10.Result<int>>(
           this,
           Invocation.method(
             #generateExamQuestions,
@@ -228,10 +354,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<int>>);
+      ) as _i9.Future<_i10.Result<int>>);
 
   @override
-  _i3.Future<_i4.Result<_i8.Course>> processDocument({
+  _i9.Future<_i10.Result<_i14.Course>> processDocument({
     required String? userId,
     required String? filePath,
     required String? fileName,
@@ -246,8 +372,8 @@ class MockIntegrationService extends _i1.Mock
             #fileName: fileName,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<_i8.Course>>.value(
-            _i6.dummyValue<_i4.Result<_i8.Course>>(
+        returnValue: _i9.Future<_i10.Result<_i14.Course>>.value(
+            _i12.dummyValue<_i10.Result<_i14.Course>>(
           this,
           Invocation.method(
             #processDocument,
@@ -259,10 +385,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i8.Course>>);
+      ) as _i9.Future<_i10.Result<_i14.Course>>);
 
   @override
-  _i3.Future<_i4.Result<_i9.FlashcardSession>> startFlashcardSession({
+  _i9.Future<_i10.Result<_i15.FlashcardSession>> startFlashcardSession({
     required String? userId,
     required String? subject,
     required String? topic,
@@ -279,8 +405,8 @@ class MockIntegrationService extends _i1.Mock
             #sourceMaterial: sourceMaterial,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<_i9.FlashcardSession>>.value(
-            _i6.dummyValue<_i4.Result<_i9.FlashcardSession>>(
+        returnValue: _i9.Future<_i10.Result<_i15.FlashcardSession>>.value(
+            _i12.dummyValue<_i10.Result<_i15.FlashcardSession>>(
           this,
           Invocation.method(
             #startFlashcardSession,
@@ -293,10 +419,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i9.FlashcardSession>>);
+      ) as _i9.Future<_i10.Result<_i15.FlashcardSession>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> completeFlashcardSession({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> completeFlashcardSession({
     required String? sessionId,
     required List<Map<String, dynamic>>? answers,
   }) =>
@@ -309,8 +435,8 @@ class MockIntegrationService extends _i1.Mock
             #answers: answers,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #completeFlashcardSession,
@@ -321,10 +447,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<_i10.Exam>> startExam({
+  _i9.Future<_i10.Result<_i16.Exam>> startExam({
     required String? userId,
     required String? subject,
     required List<Map<String, dynamic>>? topicsCovered,
@@ -339,8 +465,8 @@ class MockIntegrationService extends _i1.Mock
             #topicsCovered: topicsCovered,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<_i10.Exam>>.value(
-            _i6.dummyValue<_i4.Result<_i10.Exam>>(
+        returnValue: _i9.Future<_i10.Result<_i16.Exam>>.value(
+            _i12.dummyValue<_i10.Result<_i16.Exam>>(
           this,
           Invocation.method(
             #startExam,
@@ -352,12 +478,14 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i10.Exam>>);
+      ) as _i9.Future<_i10.Result<_i16.Exam>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> completeExam({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> completeExam({
     required String? examId,
     required List<Map<String, dynamic>>? studentAnswers,
+    String? timetableId,
+    int? studyTimeMinutes,
   }) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -366,10 +494,12 @@ class MockIntegrationService extends _i1.Mock
           {
             #examId: examId,
             #studentAnswers: studentAnswers,
+            #timetableId: timetableId,
+            #studyTimeMinutes: studyTimeMinutes,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #completeExam,
@@ -377,73 +507,97 @@ class MockIntegrationService extends _i1.Mock
             {
               #examId: examId,
               #studentAnswers: studentAnswers,
+              #timetableId: timetableId,
+              #studyTimeMinutes: studyTimeMinutes,
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getUpcomingExams() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getUpcomingExams({
+    String? userId,
+    int? limit = 50,
+  }) =>
       (super.noSuchMethod(
         Invocation.method(
           #getUpcomingExams,
           [],
+          {
+            #userId: userId,
+            #limit: limit,
+          },
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getUpcomingExams,
             [],
+            {
+              #userId: userId,
+              #limit: limit,
+            },
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getExamHistory() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getExamHistory({
+    String? userId,
+    int? limit = 100,
+  }) =>
       (super.noSuchMethod(
         Invocation.method(
           #getExamHistory,
           [],
+          {
+            #userId: userId,
+            #limit: limit,
+          },
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getExamHistory,
             [],
+            {
+              #userId: userId,
+              #limit: limit,
+            },
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> getExamById(String? examId) =>
+  _i9.Future<_i10.Result<Map<String, dynamic>>> getExamById(String? examId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getExamById,
           [examId],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #getExamById,
             [examId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Stream<_i10.Exam?> streamExamById(String? examId) => (super.noSuchMethod(
+  _i9.Stream<_i16.Exam?> streamExamById(String? examId) => (super.noSuchMethod(
         Invocation.method(
           #streamExamById,
           [examId],
         ),
-        returnValue: _i3.Stream<_i10.Exam?>.empty(),
-      ) as _i3.Stream<_i10.Exam?>);
+        returnValue: _i9.Stream<_i16.Exam?>.empty(),
+      ) as _i9.Stream<_i16.Exam?>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateExamFields(
+  _i9.Future<_i10.Result<void>> updateExamFields(
     String? examId,
     Map<String, dynamic>? updates,
   ) =>
@@ -455,8 +609,8 @@ class MockIntegrationService extends _i1.Mock
             updates,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateExamFields,
@@ -466,12 +620,12 @@ class MockIntegrationService extends _i1.Mock
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> addQuestionToExam(
+  _i9.Future<_i10.Result<void>> addQuestionToExam(
     String? examId,
-    _i10.ExamQuestion? question,
+    _i16.ExamQuestion? question,
   ) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -481,8 +635,8 @@ class MockIntegrationService extends _i1.Mock
             question,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #addQuestionToExam,
@@ -492,12 +646,12 @@ class MockIntegrationService extends _i1.Mock
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateQuestionInExam(
+  _i9.Future<_i10.Result<void>> updateQuestionInExam(
     String? examId,
-    _i10.ExamQuestion? question,
+    _i16.ExamQuestion? question,
   ) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -507,8 +661,8 @@ class MockIntegrationService extends _i1.Mock
             question,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateQuestionInExam,
@@ -518,10 +672,10 @@ class MockIntegrationService extends _i1.Mock
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> deleteQuestionFromExam(
+  _i9.Future<_i10.Result<void>> deleteQuestionFromExam(
     String? examId,
     String? questionId,
   ) =>
@@ -533,8 +687,8 @@ class MockIntegrationService extends _i1.Mock
             questionId,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #deleteQuestionFromExam,
@@ -544,10 +698,10 @@ class MockIntegrationService extends _i1.Mock
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> submitExamAnswers({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> submitExamAnswers({
     required String? examId,
     required Map<String, dynamic>? answers,
   }) =>
@@ -560,8 +714,8 @@ class MockIntegrationService extends _i1.Mock
             #answers: answers,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #submitExamAnswers,
@@ -572,61 +726,61 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> generateWeeklyExam() =>
+  _i9.Future<_i10.Result<Map<String, dynamic>>> generateWeeklyExam() =>
       (super.noSuchMethod(
         Invocation.method(
           #generateWeeklyExam,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #generateWeeklyExam,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getCourses() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getCourses() =>
       (super.noSuchMethod(
         Invocation.method(
           #getCourses,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getCourses,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getDocuments() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getDocuments() =>
       (super.noSuchMethod(
         Invocation.method(
           #getDocuments,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getDocuments,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> uploadDocument({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> uploadDocument({
     required String? filePath,
     required String? fileName,
     required String? fileType,
@@ -641,8 +795,8 @@ class MockIntegrationService extends _i1.Mock
             #fileType: fileType,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #uploadDocument,
@@ -654,79 +808,79 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> deleteDocument(String? documentId) =>
+  _i9.Future<_i10.Result<bool>> deleteDocument(String? documentId) =>
       (super.noSuchMethod(
         Invocation.method(
           #deleteDocument,
           [documentId],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #deleteDocument,
             [documentId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> getCourseDetails(
+  _i9.Future<_i10.Result<Map<String, dynamic>>> getCourseDetails(
           String? courseId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getCourseDetails,
           [courseId],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #getCourseDetails,
             [courseId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getTimetable() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getTimetable() =>
       (super.noSuchMethod(
         Invocation.method(
           #getTimetable,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getTimetable,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getUpcomingSessions() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getUpcomingSessions() =>
       (super.noSuchMethod(
         Invocation.method(
           #getUpcomingSessions,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getUpcomingSessions,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> generateTimetable(
+  _i9.Future<_i10.Result<Map<String, dynamic>>> generateTimetable(
           {required Map<String, dynamic>? preferences}) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -734,8 +888,8 @@ class MockIntegrationService extends _i1.Mock
           [],
           {#preferences: preferences},
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #generateTimetable,
@@ -743,10 +897,10 @@ class MockIntegrationService extends _i1.Mock
             {#preferences: preferences},
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> updateSession({
+  _i9.Future<_i10.Result<bool>> updateSession({
     required String? sessionId,
     required Map<String, dynamic>? updates,
   }) =>
@@ -759,8 +913,8 @@ class MockIntegrationService extends _i1.Mock
             #updates: updates,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #updateSession,
@@ -771,95 +925,95 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> getPerformanceData() =>
+  _i9.Future<_i10.Result<Map<String, dynamic>>> getPerformanceData() =>
       (super.noSuchMethod(
         Invocation.method(
           #getPerformanceData,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #getPerformanceData,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getAIRecommendations() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getAIRecommendations() =>
       (super.noSuchMethod(
         Invocation.method(
           #getAIRecommendations,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getAIRecommendations,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> getPerformanceInsights() =>
+  _i9.Future<_i10.Result<Map<String, dynamic>>> getPerformanceInsights() =>
       (super.noSuchMethod(
         Invocation.method(
           #getPerformanceInsights,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #getPerformanceInsights,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> exportPerformanceData() =>
+  _i9.Future<_i10.Result<Map<String, dynamic>>> exportPerformanceData() =>
       (super.noSuchMethod(
         Invocation.method(
           #exportPerformanceData,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #exportPerformanceData,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getFailedQuestions() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getFailedQuestions() =>
       (super.noSuchMethod(
         Invocation.method(
           #getFailedQuestions,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getFailedQuestions,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getExamResults(
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getExamResults(
           {required String? userId}) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -867,8 +1021,8 @@ class MockIntegrationService extends _i1.Mock
           [],
           {#userId: userId},
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getExamResults,
@@ -876,27 +1030,47 @@ class MockIntegrationService extends _i1.Mock
             {#userId: userId},
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getReviewSessions() =>
+  _i9.Future<_i10.Result<Map<String, dynamic>>> generateExamAnalytics(
+          {required String? submissionId}) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #generateExamAnalytics,
+          [],
+          {#submissionId: submissionId},
+        ),
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
+          this,
+          Invocation.method(
+            #generateExamAnalytics,
+            [],
+            {#submissionId: submissionId},
+          ),
+        )),
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
+
+  @override
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getReviewSessions() =>
       (super.noSuchMethod(
         Invocation.method(
           #getReviewSessions,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getReviewSessions,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> startReviewSession({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> startReviewSession({
     required String? sessionId,
     required List<String>? questionIds,
   }) =>
@@ -909,8 +1083,8 @@ class MockIntegrationService extends _i1.Mock
             #questionIds: questionIds,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #startReviewSession,
@@ -921,10 +1095,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> submitReviewAnswers({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> submitReviewAnswers({
     required String? sessionId,
     required Map<String, dynamic>? answers,
   }) =>
@@ -937,8 +1111,8 @@ class MockIntegrationService extends _i1.Mock
             #answers: answers,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #submitReviewAnswers,
@@ -949,10 +1123,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> generateRemediationPlan(
+  _i9.Future<_i10.Result<Map<String, dynamic>>> generateRemediationPlan(
           {required List<String>? weakAreas}) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -960,8 +1134,8 @@ class MockIntegrationService extends _i1.Mock
           [],
           {#weakAreas: weakAreas},
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #generateRemediationPlan,
@@ -969,10 +1143,10 @@ class MockIntegrationService extends _i1.Mock
             {#weakAreas: weakAreas},
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> updateQuestionStatus({
+  _i9.Future<_i10.Result<bool>> updateQuestionStatus({
     required String? questionId,
     required String? status,
   }) =>
@@ -985,8 +1159,8 @@ class MockIntegrationService extends _i1.Mock
             #status: status,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #updateQuestionStatus,
@@ -997,27 +1171,28 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getRecentStudySessions() =>
-      (super.noSuchMethod(
-        Invocation.method(
-          #getRecentStudySessions,
-          [],
-        ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
-          this,
-          Invocation.method(
-            #getRecentStudySessions,
-            [],
-          ),
-        )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>>
+      getRecentStudySessions() => (super.noSuchMethod(
+            Invocation.method(
+              #getRecentStudySessions,
+              [],
+            ),
+            returnValue:
+                _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+                    _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
+              this,
+              Invocation.method(
+                #getRecentStudySessions,
+                [],
+              ),
+            )),
+          ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> startStudySession({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> startStudySession({
     required String? userId,
     required String? subjectId,
     required String? type,
@@ -1032,8 +1207,8 @@ class MockIntegrationService extends _i1.Mock
             #type: type,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #startStudySession,
@@ -1045,10 +1220,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> submitFlashcardRating({
+  _i9.Future<_i10.Result<bool>> submitFlashcardRating({
     required String? flashcardId,
     required String? rating,
   }) =>
@@ -1061,8 +1236,8 @@ class MockIntegrationService extends _i1.Mock
             #rating: rating,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #submitFlashcardRating,
@@ -1073,10 +1248,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> completeStudySession({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> completeStudySession({
     required String? sessionId,
     required Map<String, dynamic>? sessionData,
   }) =>
@@ -1089,8 +1264,8 @@ class MockIntegrationService extends _i1.Mock
             #sessionData: sessionData,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #completeStudySession,
@@ -1101,10 +1276,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<String>> createFlashcard({
+  _i9.Future<_i10.Result<String>> createFlashcard({
     required String? front,
     required String? back,
     required String? topic,
@@ -1123,8 +1298,8 @@ class MockIntegrationService extends _i1.Mock
             #tags: tags,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<String>>.value(
-            _i6.dummyValue<_i4.Result<String>>(
+        returnValue: _i9.Future<_i10.Result<String>>.value(
+            _i12.dummyValue<_i10.Result<String>>(
           this,
           Invocation.method(
             #createFlashcard,
@@ -1138,10 +1313,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<String>>);
+      ) as _i9.Future<_i10.Result<String>>);
 
   @override
-  _i3.Future<_i4.Result<void>> bookmarkFlashcard({
+  _i9.Future<_i10.Result<void>> bookmarkFlashcard({
     required String? userId,
     required String? sessionId,
     required String? flashcardId,
@@ -1160,8 +1335,8 @@ class MockIntegrationService extends _i1.Mock
             #topic: topic,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #bookmarkFlashcard,
@@ -1175,10 +1350,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> unbookmarkFlashcard({
+  _i9.Future<_i10.Result<void>> unbookmarkFlashcard({
     required String? userId,
     required String? sessionId,
     required String? flashcardId,
@@ -1193,8 +1368,8 @@ class MockIntegrationService extends _i1.Mock
             #flashcardId: flashcardId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #unbookmarkFlashcard,
@@ -1206,10 +1381,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> listFlashcardBookmarks({
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> listFlashcardBookmarks({
     required String? userId,
     String? sessionId,
   }) =>
@@ -1222,8 +1397,8 @@ class MockIntegrationService extends _i1.Mock
             #sessionId: sessionId,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #listFlashcardBookmarks,
@@ -1234,114 +1409,117 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<void> initializeNotifications() => (super.noSuchMethod(
+  _i9.Future<void> initializeNotifications() => (super.noSuchMethod(
         Invocation.method(
           #initializeNotifications,
           [],
         ),
-        returnValue: _i3.Future<void>.value(),
-        returnValueForMissingStub: _i3.Future<void>.value(),
-      ) as _i3.Future<void>);
+        returnValue: _i9.Future<void>.value(),
+        returnValueForMissingStub: _i9.Future<void>.value(),
+      ) as _i9.Future<void>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getNotifications() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getNotifications() =>
       (super.noSuchMethod(
         Invocation.method(
           #getNotifications,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getNotifications,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> markNotificationAsRead(String? notificationId) =>
+  _i9.Future<_i10.Result<bool>> markNotificationAsRead(
+          String? notificationId) =>
       (super.noSuchMethod(
         Invocation.method(
           #markNotificationAsRead,
           [notificationId],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #markNotificationAsRead,
             [notificationId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> clearAllNotifications() => (super.noSuchMethod(
+  _i9.Future<_i10.Result<bool>> clearAllNotifications() => (super.noSuchMethod(
         Invocation.method(
           #clearAllNotifications,
           [],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #clearAllNotifications,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  void setNotificationSettings({required bool? enabled}) => super.noSuchMethod(
+  _i9.Future<void> setNotificationSettings({required bool? enabled}) =>
+      (super.noSuchMethod(
         Invocation.method(
           #setNotificationSettings,
           [],
           {#enabled: enabled},
         ),
-        returnValueForMissingStub: null,
-      );
+        returnValue: _i9.Future<void>.value(),
+        returnValueForMissingStub: _i9.Future<void>.value(),
+      ) as _i9.Future<void>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getAchievements() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getAchievements() =>
       (super.noSuchMethod(
         Invocation.method(
           #getAchievements,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getAchievements,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getRecentAchievements() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getRecentAchievements() =>
       (super.noSuchMethod(
         Invocation.method(
           #getRecentAchievements,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getRecentAchievements,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> unlockAchievement({
+  _i9.Future<_i10.Result<bool>> unlockAchievement({
     required String? achievementId,
     required String? userId,
   }) =>
@@ -1354,8 +1532,8 @@ class MockIntegrationService extends _i1.Mock
             #userId: userId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #unlockAchievement,
@@ -1366,10 +1544,10 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> chatWithTutor({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> chatWithTutor({
     required String? message,
     required String? context,
   }) =>
@@ -1382,8 +1560,8 @@ class MockIntegrationService extends _i1.Mock
             #context: context,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #chatWithTutor,
@@ -1394,44 +1572,44 @@ class MockIntegrationService extends _i1.Mock
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getChatHistory() =>
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getChatHistory() =>
       (super.noSuchMethod(
         Invocation.method(
           #getChatHistory,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getChatHistory,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> exportChatHistory() =>
+  _i9.Future<_i10.Result<Map<String, dynamic>>> exportChatHistory() =>
       (super.noSuchMethod(
         Invocation.method(
           #exportChatHistory,
           [],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #exportChatHistory,
             [],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> generateReviewSession(
+  _i9.Future<_i10.Result<Map<String, dynamic>>> generateReviewSession(
           {required String? userId}) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -1439,8 +1617,8 @@ class MockIntegrationService extends _i1.Mock
           [],
           {#userId: userId},
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #generateReviewSession,
@@ -1448,55 +1626,75 @@ class MockIntegrationService extends _i1.Mock
             {#userId: userId},
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
+
+  @override
+  _i9.Future<void> checkAndGenerateExamsForMilestone({
+    required String? userId,
+    required String? courseId,
+    required String? lessonId,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #checkAndGenerateExamsForMilestone,
+          [],
+          {
+            #userId: userId,
+            #courseId: courseId,
+            #lessonId: lessonId,
+          },
+        ),
+        returnValue: _i9.Future<void>.value(),
+        returnValueForMissingStub: _i9.Future<void>.value(),
+      ) as _i9.Future<void>);
 }
 
 /// A class which mocks [DatabaseService].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
+class MockDatabaseService extends _i1.Mock implements _i17.DatabaseService {
   MockDatabaseService() {
     _i1.throwOnMissingStub(this);
   }
 
   @override
-  _i3.Future<_i4.Result<void>> saveStudentProfile(
-          _i5.StudentProfile? profile) =>
+  _i9.Future<_i10.Result<void>> saveStudentProfile(
+          _i11.StudentProfile? profile) =>
       (super.noSuchMethod(
         Invocation.method(
           #saveStudentProfile,
           [profile],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveStudentProfile,
             [profile],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<_i5.StudentProfile?>> getStudentProfile(
+  _i9.Future<_i10.Result<_i11.StudentProfile?>> getStudentProfile(
           String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getStudentProfile,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<_i5.StudentProfile?>>.value(
-            _i6.dummyValue<_i4.Result<_i5.StudentProfile?>>(
+        returnValue: _i9.Future<_i10.Result<_i11.StudentProfile?>>.value(
+            _i12.dummyValue<_i10.Result<_i11.StudentProfile?>>(
           this,
           Invocation.method(
             #getStudentProfile,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i5.StudentProfile?>>);
+      ) as _i9.Future<_i10.Result<_i11.StudentProfile?>>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateStudentProfile(
+  _i9.Future<_i10.Result<void>> updateStudentProfile(
     String? profileId,
     Map<String, dynamic>? updates,
   ) =>
@@ -1508,8 +1706,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             updates,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateStudentProfile,
@@ -1519,79 +1717,79 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveCourse(_i8.Course? course) =>
+  _i9.Future<_i10.Result<void>> saveCourse(_i14.Course? course) =>
       (super.noSuchMethod(
         Invocation.method(
           #saveCourse,
           [course],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveCourse,
             [course],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<List<_i8.Course>>> getCoursesByUser(String? userId) =>
+  _i9.Future<_i10.Result<List<_i14.Course>>> getCoursesByUser(String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getCoursesByUser,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<List<_i8.Course>>>.value(
-            _i6.dummyValue<_i4.Result<List<_i8.Course>>>(
+        returnValue: _i9.Future<_i10.Result<List<_i14.Course>>>.value(
+            _i12.dummyValue<_i10.Result<List<_i14.Course>>>(
           this,
           Invocation.method(
             #getCoursesByUser,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<_i8.Course>>>);
+      ) as _i9.Future<_i10.Result<List<_i14.Course>>>);
 
   @override
-  _i3.Future<_i4.Result<_i8.Course?>> getCourseById(String? courseId) =>
+  _i9.Future<_i10.Result<_i14.Course?>> getCourseById(String? courseId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getCourseById,
           [courseId],
         ),
-        returnValue: _i3.Future<_i4.Result<_i8.Course?>>.value(
-            _i6.dummyValue<_i4.Result<_i8.Course?>>(
+        returnValue: _i9.Future<_i10.Result<_i14.Course?>>.value(
+            _i12.dummyValue<_i10.Result<_i14.Course?>>(
           this,
           Invocation.method(
             #getCourseById,
             [courseId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i8.Course?>>);
+      ) as _i9.Future<_i10.Result<_i14.Course?>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveFlashcardSession(
-          _i9.FlashcardSession? session) =>
+  _i9.Future<_i10.Result<void>> saveFlashcardSession(
+          _i15.FlashcardSession? session) =>
       (super.noSuchMethod(
         Invocation.method(
           #saveFlashcardSession,
           [session],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveFlashcardSession,
             [session],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> setFlashcardBookmark({
+  _i9.Future<_i10.Result<void>> setFlashcardBookmark({
     required String? userId,
     required String? sessionId,
     required String? flashcardId,
@@ -1610,8 +1808,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #topic: topic,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #setFlashcardBookmark,
@@ -1625,10 +1823,10 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> removeFlashcardBookmark({
+  _i9.Future<_i10.Result<void>> removeFlashcardBookmark({
     required String? userId,
     required String? sessionId,
     required String? flashcardId,
@@ -1643,8 +1841,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #flashcardId: flashcardId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #removeFlashcardBookmark,
@@ -1656,10 +1854,10 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> listFlashcardBookmarks({
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> listFlashcardBookmarks({
     required String? userId,
     String? sessionId,
   }) =>
@@ -1672,8 +1870,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #sessionId: sessionId,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #listFlashcardBookmarks,
@@ -1684,64 +1882,64 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<List<_i9.FlashcardSession>>> getFlashcardSessionsByUser(
-          String? userId) =>
-      (super.noSuchMethod(
-        Invocation.method(
-          #getFlashcardSessionsByUser,
-          [userId],
-        ),
-        returnValue: _i3.Future<_i4.Result<List<_i9.FlashcardSession>>>.value(
-            _i6.dummyValue<_i4.Result<List<_i9.FlashcardSession>>>(
-          this,
-          Invocation.method(
-            #getFlashcardSessionsByUser,
-            [userId],
-          ),
-        )),
-      ) as _i3.Future<_i4.Result<List<_i9.FlashcardSession>>>);
+  _i9.Future<_i10.Result<List<_i15.FlashcardSession>>>
+      getFlashcardSessionsByUser(String? userId) => (super.noSuchMethod(
+            Invocation.method(
+              #getFlashcardSessionsByUser,
+              [userId],
+            ),
+            returnValue:
+                _i9.Future<_i10.Result<List<_i15.FlashcardSession>>>.value(
+                    _i12.dummyValue<_i10.Result<List<_i15.FlashcardSession>>>(
+              this,
+              Invocation.method(
+                #getFlashcardSessionsByUser,
+                [userId],
+              ),
+            )),
+          ) as _i9.Future<_i10.Result<List<_i15.FlashcardSession>>>);
 
   @override
-  _i3.Future<_i4.Result<_i9.FlashcardSession?>> getActiveFlashcardSession(
+  _i9.Future<_i10.Result<_i15.FlashcardSession?>> getActiveFlashcardSession(
           String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getActiveFlashcardSession,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<_i9.FlashcardSession?>>.value(
-            _i6.dummyValue<_i4.Result<_i9.FlashcardSession?>>(
+        returnValue: _i9.Future<_i10.Result<_i15.FlashcardSession?>>.value(
+            _i12.dummyValue<_i10.Result<_i15.FlashcardSession?>>(
           this,
           Invocation.method(
             #getActiveFlashcardSession,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i9.FlashcardSession?>>);
+      ) as _i9.Future<_i10.Result<_i15.FlashcardSession?>>);
 
   @override
-  _i3.Future<_i4.Result<_i9.FlashcardSession?>> getFlashcardSessionById(
+  _i9.Future<_i10.Result<_i15.FlashcardSession?>> getFlashcardSessionById(
           String? sessionId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getFlashcardSessionById,
           [sessionId],
         ),
-        returnValue: _i3.Future<_i4.Result<_i9.FlashcardSession?>>.value(
-            _i6.dummyValue<_i4.Result<_i9.FlashcardSession?>>(
+        returnValue: _i9.Future<_i10.Result<_i15.FlashcardSession?>>.value(
+            _i12.dummyValue<_i10.Result<_i15.FlashcardSession?>>(
           this,
           Invocation.method(
             #getFlashcardSessionById,
             [sessionId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i9.FlashcardSession?>>);
+      ) as _i9.Future<_i10.Result<_i15.FlashcardSession?>>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateFlashcardSession(
+  _i9.Future<_i10.Result<void>> updateFlashcardSession(
     String? sessionId,
     Map<String, dynamic>? updates,
   ) =>
@@ -1753,8 +1951,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             updates,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateFlashcardSession,
@@ -1764,69 +1962,70 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveExam(_i10.Exam? exam) => (super.noSuchMethod(
+  _i9.Future<_i10.Result<void>> saveExam(_i16.Exam? exam) =>
+      (super.noSuchMethod(
         Invocation.method(
           #saveExam,
           [exam],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveExam,
             [exam],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<List<_i10.Exam>>> getExamsByUser(String? userId) =>
+  _i9.Future<_i10.Result<List<_i16.Exam>>> getExamsByUser(String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getExamsByUser,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<List<_i10.Exam>>>.value(
-            _i6.dummyValue<_i4.Result<List<_i10.Exam>>>(
+        returnValue: _i9.Future<_i10.Result<List<_i16.Exam>>>.value(
+            _i12.dummyValue<_i10.Result<List<_i16.Exam>>>(
           this,
           Invocation.method(
             #getExamsByUser,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<_i10.Exam>>>);
+      ) as _i9.Future<_i10.Result<List<_i16.Exam>>>);
 
   @override
-  _i3.Future<_i4.Result<_i10.Exam?>> getExamById(String? examId) =>
+  _i9.Future<_i10.Result<_i16.Exam?>> getExamById(String? examId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getExamById,
           [examId],
         ),
-        returnValue: _i3.Future<_i4.Result<_i10.Exam?>>.value(
-            _i6.dummyValue<_i4.Result<_i10.Exam?>>(
+        returnValue: _i9.Future<_i10.Result<_i16.Exam?>>.value(
+            _i12.dummyValue<_i10.Result<_i16.Exam?>>(
           this,
           Invocation.method(
             #getExamById,
             [examId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<_i10.Exam?>>);
+      ) as _i9.Future<_i10.Result<_i16.Exam?>>);
 
   @override
-  _i3.Stream<_i10.Exam?> streamExamById(String? examId) => (super.noSuchMethod(
+  _i9.Stream<_i16.Exam?> streamExamById(String? examId) => (super.noSuchMethod(
         Invocation.method(
           #streamExamById,
           [examId],
         ),
-        returnValue: _i3.Stream<_i10.Exam?>.empty(),
-      ) as _i3.Stream<_i10.Exam?>);
+        returnValue: _i9.Stream<_i16.Exam?>.empty(),
+      ) as _i9.Stream<_i16.Exam?>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateExamFields(
+  _i9.Future<_i10.Result<void>> updateExamFields(
     String? examId,
     Map<String, dynamic>? updates,
   ) =>
@@ -1838,8 +2037,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             updates,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateExamFields,
@@ -1849,12 +2048,12 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> addQuestionToExam(
+  _i9.Future<_i10.Result<void>> addQuestionToExam(
     String? examId,
-    _i10.ExamQuestion? question,
+    _i16.ExamQuestion? question,
   ) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -1864,8 +2063,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             question,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #addQuestionToExam,
@@ -1875,12 +2074,12 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> addQuestionsToExam(
+  _i9.Future<_i10.Result<void>> addQuestionsToExam(
     String? examId,
-    List<_i10.ExamQuestion>? questions,
+    List<_i16.ExamQuestion>? questions,
   ) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -1890,8 +2089,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             questions,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #addQuestionsToExam,
@@ -1901,12 +2100,12 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateQuestionInExam(
+  _i9.Future<_i10.Result<void>> updateQuestionInExam(
     String? examId,
-    _i10.ExamQuestion? question,
+    _i16.ExamQuestion? question,
   ) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -1916,8 +2115,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             question,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateQuestionInExam,
@@ -1927,10 +2126,10 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> deleteQuestionFromExam(
+  _i9.Future<_i10.Result<void>> deleteQuestionFromExam(
     String? examId,
     String? questionId,
   ) =>
@@ -1942,8 +2141,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             questionId,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #deleteQuestionFromExam,
@@ -1953,72 +2152,74 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveFailedQuestion(
-          _i12.FailedQuestion? failedQuestion) =>
+  _i9.Future<_i10.Result<void>> saveFailedQuestion(
+          _i18.FailedQuestion? failedQuestion) =>
       (super.noSuchMethod(
         Invocation.method(
           #saveFailedQuestion,
           [failedQuestion],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveFailedQuestion,
             [failedQuestion],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<List<_i12.FailedQuestion>>> getFailedQuestionsByUser(
+  _i9.Future<_i10.Result<List<_i18.FailedQuestion>>> getFailedQuestionsByUser(
           String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getFailedQuestionsByUser,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<List<_i12.FailedQuestion>>>.value(
-            _i6.dummyValue<_i4.Result<List<_i12.FailedQuestion>>>(
+        returnValue: _i9.Future<_i10.Result<List<_i18.FailedQuestion>>>.value(
+            _i12.dummyValue<_i10.Result<List<_i18.FailedQuestion>>>(
           this,
           Invocation.method(
             #getFailedQuestionsByUser,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<_i12.FailedQuestion>>>);
+      ) as _i9.Future<_i10.Result<List<_i18.FailedQuestion>>>);
 
   @override
-  _i3.Future<_i4.Result<List<_i12.FailedQuestion>>> getFailedQuestionsBySubject(
+  _i9.Future<_i10.Result<List<_i18.FailedQuestion>>>
+      getFailedQuestionsBySubject(
     String? userId,
     String? subject,
   ) =>
-      (super.noSuchMethod(
-        Invocation.method(
-          #getFailedQuestionsBySubject,
-          [
-            userId,
-            subject,
-          ],
-        ),
-        returnValue: _i3.Future<_i4.Result<List<_i12.FailedQuestion>>>.value(
-            _i6.dummyValue<_i4.Result<List<_i12.FailedQuestion>>>(
-          this,
-          Invocation.method(
-            #getFailedQuestionsBySubject,
-            [
-              userId,
-              subject,
-            ],
-          ),
-        )),
-      ) as _i3.Future<_i4.Result<List<_i12.FailedQuestion>>>);
+          (super.noSuchMethod(
+            Invocation.method(
+              #getFailedQuestionsBySubject,
+              [
+                userId,
+                subject,
+              ],
+            ),
+            returnValue:
+                _i9.Future<_i10.Result<List<_i18.FailedQuestion>>>.value(
+                    _i12.dummyValue<_i10.Result<List<_i18.FailedQuestion>>>(
+              this,
+              Invocation.method(
+                #getFailedQuestionsBySubject,
+                [
+                  userId,
+                  subject,
+                ],
+              ),
+            )),
+          ) as _i9.Future<_i10.Result<List<_i18.FailedQuestion>>>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateFailedQuestion(
+  _i9.Future<_i10.Result<void>> updateFailedQuestion(
     String? failedQuestionId,
     Map<String, dynamic>? updates,
   ) =>
@@ -2030,8 +2231,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             updates,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateFailedQuestion,
@@ -2041,154 +2242,156 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> deleteFailedQuestion(String? failedQuestionId) =>
+  _i9.Future<_i10.Result<void>> deleteFailedQuestion(
+          String? failedQuestionId) =>
       (super.noSuchMethod(
         Invocation.method(
           #deleteFailedQuestion,
           [failedQuestionId],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #deleteFailedQuestion,
             [failedQuestionId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveReviewSession(
+  _i9.Future<_i10.Result<void>> saveReviewSession(
           Map<String, dynamic>? reviewSession) =>
       (super.noSuchMethod(
         Invocation.method(
           #saveReviewSession,
           [reviewSession],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveReviewSession,
             [reviewSession],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getReviewSessionsByUser(
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getReviewSessionsByUser(
           String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getReviewSessionsByUser,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getReviewSessionsByUser,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveTimetable(Map<String, dynamic>? timetable) =>
+  _i9.Future<_i10.Result<void>> saveTimetable(
+          Map<String, dynamic>? timetable) =>
       (super.noSuchMethod(
         Invocation.method(
           #saveTimetable,
           [timetable],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveTimetable,
             [timetable],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getTimetablesByUser(
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getTimetablesByUser(
           String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getTimetablesByUser,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getTimetablesByUser,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> getUserStudyStatistics(
+  _i9.Future<_i10.Result<Map<String, dynamic>>> getUserStudyStatistics(
           String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getUserStudyStatistics,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #getUserStudyStatistics,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<void>> saveBatch(
+  _i9.Future<_i10.Result<void>> saveBatch(
           List<Map<String, dynamic>>? documents) =>
       (super.noSuchMethod(
         Invocation.method(
           #saveBatch,
           [documents],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #saveBatch,
             [documents],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> deleteBatch(
+  _i9.Future<_i10.Result<void>> deleteBatch(
           List<Map<String, String>>? documentIds) =>
       (super.noSuchMethod(
         Invocation.method(
           #deleteBatch,
           [documentIds],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #deleteBatch,
             [documentIds],
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> setExamPresence({
+  _i9.Future<_i10.Result<void>> setExamPresence({
     required String? examId,
-    required _i7.PresenceParticipant? participant,
+    required _i13.PresenceParticipant? participant,
   }) =>
       (super.noSuchMethod(
         Invocation.method(
@@ -2199,8 +2402,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #participant: participant,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #setExamPresence,
@@ -2211,10 +2414,10 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<void>> updateExamPresenceHeartbeat({
+  _i9.Future<_i10.Result<void>> updateExamPresenceHeartbeat({
     required String? examId,
     required String? userId,
   }) =>
@@ -2227,8 +2430,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #userId: userId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #updateExamPresenceHeartbeat,
@@ -2239,21 +2442,21 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Stream<List<_i7.PresenceParticipant>> streamExamPresence(
+  _i9.Stream<List<_i13.PresenceParticipant>> streamExamPresence(
           String? examId) =>
       (super.noSuchMethod(
         Invocation.method(
           #streamExamPresence,
           [examId],
         ),
-        returnValue: _i3.Stream<List<_i7.PresenceParticipant>>.empty(),
-      ) as _i3.Stream<List<_i7.PresenceParticipant>>);
+        returnValue: _i9.Stream<List<_i13.PresenceParticipant>>.empty(),
+      ) as _i9.Stream<List<_i13.PresenceParticipant>>);
 
   @override
-  _i3.Future<_i4.Result<void>> removeExamPresence({
+  _i9.Future<_i10.Result<void>> removeExamPresence({
     required String? examId,
     required String? userId,
   }) =>
@@ -2266,8 +2469,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #userId: userId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<void>>.value(_i6.dummyValue<_i4.Result<void>>(
+        returnValue: _i9.Future<_i10.Result<void>>.value(
+            _i12.dummyValue<_i10.Result<void>>(
           this,
           Invocation.method(
             #removeExamPresence,
@@ -2278,27 +2481,27 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<void>>);
+      ) as _i9.Future<_i10.Result<void>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> deleteDocument(String? documentId) =>
+  _i9.Future<_i10.Result<bool>> deleteDocument(String? documentId) =>
       (super.noSuchMethod(
         Invocation.method(
           #deleteDocument,
           [documentId],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #deleteDocument,
             [documentId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> deleteDocumentWithFiles(
+  _i9.Future<_i10.Result<bool>> deleteDocumentWithFiles(
     String? documentId,
     List<String>? fileUrls,
   ) =>
@@ -2310,8 +2513,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             fileUrls,
           ],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #deleteDocumentWithFiles,
@@ -2321,10 +2524,10 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             ],
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> updateQuestionStatus({
+  _i9.Future<_i10.Result<bool>> updateQuestionStatus({
     required String? questionId,
     required String? status,
   }) =>
@@ -2337,8 +2540,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #status: status,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #updateQuestionStatus,
@@ -2349,10 +2552,10 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> flagQuestion({
+  _i9.Future<_i10.Result<bool>> flagQuestion({
     required String? questionId,
     required String? reason,
     required String? userId,
@@ -2367,8 +2570,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #userId: userId,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #flagQuestion,
@@ -2380,10 +2583,10 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> updateTimetableSession({
+  _i9.Future<_i10.Result<bool>> updateTimetableSession({
     required String? sessionId,
     required Map<String, dynamic>? updates,
   }) =>
@@ -2396,8 +2599,8 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             #updates: updates,
           },
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #updateTimetableSession,
@@ -2408,48 +2611,48 @@ class MockDatabaseService extends _i1.Mock implements _i11.DatabaseService {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<bool>> deleteTimetableSession(String? sessionId) =>
+  _i9.Future<_i10.Result<bool>> deleteTimetableSession(String? sessionId) =>
       (super.noSuchMethod(
         Invocation.method(
           #deleteTimetableSession,
           [sessionId],
         ),
-        returnValue:
-            _i3.Future<_i4.Result<bool>>.value(_i6.dummyValue<_i4.Result<bool>>(
+        returnValue: _i9.Future<_i10.Result<bool>>.value(
+            _i12.dummyValue<_i10.Result<bool>>(
           this,
           Invocation.method(
             #deleteTimetableSession,
             [sessionId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<bool>>);
+      ) as _i9.Future<_i10.Result<bool>>);
 
   @override
-  _i3.Future<_i4.Result<List<Map<String, dynamic>>>> getUserTimetableSessions(
+  _i9.Future<_i10.Result<List<Map<String, dynamic>>>> getUserTimetableSessions(
           String? userId) =>
       (super.noSuchMethod(
         Invocation.method(
           #getUserTimetableSessions,
           [userId],
         ),
-        returnValue: _i3.Future<_i4.Result<List<Map<String, dynamic>>>>.value(
-            _i6.dummyValue<_i4.Result<List<Map<String, dynamic>>>>(
+        returnValue: _i9.Future<_i10.Result<List<Map<String, dynamic>>>>.value(
+            _i12.dummyValue<_i10.Result<List<Map<String, dynamic>>>>(
           this,
           Invocation.method(
             #getUserTimetableSessions,
             [userId],
           ),
         )),
-      ) as _i3.Future<_i4.Result<List<Map<String, dynamic>>>>);
+      ) as _i9.Future<_i10.Result<List<Map<String, dynamic>>>>);
 }
 
 /// A class which mocks [ChatGPTServiceV2].
 ///
 /// See the documentation for Mockito's code generation for more information.
-class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
+class MockChatGPTServiceV2 extends _i1.Mock implements _i19.ChatGPTServiceV2 {
   MockChatGPTServiceV2() {
     _i1.throwOnMissingStub(this);
   }
@@ -2464,7 +2667,7 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
       );
 
   @override
-  _i3.Stream<String> streamRequest({
+  _i9.Stream<String> streamRequest({
     required List<Map<String, dynamic>>? messages,
     String? model = 'gpt-4',
     double? temperature = 0.7,
@@ -2481,11 +2684,11 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #maxTokens: maxTokens,
           },
         ),
-        returnValue: _i3.Stream<String>.empty(),
-      ) as _i3.Stream<String>);
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
 
   @override
-  _i3.Stream<_i14.StreamChunk> streamWithAccumulation({
+  _i9.Stream<_i20.StreamChunk> streamWithAccumulation({
     required List<Map<String, dynamic>>? messages,
     String? model = 'gpt-4',
     double? temperature = 0.7,
@@ -2502,29 +2705,29 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #maxTokens: maxTokens,
           },
         ),
-        returnValue: _i3.Stream<_i14.StreamChunk>.empty(),
-      ) as _i3.Stream<_i14.StreamChunk>);
+        returnValue: _i9.Stream<_i20.StreamChunk>.empty(),
+      ) as _i9.Stream<_i20.StreamChunk>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> analyzeOnboardingAnswers(
+  _i9.Future<_i10.Result<Map<String, dynamic>>> analyzeOnboardingAnswers(
           Map<String, String>? answers) =>
       (super.noSuchMethod(
         Invocation.method(
           #analyzeOnboardingAnswers,
           [answers],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #analyzeOnboardingAnswers,
             [answers],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> analyzeDocument({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> analyzeDocument({
     required String? extractedText,
     required String? fileName,
   }) =>
@@ -2537,8 +2740,8 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #fileName: fileName,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #analyzeDocument,
@@ -2549,10 +2752,10 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> generateDocumentSummary({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> generateDocumentSummary({
     required String? extractedText,
     required String? fileName,
   }) =>
@@ -2565,8 +2768,8 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #fileName: fileName,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #generateDocumentSummary,
@@ -2577,10 +2780,10 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> analyzeDocumentOptimized({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> analyzeDocumentOptimized({
     required String? extractedText,
     required String? fileName,
     String? cachedSummary,
@@ -2595,8 +2798,8 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #cachedSummary: cachedSummary,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #analyzeDocumentOptimized,
@@ -2608,10 +2811,10 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> generateTimetable({
+  _i9.Future<_i10.Result<Map<String, dynamic>>> generateTimetable({
     required Map<String, dynamic>? studentProfile,
     required List<Map<String, dynamic>>? subjects,
     required Map<String, dynamic>? weaknesses,
@@ -2626,8 +2829,8 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #weaknesses: weaknesses,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #generateTimetable,
@@ -2639,28 +2842,28 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<_i4.Result<Map<String, dynamic>>> makeGenericChatRequest(
+  _i9.Future<_i10.Result<Map<String, dynamic>>> makeGenericChatRequest(
           Map<String, dynamic>? body) =>
       (super.noSuchMethod(
         Invocation.method(
           #makeGenericChatRequest,
           [body],
         ),
-        returnValue: _i3.Future<_i4.Result<Map<String, dynamic>>>.value(
-            _i6.dummyValue<_i4.Result<Map<String, dynamic>>>(
+        returnValue: _i9.Future<_i10.Result<Map<String, dynamic>>>.value(
+            _i12.dummyValue<_i10.Result<Map<String, dynamic>>>(
           this,
           Invocation.method(
             #makeGenericChatRequest,
             [body],
           ),
         )),
-      ) as _i3.Future<_i4.Result<Map<String, dynamic>>>);
+      ) as _i9.Future<_i10.Result<Map<String, dynamic>>>);
 
   @override
-  _i3.Future<String> sendChatMessage({
+  _i9.Future<String> sendChatMessage({
     required List<Map<String, dynamic>>? messages,
     String? model = 'gpt-4',
     double? temperature = 0.7,
@@ -2677,7 +2880,7 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #maxTokens: maxTokens,
           },
         ),
-        returnValue: _i3.Future<String>.value(_i6.dummyValue<String>(
+        returnValue: _i9.Future<String>.value(_i12.dummyValue<String>(
           this,
           Invocation.method(
             #sendChatMessage,
@@ -2690,10 +2893,10 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             },
           ),
         )),
-      ) as _i3.Future<String>);
+      ) as _i9.Future<String>);
 
   @override
-  _i3.Future<String> analyzeImage({
+  _i9.Future<String> analyzeImage({
     required String? base64Image,
     required String? prompt,
     String? model = 'gpt-4o',
@@ -2712,7 +2915,7 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #maxTokens: maxTokens,
           },
         ),
-        returnValue: _i3.Future<String>.value(_i6.dummyValue<String>(
+        returnValue: _i9.Future<String>.value(_i12.dummyValue<String>(
           this,
           Invocation.method(
             #analyzeImage,
@@ -2726,10 +2929,10 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             },
           ),
         )),
-      ) as _i3.Future<String>);
+      ) as _i9.Future<String>);
 
   @override
-  _i3.Future<_i4.Result<String>> chatWithMessages({
+  _i9.Future<_i10.Result<String>> chatWithMessages({
     required List<Map<String, String>>? messages,
     String? model,
     double? temperature = 0.7,
@@ -2746,8 +2949,8 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             #maxTokens: maxTokens,
           },
         ),
-        returnValue: _i3.Future<_i4.Result<String>>.value(
-            _i6.dummyValue<_i4.Result<String>>(
+        returnValue: _i9.Future<_i10.Result<String>>.value(
+            _i12.dummyValue<_i10.Result<String>>(
           this,
           Invocation.method(
             #chatWithMessages,
@@ -2760,5 +2963,224 @@ class MockChatGPTServiceV2 extends _i1.Mock implements _i13.ChatGPTServiceV2 {
             },
           ),
         )),
-      ) as _i3.Future<_i4.Result<String>>);
+      ) as _i9.Future<_i10.Result<String>>);
+
+  @override
+  _i9.Stream<String> streamChat({
+    required List<Map<String, dynamic>>? messages,
+    String? model,
+    double? temperature = 0.7,
+    int? maxTokens,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamChat,
+          [],
+          {
+            #messages: messages,
+            #model: model,
+            #temperature: temperature,
+            #maxTokens: maxTokens,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<String> streamCourseGeneration({
+    required String? subject,
+    required String? difficulty,
+    required int? weeks,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamCourseGeneration,
+          [],
+          {
+            #subject: subject,
+            #difficulty: difficulty,
+            #weeks: weeks,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<String> streamLessonPlan({
+    required String? topic,
+    required String? difficulty,
+    required int? duration,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamLessonPlan,
+          [],
+          {
+            #topic: topic,
+            #difficulty: difficulty,
+            #duration: duration,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<String> streamDocumentAnalysis({
+    required String? documentText,
+    required String? analysisType,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamDocumentAnalysis,
+          [],
+          {
+            #documentText: documentText,
+            #analysisType: analysisType,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<String> streamSocraticExplanation({
+    required String? question,
+    required String? context,
+    List<Map<String, dynamic>>? previousMessages,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamSocraticExplanation,
+          [],
+          {
+            #question: question,
+            #context: context,
+            #previousMessages: previousMessages,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<String> streamQuizGeneration({
+    required String? topic,
+    required int? questionCount,
+    required String? difficulty,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamQuizGeneration,
+          [],
+          {
+            #topic: topic,
+            #questionCount: questionCount,
+            #difficulty: difficulty,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<_i20.StreamChunk> streamChatWithAccumulation({
+    required List<Map<String, dynamic>>? messages,
+    String? model,
+    double? temperature = 0.7,
+    int? maxTokens,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamChatWithAccumulation,
+          [],
+          {
+            #messages: messages,
+            #model: model,
+            #temperature: temperature,
+            #maxTokens: maxTokens,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<_i20.StreamChunk>.empty(),
+      ) as _i9.Stream<_i20.StreamChunk>);
+
+  @override
+  _i9.Stream<String> streamTimetableGeneration({
+    required Map<String, dynamic>? preferences,
+    required List<String>? subjects,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamTimetableGeneration,
+          [],
+          {
+            #preferences: preferences,
+            #subjects: subjects,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<String> streamExamGeneration({
+    required String? subject,
+    required String? topics,
+    required int? duration,
+    required String? difficulty,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamExamGeneration,
+          [],
+          {
+            #subject: subject,
+            #topics: topics,
+            #duration: duration,
+            #difficulty: difficulty,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  _i9.Stream<String> streamFlashcardGeneration({
+    required String? topic,
+    required int? cardCount,
+    void Function(Object)? onError,
+  }) =>
+      (super.noSuchMethod(
+        Invocation.method(
+          #streamFlashcardGeneration,
+          [],
+          {
+            #topic: topic,
+            #cardCount: cardCount,
+            #onError: onError,
+          },
+        ),
+        returnValue: _i9.Stream<String>.empty(),
+      ) as _i9.Stream<String>);
+
+  @override
+  void cancelAllStreaming() => super.noSuchMethod(
+        Invocation.method(
+          #cancelAllStreaming,
+          [],
+        ),
+        returnValueForMissingStub: null,
+      );
 }

@@ -5,10 +5,12 @@ import 'package:provider/provider.dart';
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart';
 import '../../providers/exam_provider.dart';
 import '../../models/exam.dart';
+import '../../models/enhanced_battle.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../utils/logger.dart';
+import '../../services/grading_service.dart' as grading;
 
 class ProctoredExamScreen extends StatefulWidget {
   const ProctoredExamScreen({
@@ -40,6 +42,16 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
   int _noFaceDetectedCount = 0;
   int _multipleFacesCount = 0;
   int _lookingAwayCount = 0;
+
+  // App leaving tracking (CRITICAL VIOLATIONS)
+  DateTime? _appLeftTimestamp;
+  int _totalSecondsAwayFromApp = 0;
+  int _appLeaveCount = 0;
+  static const int _maxAllowedAwaySeconds = 30; // Auto-submit after 30s away
+  static const int _warningAwaySeconds = 10; // Warning threshold
+
+  // Grading service
+  final grading.GradingService _gradingService = grading.GradingService();
 
   @override
   void initState() {
@@ -73,12 +85,46 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (!_isExamStarted) return; // Only track during active exam
+
     if (state == AppLifecycleState.paused ||
-        state == AppLifecycleState.inactive) {
+        state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.detached) {
+      // User LEFT the app - CRITICAL VIOLATION
+      _appLeftTimestamp = DateTime.now();
+      _appLeaveCount++;
+
       _recordSuspiciousActivity(
-        'App minimized or backgrounded during exam',
-        severity: 'critical',
+        'CRITICAL: App left/minimized during exam (occurrence #$_appLeaveCount)',
+        severity: 'app_leave', // Special severity for leaving app
       );
+
+      Logger.warning(
+          '🚨 CRITICAL: User left app during exam! Count: $_appLeaveCount');
+    } else if (state == AppLifecycleState.resumed) {
+      // User RETURNED to the app
+      if (_appLeftTimestamp != null) {
+        final secondsAway =
+            DateTime.now().difference(_appLeftTimestamp!).inSeconds;
+        _totalSecondsAwayFromApp += secondsAway;
+
+        _recordSuspiciousActivity(
+          'User returned after $secondsAway seconds away (total away: ${_totalSecondsAwayFromApp}s)',
+          severity: 'app_leave',
+        );
+
+        Logger.warning(
+            '⚠️ User returned after $secondsAway seconds. Total away: ${_totalSecondsAwayFromApp}s');
+
+        // Check if away too long - AUTO SUBMIT
+        if (_totalSecondsAwayFromApp > _maxAllowedAwaySeconds) {
+          _showExcessiveAbsenceDialog(secondsAway);
+        } else if (secondsAway > _warningAwaySeconds) {
+          _showAppLeaveWarning(secondsAway);
+        }
+
+        _appLeftTimestamp = null;
+      }
     }
   }
 
@@ -201,7 +247,7 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
     });
   }
 
-  void _confirmSubmit() {
+  void _confirmSubmit() async {
     // Stop face detection
     _faceDetectionTimer?.cancel();
 
@@ -218,21 +264,309 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
     Logger.info(
         'Exam submission with ${_suspiciousActivities.length} suspicious activities');
 
-    // Submit exam with proctoring data
+    // Convert exam questions and answers to grading service format
+    final List<grading.QuestionAnswer> gradingAnswers = [];
+    for (int i = 0; i < widget.exam.questions.length; i++) {
+      final question = widget.exam.questions[i];
+      final userAnswer = _answers[i] ?? '';
+
+      gradingAnswers.add(grading.QuestionAnswer(
+        questionId: question.id,
+        questionType: _mapQuestionType(question.type),
+        userAnswer: userAnswer,
+        correctAnswer: question.correctAnswer,
+        timeSpent: 0, // Not tracked per question in proctored exam
+      ));
+    }
+
+    // Grade the exam with proctoring penalty
+    final timeSpent = widget.exam.durationMinutes * 60 - _timeRemaining;
+    final totalTime = widget.exam.durationMinutes * 60;
+
+    final gradingResult = await _gradingService.gradeAnswers(
+      answers: gradingAnswers,
+      timeSpent: timeSpent,
+      totalTime: totalTime,
+      difficulty: _mapDifficulty(widget.exam.difficulty),
+      proctoringData:
+          proctoringData, // Pass proctoring data for penalty calculation
+    );
+
+    Logger.info(
+        '📊 Final Score: ${gradingResult.percentage.toStringAsFixed(1)}%');
+    Logger.info(
+        '   Base Score: ${(gradingResult.earnedPoints! + gradingResult.proctoringPenalty).toStringAsFixed(1)}/${gradingResult.totalPoints}');
+    Logger.info(
+        '   Proctoring Penalty: -${gradingResult.proctoringPenalty.toStringAsFixed(1)} points');
+    Logger.info(
+        '   Final Score: ${gradingResult.earnedPoints!.toStringAsFixed(1)}/${gradingResult.totalPoints}');
+
+    // Submit exam with proctoring data and grading results
     context.read<ExamProvider>().submitExam(
-          widget.exam.id,
-          _answers.map((key, value) => MapEntry(key.toString(), value)),
-          proctoringData: proctoringData,
-        );
+      widget.exam.id,
+      _answers.map((key, value) => MapEntry(key.toString(), value)),
+      proctoringData: {
+        ...proctoringData,
+        'gradingResult': {
+          'percentage': gradingResult.percentage,
+          'letterGrade': gradingResult.letterGrade,
+          'totalPoints': gradingResult.totalPoints,
+          'earnedPoints': gradingResult.earnedPoints,
+          'proctoringPenalty': gradingResult.proctoringPenalty,
+          'proctoringPenaltyDetails': gradingResult.proctoringPenaltyDetails,
+        },
+      },
+    );
 
     // Show results
     Navigator.pop(context);
     _showExamResults();
   }
 
+  /// Map difficulty string to BattleDifficulty enum
+  BattleDifficulty _mapDifficulty(String difficulty) {
+    switch (difficulty.toLowerCase()) {
+      case 'easy':
+        return BattleDifficulty.easy;
+      case 'medium':
+        return BattleDifficulty.medium;
+      case 'hard':
+        return BattleDifficulty.hard;
+      default:
+        return BattleDifficulty.medium;
+    }
+  }
+
+  /// Map exam question types to grading service question types
+  grading.QuestionType _mapQuestionType(String examType) {
+    switch (examType.toLowerCase()) {
+      case 'multiple_choice':
+      case 'multiplechoice':
+        return grading.QuestionType.multipleChoice;
+      case 'essay':
+        return grading.QuestionType.essay;
+      case 'fill_in':
+      case 'fillin':
+      case 'fill_in_blank':
+      case 'short_answer':
+        return grading.QuestionType.shortAnswer;
+      case 'true_false':
+      case 'truefalse':
+        return grading.QuestionType.trueFalse;
+      case 'numeric':
+      case 'number':
+        return grading.QuestionType.numeric;
+      case 'matching':
+        return grading.QuestionType.matching;
+      case 'text':
+        return grading.QuestionType.text;
+      default:
+        return grading.QuestionType.multipleChoice;
+    }
+  }
+
   void _showExamResults() {
     // This would show exam results
     // Implementation depends on your results screen
+  }
+
+  /// Show warning when user returns after leaving app
+  void _showAppLeaveWarning(int secondsAway) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.red[50],
+        title: Row(
+          children: [
+            Icon(Icons.warning_amber_rounded, color: Colors.red[700], size: 32),
+            const SizedBox(width: 12),
+            const Text('⚠️ EXAM VIOLATION'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'You left the exam app for $secondsAway seconds.',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.red,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.red[100],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red, width: 2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '🚨 CRITICAL PENALTY APPLIED:',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('• App Leave Count: $_appLeaveCount'),
+                  Text('• Time Away: $secondsAway seconds'),
+                  Text('• Total Away: ${_totalSecondsAwayFromApp}s'),
+                  Text(
+                      '• Penalty: 10% per app leave (${_appLeaveCount * 10}% total)'),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.orange[100],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.orange, width: 2),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '⚠️ WARNING:',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: Colors.orange,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Maximum allowed time away: $_maxAllowedAwaySeconds seconds\n'
+                    'Remaining: ${_maxAllowedAwaySeconds - _totalSecondsAwayFromApp}s\n\n'
+                    'If you exceed this limit, your exam will be auto-submitted.',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            style: TextButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('I UNDERSTAND'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Show dialog and auto-submit when user has been away too long
+  void _showExcessiveAbsenceDialog(int secondsAway) {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.red[900],
+        title: Row(
+          children: [
+            const Icon(Icons.block, color: Colors.white, size: 32),
+            const SizedBox(width: 12),
+            const Text(
+              '🚨 EXAM TERMINATED',
+              style: TextStyle(color: Colors.white),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Your exam has been automatically submitted due to excessive absence.',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'VIOLATION SUMMARY:',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                      color: Colors.red,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('• Times Left App: $_appLeaveCount'),
+                  Text('• Last Absence: $secondsAway seconds'),
+                  Text('• Total Away: ${_totalSecondsAwayFromApp}s'),
+                  Text('• Allowed Limit: $_maxAllowedAwaySeconds seconds'),
+                  const SizedBox(height: 8),
+                  Text(
+                    '• PENALTY: ${_appLeaveCount * 10}% score deduction',
+                    style: const TextStyle(
+                      color: Colors.red,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 15,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Your instructor has been notified. This exam will be submitted immediately.',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _autoSubmitDueToViolation();
+            },
+            style: TextButton.styleFrom(
+              backgroundColor: Colors.white,
+              foregroundColor: Colors.red[900],
+            ),
+            child: const Text('SUBMIT EXAM NOW'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Auto-submit exam due to critical violations
+  Future<void> _autoSubmitDueToViolation() async {
+    _recordSuspiciousActivity(
+      'EXAM AUTO-SUBMITTED: Exceeded maximum allowed absence time',
+      severity: 'app_leave',
+    );
+
+    // Submit with current answers (even if incomplete)
+    _confirmSubmit();
   }
 
   void _recordSuspiciousActivity(String activity,

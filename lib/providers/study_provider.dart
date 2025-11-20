@@ -7,6 +7,7 @@ import '../core/cache/enhanced_cache_service.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/subject.dart';
 import '../models/flashcard.dart' as srs;
+import '../config/app_config.dart';
 
 /// Study provider for managing study sessions and flashcards
 class StudyProvider extends ChangeNotifier {
@@ -229,6 +230,21 @@ class StudyProvider extends ChangeNotifier {
     required String color,
   }) async {
     try {
+      // Check current subject count against limit
+      final existingSubjects = await FirebaseFirestore.instance
+          .collection('subjects')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      // Enforce maximum subjects per user limit
+      if (existingSubjects.docs.length >= AppConfig.maxSubjectsPerUser) {
+        return Result.error(
+          'Maximum subject limit reached (${AppConfig.maxSubjectsPerUser}). '
+          'Please delete a subject before adding a new one.',
+        );
+      }
+
+      // Proceed with subject creation
       final subject = Subject(
         id: '',
         userId: userId,

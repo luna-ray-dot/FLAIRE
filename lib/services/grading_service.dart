@@ -56,12 +56,14 @@ class GradingService {
   };
 
   /// **NEW**: Automated grading with answer comparison
+  /// Includes proctoring penalty deduction system
   Future<GradingResult> gradeAnswers({
     required List<QuestionAnswer> answers,
     required int timeSpent,
     required int totalTime,
     required BattleDifficulty difficulty,
     Rubric? rubric,
+    Map<String, dynamic>? proctoringData,
   }) async {
     Logger.info('🎓 Grading ${answers.length} answers...');
 
@@ -82,8 +84,26 @@ class GradingService {
       feedback.add(result);
     }
 
+    // Calculate proctoring penalty if data provided
+    double proctoringPenalty = 0.0;
+    Map<String, dynamic> proctoringPenaltyDetails = {};
+
+    if (proctoringData != null) {
+      final penaltyResult =
+          _calculateProctoringPenalty(proctoringData, totalPoints);
+      proctoringPenalty = penaltyResult['penaltyPoints'];
+      proctoringPenaltyDetails = penaltyResult;
+
+      Logger.warning(
+          '⚠️ Proctoring penalty applied: ${proctoringPenalty.toStringAsFixed(1)} points');
+    }
+
+    // Deduct proctoring penalty from earned points
+    final finalEarnedPoints =
+        (earnedPoints - proctoringPenalty).clamp(0.0, totalPoints);
+
     final percentage =
-        totalPoints > 0 ? (earnedPoints / totalPoints) * 100 : 0.0;
+        totalPoints > 0 ? (finalEarnedPoints / totalPoints) * 100 : 0.0;
     final letterGrade = _calculateLetterGrade(percentage);
     final gradePoints = _calculateGradePoints(letterGrade);
 
@@ -107,7 +127,14 @@ class GradingService {
     Logger.info(
         '✅ Grading complete: ${percentage.toStringAsFixed(1)}% ($letterGrade)');
     Logger.info('   Correct: $correctAnswers/${answers.length}');
-    Logger.info('   Points: ${earnedPoints.toStringAsFixed(1)}/$totalPoints');
+    Logger.info(
+        '   Base Points: ${earnedPoints.toStringAsFixed(1)}/$totalPoints');
+    if (proctoringPenalty > 0) {
+      Logger.info(
+          '   Proctoring Penalty: -${proctoringPenalty.toStringAsFixed(1)} points');
+      Logger.info(
+          '   Final Points: ${finalEarnedPoints.toStringAsFixed(1)}/$totalPoints');
+    }
 
     return GradingResult(
       percentage: percentage,
@@ -117,8 +144,10 @@ class GradingService {
       modifiers: modifiers,
       feedback: feedback,
       totalPoints: totalPoints,
-      earnedPoints: earnedPoints,
+      earnedPoints: finalEarnedPoints,
       color: gradeColors[letterGrade] ?? const Color(0xFF9E9E9E),
+      proctoringPenalty: proctoringPenalty,
+      proctoringPenaltyDetails: proctoringPenaltyDetails,
     );
   }
 
@@ -743,6 +772,82 @@ Provide your grading now:''';
     return consistency;
   }
 
+  /// Calculate proctoring penalty based on suspicious activities
+  /// Returns penalty points and detailed breakdown
+  Map<String, dynamic> _calculateProctoringPenalty(
+    Map<String, dynamic> proctoringData,
+    double totalPoints,
+  ) {
+    final activities = proctoringData['suspiciousActivities'] as List? ?? [];
+
+    // Penalty structure (percentage of total points):
+    // - low severity: 0.5% per occurrence
+    // - medium severity: 1.0% per occurrence
+    // - high severity: 2.0% per occurrence
+    // - critical severity: 5.0% per occurrence
+    // - app_leave severity: 10.0% per occurrence (MOST SEVERE - leaving app during exam)
+
+    final penaltyRates = {
+      'low': 0.005, // 0.5%
+      'medium': 0.01, // 1.0%
+      'high': 0.02, // 2.0%
+      'critical': 0.05, // 5.0%
+      'app_leave': 0.10, // 10.0% - CRITICAL: User left the app
+    };
+
+    double totalPenaltyPercentage = 0.0;
+    final Map<String, int> severityCounts = {
+      'low': 0,
+      'medium': 0,
+      'high': 0,
+      'critical': 0,
+      'app_leave': 0,
+    };
+
+    // Count activities by severity
+    for (final activity in activities) {
+      final severity = activity['severity'] as String? ?? 'medium';
+      severityCounts[severity] = (severityCounts[severity] ?? 0) + 1;
+    }
+
+    // Calculate penalty for each severity level
+    final Map<String, double> penaltyBySeverity = {};
+    for (final entry in severityCounts.entries) {
+      if (entry.value > 0) {
+        final penalty = (penaltyRates[entry.key] ?? 0.01) * entry.value;
+        penaltyBySeverity[entry.key] = penalty;
+        totalPenaltyPercentage += penalty;
+      }
+    }
+
+    // Cap penalty at 30% maximum
+    totalPenaltyPercentage = totalPenaltyPercentage.clamp(0.0, 0.30);
+
+    final penaltyPoints =
+        (totalPoints * totalPenaltyPercentage).roundToDouble();
+
+    Logger.warning('🚨 Proctoring Penalty Calculation:');
+    Logger.warning('   Total Activities: ${activities.length}');
+    for (final entry in severityCounts.entries) {
+      if (entry.value > 0) {
+        Logger.warning(
+            '   ${entry.key}: ${entry.value} (${(penaltyBySeverity[entry.key]! * 100).toStringAsFixed(1)}% penalty)');
+      }
+    }
+    Logger.warning(
+        '   Total Penalty: ${(totalPenaltyPercentage * 100).toStringAsFixed(1)}% = $penaltyPoints points');
+
+    return {
+      'penaltyPoints': penaltyPoints,
+      'penaltyPercentage': totalPenaltyPercentage * 100,
+      'severityCounts': severityCounts,
+      'penaltyBySeverity': penaltyBySeverity
+          .map((k, v) => MapEntry(k, v * 100)), // Convert to percentage
+      'totalActivities': activities.length,
+      'maxPenaltyApplied': totalPenaltyPercentage >= 0.30,
+    };
+  }
+
   List<GradeModifier> _calculateGradeModifiers(
     double percentage,
     int timeSpent,
@@ -1290,6 +1395,8 @@ class GradingResult {
     this.feedback,
     this.totalPoints,
     this.earnedPoints,
+    this.proctoringPenalty = 0.0,
+    this.proctoringPenaltyDetails,
   });
 
   final double percentage;
@@ -1301,4 +1408,6 @@ class GradingResult {
   final List<AnswerFeedback>? feedback;
   final double? totalPoints;
   final double? earnedPoints;
+  final double proctoringPenalty;
+  final Map<String, dynamic>? proctoringPenaltyDetails;
 }

@@ -2372,13 +2372,13 @@ class IntegrationService {
 
         if (existingExams.docs.isNotEmpty) {
           Logger.info(
-              '✅ Exam already exists for milestone: $examType (${completionPercentage}%)');
+              '✅ Exam already exists for milestone: $examType ($completionPercentage%)');
           return;
         }
 
         // Step 5: Generate exams using AI scheduler
         Logger.info(
-            '🤖 Generating $examType at ${completionPercentage}% course completion');
+            '🤖 Generating $examType at $completionPercentage% course completion');
         await _autoExamScheduler.generateExamScheduleForCourse(
           courseId: courseId,
           userId: userId,
