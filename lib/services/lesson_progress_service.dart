@@ -270,7 +270,7 @@ class LessonProgressService {
       }
 
       print(
-          'Comprehension score: $comprehensionScore (from ${flashcardsCompleted} flashcards, ${flashcardsCorrect} correct, ${flashcardAccuracy * 100}% accuracy)');
+          'Comprehension score: $comprehensionScore (from $flashcardsCompleted flashcards, $flashcardsCorrect correct, ${flashcardAccuracy * 100}% accuracy)');
 
       // Step 3: Mark lesson as complete using underlying timetable service
       await _timetableStudyService.completeLesson(
@@ -503,7 +503,7 @@ class LessonProgressService {
       );
 
       print(
-          'Dashboard generated: ${basicProgress['completedLessons']}/${basicProgress['totalLessons']} lessons, ${studyStreak} day streak');
+          'Dashboard generated: ${basicProgress['completedLessons']}/${basicProgress['totalLessons']} lessons, $studyStreak day streak');
 
       return ProgressDashboard(
         totalLessons: basicProgress['totalLessons'] as int,

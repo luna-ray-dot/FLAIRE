@@ -552,9 +552,9 @@ class StudySessionService {
 
     String mostUsed = 'lesson';
     int maxCount = 0;
-    componentCounts.forEach((component, count) {
-      if (count > maxCount) {
-        maxCount = count;
+    componentCounts.forEach((component, componentCount) {
+      if (componentCount > maxCount) {
+        maxCount = componentCount;
         mostUsed = component;
       }
     });

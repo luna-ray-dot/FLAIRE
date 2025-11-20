@@ -99,8 +99,9 @@ class AITimetableService {
         exams: exams, // Pass exams for subject-specific courseId lookup
       );
 
-      // Step 5: Create and save timetable document
+      // Step 6: Create and save timetable document with generated ID
       final timetable = {
+        'id': timetableId, // Include ID for reference
         'userId': userId,
         'title': 'AI-Generated Exam Preparation',
         'startDate': Timestamp.fromDate(startDate),
@@ -116,6 +117,7 @@ class AITimetableService {
                       ? Timestamp.fromDate(e.startTime!)
                       : null,
                   'topics': e.topics,
+                  'courseId': e.courseId, // Include courseId for tracking
                 })
             .toList(),
         'studyPlan': studyPlan,
@@ -125,11 +127,12 @@ class AITimetableService {
         'generatedBy': 'Claude Sonnet 4.5',
       };
 
-      // Save to Firestore
-      await _saveTimetable(userId, timetable);
+      // Save to Firestore using pre-generated reference
+      await timetableRef.set(timetable);
 
       Logger.info(
           'AI timetable generated successfully with ${dailyLessons.length} daily lessons');
+      Logger.info('Flashcard auto-generation initiated for all lessons');
       return timetable;
     } catch (e, stackTrace) {
       Logger.error('Error generating AI timetable: $e\n$stackTrace');
@@ -394,7 +397,7 @@ Respond with ONLY the JSON object.''';
           );
 
           // Generate unique lesson ID
-          final lessonId = '${timetableId}_day${dayNumber}_${lessonCount}';
+          final lessonId = '${timetableId}_day$dayNumber\_$lessonCount';
           lesson['id'] = lessonId;
 
           // Enhance lesson with material references
@@ -420,8 +423,9 @@ Respond with ONLY the JSON object.''';
 
           // AUTO-GENERATE FLASHCARDS FROM LESSON CONTENT
           // This is the critical integration point that enables seamless automation
-          final lessonCourseId = subjectToCourseId[subject] ?? courseId ?? 'general';
-          
+          final lessonCourseId =
+              subjectToCourseId[subject] ?? courseId ?? 'general';
+
           // Fire and forget - don't block lesson generation on flashcard creation
           _autoGenerateFlashcardsForLesson(
             userId: userId,
@@ -431,10 +435,10 @@ Respond with ONLY the JSON object.''';
             lessonId: lessonId,
             lesson: lesson,
           ).catchError((error) {
-            Logger.error('Background flashcard generation failed for lesson $lessonId: $error');
+            Logger.error(
+                'Background flashcard generation failed for lesson $lessonId: $error');
             // Continue without blocking - flashcards are enhancement, not requirement
           });
-
         } catch (e) {
           Logger.error('Error generating lesson for $subject - $topic: $e');
 
@@ -526,7 +530,8 @@ Respond with ONLY the JSON object.''';
       for (final phase in phases) {
         final phaseData = phase as Map<String, dynamic>;
         final concepts = phaseData['concepts'] as List<dynamic>? ?? [];
-        final teachingPoints = phaseData['teachingPoints'] as List<dynamic>? ?? [];
+        final teachingPoints =
+            phaseData['teachingPoints'] as List<dynamic>? ?? [];
 
         // Add concepts
         if (concepts.isNotEmpty) {
@@ -558,7 +563,7 @@ Respond with ONLY the JSON object.''';
         (p) => (p as Map<String, dynamic>)['name'] == 'Summary',
         orElse: () => <String, dynamic>{},
       ) as Map<String, dynamic>;
-      
+
       final keyTakeaways = summaryPhase['keyTakeaways'] as List<dynamic>? ?? [];
       if (keyTakeaways.isNotEmpty) {
         contentBuilder.writeln('Key Takeaways:');
@@ -571,7 +576,8 @@ Respond with ONLY the JSON object.''';
 
       // Skip if no substantial content
       if (lessonContent.length < 100) {
-        Logger.info('Skipping flashcard generation - insufficient lesson content');
+        Logger.info(
+            'Skipping flashcard generation - insufficient lesson content');
         return;
       }
 

@@ -257,7 +257,7 @@ class ExamFeedbackService {
             .collection('timetables')
             .doc(userId)
             .collection('ai_generated')
-            .doc('adaptive_review_${examId}')
+            .doc('adaptive_review_$examId')
             .collection('lessons')
             .doc();
 
@@ -269,7 +269,7 @@ class ExamFeedbackService {
           .collection('timetables')
           .doc(userId)
           .collection('ai_generated')
-          .doc('adaptive_review_${examId}');
+          .doc('adaptive_review_$examId');
 
       batch.set(timetableRef, {
         'userId': userId,

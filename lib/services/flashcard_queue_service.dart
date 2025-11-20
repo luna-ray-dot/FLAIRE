@@ -832,47 +832,12 @@ class FlashcardQueueService {
     }
   }
 
-  /// Helper: Calculate flashcard priority
-  /// Higher number = higher priority
-  int _calculatePriority(
-      Map<String, dynamic> flashcardData, DateTime todayEnd) {
-    final nextReviewDate =
-        (flashcardData['nextReviewDate'] as Timestamp).toDate();
-    final now = DateTime.now();
-
-    if (nextReviewDate.isBefore(now)) {
-      // Overdue - highest priority
-      final daysOverdue = now.difference(nextReviewDate).inDays;
-      return 100 + daysOverdue; // More overdue = higher priority
-    } else if (nextReviewDate.isBefore(todayEnd)) {
-      // Due today - high priority
-      return 50;
-    } else {
-      // Due in future - lower priority
-      return 10;
-    }
-  }
-
   /// Helper: Compare difficulty levels
   int _compareDifficulty(String a, String b) {
     const difficultyOrder = {'easy': 0, 'medium': 1, 'hard': 2, 'expert': 3};
     final aValue = difficultyOrder[a] ?? 1;
     final bValue = difficultyOrder[b] ?? 1;
     return aValue.compareTo(bValue);
-  }
-
-  /// Helper: Get day of week
-  String _getDayOfWeek(DateTime date) {
-    const days = [
-      'Monday',
-      'Tuesday',
-      'Wednesday',
-      'Thursday',
-      'Friday',
-      'Saturday',
-      'Sunday',
-    ];
-    return days[date.weekday - 1];
   }
 
   /// Helper: Create empty session

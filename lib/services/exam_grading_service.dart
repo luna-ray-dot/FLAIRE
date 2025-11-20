@@ -930,7 +930,9 @@ class ExamGradingService {
   }
 
   /// Generate PDF report
-  /// TODO: Uncomment when pdf package is available
+  /// Note: PDF generation is currently disabled pending pdf package integration.
+  /// This method logs the request but does not generate actual PDF files.
+  /// To enable: Add pdf package dependency and implement PDF rendering logic.
   Future<void> _generatePDFReport({
     required String userId,
     required String submissionId,
