@@ -4,6 +4,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/podcast/podcast.dart';
 import '../../services/podcast/podcast_service.dart';
+import '../../services/podcast/podcast_analytics_service.dart';
+import '../../services/podcast/favorite_service.dart';
 import '../../utils/logger.dart';
 
 class PodcastPlayerScreen extends StatefulWidget {
@@ -18,15 +20,20 @@ class PodcastPlayerScreen extends StatefulWidget {
 class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
     with SingleTickerProviderStateMixin {
   final PodcastService _podcastService = PodcastService();
+  final PodcastAnalyticsService _analyticsService = PodcastAnalyticsService();
+  final FavoriteService _favoriteService = FavoriteService();
   final AudioPlayer _audioPlayer = AudioPlayer();
 
   Podcast? _podcast;
   bool _isLoading = true;
   bool _isPlaying = false;
   bool _isDownloaded = false;
+  bool _isFavorite = false;
   double _playbackSpeed = 1.0;
   Duration _currentPosition = Duration.zero;
   Duration _totalDuration = Duration.zero;
+  String? _currentSessionId;
+  int _lastTrackedPosition = 0;
 
   late AnimationController _successAnimationController;
   late Animation<double> _successAnimation;
@@ -51,6 +58,14 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
 
   @override
   void dispose() {
+    // End analytics session
+    if (_currentSessionId != null) {
+      _analyticsService.endSession(
+        _currentSessionId!,
+        _currentPosition.inSeconds,
+        _totalDuration.inSeconds,
+      );
+    }
     _audioPlayer.dispose();
     _successAnimationController.dispose();
     super.dispose();
@@ -72,6 +87,17 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
         setState(() {
           _currentPosition = position;
         });
+
+        // Update analytics every 10 seconds
+        if (_currentSessionId != null &&
+            position.inSeconds - _lastTrackedPosition >= 10) {
+          _lastTrackedPosition = position.inSeconds;
+          _analyticsService.updateSession(
+            _currentSessionId!,
+            position.inSeconds,
+            _totalDuration.inSeconds,
+          );
+        }
       }
     });
 
@@ -141,7 +167,14 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
           _podcast!.quality.name,
           _podcast!.durationSeconds,
         );
+
+        // Start analytics session
+        _currentSessionId = await _analyticsService.startSession(_podcast!.id);
+        Logger.info('Started analytics session: $_currentSessionId');
       }
+
+      // Check favorite status
+      _checkFavoriteStatus();
     } catch (e) {
       Logger.error('Error loading audio', null, e);
       if (mounted) {
@@ -152,6 +185,19 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
           ),
         );
       }
+    }
+  }
+
+  Future<void> _checkFavoriteStatus() async {
+    try {
+      final isFav = await _favoriteService.isFavorite(widget.podcastId);
+      if (mounted) {
+        setState(() {
+          _isFavorite = isFav;
+        });
+      }
+    } catch (e) {
+      Logger.error('Error checking favorite status', null, e);
     }
   }
 
@@ -169,7 +215,17 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
 
   Future<void> _seek(Duration position) async {
     try {
+      final fromPosition = _currentPosition.inSeconds;
       await _audioPlayer.seek(position);
+
+      // Track seek event
+      if (_currentSessionId != null) {
+        await _analyticsService.trackSeek(
+          _currentSessionId!,
+          fromPosition,
+          position.inSeconds,
+        );
+      }
     } catch (e) {
       Logger.error('Error seeking', null, e);
     }
@@ -245,35 +301,99 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
       builder: (context) => AlertDialog(
         backgroundColor: const Color(0xFF1A237E).withValues(alpha: 0.95),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Text(
-          'Playback Speed',
-          style: TextStyle(color: Colors.white),
+        title: Row(
+          children: [
+            const Icon(Icons.speed, color: Colors.white, size: 24),
+            const SizedBox(width: 12),
+            const Text(
+              'Playback Speed',
+              style: TextStyle(color: Colors.white, fontSize: 20),
+            ),
+          ],
         ),
         content: Column(
           mainAxisSize: MainAxisSize.min,
-          children: [0.5, 0.75, 1.0, 1.25, 1.5, 2.0].map((speed) {
-            return ListTile(
-              title: Text(
-                '${speed}x',
-                style: TextStyle(
-                  color: _playbackSpeed == speed
-                      ? const Color(0xFFE91E63)
-                      : Colors.white,
-                  fontWeight: _playbackSpeed == speed
-                      ? FontWeight.bold
-                      : FontWeight.normal,
-                ),
+          children: [
+            // Enhanced speed options with more choices
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.center,
+              children:
+                  [0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0].map((speed) {
+                final isSelected = _playbackSpeed == speed;
+                return InkWell(
+                  onTap: () {
+                    _changeSpeed(speed);
+                    Navigator.pop(context);
+                  },
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 20,
+                      vertical: 12,
+                    ),
+                    decoration: BoxDecoration(
+                      gradient: isSelected
+                          ? const LinearGradient(
+                              colors: [Color(0xFFE91E63), Color(0xFFD81B60)],
+                            )
+                          : null,
+                      color: isSelected
+                          ? null
+                          : Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: isSelected
+                            ? const Color(0xFFE91E63)
+                            : Colors.white.withValues(alpha: 0.2),
+                        width: 2,
+                      ),
+                    ),
+                    child: Column(
+                      children: [
+                        Text(
+                          '${speed}x',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight:
+                                isSelected ? FontWeight.bold : FontWeight.w500,
+                          ),
+                        ),
+                        if (speed == 1.0)
+                          const Text(
+                            'Normal',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 10,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            // Helper text
+            Text(
+              'Current: ${_playbackSpeed}x',
+              style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.7),
+                fontSize: 14,
               ),
-              trailing: _playbackSpeed == speed
-                  ? const Icon(Icons.check, color: Color(0xFFE91E63))
-                  : null,
-              onTap: () {
-                _changeSpeed(speed);
-                Navigator.pop(context);
-              },
-            );
-          }).toList(),
+            ),
+          ],
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text(
+              'Close',
+              style: TextStyle(color: Color(0xFFE91E63)),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -917,6 +1037,16 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
       children: [
         Expanded(
           child: _buildActionButton(
+            icon: _isFavorite ? Icons.favorite : Icons.favorite_border,
+            label: _isFavorite ? 'Favorited' : 'Favorite',
+            color:
+                _isFavorite ? const Color(0xFFE91E63) : const Color(0xFFFF4081),
+            onTap: _toggleFavorite,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: _buildActionButton(
             icon: _isDownloaded ? Icons.check_circle : Icons.download,
             label: _isDownloaded ? 'Downloaded' : 'Download',
             color: _isDownloaded ? Colors.green : const Color(0xFF4CAF50),
@@ -934,6 +1064,30 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
         ),
       ],
     );
+  }
+
+  Future<void> _toggleFavorite() async {
+    try {
+      final newStatus = await _favoriteService.toggleFavorite(widget.podcastId);
+      if (mounted) {
+        setState(() {
+          _isFavorite = newStatus;
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              newStatus ? 'Added to favorites!' : 'Removed from favorites',
+            ),
+            duration: const Duration(seconds: 2),
+            backgroundColor:
+                newStatus ? const Color(0xFFE91E63) : Colors.grey[700],
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error toggling favorite', null, e);
+    }
   }
 
   Widget _buildActionButton({
