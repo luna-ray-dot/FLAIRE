@@ -54,6 +54,14 @@ class TournamentService {
           await _firestore.collection('tournaments').add(tournament.toMap());
       await docRef.update({'id': docRef.id});
 
+      // Notify about tournament creation (would typically notify subscribed users)
+      // This is a fire-and-forget notification
+      _notifyTournamentCreated(
+        tournamentId: docRef.id,
+        tournamentName: name,
+        startDate: startDate,
+      );
+
       return null; // Success
     } catch (e) {
       return 'Failed to create tournament: $e';
@@ -448,6 +456,29 @@ class TournamentService {
         .doc(tournamentId)
         .snapshots()
         .map((doc) => Tournament.fromMap(doc.data()!));
+  }
+
+  /// Notify about tournament creation (fire and forget)
+  void _notifyTournamentCreated({
+    required String tournamentId,
+    required String tournamentName,
+    required DateTime startDate,
+  }) async {
+    try {
+      // Get all users who have opted into tournament notifications
+      // For now, we'll just log it - in production, you'd query
+      // users who have tournament notifications enabled
+      // This could also notify users who follow the creator
+
+      // Example: Notify creator's friends/followers
+      final user = _auth.currentUser;
+      if (user == null) return;
+
+      // Could add logic to notify followers here
+      // For now, this serves as a placeholder that can be extended
+    } catch (e) {
+      // Don't rethrow - notifications are non-critical
+    }
   }
 }
 

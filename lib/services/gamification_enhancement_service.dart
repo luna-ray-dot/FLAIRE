@@ -598,6 +598,13 @@ class GamificationEnhancementService {
           'timestamp': FieldValue.serverTimestamp(),
         });
 
+        // Send push notification
+        await NotificationIntegration.levelUp(
+          userId: userId,
+          newLevel: newLevel,
+          xpEarned: totalPoints,
+        );
+
         Logger.info('User leveled up to level $newLevel');
       }
     } catch (e) {
