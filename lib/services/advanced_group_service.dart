@@ -6,6 +6,7 @@ import 'package:path/path.dart' as path;
 import '../models/group.dart';
 import '../models/group_message.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 class AdvancedGroupService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -1147,6 +1148,18 @@ class AdvancedGroupService {
         type: 'member_promoted',
       );
 
+      // Get group name for notification
+      final groupDoc = await _firestore.collection('groups').doc(groupId).get();
+      final groupName = groupDoc.data()?['name'] ?? 'Study Group';
+
+      // Notify the user about their role change
+      await NotificationIntegration.groupRoleChanged(
+        userId: targetUserId,
+        groupId: groupId,
+        groupName: groupName,
+        newRole: 'Admin',
+      );
+
       Logger.info('Member $targetUserId promoted to admin in group $groupId');
     } catch (e) {
       Logger.error('Error promoting to admin: $e');
@@ -1199,6 +1212,17 @@ class AdvancedGroupService {
         groupId: groupId,
         content: 'Admin demoted to member',
         type: 'member_demoted',
+      );
+
+      // Get group name for notification
+      final groupName = groupDoc.data()?['name'] ?? 'Study Group';
+
+      // Notify the user about their role change
+      await NotificationIntegration.groupRoleChanged(
+        userId: targetUserId,
+        groupId: groupId,
+        groupName: groupName,
+        newRole: 'Member',
       );
 
       Logger.info('Admin $targetUserId demoted in group $groupId');

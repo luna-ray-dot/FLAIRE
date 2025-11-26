@@ -8,6 +8,7 @@ import '../services/claude_ai_service.dart';
 import '../services/battle_security_service.dart';
 import '../services/battle_fairness_service.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 import '../services/quest_integration_service.dart';
 import '../services/xp_integration_service.dart';
 import '../services/enhanced_gamification_service.dart';
@@ -559,9 +560,46 @@ class EnhancedBattleService {
       final playerIds = battle.participants.map((p) => p.userId).toList();
       await _fairnessService.initializeBattle(battleId, playerIds);
 
+      // ⭐ Notify all participants that battle started
+      _notifyBattleStarted(battle);
+
       return null; // Success
     } catch (e) {
       return 'Failed to start battle: $e';
+    }
+  }
+
+  /// Notify all participants that battle has started (fire and forget)
+  void _notifyBattleStarted(eb.EnhancedBattle battle) async {
+    try {
+      final participants = battle.participants;
+      final battleMode = battle.mode.name;
+
+      for (int i = 0; i < participants.length; i++) {
+        final participant = participants[i];
+        // Find an opponent name (first other player, or "opponents" if multiplayer)
+        String opponentName = 'opponents';
+        if (participants.length == 2) {
+          final opponent = participants.firstWhere(
+            (p) => p.userId != participant.userId,
+            orElse: () => participant,
+          );
+          opponentName = opponent.username;
+        } else if (participants.length > 2) {
+          opponentName = '${participants.length - 1} players';
+        }
+
+        await NotificationIntegration.battleStarted(
+          userId: participant.userId,
+          battleId: battle.id,
+          opponentName: opponentName,
+          battleMode: battleMode,
+        );
+      }
+      Logger.info('Battle start notifications sent for battle ${battle.id}');
+    } catch (e) {
+      Logger.error('Error sending battle start notifications: $e');
+      // Don't rethrow - notifications are non-critical
     }
   }
 

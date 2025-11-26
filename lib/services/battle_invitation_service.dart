@@ -83,6 +83,72 @@ class BattleInvitationService {
     }
   }
 
+  /// Send rematch invitation - uses battleRematchRequested notification
+  Future<String?> sendRematchInvitation({
+    required String battleId,
+    required List<String> recipientIds,
+    String? message,
+  }) async {
+    try {
+      final senderId = _auth.currentUser?.uid;
+      if (senderId == null) {
+        Logger.error('Cannot send rematch: User not authenticated');
+        return null;
+      }
+
+      // Get sender info
+      final senderDoc =
+          await _firestore.collection('users').doc(senderId).get();
+      final senderName = senderDoc.data()?['displayName'] ?? 'A friend';
+
+      // Get battle info
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
+      if (!battleDoc.exists) {
+        Logger.error('Battle not found: $battleId');
+        return null;
+      }
+
+      final battleData = battleDoc.data()!;
+      final invitationId = _firestore.collection('battle_invitations').doc().id;
+
+      // Create invitation document and send rematch notifications
+      for (final recipientId in recipientIds) {
+        final invitation = BattleInvitation(
+          id: invitationId,
+          battleId: battleId,
+          senderId: senderId,
+          senderName: senderName,
+          recipientId: recipientId,
+          battleSubject: battleData['subject'] ?? 'Battle',
+          battleDifficulty: battleData['difficulty'] ?? 'medium',
+          message: message ?? 'Rematch challenge! 🎮',
+          status: InvitationStatus.pending,
+          sentAt: DateTime.now(),
+        );
+
+        await _firestore
+            .collection('battle_invitations')
+            .doc(invitationId)
+            .set(invitation.toMap());
+
+        // Send REMATCH notification (different from regular invite)
+        await NotificationIntegration.battleRematchRequested(
+          recipientId: recipientId,
+          challengerName: senderName,
+          battleId: battleId,
+        );
+
+        Logger.info('Rematch sent to $recipientId for battle $battleId');
+      }
+
+      return invitationId;
+    } catch (e) {
+      Logger.error('Error sending rematch: $e');
+      return null;
+    }
+  }
+
   /// Accept battle invitation
   Future<bool> acceptInvitation(String invitationId) async {
     try {

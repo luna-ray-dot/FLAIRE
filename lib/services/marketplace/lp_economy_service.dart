@@ -4,6 +4,7 @@ import '../../models/marketplace/lp_transaction.dart';
 import '../../models/marketplace/lp_wallet.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
+import '../../utils/notification_integration.dart';
 import '../notification_service.dart';
 
 /// LP Economy Service
@@ -362,12 +363,21 @@ class LPEconomyService {
         ? earningRates['first_daily_login']!
         : earningRates['daily_login']!;
 
-    return await awardLP(
+    final transaction = await awardLP(
       userId: userId,
       amount: amount,
       type: LPTransactionType.dailyLogin,
       source: isFirstTime ? 'Welcome Bonus! 🎉' : 'Daily Login Bonus',
     );
+
+    // Send notification for daily reward claimed
+    await NotificationIntegration.dailyRewardClaimed(
+      userId: userId,
+      dayNumber: 1, // Could track actual day streak
+      rewardDescription: '$amount LP earned!',
+    );
+
+    return transaction;
   }
 
   /// Award streak bonus

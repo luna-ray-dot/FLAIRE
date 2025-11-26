@@ -1520,11 +1520,11 @@ class _EnhancedBattleResultsScreenState
         throw Exception('Failed to create battle');
       }
 
-      // Send invitations to all opponents
+      // Send invitations to all opponents using REMATCH method
       final invitationService = BattleInvitationService();
       final opponentIds = opponents.map((p) => p.userId).toList();
 
-      final invitationId = await invitationService.sendInvitation(
+      final invitationId = await invitationService.sendRematchInvitation(
         battleId: newBattleId,
         recipientIds: opponentIds,
         message: 'Rematch challenge! 🎮',
