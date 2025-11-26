@@ -10,6 +10,7 @@ import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../navigation/app_router.dart';
 
 class SpectatorBattleScreen extends StatefulWidget {
   const SpectatorBattleScreen({
@@ -287,60 +288,69 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
   }
 
   Widget _buildParticipantCard(BattleParticipant participant) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.dividerColor),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: Colors.deepPurple,
-            child: Text(
-              participant.username.substring(0, 1).toUpperCase(),
-              style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  participant.username,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-                Text(
-                  'Level ${participant.level}',
-                  style: TextStyle(
-                    fontSize: 14,
-                    color: context.textSecondary,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            decoration: BoxDecoration(
-              color: AppTheme.successColor.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Text(
-              'Ready',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                color: AppTheme.successColor,
+    return GestureDetector(
+      onTap: () {
+        Navigator.pushNamed(
+          context,
+          AppRouter.userProfileRoute,
+          arguments: {'userId': participant.userId},
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          border: Border.all(color: context.dividerColor),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: Colors.deepPurple,
+              child: Text(
+                participant.username.substring(0, 1).toUpperCase(),
+                style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
               ),
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    participant.username,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  Text(
+                    'Level ${participant.level}',
+                    style: TextStyle(
+                      fontSize: 14,
+                      color: context.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.successColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                'Ready',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.bold,
+                  color: AppTheme.successColor,
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -410,60 +420,69 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
   }
 
   Widget _buildLeaderboardRow(BattleParticipant participant) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.dividerColor),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: Colors.deepPurple,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Center(
-              child: Text(
-                '1', // This would be the actual rank
-                style: TextStyle(
-                  color: context.onPrimaryColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+    return GestureDetector(
+      onTap: () {
+        Navigator.pushNamed(
+          context,
+          AppRouter.userProfileRoute,
+          arguments: {'userId': participant.userId},
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          border: Border.all(color: context.dividerColor),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: Colors.deepPurple,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Center(
+                child: Text(
+                  '1', // This would be the actual rank
+                  style: TextStyle(
+                    color: context.onPrimaryColor,
+                    fontSize: 14,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 12),
-          CircleAvatar(
-            backgroundColor: Colors.deepPurple,
-            radius: 16,
-            child: Text(
-              participant.username.substring(0, 1).toUpperCase(),
-              style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              participant.username,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
+            const SizedBox(width: 12),
+            CircleAvatar(
+              backgroundColor: Colors.deepPurple,
+              radius: 16,
+              child: Text(
+                participant.username.substring(0, 1).toUpperCase(),
+                style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
               ),
             ),
-          ),
-          Text(
-            '${participant.score} pts',
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                participant.username,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
-          ),
-        ],
+            Text(
+              '${participant.score} pts',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -658,41 +677,50 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
   }
 
   Widget _buildResultRow(BattleParticipant participant) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        border: Border.all(color: context.dividerColor),
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            backgroundColor: Colors.deepPurple,
-            radius: 16,
-            child: Text(
-              participant.username.substring(0, 1).toUpperCase(),
-              style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Text(
-              participant.username,
-              style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w500,
+    return GestureDetector(
+      onTap: () {
+        Navigator.pushNamed(
+          context,
+          AppRouter.userProfileRoute,
+          arguments: {'userId': participant.userId},
+        );
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          border: Border.all(color: context.dividerColor),
+          borderRadius: BorderRadius.circular(8),
+        ),
+        child: Row(
+          children: [
+            CircleAvatar(
+              backgroundColor: Colors.deepPurple,
+              radius: 16,
+              child: Text(
+                participant.username.substring(0, 1).toUpperCase(),
+                style: TextStyle(color: context.onPrimaryColor, fontSize: 12),
               ),
             ),
-          ),
-          Text(
-            '${participant.score} pts',
-            style: const TextStyle(
-              fontSize: 16,
-              fontWeight: FontWeight.bold,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                participant.username,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
             ),
-          ),
-        ],
+            Text(
+              '${participant.score} pts',
+              style: const TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -745,12 +773,21 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            backgroundColor: Colors.deepPurple,
-            radius: 12,
-            child: Text(
-              message.username.substring(0, 1).toUpperCase(),
-              style: TextStyle(color: context.onPrimaryColor, fontSize: 10),
+          GestureDetector(
+            onTap: () {
+              Navigator.pushNamed(
+                context,
+                AppRouter.userProfileRoute,
+                arguments: {'userId': message.userId},
+              );
+            },
+            child: CircleAvatar(
+              backgroundColor: Colors.deepPurple,
+              radius: 12,
+              child: Text(
+                message.username.substring(0, 1).toUpperCase(),
+                style: TextStyle(color: context.onPrimaryColor, fontSize: 10),
+              ),
             ),
           ),
           const SizedBox(width: 8),
@@ -758,11 +795,20 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  message.username,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.bold,
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pushNamed(
+                      context,
+                      AppRouter.userProfileRoute,
+                      arguments: {'userId': message.userId},
+                    );
+                  },
+                  child: Text(
+                    message.username,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
                 ),
                 Text(

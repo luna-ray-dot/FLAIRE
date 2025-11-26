@@ -9,6 +9,7 @@ import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../navigation/app_router.dart';
 // Removed unused logger import
 // Removed non-existent screen imports; navigation replaced with snackbars
 
@@ -249,32 +250,50 @@ class _StudyRoomsScreenState extends State<StudyRoomsScreen>
 
             const SizedBox(height: 8),
 
-            // Host Info
+            // Host Info - tappable to view profile
             Row(
               children: [
-                CircleAvatar(
-                  radius: 12,
-                  backgroundImage: room.hostProfilePhotoUrl != null
-                      ? CachedNetworkImageProvider(room.hostProfilePhotoUrl!)
-                      : null,
-                  child: room.hostProfilePhotoUrl == null
-                      ? Text(
-                          room.hostName.isNotEmpty
-                              ? room.hostName[0].toUpperCase()
-                              : '?',
-                          style: const TextStyle(fontSize: 12),
-                        )
-                      : null,
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pushNamed(
+                      context,
+                      AppRouter.userProfileRoute,
+                      arguments: {'userId': room.hostId},
+                    );
+                  },
+                  child: CircleAvatar(
+                    radius: 12,
+                    backgroundImage: room.hostProfilePhotoUrl != null
+                        ? CachedNetworkImageProvider(room.hostProfilePhotoUrl!)
+                        : null,
+                    child: room.hostProfilePhotoUrl == null
+                        ? Text(
+                            room.hostName.isNotEmpty
+                                ? room.hostName[0].toUpperCase()
+                                : '?',
+                            style: const TextStyle(fontSize: 12),
+                          )
+                        : null,
+                  ),
                 ),
                 const SizedBox(width: 8),
-                Text(
-                  'Hosted by ${room.hostName}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.7),
-                      ),
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pushNamed(
+                      context,
+                      AppRouter.userProfileRoute,
+                      arguments: {'userId': room.hostId},
+                    );
+                  },
+                  child: Text(
+                    'Hosted by ${room.hostName}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.7),
+                        ),
+                  ),
                 ),
               ],
             ),

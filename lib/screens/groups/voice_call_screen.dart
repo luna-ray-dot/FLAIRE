@@ -4,6 +4,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:ui';
 import 'dart:async';
 import 'dart:math' as math;
+import '../../navigation/app_router.dart';
 
 /// WhatsApp/FaceTime-style voice call screen
 /// Professional UI with waveform animation and call controls
@@ -234,31 +235,41 @@ class _VoiceCallScreenState extends State<VoiceCallScreen>
                     final participant = widget.participants![index];
                     return Padding(
                       padding: const EdgeInsets.only(right: 12),
-                      child: Column(
-                        children: [
-                          CircleAvatar(
-                            radius: 25,
-                            backgroundImage: participant.avatar != null
-                                ? CachedNetworkImageProvider(
-                                    participant.avatar!)
-                                : null,
-                            backgroundColor: Colors.grey.shade700,
-                            child: participant.avatar == null
-                                ? Text(
-                                    participant.name[0].toUpperCase(),
-                                    style: const TextStyle(color: Colors.white),
-                                  )
-                                : null,
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            participant.name.split(' ').first,
-                            style: const TextStyle(
-                              fontSize: 12,
-                              color: Colors.white,
+                      child: GestureDetector(
+                        onTap: () {
+                          Navigator.pushNamed(
+                            context,
+                            AppRouter.userProfileRoute,
+                            arguments: {'userId': participant.id},
+                          );
+                        },
+                        child: Column(
+                          children: [
+                            CircleAvatar(
+                              radius: 25,
+                              backgroundImage: participant.avatar != null
+                                  ? CachedNetworkImageProvider(
+                                      participant.avatar!)
+                                  : null,
+                              backgroundColor: Colors.grey.shade700,
+                              child: participant.avatar == null
+                                  ? Text(
+                                      participant.name[0].toUpperCase(),
+                                      style:
+                                          const TextStyle(color: Colors.white),
+                                    )
+                                  : null,
                             ),
-                          ),
-                        ],
+                            const SizedBox(height: 4),
+                            Text(
+                              participant.name.split(' ').first,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },
@@ -557,51 +568,60 @@ class _VoiceCallScreenState extends State<VoiceCallScreen>
           final participant = widget.participants![index];
           return Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            child: Column(
-              children: [
-                Stack(
-                  children: [
-                    CircleAvatar(
-                      radius: 20,
-                      backgroundImage: participant.avatar != null
-                          ? CachedNetworkImageProvider(participant.avatar!)
-                          : null,
-                      backgroundColor: Colors.grey.shade800,
-                      child: participant.avatar == null
-                          ? Text(
-                              participant.name[0],
-                              style: const TextStyle(color: Colors.white),
-                            )
-                          : null,
-                    ),
-                    if (participant.isMuted)
-                      Positioned(
-                        right: 0,
-                        bottom: 0,
-                        child: Container(
-                          padding: const EdgeInsets.all(2),
-                          decoration: const BoxDecoration(
-                            color: Colors.red,
-                            shape: BoxShape.circle,
-                          ),
-                          child: const Icon(
-                            Icons.mic_off,
-                            size: 10,
-                            color: Colors.white,
+            child: GestureDetector(
+              onTap: () {
+                Navigator.pushNamed(
+                  context,
+                  AppRouter.userProfileRoute,
+                  arguments: {'userId': participant.id},
+                );
+              },
+              child: Column(
+                children: [
+                  Stack(
+                    children: [
+                      CircleAvatar(
+                        radius: 20,
+                        backgroundImage: participant.avatar != null
+                            ? CachedNetworkImageProvider(participant.avatar!)
+                            : null,
+                        backgroundColor: Colors.grey.shade800,
+                        child: participant.avatar == null
+                            ? Text(
+                                participant.name[0],
+                                style: const TextStyle(color: Colors.white),
+                              )
+                            : null,
+                      ),
+                      if (participant.isMuted)
+                        Positioned(
+                          right: 0,
+                          bottom: 0,
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
+                            decoration: const BoxDecoration(
+                              color: Colors.red,
+                              shape: BoxShape.circle,
+                            ),
+                            child: const Icon(
+                              Icons.mic_off,
+                              size: 10,
+                              color: Colors.white,
+                            ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  participant.name.split(' ').first,
-                  style: TextStyle(
-                    fontSize: 11,
-                    color: Colors.white.withValues(alpha: 0.7),
+                    ],
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Text(
+                    participant.name.split(' ').first,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
+              ),
             ),
           );
         },
