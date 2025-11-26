@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/team_service.dart';
 import '../services/team_rating_service.dart';
 import '../services/team_statistics_service.dart';
+import '../services/ai/claude_service.dart';
 import '../utils/logger.dart';
 
 /// Enterprise Team Battle Service
@@ -154,9 +156,7 @@ class TeamBattleService {
 
       final data = battleDoc.data() as Map<String, dynamic>;
 
-      // Generate questions using EnhancedBattleService
-      // For now, we'll create placeholder questions
-      // In production, integrate with AI service
+      // Generate questions using Claude AI service
       final questions = await _generateTeamQuestions(
         subject: data['subject'],
         difficulty: data['difficulty'],
@@ -178,27 +178,76 @@ class TeamBattleService {
     }
   }
 
-  /// Generate questions for team battle
+  /// Generate questions for team battle using Claude AI
   Future<List<Map<String, dynamic>>> _generateTeamQuestions({
     required String subject,
     required String difficulty,
     required int questionCount,
   }) async {
-    // Placeholder implementation
-    // In production, integrate with AI service from EnhancedBattleService
-    final questions = <Map<String, dynamic>>[];
+    try {
+      final claudeService = ClaudeService();
 
-    for (int i = 0; i < questionCount; i++) {
+      final prompt =
+          '''Generate exactly $questionCount quiz questions for a team battle.
+
+Subject: $subject
+Difficulty: $difficulty
+
+Requirements:
+- 70% multiple choice (4 options each)
+- 30% short answer
+- Questions should be competitive and engaging
+- Include varying point values (100, 150, 200)
+
+Return JSON array with format:
+[{
+  "questionId": "q_1",
+  "questionText": "Question here",
+  "questionType": "multiple_choice" or "short_answer",
+  "options": ["A", "B", "C", "D"] (for multiple choice only),
+  "correctAnswer": "A" or "answer text",
+  "points": 100,
+  "timeLimit": 30
+}]
+
+Return ONLY valid JSON array, no explanation.''';
+
+      final response = await claudeService.chat(prompt);
+
+      // Parse JSON response
+      String jsonStr = response.trim();
+      if (jsonStr.startsWith('```')) {
+        jsonStr = jsonStr
+            .replaceAll(RegExp(r'^```\w*\n?'), '')
+            .replaceAll(RegExp(r'\n?```$'), '');
+      }
+
+      final List<dynamic> parsed = jsonDecode(jsonStr);
+      return parsed.cast<Map<String, dynamic>>();
+    } catch (e) {
+      Logger.error('Failed to generate questions with AI: $e');
+      // Fallback to basic questions
+      return _generateFallbackQuestions(subject, questionCount);
+    }
+  }
+
+  /// Generate fallback questions when AI fails
+  List<Map<String, dynamic>> _generateFallbackQuestions(
+      String subject, int count) {
+    final questions = <Map<String, dynamic>>[];
+    for (int i = 0; i < count; i++) {
       questions.add({
         'questionId': 'q_$i',
-        'questionText': 'Sample question ${i + 1}',
-        'options': ['A', 'B', 'C', 'D'],
-        'correctAnswer': 'A',
-        'points': 100,
+        'questionText': 'Question ${i + 1} about $subject',
+        'questionType': i % 3 == 0 ? 'short_answer' : 'multiple_choice',
+        'options': i % 3 == 0
+            ? null
+            : ['Option A', 'Option B', 'Option C', 'Option D'],
+        'correctAnswer': i % 3 == 0 ? 'Sample answer' : 'Option A',
+        'points': 100 + (i % 3) * 50,
         'timeLimit': 30,
       });
     }
-
     return questions;
   }
 

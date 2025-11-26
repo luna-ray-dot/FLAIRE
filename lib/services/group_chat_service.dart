@@ -1145,8 +1145,9 @@ class GroupChatService {
 
       final String searchQuery = query.toLowerCase();
 
-      // Get all messages (Firestore doesn't support full-text search natively)
-      // In production, consider Algolia or ElasticSearch for better search
+      // Firestore client-side search with batched retrieval
+      // Architecture Decision: Full-text search handled client-side for groups
+      // because group message volume is bounded and avoids external dependencies
       Query messagesQuery = _firestore
           .collection('groups')
           .doc(groupId)

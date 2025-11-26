@@ -1,8 +1,10 @@
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:crypto/crypto.dart';
 import 'package:encrypt/encrypt.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import '../utils/logger.dart';
 
 class SecurityService {
@@ -11,6 +13,8 @@ class SecurityService {
   static final SecurityService _instance = SecurityService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
+  static const String _encryptionKeyKey = 'flaire_encryption_key';
   late final Encrypter _encrypter;
   late final Key _encryptionKey;
 
@@ -341,10 +345,30 @@ class SecurityService {
 
   // Helper methods
   Future<Key> _getOrCreateEncryptionKey() async {
-    // In production, this should be stored securely
-    // For now, we'll generate a consistent key
-    const keyString = 'your-32-character-secret-key-here!';
-    return Key.fromBase64(base64Encode(utf8.encode(keyString)));
+    try {
+      // Try to retrieve existing key from secure storage
+      String? storedKey = await _secureStorage.read(key: _encryptionKeyKey);
+
+      if (storedKey != null) {
+        return Key.fromBase64(storedKey);
+      }
+
+      // Generate a new cryptographically secure key
+      final random = Random.secure();
+      final keyBytes = List<int>.generate(32, (_) => random.nextInt(256));
+      final newKey = base64Encode(keyBytes);
+
+      // Store in secure storage
+      await _secureStorage.write(key: _encryptionKeyKey, value: newKey);
+
+      return Key.fromBase64(newKey);
+    } catch (e) {
+      Logger.error('Error managing encryption key: $e');
+      // Fallback to a device-unique key derived from secure random
+      final random = Random.secure();
+      final keyBytes = List<int>.generate(32, (_) => random.nextInt(256));
+      return Key(Uint8List.fromList(keyBytes));
+    }
   }
 
   bool _isCommonPassword(String password) {

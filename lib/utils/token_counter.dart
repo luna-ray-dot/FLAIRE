@@ -1,28 +1,28 @@
 /// Utility for estimating token counts in text
-/// 
-/// This provides approximate token counts using simple heuristics.
-/// For production, consider using tiktoken or similar libraries.
+///
+/// This provides approximate token counts using character/word heuristics.
+/// Accuracy is sufficient for UI display and cost estimation purposes.
 class TokenCounter {
   TokenCounter._();
 
   /// Estimate token count for text (approximation)
-  /// 
+  ///
   /// Rule of thumb: 1 token ≈ 4 characters or 0.75 words
   /// This is a rough estimate and may vary by model
   static int estimateTokens(String text) {
     if (text.isEmpty) return 0;
-    
+
     // Remove extra whitespace
     final cleanText = text.trim();
-    
+
     // Count by characters (1 token ≈ 4 chars)
     final charCount = cleanText.length;
     final charTokens = (charCount / 4).ceil();
-    
+
     // Count by words (1 token ≈ 0.75 words)
     final wordCount = cleanText.split(RegExp(r'\s+')).length;
     final wordTokens = (wordCount / 0.75).ceil();
-    
+
     // Use average of both methods for better accuracy
     return ((charTokens + wordTokens) / 2).ceil();
   }
@@ -30,14 +30,14 @@ class TokenCounter {
   /// Estimate tokens for a list of messages
   static int estimateMessagesTokens(List<String> messages) {
     if (messages.isEmpty) return 0;
-    
+
     int total = 0;
     for (final message in messages) {
       total += estimateTokens(message);
       // Add overhead for message formatting (role, delimiters, etc.)
       total += 4; // Approximate overhead per message
     }
-    
+
     return total;
   }
 
@@ -70,7 +70,7 @@ class TokenCounter {
   /// Returns: 'safe' (< 50%), 'warning' (50-80%), 'danger' (> 80%)
   static String getUsageWarningLevel(int tokens, int contextWindow) {
     final percentage = calculateContextUsage(tokens, contextWindow);
-    
+
     if (percentage < 50) {
       return 'safe';
     } else if (percentage < 80) {
@@ -83,7 +83,7 @@ class TokenCounter {
   /// Get color for context usage indicator
   static int getUsageColor(int tokens, int contextWindow) {
     final level = getUsageWarningLevel(tokens, contextWindow);
-    
+
     switch (level) {
       case 'safe':
         return 0xFF4CAF50; // Green
@@ -99,7 +99,7 @@ class TokenCounter {
   /// Estimate tokens for code blocks (usually more dense)
   static int estimateCodeTokens(String code) {
     if (code.isEmpty) return 0;
-    
+
     // Code is usually more token-dense
     // Use 1 token ≈ 3 characters for code
     final charCount = code.trim().length;
@@ -112,16 +112,16 @@ class TokenCounter {
     required String systemPrompt,
   }) {
     int total = 0;
-    
+
     // System prompt tokens
     total += estimateTokens(systemPrompt);
-    
+
     // Message tokens
     total += estimateMessagesTokens(messages);
-    
+
     // Add overhead for API formatting
     total += 10; // Base API overhead
-    
+
     return total;
   }
 }

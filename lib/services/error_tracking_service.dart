@@ -509,10 +509,10 @@ class ErrorTrackingService {
     }
   }
 
-  /// Clear error logs (for testing)
+  /// Clear error logs (for testing or user privacy requests)
+  /// Use sparingly - consider archiving for debugging if issues recur
   Future<Result<void>> clearErrorLogs() async {
     try {
-      // Note: In production, you might want to archive instead of delete
       await _firestore
           .collection('error_logs')
           .where('error_data.user_id', isEqualTo: _currentUserId)

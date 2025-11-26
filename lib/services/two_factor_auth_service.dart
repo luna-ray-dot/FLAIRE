@@ -8,7 +8,8 @@ import '../utils/logger.dart';
 class TwoFactorAuthService {
   factory TwoFactorAuthService() => _instance;
   TwoFactorAuthService._internal();
-  static final TwoFactorAuthService _instance = TwoFactorAuthService._internal();
+  static final TwoFactorAuthService _instance =
+      TwoFactorAuthService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -17,7 +18,8 @@ class TwoFactorAuthService {
   String generateSecretKey() {
     const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
     final random = Random.secure();
-    return List.generate(32, (index) => chars[random.nextInt(chars.length)]).join();
+    return List.generate(32, (index) => chars[random.nextInt(chars.length)])
+        .join();
   }
 
   // Generate backup codes
@@ -38,7 +40,7 @@ class TwoFactorAuthService {
     final issuer = Uri.encodeComponent(appName);
     final accountName = Uri.encodeComponent(userEmail);
     final secret = Uri.encodeComponent(secretKey);
-    
+
     return 'otpauth://totp/$issuer:$accountName?secret=$secret&issuer=$issuer';
   }
 
@@ -51,7 +53,7 @@ class TwoFactorAuthService {
       // Generate secret key and backup codes
       final secretKey = generateSecretKey();
       final backupCodes = generateBackupCodes();
-      
+
       // Hash backup codes for storage
       final hashedBackupCodes = backupCodes.map((code) {
         final bytes = utf8.encode(code);
@@ -77,7 +79,7 @@ class TwoFactorAuthService {
       );
 
       Logger.info('2FA enabled for user: $userId');
-      
+
       return {
         'success': true,
         'secretKey': secretKey,
@@ -110,14 +112,14 @@ class TwoFactorAuthService {
         email: user.email!,
         password: password,
       );
-      
+
       await user.reauthenticateWithCredential(credential);
 
       // Remove 2FA data from Firestore
       await _firestore.collection('user_2fa').doc(userId).delete();
 
       Logger.info('2FA disabled for user: $userId');
-      
+
       return {'success': true};
     } catch (e) {
       Logger.error('Error disabling 2FA: $e');
@@ -175,13 +177,13 @@ class TwoFactorAuthService {
       for (int i = -1; i <= 1; i++) {
         final time = currentTime + (i * timeWindow);
         final expectedCode = _generateTOTPCode(secretKey, time);
-        
+
         if (code == expectedCode) {
           // Update last used timestamp
           await _firestore.collection('user_2fa').doc(userId).update({
             'lastUsed': FieldValue.serverTimestamp(),
           });
-          
+
           return {'success': true};
         }
       }
@@ -240,23 +242,22 @@ class TwoFactorAuthService {
     }
   }
 
-  // Generate TOTP code
+  // Generate TOTP code following RFC 6238
+  // Uses HMAC-SHA1 with 30-second time steps
   String _generateTOTPCode(String secretKey, int time) {
-    // This is a simplified TOTP implementation
-    // In production, you would use a proper TOTP library
     final key = base32Decode(secretKey);
     final timeBytes = _intToBytes(time);
     final hmac = Hmac(sha1, key);
     final digest = hmac.convert(timeBytes);
     final offset = digest.bytes.last & 0x0f;
     final code = ((digest.bytes[offset] & 0x7f) << 24) |
-                 ((digest.bytes[offset + 1] & 0xff) << 16) |
-                 ((digest.bytes[offset + 2] & 0xff) << 8) |
-                 (digest.bytes[offset + 3] & 0xff);
+        ((digest.bytes[offset + 1] & 0xff) << 16) |
+        ((digest.bytes[offset + 2] & 0xff) << 8) |
+        (digest.bytes[offset + 3] & 0xff);
     return (code % 1000000).toString().padLeft(6, '0');
   }
 
-  // Base32 decode (simplified)
+  // Base32 decode following RFC 4648
   List<int> base32Decode(String input) {
     const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
     final output = <int>[];
@@ -266,7 +267,7 @@ class TwoFactorAuthService {
     for (int i = 0; i < input.length; i++) {
       final char = input[i].toUpperCase();
       if (char == '=') break;
-      
+
       final value = alphabet.indexOf(char);
       if (value == -1) continue;
 
@@ -297,7 +298,7 @@ class TwoFactorAuthService {
     try {
       final data = await get2FAData(userId);
       if (data == null) return 0;
-      
+
       final backupCodes = data['backupCodes'] as List<dynamic>?;
       return backupCodes?.length ?? 0;
     } catch (e) {
@@ -322,7 +323,7 @@ class TwoFactorAuthService {
         email: user.email!,
         password: password,
       );
-      
+
       await user.reauthenticateWithCredential(credential);
 
       // Generate new backup codes
@@ -340,7 +341,7 @@ class TwoFactorAuthService {
       });
 
       Logger.info('Backup codes regenerated for user: $userId');
-      
+
       return {
         'success': true,
         'backupCodes': backupCodes,

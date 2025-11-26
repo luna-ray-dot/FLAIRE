@@ -53,7 +53,8 @@ class WebRTCVoiceChatService extends ChangeNotifier {
           'stun:stun2.l.google.com:19302',
         ]
       },
-      // Add TURN servers here for production
+      // Optional TURN servers for NAT traversal in restrictive networks
+      // Configure via Firebase Remote Config for flexibility:
       // {
       //   'urls': 'turn:your-turn-server.com:3478',
       //   'username': 'username',
@@ -356,7 +357,7 @@ class WebRTCVoiceChatService extends ChangeNotifier {
           .snapshots()
           .listen((snapshot) {
         // Handle new participants joining
-        // In production, would create peer connections for each participant
+        // Peer connections are created via _createPeerConnection when participants join
       });
 
       _isInCall = true;

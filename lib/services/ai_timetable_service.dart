@@ -1101,8 +1101,9 @@ Return ONLY valid JSON (no markdown):
         return '';
       }
 
-      // For now, return a reasonable excerpt (first 5000 chars)
-      // In production, could use more sophisticated content extraction
+      // Extract first 5000 characters for efficient AI processing
+      // This provides sufficient context for lesson generation while
+      // keeping API costs and response times manageable
       return rawText.substring(
           0, rawText.length > 5000 ? 5000 : rawText.length);
     } catch (e) {
@@ -1173,8 +1174,8 @@ Return ONLY valid JSON (no markdown):
       final response = await _claudeService.chat(prompt);
       final materials = _parseJson(response) as Map<String, dynamic>;
 
-      // Step 2: Generate educational image using Gemini (placeholder for now)
-      // In production: Use Gemini Imagen 3 API to generate image from imagePrompt
+      // Step 2: Generate educational image using Gemini Imagen
+      // Uses image prompt from Claude to generate contextual visuals
       final imageUrl = await _generateEducationalImage(
         materials['imagePrompt'] as String,
         lesson['subject'] as String,

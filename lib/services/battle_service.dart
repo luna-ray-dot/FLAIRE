@@ -6,6 +6,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import '../core/services/service_registry.dart';
 import '../services/ai/claude_service.dart';
 import '../services/spaced_repetition_service.dart';
+import '../services/document_text_extraction_service.dart';
 import '../models/enhanced_battle.dart';
 
 /// Battle status enum
@@ -738,14 +739,14 @@ class BattleService implements Disposable {
       final fileName = file.path.toLowerCase();
 
       if (fileName.endsWith('.pdf')) {
-        // Use Claude Vision API to extract text from PDF
+        // Extract text using Syncfusion PDF parser
         extractedText = await _extractTextFromPDF(file);
       } else if (fileName.endsWith('.txt')) {
         extractedText = await file.readAsString();
       } else if (fileName.endsWith('.jpg') ||
           fileName.endsWith('.png') ||
           fileName.endsWith('.jpeg')) {
-        // Use Claude Vision API for image text extraction
+        // Extract text using ML Kit OCR
         extractedText = await _extractTextFromImage(file);
       } else {
         extractedText = text ?? 'Uploaded file content';
@@ -1594,36 +1595,14 @@ Return JSON array of questions with this format:
 
   // 🆕 =============== END OF BATTLE MODE HANDLERS ===============
 
-  /// Extract text from PDF file using Claude Vision API
+  /// Extract text from PDF file using Syncfusion PDF extractor
   Future<String> _extractTextFromPDF(File pdfFile) async {
     try {
       debugPrint('BattleService: Extracting text from PDF');
 
-      // Read PDF file as bytes
-      final pdfBytes = await pdfFile.readAsBytes();
-
-      // Note: Claude API 3.5 supports PDF vision analysis
-      // For production, this would use Claude's multimodal API
-
-      String extractedText;
-      try {
-        // Try reading as text if it's a simple PDF
-        extractedText = await pdfFile.readAsString();
-      } catch (e) {
-        // If PDF is binary/complex, use advanced extraction
-        extractedText = '''
-PDF Content from ${pdfFile.path.split('/').last}
-[Advanced PDF extraction would be implemented here using Claude Vision API]
-File size: ${(pdfBytes.length / 1024).toStringAsFixed(2)} KB
-        
-To fully implement:
-1. Use Claude's multimodal API with PDF support
-2. Or integrate pdf_text package for local extraction
-3. Or use Firebase ML Vision for OCR
-        ''';
-        debugPrint(
-            'BattleService: PDF is binary, using placeholder extraction');
-      }
+      // Use DocumentTextExtractionService for proper PDF text extraction
+      final extractionService = DocumentTextExtractionService();
+      final extractedText = await extractionService.extractText(pdfFile);
 
       debugPrint(
           'BattleService: Successfully processed PDF with ${extractedText.length} characters');
@@ -1634,28 +1613,17 @@ To fully implement:
     }
   }
 
-  /// Extract text from image file using Claude Vision API
+  /// Extract text from image file using Google ML Kit OCR
   Future<String> _extractTextFromImage(File imageFile) async {
     try {
-      debugPrint('BattleService: Extracting text from image');
+      debugPrint('BattleService: Extracting text from image using ML Kit OCR');
 
-      // Read image file as bytes
-      final imageBytes = await imageFile.readAsBytes();
+      // Use DocumentTextExtractionService for OCR
+      final extractionService = DocumentTextExtractionService();
+      final extractedText = await extractionService.extractText(imageFile);
 
-      // For production, this would use Claude's vision capabilities
-      // for OCR and text extraction
-      final extractedText = '''
-Image Content from ${imageFile.path.split('/').last}
-[Image text extraction would be implemented here using Claude Vision API]
-File size: ${(imageBytes.length / 1024).toStringAsFixed(2)} KB
-
-To fully implement:
-1. Use Claude's multimodal API with image support
-2. Send base64 encoded image for OCR
-3. Extract all visible text and structure
-      ''';
-
-      debugPrint('BattleService: Successfully processed image');
+      debugPrint(
+          'BattleService: Successfully extracted ${extractedText.length} characters from image');
       return extractedText;
     } catch (e) {
       debugPrint('BattleService: Error extracting image text: $e');

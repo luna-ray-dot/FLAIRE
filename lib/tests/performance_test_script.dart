@@ -206,8 +206,8 @@ class PerformanceTestScript {
   Future<void> _testMemoryUsage() async {
     debugPrint('\n💾 Test 3: Testing memory usage...');
 
-    // This is a simplified memory test - in production, use Dart DevTools
-    // or platform-specific memory profiling tools
+    // Memory comparison: bulk load vs paginated load
+    // This test demonstrates the performance benefit of pagination
 
     final beforeLoad = DateTime.now();
 

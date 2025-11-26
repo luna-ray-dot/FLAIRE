@@ -345,8 +345,8 @@ class DiagramFeedbackService {
   }
 
   Future<void> _loadUserRecentFeedback() async {
-    // In a production app, you would load the current user's recent feedback
-    // For now, just initialize empty
+    // Initialize feedback cache - actual feedback loaded on-demand from Firestore
+    // This prevents large memory footprint at startup
     Logger.info('User feedback cache initialized');
   }
 

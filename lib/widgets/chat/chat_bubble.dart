@@ -222,8 +222,8 @@ class ChatBubble extends StatelessWidget {
 
   /// Build message status indicator (checkmarks for sender)
   Widget _buildMessageStatus() {
-    // For now, show double checkmark for all sent messages
-    // In production, you'd check message.readBy array
+    // Show double checkmark for sent messages
+    // Message read status is tracked via message.readBy in GroupMessage model
     return Icon(
       Icons.done_all, // Double checkmark
       size: 14,

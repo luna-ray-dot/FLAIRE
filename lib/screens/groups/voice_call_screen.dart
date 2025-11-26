@@ -266,7 +266,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen>
               ),
               const Divider(color: Colors.grey),
             ],
-            // Contacts list placeholder - would integrate with contacts provider
+            // Contacts selection area - contacts retrieved from group members
             Expanded(
               child: Center(
                 child: Column(

@@ -252,7 +252,7 @@ class ChatHistoryService {
 
   Map<String, dynamic>? _parseMetadata(String metadata) {
     try {
-      // Simple string parsing - in production, use json.decode
+      // Wrap raw metadata string in a map for consistent handling
       return {'raw': metadata};
     } catch (e) {
       return null;

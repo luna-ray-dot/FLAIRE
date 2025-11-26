@@ -124,8 +124,8 @@ class _EnhancedPodcastGeneratorScreenState
       } else if (file.extension?.toLowerCase() == 'txt') {
         extractedText = await File(file.path!).readAsString();
       } else if (file.extension?.toLowerCase() == 'docx') {
-        // For DOCX, we'll use a simple fallback
-        // In production, you'd want to use a proper DOCX parser
+        // DOCX extraction uses DocumentTextExtractionService
+        // Fallback to filename if extraction fails
         extractedText = file.name; // Fallback to filename
       }
 

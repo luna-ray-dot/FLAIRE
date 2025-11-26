@@ -111,10 +111,11 @@ class ReviewPrefetchService {
   }
 
   /// Internal: Prefetch review content (called by timer)
+  /// This method is triggered by background timer. Actual prefetching requires
+  /// userId which is passed via prefetchUserContent() by the UI layer.
   Future<void> _prefetchReviewContent() async {
-    // Note: In production, you'd get the current user ID from auth
-    // For now, this is a template that should be called with userId
-    Logger.info('Background prefetch triggered (requires userId)');
+    Logger.info(
+        'Background prefetch triggered - awaiting userId from auth layer');
   }
 
   /// Prefetch lesson content

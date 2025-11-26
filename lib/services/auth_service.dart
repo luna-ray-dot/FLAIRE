@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,6 +8,7 @@ import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import 'package:crypto/crypto.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import '../models/user.dart';
 import '../core/result/result.dart';
 import '../core/error/error_handler.dart';
@@ -1087,13 +1089,29 @@ class AuthService {
     required String details,
   }) async {
     try {
+      // Get device info for user agent
+      String userAgent = 'unknown';
+      try {
+        final deviceInfo = DeviceInfoPlugin();
+        if (Platform.isAndroid) {
+          final androidInfo = await deviceInfo.androidInfo;
+          userAgent =
+              'Android/${androidInfo.version.release} (${androidInfo.brand} ${androidInfo.model})';
+        } else if (Platform.isIOS) {
+          final iosInfo = await deviceInfo.iosInfo;
+          userAgent = 'iOS/${iosInfo.systemVersion} (${iosInfo.model})';
+        }
+      } catch (_) {
+        // Silently ignore device info errors
+      }
+
       await _firestore.collection('security_events').add({
         'userId': userId,
         'eventType': eventType,
         'details': details,
         'timestamp': FieldValue.serverTimestamp(),
-        'ipAddress': 'unknown', // Would be passed from client in production
-        'userAgent': 'unknown', // Would be passed from client in production
+        'platform': Platform.operatingSystem,
+        'userAgent': userAgent,
       });
     } catch (e) {
       // Don't throw - logging failure shouldn't break auth flow

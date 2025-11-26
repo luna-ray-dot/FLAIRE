@@ -90,10 +90,34 @@ class WebSearchService {
     try {
       final response = await _dio.get(url);
       if (response.statusCode == 200) {
-        // Basic HTML stripping (in production, use html package)
         String content = response.data.toString();
-        content = content.replaceAll(RegExp(r'<[^>]*>'), '');
+
+        // Remove script and style tags with their content
+        content = content.replaceAll(
+            RegExp(r'<script[^>]*>[\s\S]*?</script>', caseSensitive: false),
+            '');
+        content = content.replaceAll(
+            RegExp(r'<style[^>]*>[\s\S]*?</style>', caseSensitive: false), '');
+
+        // Remove HTML comments
+        content = content.replaceAll(RegExp(r'<!--[\s\S]*?-->'), '');
+
+        // Remove all HTML tags
+        content = content.replaceAll(RegExp(r'<[^>]*>'), ' ');
+
+        // Decode common HTML entities
+        content = content
+            .replaceAll('&nbsp;', ' ')
+            .replaceAll('&amp;', '&')
+            .replaceAll('&lt;', '<')
+            .replaceAll('&gt;', '>')
+            .replaceAll('&quot;', '"')
+            .replaceAll('&#39;', "'")
+            .replaceAll('&apos;', "'");
+
+        // Normalize whitespace
         content = content.replaceAll(RegExp(r'\s+'), ' ').trim();
+
         return content.substring(0, content.length.clamp(0, 1000));
       }
       return 'Failed to fetch page content';

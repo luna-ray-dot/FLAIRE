@@ -48,7 +48,8 @@ class FlutterwavePaymentService {
     final key = utf8.encode(_encryptionKey);
     final data = utf8.encode(jsonData);
 
-    // Simple encryption (in production, use proper encryption)
+    // HMAC-SHA256 encryption for card data
+    // Note: Direct card charges require PCI compliance - use Flutterwave checkout instead
     final hmac = Hmac(sha256, key);
     final digest = hmac.convert(data);
 

@@ -48,8 +48,7 @@ Future<void> main() async {
         Logger.error(
             '❌ CRITICAL: Environment validation failed. App cannot start.');
         Logger.error('   Please fix the errors above and restart.');
-        // In production, you might want to show a splash error screen
-        // For now, we'll let it continue to show the error UI
+        // Environment errors are displayed via error UI below
       }
 
       // Log environment mode

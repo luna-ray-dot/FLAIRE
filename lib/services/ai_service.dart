@@ -221,7 +221,8 @@ Make sure questions are:
   }
 
   List<String> _extractConcepts(String text, String subject) {
-    // Simple concept extraction - in production, this would use NLP
+    // Keyword-frequency based concept extraction
+    // Uses TF-IDF style approach: filter common words, rank by frequency
     final words = text.toLowerCase().split(RegExp(r'\s+'));
     final conceptMap = <String, int>{};
 
