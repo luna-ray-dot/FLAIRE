@@ -259,6 +259,52 @@ class AdaptiveDifficultyService {
     }
   }
 
+  /// Alias for resetTopicDifficulty (for consistency)
+  Future<void> resetDifficulty({
+    required String userId,
+    required String topic,
+  }) async {
+    return resetTopicDifficulty(userId: userId, topic: topic);
+  }
+
+  /// Set manual difficulty override for a topic
+  Future<void> setManualDifficulty({
+    required String userId,
+    required String topic,
+    required String difficulty,
+  }) async {
+    try {
+      final docRef =
+          _firestore.collection('adaptive_difficulty').doc('${userId}_$topic');
+
+      final doc = await docRef.get();
+
+      if (doc.exists) {
+        await docRef.update({
+          'currentDifficulty': difficulty,
+          'manualOverride': true,
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+      } else {
+        await docRef.set({
+          'userId': userId,
+          'topic': topic,
+          'currentDifficulty': difficulty,
+          'manualOverride': true,
+          'recentAnswers': [],
+          'totalAttempts': 0,
+          'totalCorrect': 0,
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+      }
+
+      Logger.info('Set manual difficulty for $userId/$topic to $difficulty');
+    } catch (e) {
+      Logger.error('Error setting manual difficulty: $e');
+      rethrow;
+    }
+  }
+
   /// Get difficulty recommendation for next question
   /// This method can be used by flashcard or battle systems
   Future<String> getNextQuestionDifficulty({

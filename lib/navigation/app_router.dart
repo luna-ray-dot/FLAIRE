@@ -116,6 +116,9 @@ import '../screens/ceat/ceat_dashboard_screen.dart';
 import '../screens/ceat/memory_graph_screen.dart';
 import '../screens/ceat/motivation_profile_screen.dart';
 import '../screens/insights/automated_insights_screen.dart';
+import '../screens/adaptive/adaptive_difficulty_screen.dart';
+import '../screens/settings/connected_devices_screen.dart';
+import '../screens/settings/gesture_controls_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
 import '../screens/features/all_features_menu_screen.dart';
@@ -277,7 +280,12 @@ class AppRouter {
       '/analytics/predictive-intervention';
   static const String aiAnalyticsDashboardRoute = '/analytics/ai-dashboard';
 
-  // 🎙️ Podcast Generator Routes
+  // �️ Adaptive & Settings Routes
+  static const String adaptiveDifficultyRoute = '/adaptive/difficulty';
+  static const String connectedDevicesRoute = '/settings/devices';
+  static const String gestureControlsRoute = '/settings/gestures';
+
+  // �🎙️ Podcast Generator Routes
   static const String podcastGeneratorRoute = '/podcast';
   static const String podcastPlayerRoute = '/podcast/player';
   static const String podcastLibraryRoute = '/podcast/library';
@@ -1155,7 +1163,26 @@ class AppRouter {
           settings: settings,
         );
 
-      // 🎙️ Podcast Generator Routes
+      // �️ Adaptive & Settings Routes
+      case adaptiveDifficultyRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AdaptiveDifficultyScreen(),
+          settings: settings,
+        );
+
+      case connectedDevicesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ConnectedDevicesScreen(),
+          settings: settings,
+        );
+
+      case gestureControlsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const GestureControlsScreen(),
+          settings: settings,
+        );
+
+      // �🎙️ Podcast Generator Routes
       case podcastGeneratorRoute:
         return MaterialPageRoute(
           builder: (_) => const EnhancedPodcastGeneratorScreen(),
