@@ -152,6 +152,15 @@ class SocialService implements Disposable {
         .putIfAbsent(request.toUserId, () => [])
         .add(request.fromUserId);
 
+    // Notify the original requester that their request was accepted
+    final accepterProfile = _userProfiles[request.toUserId];
+    final accepterName = accepterProfile?.username ?? 'Someone';
+    await NotificationIntegration.friendRequestAccepted(
+      userId: request.fromUserId,
+      friendName: accepterName,
+      friendId: request.toUserId,
+    );
+
     debugPrint(
         'SocialService: ${request.fromUserId} and ${request.toUserId} are now friends');
   }

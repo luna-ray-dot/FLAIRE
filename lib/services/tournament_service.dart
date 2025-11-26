@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/enhanced_battle.dart';
+import '../utils/notification_integration.dart';
 
 class TournamentService {
   factory TournamentService() => _instance;
@@ -141,6 +142,16 @@ class TournamentService {
         'startedAt': DateTime.now(),
       });
 
+      // Notify all participants that tournament has started
+      for (final participant in tournament.participants) {
+        await NotificationIntegration.tournamentStarting(
+          userId: participant.userId,
+          tournamentName: tournament.name,
+          tournamentId: tournamentId,
+          minutesUntilStart: 0, // Starting now
+        );
+      }
+
       return null; // Success
     } catch (e) {
       return 'Failed to start tournament: $e';
@@ -255,6 +266,38 @@ class TournamentService {
             'champion': champion.toMap(),
             'completedAt': DateTime.now(),
           });
+
+          // Calculate rewards from prizes map
+          final xpReward = (tournament.prizes['xp'] as int?) ?? 500;
+          final lpReward = (tournament.prizes['lp'] as int?) ?? 100;
+
+          // Notify the champion
+          await NotificationIntegration.tournamentWon(
+            userId: champion.userId,
+            tournamentName: tournament.name,
+            tournamentId: tournamentId,
+            xpEarned: xpReward,
+            lpEarned: lpReward,
+            trophyName: '${tournament.name} Champion',
+          );
+
+          // Notify eliminated participants
+          for (int i = 0; i < updatedParticipants.length; i++) {
+            final participant = updatedParticipants[i];
+            if (participant.userId != champion.userId) {
+              // Calculate placement based on wins/losses
+              final placement = i + 2; // Champion is 1, others are 2+
+              final participationXp =
+                  50 + (participant.wins * 25); // Base + win bonus
+              await NotificationIntegration.tournamentEliminated(
+                userId: participant.userId,
+                tournamentName: tournament.name,
+                tournamentId: tournamentId,
+                placement: placement,
+                xpEarned: participationXp,
+              );
+            }
+          }
         } else {
           // Generate next round matches
           final nextRound = tournament.currentRound + 1;

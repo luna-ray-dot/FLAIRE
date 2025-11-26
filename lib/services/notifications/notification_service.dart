@@ -27,6 +27,7 @@ enum NotificationType {
 
   // Social
   friendRequest,
+  friendRequestAccepted,
   achievementUnlocked,
   levelUp,
   leaderboardUpdate,
@@ -685,6 +686,14 @@ class NotificationService {
           break;
 
         case NotificationType.friendRequest:
+          final userId = data['userId'] as String?;
+          prefs.setString('pending_navigation', 'friends');
+          if (userId != null) {
+            prefs.setString('pending_user_id', userId);
+          }
+          break;
+
+        case NotificationType.friendRequestAccepted:
           final userId = data['userId'] as String?;
           prefs.setString('pending_navigation', 'friends');
           if (userId != null) {

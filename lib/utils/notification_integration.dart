@@ -162,6 +162,22 @@ class NotificationIntegration {
     );
   }
 
+  /// Notify user that their friend request was accepted
+  static Future<void> friendRequestAccepted({
+    required String userId,
+    required String friendName,
+    required String friendId,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🎉 Friend Request Accepted!',
+      body: '$friendName accepted your friend request!',
+      type: NotificationType.friendRequestAccepted,
+      data: {'userId': friendId, 'userName': friendName},
+      priority: NotificationPriority.normal,
+    );
+  }
+
   /// Notify user of leaderboard position change
   static Future<void> leaderboardUpdate({
     required String userId,
