@@ -37,6 +37,11 @@ import '../../services/ai_translation_service.dart';
 import '../../services/ai_timetable_service.dart';
 import '../../services/document_service.dart';
 import '../../services/chatgpt_service.dart';
+// Sprint 10.6: UI Polish, Offline, Performance
+import '../../services/haptic_feedback_service.dart';
+import '../../services/offline_conflict_resolver.dart';
+import '../../utils/memory_optimizer.dart';
+import '../../utils/lazy_loader.dart';
 
 /// Service Registry for centralized service management and discovery
 /// Provides lazy loading, dependency injection, and service organization
@@ -317,6 +322,23 @@ class ServiceRegistry {
 
     register<AITranslationService>(
       factory: (_) => AITranslationService(),
+    );
+
+    // Sprint 10.6: UI Polish, Offline, Performance services
+    register<HapticFeedbackService>(
+      factory: (_) => HapticFeedbackService(),
+    );
+
+    register<OfflineConflictResolver>(
+      factory: (_) => OfflineConflictResolver(),
+    );
+
+    register<MemoryOptimizer>(
+      factory: (_) => MemoryOptimizer()..configureImageCache(),
+    );
+
+    register<DataPreloader>(
+      factory: (_) => DataPreloader(),
     );
 
     debugPrint('ServiceRegistry: Integration services registered');

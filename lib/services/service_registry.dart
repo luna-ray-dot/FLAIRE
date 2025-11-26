@@ -19,6 +19,12 @@ import 'spaced_repetition_service.dart';
 import 'study_scheduler_service.dart';
 import 'review_prefetch_service.dart';
 import 'ai/claude_service.dart';
+// Sprint 10.6: UI Polish, Offline, Performance
+import 'haptic_feedback_service.dart';
+import 'offline_conflict_resolver.dart';
+import 'performance_service.dart';
+import '../utils/memory_optimizer.dart';
+import '../utils/lazy_loader.dart';
 
 /// Central service registry for dependency injection
 /// All services are singletons and properly initialized here
@@ -54,6 +60,13 @@ class ServiceRegistry {
   late final SpacedRepetitionService spacedRepetitionService;
   late final StudySchedulerService studySchedulerService;
   late final ReviewPrefetchService reviewPrefetchService;
+
+  // Sprint 10.6: UI Polish, Offline Mode, Performance
+  late final HapticFeedbackService hapticFeedbackService;
+  late final OfflineConflictResolver offlineConflictResolver;
+  late final PerformanceService performanceService;
+  late final MemoryOptimizer memoryOptimizer;
+  late final DataPreloader dataPreloader;
 
   // Feature services (initialized with dependencies)
   late final BatchDiagramGeneratorService batchDiagramGeneratorService;
@@ -121,6 +134,16 @@ class ServiceRegistry {
       cacheService: cacheService,
     );
 
+    // Sprint 10.6: UI Polish, Offline Mode, Performance services
+    hapticFeedbackService = HapticFeedbackService();
+    offlineConflictResolver = OfflineConflictResolver();
+    performanceService = PerformanceService();
+    await performanceService.initialize();
+    memoryOptimizer = MemoryOptimizer();
+    memoryOptimizer.configureImageCache();
+    memoryOptimizer.startMonitoring();
+    dataPreloader = DataPreloader();
+
     // 2. Initialize feature services (with dependencies)
     batchDiagramGeneratorService = BatchDiagramGeneratorService(
       cacheService: cacheService,
@@ -158,6 +181,9 @@ class ServiceRegistry {
     learningProfileService.dispose();
     studySchedulerService.dispose();
     reviewPrefetchService.dispose();
+    // Sprint 10.6 services disposal
+    offlineConflictResolver.dispose();
+    memoryOptimizer.dispose();
     // adaptiveDifficultyEngine has no dispose method
     // spacedRepetitionService has no dispose method
     // Add other disposals if needed

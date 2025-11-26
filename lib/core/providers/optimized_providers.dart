@@ -50,6 +50,11 @@ import '../../services/enhanced_social_service.dart';
 import '../../services/advanced_study_tools_service.dart';
 import '../../services/journal_service.dart';
 
+// Sprint 10.6: UI Polish, Offline, Performance services
+import '../../services/haptic_feedback_service.dart';
+import '../../services/offline_conflict_resolver.dart';
+import '../../utils/memory_optimizer.dart';
+
 /// Optimized provider setup with lazy loading and better organization
 class OptimizedProviders {
   /// Create all providers with lazy loading and dependency injection
@@ -272,6 +277,20 @@ class OptimizedProviders {
       ),
       Provider<SoundService>(
         create: (_) => SoundService(),
+        lazy: true,
+      ),
+
+      // Sprint 10.6: UI Polish, Offline, Performance
+      Provider<HapticFeedbackService>(
+        create: (_) => HapticFeedbackService(),
+        lazy: true,
+      ),
+      ChangeNotifierProvider<OfflineConflictResolver>(
+        create: (_) => OfflineConflictResolver(),
+        lazy: true,
+      ),
+      Provider<MemoryOptimizer>(
+        create: (_) => MemoryOptimizer()..configureImageCache(),
         lazy: true,
       ),
     ];
