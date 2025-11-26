@@ -599,6 +599,9 @@ class MediaItem {
   final int? width;
   final int? height;
   final int? size;
+  final String? fileName;
+  final int? fileSize;
+  final Duration? duration;
 
   MediaItem({
     required this.id,
@@ -612,6 +615,9 @@ class MediaItem {
     this.width,
     this.height,
     this.size,
+    this.fileName,
+    this.fileSize,
+    this.duration,
   });
 
   /// Create from GroupMessage media

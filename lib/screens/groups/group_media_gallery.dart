@@ -1,0 +1,1072 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'dart:ui';
+import 'package:cached_network_image/cached_network_image.dart';
+import '../../widgets/groups/full_screen_media_viewer.dart';
+
+/// WhatsApp-style media gallery for group chats
+/// Shows all shared media organized by type with grid/list views
+class GroupMediaGallery extends StatefulWidget {
+  final String groupId;
+  final String groupName;
+
+  const GroupMediaGallery({
+    super.key,
+    required this.groupId,
+    required this.groupName,
+  });
+
+  @override
+  State<GroupMediaGallery> createState() => _GroupMediaGalleryState();
+}
+
+class _GroupMediaGalleryState extends State<GroupMediaGallery>
+    with SingleTickerProviderStateMixin {
+  late TabController _tabController;
+  bool _isGridView = true;
+  bool _isSelectionMode = false;
+  final Set<String> _selectedItems = {};
+  String _sortOrder = 'newest'; // newest, oldest, largest
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = TabController(length: 4, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _toggleSelectionMode() {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _isSelectionMode = !_isSelectionMode;
+      if (!_isSelectionMode) {
+        _selectedItems.clear();
+      }
+    });
+  }
+
+  void _toggleItemSelection(String itemId) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      if (_selectedItems.contains(itemId)) {
+        _selectedItems.remove(itemId);
+        if (_selectedItems.isEmpty) {
+          _isSelectionMode = false;
+        }
+      } else {
+        _selectedItems.add(itemId);
+      }
+    });
+  }
+
+  void _deleteSelected() {
+    HapticFeedback.heavyImpact();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.grey.shade900,
+        title: const Text(
+          'Delete Selected?',
+          style: TextStyle(color: Colors.white),
+        ),
+        content: Text(
+          'Delete ${_selectedItems.length} item(s)? This cannot be undone.',
+          style: TextStyle(color: Colors.grey.shade400),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              // TODO: Implement deletion
+              Navigator.pop(context);
+              setState(() {
+                _selectedItems.clear();
+                _isSelectionMode = false;
+              });
+            },
+            child: const Text(
+              'Delete',
+              style: TextStyle(color: Colors.red),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _shareSelected() {
+    HapticFeedback.mediumImpact();
+    // TODO: Implement share functionality
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Sharing ${_selectedItems.length} item(s)...'),
+        backgroundColor: Colors.blue,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        children: [
+          // Background gradient
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Colors.grey.shade900,
+                  Colors.black,
+                ],
+              ),
+            ),
+          ),
+
+          SafeArea(
+            child: Column(
+              children: [
+                // Custom app bar
+                _buildAppBar(),
+
+                // Tab bar
+                _buildTabBar(),
+
+                // Content
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _MediaTab(
+                        groupId: widget.groupId,
+                        type: MediaTabType.photos,
+                        isGridView: _isGridView,
+                        isSelectionMode: _isSelectionMode,
+                        selectedItems: _selectedItems,
+                        onItemTap: _handleItemTap,
+                        onItemLongPress: _handleItemLongPress,
+                        sortOrder: _sortOrder,
+                      ),
+                      _MediaTab(
+                        groupId: widget.groupId,
+                        type: MediaTabType.videos,
+                        isGridView: _isGridView,
+                        isSelectionMode: _isSelectionMode,
+                        selectedItems: _selectedItems,
+                        onItemTap: _handleItemTap,
+                        onItemLongPress: _handleItemLongPress,
+                        sortOrder: _sortOrder,
+                      ),
+                      _MediaTab(
+                        groupId: widget.groupId,
+                        type: MediaTabType.documents,
+                        isGridView: _isGridView,
+                        isSelectionMode: _isSelectionMode,
+                        selectedItems: _selectedItems,
+                        onItemTap: _handleItemTap,
+                        onItemLongPress: _handleItemLongPress,
+                        sortOrder: _sortOrder,
+                      ),
+                      _MediaTab(
+                        groupId: widget.groupId,
+                        type: MediaTabType.links,
+                        isGridView: _isGridView,
+                        isSelectionMode: _isSelectionMode,
+                        selectedItems: _selectedItems,
+                        onItemTap: _handleItemTap,
+                        onItemLongPress: _handleItemLongPress,
+                        sortOrder: _sortOrder,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Selection action bar
+          if (_isSelectionMode) _buildSelectionBar(),
+        ],
+      ),
+    );
+  }
+
+  void _handleItemTap(MediaItem item) {
+    if (_isSelectionMode) {
+      _toggleItemSelection(item.id);
+    } else {
+      // Open full screen viewer
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => FullScreenMediaViewer(
+            mediaItems: [item],
+            initialIndex: 0,
+          ),
+        ),
+      );
+    }
+  }
+
+  void _handleItemLongPress(MediaItem item) {
+    if (!_isSelectionMode) {
+      _toggleSelectionMode();
+    }
+    _toggleItemSelection(item.id);
+  }
+
+  Widget _buildAppBar() {
+    return ClipRRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+          decoration: BoxDecoration(
+            color: Colors.black.withOpacity(0.3),
+            border: Border(
+              bottom: BorderSide(color: Colors.grey.shade800, width: 0.5),
+            ),
+          ),
+          child: Row(
+            children: [
+              // Back button
+              IconButton(
+                onPressed: () => Navigator.pop(context),
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+              ),
+
+              // Title
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _isSelectionMode
+                          ? '${_selectedItems.length} selected'
+                          : widget.groupName,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    if (!_isSelectionMode)
+                      Text(
+                        'Media, files, and links',
+                        style: TextStyle(
+                          color: Colors.grey.shade400,
+                          fontSize: 13,
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+
+              // View toggle
+              IconButton(
+                onPressed: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _isGridView = !_isGridView);
+                },
+                icon: Icon(
+                  _isGridView ? Icons.view_list : Icons.grid_view,
+                  color: Colors.white,
+                ),
+              ),
+
+              // Sort menu
+              PopupMenuButton<String>(
+                icon: const Icon(Icons.sort, color: Colors.white),
+                color: Colors.grey.shade900,
+                onSelected: (value) {
+                  setState(() => _sortOrder = value);
+                },
+                itemBuilder: (context) => [
+                  PopupMenuItem(
+                    value: 'newest',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.arrow_downward,
+                          color: _sortOrder == 'newest'
+                              ? Colors.blue
+                              : Colors.grey,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Newest first',
+                          style: TextStyle(
+                            color: _sortOrder == 'newest'
+                                ? Colors.blue
+                                : Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'oldest',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.arrow_upward,
+                          color: _sortOrder == 'oldest'
+                              ? Colors.blue
+                              : Colors.grey,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Oldest first',
+                          style: TextStyle(
+                            color: _sortOrder == 'oldest'
+                                ? Colors.blue
+                                : Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  PopupMenuItem(
+                    value: 'largest',
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.storage,
+                          color: _sortOrder == 'largest'
+                              ? Colors.blue
+                              : Colors.grey,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Largest first',
+                          style: TextStyle(
+                            color: _sortOrder == 'largest'
+                                ? Colors.blue
+                                : Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+
+              // Selection mode toggle
+              if (_isSelectionMode)
+                IconButton(
+                  onPressed: _toggleSelectionMode,
+                  icon: const Icon(Icons.close, color: Colors.white),
+                )
+              else
+                IconButton(
+                  onPressed: _toggleSelectionMode,
+                  icon: const Icon(Icons.checklist, color: Colors.white),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabBar() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: Colors.grey.shade900,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: TabBar(
+        controller: _tabController,
+        indicator: BoxDecoration(
+          color: Colors.blue,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        indicatorSize: TabBarIndicatorSize.tab,
+        dividerColor: Colors.transparent,
+        labelColor: Colors.white,
+        unselectedLabelColor: Colors.grey,
+        labelStyle: const TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+        ),
+        tabs: const [
+          Tab(text: 'Photos'),
+          Tab(text: 'Videos'),
+          Tab(text: 'Files'),
+          Tab(text: 'Links'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSelectionBar() {
+    return Positioned(
+      bottom: 0,
+      left: 0,
+      right: 0,
+      child: ClipRRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+          child: Container(
+            padding: EdgeInsets.only(
+              left: 16,
+              right: 16,
+              top: 16,
+              bottom: MediaQuery.of(context).padding.bottom + 16,
+            ),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade900.withOpacity(0.9),
+              border: Border(
+                top: BorderSide(color: Colors.grey.shade800),
+              ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildActionButton(
+                  icon: Icons.share,
+                  label: 'Share',
+                  onTap: _shareSelected,
+                  enabled: _selectedItems.isNotEmpty,
+                ),
+                _buildActionButton(
+                  icon: Icons.forward,
+                  label: 'Forward',
+                  onTap: () {},
+                  enabled: _selectedItems.isNotEmpty,
+                ),
+                _buildActionButton(
+                  icon: Icons.download,
+                  label: 'Save',
+                  onTap: () {},
+                  enabled: _selectedItems.isNotEmpty,
+                ),
+                _buildActionButton(
+                  icon: Icons.delete_outline,
+                  label: 'Delete',
+                  onTap: _deleteSelected,
+                  enabled: _selectedItems.isNotEmpty,
+                  isDestructive: true,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActionButton({
+    required IconData icon,
+    required String label,
+    required VoidCallback onTap,
+    bool enabled = true,
+    bool isDestructive = false,
+  }) {
+    final color = enabled
+        ? (isDestructive ? Colors.red : Colors.white)
+        : Colors.grey.shade600;
+
+    return GestureDetector(
+      onTap: enabled ? onTap : null,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, color: color, size: 24),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: TextStyle(color: color, fontSize: 12),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum MediaTabType { photos, videos, documents, links }
+
+class _MediaTab extends StatelessWidget {
+  final String groupId;
+  final MediaTabType type;
+  final bool isGridView;
+  final bool isSelectionMode;
+  final Set<String> selectedItems;
+  final Function(MediaItem) onItemTap;
+  final Function(MediaItem) onItemLongPress;
+  final String sortOrder;
+
+  const _MediaTab({
+    required this.groupId,
+    required this.type,
+    required this.isGridView,
+    required this.isSelectionMode,
+    required this.selectedItems,
+    required this.onItemTap,
+    required this.onItemLongPress,
+    required this.sortOrder,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    // In production, this would stream from Firestore
+    // For now, show empty state or mock data
+    return _buildEmptyState();
+  }
+
+  Widget _buildEmptyState() {
+    IconData icon;
+    String message;
+
+    switch (type) {
+      case MediaTabType.photos:
+        icon = Icons.photo_library_outlined;
+        message = 'No photos shared yet';
+        break;
+      case MediaTabType.videos:
+        icon = Icons.video_library_outlined;
+        message = 'No videos shared yet';
+        break;
+      case MediaTabType.documents:
+        icon = Icons.folder_outlined;
+        message = 'No files shared yet';
+        break;
+      case MediaTabType.links:
+        icon = Icons.link_outlined;
+        message = 'No links shared yet';
+        break;
+    }
+
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: Colors.grey.shade800.withOpacity(0.5),
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              icon,
+              size: 48,
+              color: Colors.grey.shade600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            message,
+            style: TextStyle(
+              color: Colors.grey.shade500,
+              fontSize: 16,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Media shared in this group will appear here',
+            style: TextStyle(
+              color: Colors.grey.shade600,
+              fontSize: 13,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Grid item for photos/videos
+class MediaGridItem extends StatelessWidget {
+  final MediaItem item;
+  final bool isSelected;
+  final bool isSelectionMode;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  const MediaGridItem({
+    super.key,
+    required this.item,
+    required this.isSelected,
+    required this.isSelectionMode,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Thumbnail
+          Hero(
+            tag: 'gallery_${item.id}',
+            child: CachedNetworkImage(
+              imageUrl: item.thumbnailUrl ?? item.url,
+              fit: BoxFit.cover,
+              placeholder: (context, url) => Container(
+                color: Colors.grey.shade800,
+                child: const Center(
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                ),
+              ),
+              errorWidget: (context, url, error) => Container(
+                color: Colors.grey.shade800,
+                child: const Icon(Icons.broken_image, color: Colors.grey),
+              ),
+            ),
+          ),
+
+          // Video indicator
+          if (item.type == MediaType.video)
+            Positioned(
+              bottom: 4,
+              left: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: Colors.black.withOpacity(0.7),
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.play_arrow,
+                      color: Colors.white,
+                      size: 14,
+                    ),
+                    if (item.duration != null) ...[
+                      const SizedBox(width: 2),
+                      Text(
+                        _formatDuration(item.duration!),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+
+          // Selection indicator
+          if (isSelectionMode)
+            Positioned(
+              top: 8,
+              right: 8,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                width: 24,
+                height: 24,
+                decoration: BoxDecoration(
+                  color:
+                      isSelected ? Colors.blue : Colors.white.withOpacity(0.3),
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isSelected ? Colors.blue : Colors.white,
+                    width: 2,
+                  ),
+                ),
+                child: isSelected
+                    ? const Icon(Icons.check, color: Colors.white, size: 16)
+                    : null,
+              ),
+            ),
+
+          // Selected overlay
+          if (isSelected)
+            Container(
+              decoration: BoxDecoration(
+                color: Colors.blue.withOpacity(0.3),
+                border: Border.all(color: Colors.blue, width: 3),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  String _formatDuration(Duration duration) {
+    String twoDigits(int n) => n.toString().padLeft(2, '0');
+    final minutes = twoDigits(duration.inMinutes.remainder(60));
+    final seconds = twoDigits(duration.inSeconds.remainder(60));
+    if (duration.inHours > 0) {
+      return '${duration.inHours}:$minutes:$seconds';
+    }
+    return '$minutes:$seconds';
+  }
+}
+
+/// List item for documents
+class DocumentListItem extends StatelessWidget {
+  final MediaItem item;
+  final bool isSelected;
+  final bool isSelectionMode;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  const DocumentListItem({
+    super.key,
+    required this.item,
+    required this.isSelected,
+    required this.isSelectionMode,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          color:
+              isSelected ? Colors.blue.withOpacity(0.2) : Colors.grey.shade900,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? Colors.blue : Colors.grey.shade800,
+          ),
+        ),
+        child: Row(
+          children: [
+            // Selection checkbox
+            if (isSelectionMode)
+              Padding(
+                padding: const EdgeInsets.only(right: 12),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: isSelected ? Colors.blue : Colors.transparent,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSelected ? Colors.blue : Colors.grey,
+                      width: 2,
+                    ),
+                  ),
+                  child: isSelected
+                      ? const Icon(Icons.check, color: Colors.white, size: 16)
+                      : null,
+                ),
+              ),
+
+            // File icon
+            Container(
+              width: 48,
+              height: 48,
+              decoration: BoxDecoration(
+                color: _getFileColor().withOpacity(0.2),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                _getFileIcon(),
+                color: _getFileColor(),
+                size: 24,
+              ),
+            ),
+
+            const SizedBox(width: 12),
+
+            // File info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.fileName ?? 'Unknown file',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    '${_formatFileSize(item.fileSize ?? 0)} • ${_formatDate(item.timestamp)}',
+                    style: TextStyle(
+                      color: Colors.grey.shade500,
+                      fontSize: 13,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Download button
+            if (!isSelectionMode)
+              IconButton(
+                onPressed: () {},
+                icon: Icon(
+                  Icons.download_outlined,
+                  color: Colors.grey.shade400,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  IconData _getFileIcon() {
+    final extension = item.fileName?.split('.').last.toLowerCase() ?? '';
+    switch (extension) {
+      case 'pdf':
+        return Icons.picture_as_pdf;
+      case 'doc':
+      case 'docx':
+        return Icons.description;
+      case 'xls':
+      case 'xlsx':
+        return Icons.table_chart;
+      case 'ppt':
+      case 'pptx':
+        return Icons.slideshow;
+      case 'zip':
+      case 'rar':
+        return Icons.folder_zip;
+      default:
+        return Icons.insert_drive_file;
+    }
+  }
+
+  Color _getFileColor() {
+    final extension = item.fileName?.split('.').last.toLowerCase() ?? '';
+    switch (extension) {
+      case 'pdf':
+        return Colors.red;
+      case 'doc':
+      case 'docx':
+        return Colors.blue;
+      case 'xls':
+      case 'xlsx':
+        return Colors.green;
+      case 'ppt':
+      case 'pptx':
+        return Colors.orange;
+      case 'zip':
+      case 'rar':
+        return Colors.amber;
+      default:
+        return Colors.grey;
+    }
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    if (bytes < 1024 * 1024 * 1024) {
+      return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+    }
+    return '${(bytes / (1024 * 1024 * 1024)).toStringAsFixed(1)} GB';
+  }
+
+  String _formatDate(DateTime date) {
+    final now = DateTime.now();
+    final diff = now.difference(date);
+
+    if (diff.inDays == 0) return 'Today';
+    if (diff.inDays == 1) return 'Yesterday';
+    if (diff.inDays < 7) return '${diff.inDays} days ago';
+    return '${date.day}/${date.month}/${date.year}';
+  }
+}
+
+/// List item for links
+class LinkListItem extends StatelessWidget {
+  final String url;
+  final String? title;
+  final String? description;
+  final String? imageUrl;
+  final DateTime timestamp;
+  final String senderName;
+  final bool isSelected;
+  final bool isSelectionMode;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+
+  const LinkListItem({
+    super.key,
+    required this.url,
+    this.title,
+    this.description,
+    this.imageUrl,
+    required this.timestamp,
+    required this.senderName,
+    required this.isSelected,
+    required this.isSelectionMode,
+    required this.onTap,
+    required this.onLongPress,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: Container(
+        padding: const EdgeInsets.all(12),
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+        decoration: BoxDecoration(
+          color:
+              isSelected ? Colors.blue.withOpacity(0.2) : Colors.grey.shade900,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? Colors.blue : Colors.grey.shade800,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Selection checkbox
+            if (isSelectionMode)
+              Padding(
+                padding: const EdgeInsets.only(right: 12, top: 8),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 24,
+                  height: 24,
+                  decoration: BoxDecoration(
+                    color: isSelected ? Colors.blue : Colors.transparent,
+                    shape: BoxShape.circle,
+                    border: Border.all(
+                      color: isSelected ? Colors.blue : Colors.grey,
+                      width: 2,
+                    ),
+                  ),
+                  child: isSelected
+                      ? const Icon(Icons.check, color: Colors.white, size: 16)
+                      : null,
+                ),
+              ),
+
+            // Link preview image
+            if (imageUrl != null)
+              ClipRRect(
+                borderRadius: BorderRadius.circular(8),
+                child: CachedNetworkImage(
+                  imageUrl: imageUrl!,
+                  width: 72,
+                  height: 72,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => Container(
+                    width: 72,
+                    height: 72,
+                    color: Colors.grey.shade800,
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    width: 72,
+                    height: 72,
+                    color: Colors.grey.shade800,
+                    child: const Icon(Icons.link, color: Colors.grey),
+                  ),
+                ),
+              )
+            else
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade800,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.link, color: Colors.grey, size: 32),
+              ),
+
+            const SizedBox(width: 12),
+
+            // Link info
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title ?? _extractDomain(url),
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  if (description != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      description!,
+                      style: TextStyle(
+                        color: Colors.grey.shade400,
+                        fontSize: 13,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                  const SizedBox(height: 4),
+                  Text(
+                    _extractDomain(url),
+                    style: TextStyle(
+                      color: Colors.blue.shade300,
+                      fontSize: 12,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Shared by $senderName',
+                    style: TextStyle(
+                      color: Colors.grey.shade600,
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Open in browser
+            if (!isSelectionMode)
+              IconButton(
+                onPressed: () {},
+                icon: Icon(
+                  Icons.open_in_new,
+                  color: Colors.grey.shade400,
+                  size: 20,
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _extractDomain(String url) {
+    try {
+      final uri = Uri.parse(url);
+      return uri.host.replaceFirst('www.', '');
+    } catch (_) {
+      return url;
+    }
+  }
+}
