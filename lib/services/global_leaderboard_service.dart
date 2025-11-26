@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import '../utils/notification_integration.dart';
 
 /// Global leaderboard system
 ///
@@ -253,6 +254,9 @@ class GlobalLeaderboardService extends ChangeNotifier {
         totalEntries: await _getTotalEntriesCount(category, period),
       );
 
+      // Send notification if current user's rank changed significantly
+      await _notifyRankChange(category, period, entries, previousRanks);
+
       // Store current rankings for future comparisons
       await _storeCurrentRanks(category, period, entries);
     } catch (e) {
@@ -347,6 +351,45 @@ class GlobalLeaderboardService extends ChangeNotifier {
       });
     } catch (e) {
       debugPrint('Error storing current ranks: $e');
+    }
+  }
+
+  /// Notify current user of significant rank changes
+  Future<void> _notifyRankChange(
+    LeaderboardCategory category,
+    TimePeriod period,
+    List<LeaderboardEntry> entries,
+    Map<String, int> previousRanks,
+  ) async {
+    if (_currentUserId == null) return;
+
+    // Check if user is in the list
+    if (!entries.any((e) => e.isCurrentUser)) return;
+
+    final userEntry = entries.firstWhere((e) => e.isCurrentUser);
+    final previousRank = previousRanks[_currentUserId];
+
+    if (previousRank == null) return; // First time on leaderboard
+
+    final rankChange = previousRank - userEntry.rank;
+
+    // Only notify for significant changes (3+ positions or entering top 10)
+    if (rankChange.abs() >= 3 || (userEntry.rank <= 10 && previousRank > 10)) {
+      if (rankChange > 0) {
+        // Rank improved (lower number = better)
+        await NotificationIntegration.leaderboardUpdate(
+          userId: _currentUserId!,
+          newPosition: userEntry.rank,
+          oldPosition: previousRank,
+        );
+      } else if (userEntry.rank <= 10) {
+        // Entered top 10 even if rank dropped
+        await NotificationIntegration.leaderboardUpdate(
+          userId: _currentUserId!,
+          newPosition: userEntry.rank,
+          oldPosition: previousRank,
+        );
+      }
     }
   }
 

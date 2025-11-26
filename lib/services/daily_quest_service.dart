@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import '../utils/notification_integration.dart';
 
 /// Daily quest system with rotating challenges
 ///
@@ -109,12 +110,20 @@ class DailyQuestService extends ChangeNotifier {
   final List<Quest> _activeQuests = [];
   final List<Quest> _completedQuests = [];
   DateTime? _lastQuestRefresh;
+  String? _userId; // Track user for notifications
 
   List<Quest> get activeQuests => List.unmodifiable(_activeQuests);
   List<Quest> get completedQuests => List.unmodifiable(_completedQuests);
 
+  /// Set user ID for notifications
+  void setUserId(String userId) {
+    _userId = userId;
+  }
+
   /// Initialize daily quests
-  void initializeDailyQuests() {
+  void initializeDailyQuests({String? userId}) {
+    if (userId != null) _userId = userId;
+
     final now = DateTime.now();
     final today = DateTime(now.year, now.month, now.day);
 
@@ -144,6 +153,29 @@ class DailyQuestService extends ChangeNotifier {
     _activeQuests.add(_generateQuest(QuestDifficulty.easy, endOfDay));
     _activeQuests.add(_generateQuest(QuestDifficulty.medium, endOfDay));
     _activeQuests.add(_generateQuest(QuestDifficulty.hard, endOfDay));
+
+    // 🔔 Send notifications for new daily quests
+    _notifyNewQuests();
+  }
+
+  /// Send notifications for newly assigned quests
+  Future<void> _notifyNewQuests() async {
+    if (_userId == null) return;
+
+    // Notify about the hardest quest to entice the user
+    final hardestQuest = _activeQuests.lastWhere(
+      (q) => q.difficulty == QuestDifficulty.hard,
+      orElse: () =>
+          _activeQuests.isNotEmpty ? _activeQuests.first : _activeQuests[0],
+    );
+
+    await NotificationIntegration.questAssigned(
+      userId: _userId!,
+      questName: hardestQuest.title,
+      questId: hardestQuest.id,
+      questDescription: hardestQuest.description,
+      xpReward: hardestQuest.xpReward,
+    );
   }
 
   /// Generate random quest
@@ -267,7 +299,9 @@ class DailyQuestService extends ChangeNotifier {
   }
 
   /// Update quest progress
-  void updateQuestProgress(QuestCategory category, int value) {
+  void updateQuestProgress(QuestCategory category, int value,
+      {String? userId}) {
+    if (userId != null) _userId = userId;
     bool updated = false;
 
     for (var i = 0; i < _activeQuests.length; i++) {
@@ -287,6 +321,17 @@ class DailyQuestService extends ChangeNotifier {
 
       if (completed) {
         _completedQuests.add(_activeQuests[i]);
+        // 🔔 Send quest completed notification
+        _notifyQuestCompleted(_activeQuests[i]);
+      } else if (newProgress > quest.currentProgress) {
+        // 🔔 Send progress notification at 50% and 75% milestones
+        final oldPercent =
+            (quest.currentProgress / quest.targetValue * 100).round();
+        final newPercent = (newProgress / quest.targetValue * 100).round();
+        if ((oldPercent < 50 && newPercent >= 50) ||
+            (oldPercent < 75 && newPercent >= 75)) {
+          _notifyQuestProgress(_activeQuests[i]);
+        }
       }
 
       updated = true;
@@ -297,8 +342,35 @@ class DailyQuestService extends ChangeNotifier {
     }
   }
 
+  /// Send quest completed notification
+  Future<void> _notifyQuestCompleted(Quest quest) async {
+    if (_userId == null) return;
+
+    await NotificationIntegration.questCompleted(
+      userId: _userId!,
+      questName: quest.title,
+      questId: quest.id,
+      xpEarned: quest.xpReward,
+    );
+  }
+
+  /// Send quest progress notification
+  Future<void> _notifyQuestProgress(Quest quest) async {
+    if (_userId == null) return;
+
+    await NotificationIntegration.questProgress(
+      userId: _userId!,
+      questName: quest.title,
+      questId: quest.id,
+      currentProgress: quest.currentProgress,
+      targetProgress: quest.targetValue,
+    );
+  }
+
   /// Complete quest manually
-  void completeQuest(String questId) {
+  void completeQuest(String questId, {String? userId}) {
+    if (userId != null) _userId = userId;
+
     final index = _activeQuests.indexWhere((q) => q.id == questId);
     if (index == -1) return;
 
@@ -311,6 +383,10 @@ class DailyQuestService extends ChangeNotifier {
     );
 
     _completedQuests.add(_activeQuests[index]);
+
+    // 🔔 Send quest completed notification
+    _notifyQuestCompleted(_activeQuests[index]);
+
     notifyListeners();
   }
 

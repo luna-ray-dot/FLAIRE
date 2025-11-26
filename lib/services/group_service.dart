@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../core/services/service_registry.dart';
+import '../utils/notification_integration.dart';
 
 /// Group member data model
 class GroupMember {
@@ -126,7 +127,8 @@ class GroupService implements Disposable {
   }
 
   /// Join a group
-  Future<void> joinGroup(String groupId, String userId) async {
+  Future<void> joinGroup(String groupId, String userId,
+      {String? userName}) async {
     debugPrint('GroupService: User $userId joining group: $groupId');
 
     final group = _groups[groupId];
@@ -154,16 +156,40 @@ class GroupService implements Disposable {
       activityType: 'member_joined',
       description: 'joined the group',
     );
+
+    // 🔔 Notify the new member that they joined
+    await NotificationIntegration.groupJoined(
+      userId: userId,
+      groupName: group.name,
+      groupId: groupId,
+    );
+
+    // 🔔 Notify existing members about the new member
+    final memberName = userName ?? 'A new member';
+    for (final member in group.members) {
+      if (member.userId != userId) {
+        await NotificationIntegration.groupMemberJoined(
+          userId: member.userId,
+          memberName: memberName,
+          groupName: group.name,
+          groupId: groupId,
+        );
+      }
+    }
   }
 
   /// Leave a group
-  Future<void> leaveGroup(String groupId, String userId) async {
+  Future<void> leaveGroup(String groupId, String userId,
+      {String? userName}) async {
     debugPrint('GroupService: User $userId leaving group: $groupId');
 
     final group = _groups[groupId];
     if (group == null) {
       throw Exception('Group not found: $groupId');
     }
+
+    // Get group name before removing member
+    final groupName = group.name;
 
     // Remove member
     group.members.removeWhere((m) => m.userId == userId);
@@ -175,6 +201,17 @@ class GroupService implements Disposable {
       activityType: 'member_left',
       description: 'left the group',
     );
+
+    // 🔔 Notify remaining members that someone left
+    final memberName = userName ?? 'A member';
+    for (final member in group.members) {
+      await NotificationIntegration.groupMemberLeft(
+        userId: member.userId,
+        memberName: memberName,
+        groupName: groupName,
+        groupId: groupId,
+      );
+    }
 
     // Delete group if no members left
     if (group.members.isEmpty) {
