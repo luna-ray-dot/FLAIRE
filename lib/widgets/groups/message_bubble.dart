@@ -9,6 +9,8 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../services/sounds/sound_manager.dart';
 import 'package:intl/intl.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'voice_message_player.dart';
+import 'read_receipt_indicator.dart';
 
 class MessageBubble extends StatefulWidget {
   final GroupMessage message;
@@ -216,10 +218,14 @@ class _MessageBubbleState extends State<MessageBubble>
                                       ),
                                       if (widget.isCurrentUser) ...[
                                         const SizedBox(width: 4),
-                                        Icon(
-                                          Icons.check,
+                                        ReadReceiptIndicator(
+                                          status: widget
+                                              .message.effectiveDeliveryStatus,
+                                          readCount:
+                                              widget.message.readBy.length,
+                                          deliveredCount:
+                                              widget.message.deliveredTo.length,
                                           size: 14,
-                                          color: Colors.white.withOpacity(0.6),
                                         ),
                                       ],
                                     ],
@@ -427,54 +433,48 @@ class _MessageBubbleState extends State<MessageBubble>
   }
 
   Widget _buildAudioMessage() {
-    return Row(
-      children: [
-        Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
-            shape: BoxShape.circle,
+    // Get the audio URL from message media
+    final audioUrl =
+        widget.message.media.isNotEmpty ? widget.message.media.first.url : null;
+
+    // Get the audio duration from message media (in seconds) or estimate
+    final duration = widget.message.media.isNotEmpty
+        ? widget.message.media.first.duration ?? 0
+        : 0;
+
+    if (audioUrl == null || audioUrl.isEmpty) {
+      // Fallback for missing audio URL
+      return Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white.withOpacity(0.2),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.broken_image,
+              color: Colors.white,
+              size: 20,
+            ),
           ),
-          child: const Icon(
-            Icons.play_arrow,
-            color: Colors.white,
-            size: 20,
+          const SizedBox(width: 12),
+          Text(
+            'Audio unavailable',
+            style: TextStyle(
+              color: Colors.white.withOpacity(0.7),
+              fontStyle: FontStyle.italic,
+            ),
           ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                height: 4,
-                decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.3),
-                  borderRadius: BorderRadius.circular(2),
-                ),
-                child: FractionallySizedBox(
-                  alignment: Alignment.centerLeft,
-                  widthFactor: 0.3, // Progress indicator
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white,
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                '0:00 / 0:00', // Duration
-                style: TextStyle(
-                  fontSize: 12,
-                  color: Colors.white.withOpacity(0.7),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
+        ],
+      );
+    }
+
+    // Use the professional VoiceMessagePlayer widget
+    return VoiceMessagePlayer(
+      audioUrl: audioUrl,
+      durationInSeconds: duration,
+      isCurrentUser: widget.isCurrentUser,
     );
   }
 

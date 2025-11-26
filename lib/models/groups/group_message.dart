@@ -18,6 +18,24 @@ enum MessagePriority {
   urgent,
 }
 
+/// Message delivery status for read receipts (WhatsApp parity)
+enum MessageDeliveryStatus {
+  /// Message is being sent
+  sending,
+
+  /// Message sent to server (single gray check)
+  sent,
+
+  /// Message delivered to recipient(s) (double gray check)
+  delivered,
+
+  /// Message read by recipient(s) (double blue check)
+  read,
+
+  /// Message failed to send
+  failed,
+}
+
 class GroupMessage {
   final String id;
   final String groupId;
@@ -47,6 +65,8 @@ class GroupMessage {
   final DateTime? pinnedAt;
   final String? pinnedBy;
   final Map<String, DateTime> readBy;
+  final MessageDeliveryStatus deliveryStatus;
+  final Map<String, DateTime> deliveredTo;
 
   GroupMessage({
     required this.id,
@@ -77,6 +97,8 @@ class GroupMessage {
     this.pinnedAt,
     this.pinnedBy,
     this.readBy = const {},
+    this.deliveryStatus = MessageDeliveryStatus.sent,
+    this.deliveredTo = const {},
   });
 
   factory GroupMessage.fromFirestore(DocumentSnapshot doc) {
@@ -131,6 +153,17 @@ class GroupMessage {
           ),
         ),
       ),
+      deliveryStatus: MessageDeliveryStatus.values.byName(
+        data['deliveryStatus'] as String? ?? 'sent',
+      ),
+      deliveredTo: Map<String, DateTime>.from(
+        (data['deliveredTo'] as Map? ?? {}).map(
+          (key, value) => MapEntry(
+            key as String,
+            (value as Timestamp).toDate(),
+          ),
+        ),
+      ),
     );
   }
 
@@ -164,6 +197,10 @@ class GroupMessage {
       'readBy': readBy.map(
         (key, value) => MapEntry(key, Timestamp.fromDate(value)),
       ),
+      'deliveryStatus': deliveryStatus.name,
+      'deliveredTo': deliveredTo.map(
+        (key, value) => MapEntry(key, Timestamp.fromDate(value)),
+      ),
     };
   }
 
@@ -179,6 +216,8 @@ class GroupMessage {
     DateTime? pinnedAt,
     String? pinnedBy,
     Map<String, DateTime>? readBy,
+    MessageDeliveryStatus? deliveryStatus,
+    Map<String, DateTime>? deliveredTo,
   }) {
     return GroupMessage(
       id: id,
@@ -209,10 +248,24 @@ class GroupMessage {
       pinnedAt: pinnedAt ?? this.pinnedAt,
       pinnedBy: pinnedBy ?? this.pinnedBy,
       readBy: readBy ?? this.readBy,
+      deliveryStatus: deliveryStatus ?? this.deliveryStatus,
+      deliveredTo: deliveredTo ?? this.deliveredTo,
     );
   }
 
+  /// Check if message is read by a specific user
   bool isReadBy(String userId) => readBy.containsKey(userId);
+
+  /// Check if message is delivered to a specific user
+  bool isDeliveredTo(String userId) => deliveredTo.containsKey(userId);
+
+  /// Get the effective delivery status for display
+  /// (Computed from readBy/deliveredTo maps for accuracy)
+  MessageDeliveryStatus get effectiveDeliveryStatus {
+    if (readBy.isNotEmpty) return MessageDeliveryStatus.read;
+    if (deliveredTo.isNotEmpty) return MessageDeliveryStatus.delivered;
+    return deliveryStatus;
+  }
 
   int get reactionCount =>
       reactions.fold(0, (total, reaction) => total + reaction.count);

@@ -1632,4 +1632,195 @@ class GroupChatService {
       ),
     );
   }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // READ RECEIPTS - WhatsApp Parity Feature
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Mark a message as delivered to a user
+  /// Called when message is received by the client
+  Future<void> markMessageDelivered({
+    required String groupId,
+    required String messageId,
+    required String userId,
+  }) async {
+    try {
+      await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .doc(messageId)
+          .update({
+        'deliveredTo.$userId': FieldValue.serverTimestamp(),
+        'deliveryStatus': 'delivered',
+      });
+
+      Logger.info('Message $messageId marked as delivered to $userId');
+    } catch (e) {
+      Logger.error('Error marking message as delivered: $e');
+      // Don't rethrow - this is a non-critical operation
+    }
+  }
+
+  /// Mark a message as read by a user
+  /// Called when user views the message
+  Future<void> markMessageRead({
+    required String groupId,
+    required String messageId,
+    required String userId,
+  }) async {
+    try {
+      await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .doc(messageId)
+          .update({
+        'readBy.$userId': FieldValue.serverTimestamp(),
+        'deliveryStatus': 'read',
+      });
+
+      Logger.info('Message $messageId marked as read by $userId');
+    } catch (e) {
+      Logger.error('Error marking message as read: $e');
+      // Don't rethrow - this is a non-critical operation
+    }
+  }
+
+  /// Mark all messages in a group as read by a user
+  /// Called when user opens the chat
+  Future<void> markAllMessagesRead({
+    required String groupId,
+    required String userId,
+  }) async {
+    try {
+      // Get all unread messages for this user
+      final messagesQuery = await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .where('senderId', isNotEqualTo: userId)
+          .get();
+
+      final batch = _firestore.batch();
+      int updateCount = 0;
+
+      for (final doc in messagesQuery.docs) {
+        final data = doc.data();
+        final readBy = Map<String, dynamic>.from(data['readBy'] ?? {});
+
+        // Only update if not already read by this user
+        if (!readBy.containsKey(userId)) {
+          batch.update(doc.reference, {
+            'readBy.$userId': FieldValue.serverTimestamp(),
+            'deliveryStatus': 'read',
+          });
+          updateCount++;
+        }
+      }
+
+      if (updateCount > 0) {
+        await batch.commit();
+        Logger.info(
+            'Marked $updateCount messages as read in group $groupId for user $userId');
+      }
+    } catch (e) {
+      Logger.error('Error marking all messages as read: $e');
+      // Don't rethrow - this is a non-critical operation
+    }
+  }
+
+  /// Mark all messages as delivered when user comes online
+  Future<void> markAllMessagesDelivered({
+    required String groupId,
+    required String userId,
+  }) async {
+    try {
+      final messagesQuery = await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .where('senderId', isNotEqualTo: userId)
+          .get();
+
+      final batch = _firestore.batch();
+      int updateCount = 0;
+
+      for (final doc in messagesQuery.docs) {
+        final data = doc.data();
+        final deliveredTo =
+            Map<String, dynamic>.from(data['deliveredTo'] ?? {});
+
+        // Only update if not already delivered to this user
+        if (!deliveredTo.containsKey(userId)) {
+          batch.update(doc.reference, {
+            'deliveredTo.$userId': FieldValue.serverTimestamp(),
+          });
+          updateCount++;
+        }
+      }
+
+      if (updateCount > 0) {
+        await batch.commit();
+        Logger.info(
+            'Marked $updateCount messages as delivered in group $groupId for user $userId');
+      }
+    } catch (e) {
+      Logger.error('Error marking all messages as delivered: $e');
+    }
+  }
+
+  /// Get read receipt details for a message
+  /// Returns who has read/received the message and when
+  Future<Map<String, dynamic>> getReadReceipts({
+    required String groupId,
+    required String messageId,
+  }) async {
+    try {
+      final doc = await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .doc(messageId)
+          .get();
+
+      if (!doc.exists) {
+        return {'readBy': {}, 'deliveredTo': {}};
+      }
+
+      final data = doc.data()!;
+      return {
+        'readBy': Map<String, dynamic>.from(data['readBy'] ?? {}),
+        'deliveredTo': Map<String, dynamic>.from(data['deliveredTo'] ?? {}),
+        'deliveryStatus': data['deliveryStatus'] ?? 'sent',
+      };
+    } catch (e) {
+      Logger.error('Error getting read receipts: $e');
+      return {'readBy': {}, 'deliveredTo': {}};
+    }
+  }
+
+  /// Stream read receipts for real-time updates
+  Stream<Map<String, dynamic>> streamReadReceipts({
+    required String groupId,
+    required String messageId,
+  }) {
+    return _firestore
+        .collection('groups')
+        .doc(groupId)
+        .collection('messages')
+        .doc(messageId)
+        .snapshots()
+        .map((doc) {
+      if (!doc.exists) {
+        return {'readBy': {}, 'deliveredTo': {}};
+      }
+      final data = doc.data()!;
+      return {
+        'readBy': Map<String, dynamic>.from(data['readBy'] ?? {}),
+        'deliveredTo': Map<String, dynamic>.from(data['deliveredTo'] ?? {}),
+        'deliveryStatus': data['deliveryStatus'] ?? 'sent',
+      };
+    });
+  }
 }
