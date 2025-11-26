@@ -121,16 +121,24 @@ class LPTransaction {
         return 'Note Sold';
       case LPTransactionType.deckSold:
         return 'Deck Sold';
+      case LPTransactionType.bundleSold:
+        return 'Bundle Sold';
       case LPTransactionType.tip:
         return 'Tip Received';
       case LPTransactionType.refund:
         return 'Refund Processed';
+      case LPTransactionType.refundIssued:
+        return 'Refund Issued';
       case LPTransactionType.penalty:
         return 'Penalty Applied';
       case LPTransactionType.bonus:
         return 'Special Bonus';
       case LPTransactionType.referral:
         return 'Referral Reward';
+      case LPTransactionType.cartCheckout:
+        return 'Cart Checkout';
+      case LPTransactionType.bundlePurchased:
+        return 'Bundle Purchased';
       case LPTransactionType.other:
         return source;
     }
@@ -156,13 +164,17 @@ enum LPTransactionType {
   tip, // Receive tip from buyer
   bonus, // Special bonus (contests, events)
   referral, // Refer a friend
+  bundleSold, // Bundle purchased by someone
 
   // Spending LP
   notePurchased, // Buy a note from marketplace
   deckPurchased, // Buy a flashcard deck from marketplace
+  cartCheckout, // Multi-item cart checkout
+  bundlePurchased, // Buy a bundle/collection
 
   // System
   refund, // Refund for removed/plagiarized content
+  refundIssued, // Refund issued to buyer
   penalty, // Penalty for policy violation
   other, // Other transactions
 }

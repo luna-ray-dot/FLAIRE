@@ -4,6 +4,9 @@ import '../../models/marketplace/marketplace_item.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../services/marketplace/algolia_search_service.dart';
+import '../../services/marketplace/shopping_cart_service.dart';
+import '../../services/marketplace/bundle_service.dart';
+import '../../services/marketplace/advanced_filter_service.dart';
 import '../../models/marketplace/lp_wallet.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
@@ -14,6 +17,8 @@ import 'item_detail_screen.dart';
 import 'publish_note_screen.dart';
 import 'my_earnings_screen.dart';
 import 'my_unlocked_notes_screen.dart';
+import 'shopping_cart_screen.dart';
+import 'bundle_detail_screen.dart';
 
 /// Marketplace Home Screen
 /// Browse and search for notes in the marketplace
@@ -33,6 +38,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
     with SingleTickerProviderStateMixin {
   final MarketplaceService _marketplaceService = MarketplaceService();
   final LPEconomyService _lpService = LPEconomyService();
+  final ShoppingCartService _cartService = ShoppingCartService();
+  final BundleService _bundleService = BundleService();
   final HapticsService _haptics = HapticsService();
 
   late TabController _tabController;
@@ -46,11 +53,14 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   List<MarketplaceItem> _followedCreatorsItems =
       []; // 🆕 Followed creators feed
   List<MarketplaceCollection> _collections = []; // 🆕 Curated collections
+  List<MarketplaceBundle> _bundles = []; // 🆕 Featured bundles
 
   LPWallet? _wallet;
+  int _cartItemCount = 0; // 🆕 Cart count for badge
   bool _isLoading = true;
   String _selectedSubject = 'All';
   String _sortBy = 'recent';
+  MarketplaceFilters? _activeFilters; // 🆕 Advanced filter options
 
   // 🆕 Content type filter
   MarketplaceItemType?
@@ -90,6 +100,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
       // Load wallet
       final wallet = await _lpService.getWallet(widget.userId);
 
+      // 🆕 Load cart count
+      final cartCount = await _cartService.getCartCount(widget.userId);
+
       // Load trending items (unified)
       final trending = await _marketplaceService.getTrendingItems(
         typeFilter: _contentTypeFilter,
@@ -109,6 +122,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         type: CollectionType.editorsPick,
       );
 
+      // 🆕 Load featured bundles
+      final bundles = await _bundleService.getFeaturedBundles(limit: 5);
+
       // Load all items (unified)
       final items = await _marketplaceService.searchItems(
         typeFilter: _contentTypeFilter,
@@ -117,10 +133,12 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
 
       setState(() {
         _wallet = wallet;
+        _cartItemCount = cartCount;
         _trendingItems = trending;
         _recommendedItems = recommended;
         _followedCreatorsItems = followedItems;
         _collections = collections;
+        _bundles = bundles;
         _items = items;
         _isLoading = false;
       });
@@ -238,6 +256,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
           ),
         ),
         actions: [
+          // Shopping Cart Icon with Badge
+          _buildCartIcon(),
+
           // LP Balance
           if (_wallet != null)
             LPBalanceWidget(
@@ -362,6 +383,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               // 🆕 Content Type Filter
               _buildContentTypeFilter(),
 
+              // 🆕 Advanced Filters Row
+              _buildAdvancedFiltersRow(),
+
               // Subject Filters
               _buildSubjectFilters(),
 
@@ -398,6 +422,59 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         ),
       ),
       floatingActionButton: _buildFloatingActionButton(),
+    );
+  }
+
+  /// 🛒 Cart icon with badge showing item count
+  Widget _buildCartIcon() {
+    return Stack(
+      children: [
+        IconButton(
+          icon: Icon(
+            Icons.shopping_cart_outlined,
+            color: context.overlayIconColor,
+          ),
+          onPressed: () {
+            _haptics.lightImpact();
+            Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (context) => const ShoppingCartScreen(),
+              ),
+            ).then((_) => _loadData()); // Refresh after returning from cart
+          },
+          tooltip: 'Shopping Cart',
+        ),
+        if (_cartItemCount > 0)
+          Positioned(
+            right: 4,
+            top: 4,
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: AppTheme.secondaryColor,
+                shape: BoxShape.circle,
+                border: Border.all(
+                  color: context.surfaceColor,
+                  width: 1.5,
+                ),
+              ),
+              constraints: const BoxConstraints(
+                minWidth: 18,
+                minHeight: 18,
+              ),
+              child: Text(
+                _cartItemCount > 99 ? '99+' : _cartItemCount.toString(),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -561,6 +638,432 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                 ],
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 🆕 Advanced Filters Row
+  Widget _buildAdvancedFiltersRow() {
+    final hasFilters = _activeFilters != null;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: Row(
+        children: [
+          // Advanced Filters Button
+          GestureDetector(
+            onTap: () {
+              _haptics.lightImpact();
+              _showAdvancedFiltersSheet();
+            },
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: hasFilters
+                    ? AppTheme.secondaryColor.withValues(alpha: 0.2)
+                    : context.surfaceColor.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: hasFilters
+                      ? AppTheme.secondaryColor.withValues(alpha: 0.5)
+                      : context.dividerColor.withValues(alpha: 0.2),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.tune,
+                    size: 16,
+                    color: hasFilters
+                        ? AppTheme.secondaryColor
+                        : context.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    'Filters',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: hasFilters
+                          ? AppTheme.secondaryColor
+                          : context.textSecondary,
+                      fontWeight:
+                          hasFilters ? FontWeight.bold : FontWeight.normal,
+                    ),
+                  ),
+                  if (hasFilters) ...[
+                    const SizedBox(width: 4),
+                    Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: AppTheme.secondaryColor,
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.check,
+                        size: 10,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          // Clear Filters Button (shown when filters are active)
+          if (hasFilters) ...[
+            const SizedBox(width: 8),
+            GestureDetector(
+              onTap: () {
+                _haptics.lightImpact();
+                setState(() => _activeFilters = null);
+                _loadData();
+              },
+              child: Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                decoration: BoxDecoration(
+                  color: context.errorColor.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: context.errorColor.withValues(alpha: 0.3),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.close, size: 14, color: context.errorColor),
+                    const SizedBox(width: 4),
+                    Text(
+                      'Clear',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.errorColor,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+
+          const Spacer(),
+
+          // Price Range Indicator (if set)
+          if (_activeFilters?.minPrice != null ||
+              _activeFilters?.maxPrice != null) ...[
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: AppTheme.accentColor.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                '${_activeFilters?.minPrice ?? 0}-${_activeFilters?.maxPrice ?? 1000} LP',
+                style: TextStyle(
+                  fontSize: 11,
+                  color: AppTheme.accentColor,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // 🆕 Show Advanced Filters Bottom Sheet
+  void _showAdvancedFiltersSheet() {
+    // Initialize with current filters or defaults
+    var minPrice = (_activeFilters?.minPrice ?? 0).toDouble();
+    var maxPrice = (_activeFilters?.maxPrice ?? 1000).toDouble();
+    var minRating = _activeFilters?.minRating ?? 0.0;
+    var verifiedOnly = _activeFilters?.isVerifiedCreator ?? false;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setSheetState) => Container(
+          height: MediaQuery.of(context).size.height * 0.7,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                const Color(0xFF1A2137),
+                const Color(0xFF0A1128),
+              ],
+            ),
+            borderRadius: const BorderRadius.only(
+              topLeft: Radius.circular(24),
+              topRight: Radius.circular(24),
+            ),
+          ),
+          child: Column(
+            children: [
+              // Handle bar
+              Container(
+                margin: const EdgeInsets.only(top: 12),
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+
+              // Header
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: Row(
+                  children: [
+                    Icon(Icons.tune, color: AppTheme.secondaryColor, size: 24),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Advanced Filters',
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      onPressed: () {
+                        setSheetState(() {
+                          minPrice = 0;
+                          maxPrice = 1000;
+                          minRating = 0.0;
+                          verifiedOnly = false;
+                        });
+                      },
+                      child: Text(
+                        'Reset',
+                        style: TextStyle(color: AppTheme.accentColor),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const Divider(height: 1, color: Colors.white24),
+
+              // Filter Options
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Price Range
+                      const Text(
+                        '💰 Price Range (LP)',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Text(
+                            '${minPrice.toInt()} LP',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                          const Spacer(),
+                          Text(
+                            '${maxPrice.toInt()} LP',
+                            style: const TextStyle(color: Colors.white70),
+                          ),
+                        ],
+                      ),
+                      RangeSlider(
+                        values: RangeValues(minPrice, maxPrice),
+                        min: 0,
+                        max: 1000,
+                        divisions: 20,
+                        activeColor: AppTheme.accentColor,
+                        inactiveColor: Colors.white24,
+                        onChanged: (values) {
+                          setSheetState(() {
+                            minPrice = values.start;
+                            maxPrice = values.end;
+                          });
+                        },
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Minimum Rating
+                      const Text(
+                        '⭐ Minimum Rating',
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Slider(
+                              value: minRating,
+                              min: 0,
+                              max: 5,
+                              divisions: 10,
+                              activeColor: Colors.amber,
+                              inactiveColor: Colors.white24,
+                              onChanged: (value) {
+                                setSheetState(() => minRating = value);
+                              },
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(Icons.star,
+                                    color: Colors.amber, size: 16),
+                                const SizedBox(width: 4),
+                                Text(
+                                  minRating.toStringAsFixed(1),
+                                  style: const TextStyle(
+                                    color: Colors.amber,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+
+                      const SizedBox(height: 24),
+
+                      // Verified Creators Only
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.05),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: verifiedOnly
+                                ? AppTheme.successColor.withValues(alpha: 0.5)
+                                : Colors.white24,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.verified,
+                              color: verifiedOnly
+                                  ? AppTheme.successColor
+                                  : Colors.white54,
+                              size: 24,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  const Text(
+                                    'Verified Creators Only',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    'Show content from verified creators',
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.7),
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Switch(
+                              value: verifiedOnly,
+                              onChanged: (value) {
+                                setSheetState(() => verifiedOnly = value);
+                              },
+                              activeTrackColor:
+                                  AppTheme.successColor.withValues(alpha: 0.5),
+                              thumbColor:
+                                  WidgetStateProperty.resolveWith((states) {
+                                if (states.contains(WidgetState.selected)) {
+                                  return AppTheme.successColor;
+                                }
+                                return Colors.grey;
+                              }),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+
+              // Apply Button
+              Padding(
+                padding: const EdgeInsets.all(20),
+                child: SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () {
+                      // Apply filters using MarketplaceFilters
+                      setState(() {
+                        _activeFilters = MarketplaceFilters(
+                          minPrice: minPrice > 0 ? minPrice.toInt() : null,
+                          maxPrice: maxPrice < 1000 ? maxPrice.toInt() : null,
+                          minRating: minRating > 0 ? minRating : null,
+                          isVerifiedCreator: verifiedOnly ? true : null,
+                        );
+                      });
+                      _loadData();
+                      Navigator.pop(context);
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.secondaryColor,
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                    ),
+                    child: const Text(
+                      'Apply Filters',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
           ),
         ),
       ),
@@ -790,6 +1293,34 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                       right: index < _collections.length - 1 ? 12 : 0,
                     ),
                     child: _buildCollectionCard(_collections[index]),
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 24),
+          ],
+
+          // 🆕 Featured Bundles Section
+          if (_bundles.isNotEmpty) ...[
+            _buildSectionHeader(
+              title: '📦 Featured Bundles',
+              icon: Icons.inventory_2,
+              onSeeAll: () {
+                // Navigate to all bundles page
+              },
+            ),
+            const SizedBox(height: 12),
+            SizedBox(
+              height: 160,
+              child: ListView.builder(
+                scrollDirection: Axis.horizontal,
+                itemCount: _bundles.length,
+                itemBuilder: (context, index) {
+                  return Padding(
+                    padding: EdgeInsets.only(
+                      right: index < _bundles.length - 1 ? 12 : 0,
+                    ),
+                    child: _buildBundleCard(_bundles[index]),
                   );
                 },
               ),
@@ -1147,6 +1678,121 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                     color: context.textSecondary,
                   ),
                 ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 🆕 Build bundle card
+  Widget _buildBundleCard(MarketplaceBundle bundle) {
+    return GestureDetector(
+      onTap: () {
+        _haptics.lightImpact();
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => BundleDetailScreen(bundleId: bundle.id),
+          ),
+        );
+      },
+      child: Container(
+        width: 220,
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [
+              AppTheme.secondaryColor.withValues(alpha: 0.2),
+              AppTheme.secondaryColor.withValues(alpha: 0.1),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: AppTheme.secondaryColor.withValues(alpha: 0.3),
+            width: 1.5,
+          ),
+        ),
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            // Header row with icon and discount badge
+            Row(
+              children: [
+                Icon(Icons.inventory_2,
+                    color: AppTheme.secondaryColor, size: 24),
+                const Spacer(),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppTheme.successColor,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '-${bundle.discountPercent}%',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            // Title and details
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  bundle.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    color: context.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    Icon(Icons.library_books,
+                        size: 14, color: context.textSecondary),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${bundle.itemCount} items',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: context.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text(
+                      '${bundle.bundlePrice} LP',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.accentColor,
+                      ),
+                    ),
+                  ],
+                ),
+                if (bundle.originalPrice > bundle.bundlePrice) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    'Save ${bundle.savings} LP',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: AppTheme.successColor,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
               ],
             ),
           ],

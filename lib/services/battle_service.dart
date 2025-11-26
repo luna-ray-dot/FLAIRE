@@ -740,7 +740,7 @@ class BattleService implements Disposable {
             ? sortedParticipants[1 - i].score
             : sortedParticipants
                 .where((p) => p.userId != participant.userId)
-                .fold(0, (sum, p) => sum + p.score);
+                .fold(0, (total, p) => total + p.score);
 
         // Calculate XP earned (winner gets more)
         final isWinner = participant.userId == winner.userId;

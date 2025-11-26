@@ -131,7 +131,6 @@ class SeasonRewardService {
       for (var i = 0; i < participantsSnapshot.docs.length; i++) {
         final participantDoc = participantsSnapshot.docs[i];
         final userId = participantDoc.id;
-        final points = participantDoc.data()['points'] as int? ?? 0;
         final rank = i + 1;
 
         // Determine reward tier based on rank

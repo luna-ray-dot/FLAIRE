@@ -133,13 +133,13 @@ class WeeklyChallengeService {
       final firstChallenge = challenges.first;
       final daysRemaining = weekEnd.difference(now).inDays;
       final totalXpReward =
-          challenges.fold(0, (sum, c) => sum + (c['xpReward'] as int));
+          challenges.fold(0, (total, c) => total + (c['xpReward'] as int));
 
       await NotificationIntegration.weeklyChallenge(
         userId: userId,
         challengeName: firstChallenge['title'] as String,
         challengeId: 'weekly_${weekStart.millisecondsSinceEpoch}',
-        reward: '${totalXpReward} XP + coins',
+        reward: '$totalXpReward XP + coins',
         daysRemaining: daysRemaining,
       );
     } catch (e) {

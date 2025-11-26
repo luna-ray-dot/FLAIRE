@@ -5,12 +5,14 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
+import '../../services/marketplace/refund_service.dart';
 import '../../models/marketplace/lp_wallet.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
 import '../../navigation/app_router.dart';
+import 'refund_request_screen.dart';
 
 /// Unified item detail screen for both notes and decks
 /// Displays full details and purchase flow
@@ -31,6 +33,7 @@ class ItemDetailScreen extends StatefulWidget {
 class _ItemDetailScreenState extends State<ItemDetailScreen> {
   final MarketplaceService _marketplaceService = MarketplaceService();
   final LPEconomyService _lpService = LPEconomyService();
+  final RefundService _refundService = RefundService();
   final HapticsService _haptics = HapticsService();
 
   LPWallet? _wallet;
@@ -44,6 +47,9 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   List<MarketplaceItem> _similarItems = [];
   List<ItemComment> _comments = [];
   List<ItemVersion> _versionHistory = [];
+
+  // 💸 Refund eligibility state
+  RefundEligibility? _refundEligibility;
 
   // 🏢 Enterprise: User display name cache for performance
   String? _cachedUserDisplayName;
@@ -98,6 +104,19 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         source: 'detail_view',
       );
 
+      // 💸 Check refund eligibility if item is unlocked
+      RefundEligibility? refundEligibility;
+      if (unlocked) {
+        try {
+          refundEligibility = await _refundService.checkRefundEligibility(
+            userId: widget.userId,
+            itemId: widget.item.id,
+          );
+        } catch (e) {
+          Logger.warning('Could not check refund eligibility: $e');
+        }
+      }
+
       setState(() {
         _wallet = wallet;
         _isUnlocked = unlocked;
@@ -106,6 +125,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         _similarItems = similarItems;
         _comments = comments;
         _versionHistory = versionHistory;
+        _refundEligibility = refundEligibility;
         _isLoading = false;
       });
 
@@ -1893,31 +1913,81 @@ ${widget.item.description}
   }
 
   Widget _buildOpenButton() {
-    return ElevatedButton(
-      onPressed: _handleOpenContent,
-      style: ElevatedButton.styleFrom(
-        backgroundColor: AppTheme.successColor,
-        foregroundColor: Colors.white,
-        padding: const EdgeInsets.symmetric(vertical: 18),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
+    final isRefundEligible = _refundEligibility?.isEligible ?? false;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        // Main open button
+        ElevatedButton(
+          onPressed: _handleOpenContent,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: AppTheme.successColor,
+            foregroundColor: Colors.white,
+            padding: const EdgeInsets.symmetric(vertical: 18),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+            ),
+            elevation: 8,
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Icon(widget.item.isNote ? Icons.menu_book : Icons.play_arrow,
+                  size: 24),
+              const SizedBox(width: 12),
+              Text(
+                widget.item.isNote ? 'Open Note' : 'Study Deck',
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
         ),
-        elevation: 8,
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(widget.item.isNote ? Icons.menu_book : Icons.play_arrow,
-              size: 24),
-          const SizedBox(width: 12),
-          Text(
-            widget.item.isNote ? 'Open Note' : 'Study Deck',
-            style: const TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
+        // 💸 Refund option (shown when eligible)
+        if (isRefundEligible) ...[
+          const SizedBox(height: 12),
+          TextButton.icon(
+            onPressed: _navigateToRefundRequest,
+            icon: Icon(Icons.replay, color: context.warningColor, size: 18),
+            label: Text(
+              'Request Refund (${_formatTimeRemaining(_refundEligibility!.remainingTime)})',
+              style: TextStyle(
+                color: context.warningColor,
+                fontSize: 13,
+              ),
             ),
           ),
         ],
+      ],
+    );
+  }
+
+  /// Format Duration to human readable time
+  String _formatTimeRemaining(Duration? duration) {
+    if (duration == null) return '';
+    final hours = duration.inHours;
+    final minutes = duration.inMinutes % 60;
+    if (hours > 0) {
+      return '${hours}h ${minutes}m left';
+    }
+    return '${minutes}m left';
+  }
+
+  /// Navigate to refund request screen
+  void _navigateToRefundRequest() {
+    _haptics.lightImpact();
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => RefundRequestScreen(
+          itemId: widget.item.id,
+          itemTitle: widget.item.title,
+          amountPaid: widget.item.priceLP,
+          itemType: widget.item.isNote ? 'note' : 'deck',
+        ),
       ),
     );
   }

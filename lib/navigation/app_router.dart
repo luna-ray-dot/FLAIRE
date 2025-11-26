@@ -135,6 +135,9 @@ import '../screens/practice/practice_stats_screen.dart';
 import '../screens/marketplace/item_detail_screen.dart';
 import '../screens/marketplace/my_earnings_screen.dart';
 import '../screens/marketplace/publish_note_screen.dart';
+import '../screens/marketplace/shopping_cart_screen.dart';
+import '../screens/marketplace/bundle_detail_screen.dart';
+import '../screens/marketplace/refund_request_screen.dart';
 import '../screens/ai_coach/ai_coach_hub_screen.dart';
 import '../screens/ai_tutor/image_analysis_screen.dart';
 import '../screens/ai_tutor/problem_solving_screen.dart';
@@ -327,6 +330,11 @@ class AppRouter {
   static const String marketplaceItemDetailRoute = '/marketplace/item';
   static const String marketplaceEarningsRoute = '/marketplace/earnings';
   static const String marketplacePublishNoteRoute = '/marketplace/publish-note';
+  static const String marketplaceShoppingCartRoute = '/marketplace/cart';
+  static const String marketplaceBundleDetailRoute = '/marketplace/bundle';
+  static const String marketplaceRefundRequestRoute = '/marketplace/refund';
+  static const String marketplaceRefundHistoryRoute =
+      '/marketplace/refund-history';
 
   // 🤖 AI Coach & Tutor Routes
   static const String aiCoachHubRoute = '/ai-coach/hub';
@@ -1332,6 +1340,38 @@ class AppRouter {
       case marketplacePublishNoteRoute:
         return MaterialPageRoute(
           builder: (_) => const PublishNoteScreen(),
+          settings: settings,
+        );
+
+      case marketplaceShoppingCartRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ShoppingCartScreen(),
+          settings: settings,
+        );
+
+      case marketplaceBundleDetailRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final bundleId = args?['bundleId'] as String? ?? '';
+        return MaterialPageRoute(
+          builder: (_) => BundleDetailScreen(bundleId: bundleId),
+          settings: settings,
+        );
+
+      case marketplaceRefundRequestRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => RefundRequestScreen(
+            itemId: args?['itemId'] as String? ?? '',
+            itemTitle: args?['itemTitle'] as String? ?? '',
+            amountPaid: args?['amountPaid'] as int? ?? 0,
+            itemType: args?['itemType'] as String? ?? 'item',
+          ),
+          settings: settings,
+        );
+
+      case marketplaceRefundHistoryRoute:
+        return MaterialPageRoute(
+          builder: (_) => const RefundHistoryScreen(),
           settings: settings,
         );
 

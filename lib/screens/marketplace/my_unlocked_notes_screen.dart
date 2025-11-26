@@ -12,6 +12,7 @@ import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 import 'pdf_viewer_screen.dart';
+import 'refund_request_screen.dart';
 
 /// My Unlocked Notes Screen
 /// Shows all notes purchased/unlocked by the user
@@ -228,6 +229,21 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: const Text('My Unlocked Notes'),
+        actions: [
+          // 💸 Refund history button
+          IconButton(
+            icon: Icon(Icons.history, color: context.iconPrimary),
+            tooltip: 'Refund History',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const RefundHistoryScreen(),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: Stack(
         children: [

@@ -264,7 +264,6 @@ String _getVersionFromType(BroadcastType type) {
     case BroadcastType.promotion:
       return 'Special';
     case BroadcastType.info:
-    default:
       return 'Info';
   }
 }

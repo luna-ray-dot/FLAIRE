@@ -15,16 +15,13 @@ class AISuggestionService {
   AISuggestionService._internal();
   static final AISuggestionService _instance = AISuggestionService._internal();
 
-  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-
   /// Generate and send daily AI suggestions to all users
   /// Called by background scheduler
   static Future<void> sendDailyAISuggestions() async {
-    final firestore = FirebaseFirestore.instance;
-
     try {
       // Get users who have AI suggestions enabled
-      final usersSnapshot = await firestore.collection('users').get();
+      final usersSnapshot =
+          await FirebaseFirestore.instance.collection('users').get();
 
       for (final userDoc in usersSnapshot.docs) {
         final userData = userDoc.data();
@@ -59,8 +56,6 @@ class AISuggestionService {
     String userId,
     Map<String, dynamic> userData,
   ) async {
-    final firestore = FirebaseFirestore.instance;
-
     try {
       final currentStreak = userData['currentStreak'] as int? ?? 0;
       final lastStudyDate = userData['lastStudyDate'];
@@ -233,37 +228,30 @@ class AISuggestionService {
     required String userId,
     required SuggestionTrigger trigger,
   }) async {
-    String? suggestion;
+    String suggestion;
 
     switch (trigger) {
       case SuggestionTrigger.lowPerformance:
         suggestion =
             '📈 Based on your recent results, reviewing the fundamentals could help. Try the basics quiz!';
-        break;
       case SuggestionTrigger.inactivity:
         suggestion =
             '👋 We miss you! Even 5 minutes of study today can help maintain your progress.';
-        break;
       case SuggestionTrigger.achievementNear:
         suggestion =
             '🎯 You\'re close to unlocking a new achievement! Complete one more session to claim it.';
-        break;
       case SuggestionTrigger.newContent:
         suggestion =
             '✨ New study materials are available in your subjects! Check them out.';
-        break;
       case SuggestionTrigger.battleOpportunity:
         suggestion =
             '⚔️ Friends are online! Challenge them to a Battle for bonus XP.';
-        break;
     }
 
-    if (suggestion != null) {
-      await NotificationIntegration.aiSuggestion(
-        userId: userId,
-        suggestionText: suggestion,
-      );
-    }
+    await NotificationIntegration.aiSuggestion(
+      userId: userId,
+      suggestionText: suggestion,
+    );
   }
 }
 
