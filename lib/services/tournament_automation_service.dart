@@ -1,5 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 /// Tournament automation service
 /// Handles automatic bracket generation, match scheduling, and tournament progression
@@ -404,6 +405,7 @@ class TournamentAutomationService {
     DateTime scheduledTime,
   ) async {
     try {
+      // Store in Firestore for persistence
       await _firestore.collection('notifications').add({
         'userId': userId,
         'type': 'match_scheduled',
@@ -415,6 +417,15 @@ class TournamentAutomationService {
         'read': false,
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      // Send push notification via NotificationIntegration
+      await NotificationIntegration.tournamentRoundStarted(
+        userId: userId,
+        tournamentName: 'Tournament Match',
+        tournamentId: matchId.split('_').first,
+        roundNumber: 1,
+        opponentName: 'Your Opponent',
+      );
     } catch (e) {
       Logger.error('Error sending match notification: $e');
     }

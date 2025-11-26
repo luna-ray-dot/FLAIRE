@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 import 'advanced_reports_generation_service.dart';
 import 'predictive_analytics_integration_service.dart';
 
@@ -372,6 +373,7 @@ class AutomatedInsightsService {
     String priority = 'normal',
   }) async {
     try {
+      // Store in Firestore for persistence
       await _firestore.collection('notifications').add({
         'userId': userId,
         'title': title,
@@ -382,6 +384,14 @@ class AutomatedInsightsService {
         'read': false,
         'createdAt': FieldValue.serverTimestamp(),
       });
+
+      // Send push notification via NotificationIntegration
+      await NotificationIntegration.aiInsightAvailable(
+        userId: userId,
+        insightTitle: title,
+        insightId: data['insightId']?.toString() ??
+            'insight_${DateTime.now().millisecondsSinceEpoch}',
+      );
 
       Logger.info('Insight notification created: $type');
     } catch (e) {
