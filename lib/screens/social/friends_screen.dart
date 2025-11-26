@@ -12,6 +12,7 @@ import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../navigation/app_router.dart';
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -228,89 +229,106 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   Widget _buildFriendCard(Friend friend) {
     return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Row(
-          children: [
-            // Profile Photo
-            CircleAvatar(
-              radius: 30,
-              backgroundImage: friend.friendProfilePhotoUrl != null
-                  ? CachedNetworkImageProvider(friend.friendProfilePhotoUrl!)
-                  : null,
-              child: friend.friendProfilePhotoUrl == null
-                  ? Text(
-                      friend.friendDisplayName.isNotEmpty
-                          ? friend.friendDisplayName[0].toUpperCase()
-                          : '?',
-                      style: const TextStyle(fontSize: 20),
-                    )
-                  : null,
-            ),
+      child: InkWell(
+        onTap: () => _viewFriendProfile(friend),
+        borderRadius: BorderRadius.circular(12),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Row(
+            children: [
+              // Profile Photo
+              CircleAvatar(
+                radius: 30,
+                backgroundImage: friend.friendProfilePhotoUrl != null
+                    ? CachedNetworkImageProvider(friend.friendProfilePhotoUrl!)
+                    : null,
+                child: friend.friendProfilePhotoUrl == null
+                    ? Text(
+                        friend.friendDisplayName.isNotEmpty
+                            ? friend.friendDisplayName[0].toUpperCase()
+                            : '?',
+                        style: const TextStyle(fontSize: 20),
+                      )
+                    : null,
+              ),
 
-            const SizedBox(width: 16),
+              const SizedBox(width: 16),
 
-            // Friend Info
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              // Friend Info
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      friend.friendDisplayName,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      '${friend.studySessionsTogether} study sessions • ${friend.battlesTogether} battles',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.7),
+                          ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.star,
+                          size: 16,
+                          color: context.warningColor,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          '${(friend.compatibilityScore * 100).round()}% compatible',
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: context.textSecondary,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+
+              // Action Buttons
+              Column(
                 children: [
-                  Text(
-                    friend.friendDisplayName,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                  IconButton(
+                    icon: const Icon(Icons.message),
+                    onPressed: () => _startChat(friend),
+                    tooltip: 'Start Chat',
                   ),
-                  const SizedBox(height: 4),
-                  Text(
-                    '${friend.studySessionsTogether} study sessions • ${friend.battlesTogether} battles',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      Icon(
-                        Icons.star,
-                        size: 16,
-                        color: context.warningColor,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        '${(friend.compatibilityScore * 100).round()}% compatible',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: context.textSecondary,
-                              fontWeight: FontWeight.w500,
-                            ),
-                      ),
-                    ],
+                  IconButton(
+                    icon: const Icon(Icons.sports_esports),
+                    onPressed: () => _challengeToBattle(friend),
+                    tooltip: 'Challenge to Battle',
                   ),
                 ],
               ),
-            ),
-
-            // Action Buttons
-            Column(
-              children: [
-                IconButton(
-                  icon: const Icon(Icons.message),
-                  onPressed: () => _startChat(friend),
-                  tooltip: 'Start Chat',
-                ),
-                IconButton(
-                  icon: const Icon(Icons.sports_esports),
-                  onPressed: () => _challengeToBattle(friend),
-                  tooltip: 'Challenge to Battle',
-                ),
-              ],
-            ),
-          ],
+            ],
+          ),
         ),
       ),
+    );
+  }
+
+  /// Navigate to friend's profile screen
+  void _viewFriendProfile(Friend friend) {
+    Navigator.pushNamed(
+      context,
+      AppRouter.userProfileRoute,
+      arguments: {
+        'userId': friend.friendId,
+        'userName': friend.friendDisplayName,
+      },
     );
   }
 

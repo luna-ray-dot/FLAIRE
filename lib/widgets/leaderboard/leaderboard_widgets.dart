@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/design/design_tokens.dart';
 import '../../services/global_leaderboard_service.dart';
+import '../../navigation/app_router.dart';
 
 /// Leaderboard UI widgets
 ///
@@ -139,7 +140,6 @@ class _CategorySelector extends StatelessWidget {
   final Function(LeaderboardCategory) onSelect;
 
   const _CategorySelector({
-
     required this.selectedCategory,
     required this.onSelect,
   });
@@ -171,7 +171,6 @@ class _CategoryChip extends StatelessWidget {
   final VoidCallback onTap;
 
   const _CategoryChip({
-
     required this.category,
     required this.isSelected,
     required this.onTap,
@@ -212,7 +211,6 @@ class _PeriodSelector extends StatelessWidget {
   final Function(TimePeriod) onSelect;
 
   const _PeriodSelector({
-
     required this.selectedPeriod,
     required this.onSelect,
   });
@@ -255,7 +253,6 @@ class _FriendFilterChip extends StatelessWidget {
   final VoidCallback onToggle;
 
   const _FriendFilterChip({
-
     required this.enabled,
     required this.onToggle,
   });
@@ -396,87 +393,105 @@ class LeaderboardList extends StatelessWidget {
 class LeaderboardEntryCard extends StatelessWidget {
   final LeaderboardEntry entry;
   final LeaderboardCategory category;
+  final VoidCallback? onTap;
 
   const LeaderboardEntryCard({
     super.key,
     required this.entry,
     required this.category,
+    this.onTap,
   });
+
+  void _viewUserProfile(BuildContext context) {
+    if (onTap != null) {
+      onTap!();
+    } else {
+      Navigator.pushNamed(
+        context,
+        AppRouter.userProfileRoute,
+        arguments: {'userId': entry.userId},
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final isTopThree = entry.rank <= 3;
 
-    return Container(
-      margin: EdgeInsets.only(bottom: DesignTokens.space2),
-      padding: EdgeInsets.all(DesignTokens.space3),
-      decoration: BoxDecoration(
-        color: entry.isCurrentUser
-            ? DesignTokens.primary.withValues(alpha: 0.1)
-            : (isTopThree
-                ? DesignTokens.warning.withValues(alpha: 0.1)
-                : DesignTokens.backgroundElevated),
-        borderRadius: BorderRadius.circular(DesignTokens.radiusMD),
-        border: Border.all(
+    return InkWell(
+      onTap: () => _viewUserProfile(context),
+      borderRadius: BorderRadius.circular(DesignTokens.radiusMD),
+      child: Container(
+        margin: EdgeInsets.only(bottom: DesignTokens.space2),
+        padding: EdgeInsets.all(DesignTokens.space3),
+        decoration: BoxDecoration(
           color: entry.isCurrentUser
-              ? DesignTokens.primary
+              ? DesignTokens.primary.withValues(alpha: 0.1)
               : (isTopThree
-                  ? DesignTokens.warning.withValues(alpha: 0.3)
-                  : DesignTokens.neutral200),
+                  ? DesignTokens.warning.withValues(alpha: 0.1)
+                  : DesignTokens.backgroundElevated),
+          borderRadius: BorderRadius.circular(DesignTokens.radiusMD),
+          border: Border.all(
+            color: entry.isCurrentUser
+                ? DesignTokens.primary
+                : (isTopThree
+                    ? DesignTokens.warning.withValues(alpha: 0.3)
+                    : DesignTokens.neutral200),
+          ),
         ),
-      ),
-      child: Row(
-        children: [
-          _RankBadge(rank: entry.rank, isTopThree: isTopThree),
-          SizedBox(width: DesignTokens.space3),
-          _UserAvatar(entry: entry),
-          SizedBox(width: DesignTokens.space3),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Text(
-                      entry.username,
-                      style: DesignTokens.bodyMedium.copyWith(
-                        fontWeight: FontWeight.w600,
+        child: Row(
+          children: [
+            _RankBadge(rank: entry.rank, isTopThree: isTopThree),
+            SizedBox(width: DesignTokens.space3),
+            _UserAvatar(entry: entry),
+            SizedBox(width: DesignTokens.space3),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        entry.username,
+                        style: DesignTokens.bodyMedium.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
-                    ),
-                    if (entry.isFriend) ...[
-                      SizedBox(width: DesignTokens.space2),
-                      Icon(
-                        Icons.people,
-                        size: 14,
-                        color: DesignTokens.info,
-                      ),
+                      if (entry.isFriend) ...[
+                        SizedBox(width: DesignTokens.space2),
+                        Icon(
+                          Icons.people,
+                          size: 14,
+                          color: DesignTokens.info,
+                        ),
+                      ],
                     ],
-                  ],
-                ),
-                SizedBox(height: DesignTokens.space1),
+                  ),
+                  SizedBox(height: DesignTokens.space1),
+                  Text(
+                    'Level ${entry.metadata['level'] ?? 1}',
+                    style: DesignTokens.bodySmall.copyWith(
+                      color: DesignTokens.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
                 Text(
-                  'Level ${entry.metadata['level'] ?? 1}',
-                  style: DesignTokens.bodySmall.copyWith(
-                    color: DesignTokens.textSecondary,
+                  entry.score.toString(),
+                  style: DesignTokens.titleMedium.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
+                SizedBox(height: DesignTokens.space1),
+                _RankChangeIndicator(entry: entry, compact: true),
               ],
             ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              Text(
-                entry.score.toString(),
-                style: DesignTokens.titleMedium.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-              SizedBox(height: DesignTokens.space1),
-              _RankChangeIndicator(entry: entry, compact: true),
-            ],
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -488,7 +503,6 @@ class _RankBadge extends StatelessWidget {
   final bool large;
 
   const _RankBadge({
-
     required this.rank,
     this.isTopThree = false,
     this.large = false,
@@ -540,7 +554,7 @@ class _RankBadge extends StatelessWidget {
 class _UserAvatar extends StatelessWidget {
   final LeaderboardEntry entry;
 
-  const _UserAvatar({ required this.entry});
+  const _UserAvatar({required this.entry});
 
   @override
   Widget build(BuildContext context) {
@@ -569,7 +583,6 @@ class _RankChangeIndicator extends StatelessWidget {
   final bool compact;
 
   const _RankChangeIndicator({
-
     required this.entry,
     this.compact = false,
   });

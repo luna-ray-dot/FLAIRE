@@ -37,6 +37,7 @@ import '../screens/teams/team_lobby_screen.dart';
 import '../screens/battles/team_queue_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/profile/edit_profile_screen.dart';
+import '../screens/profile/user_profile_screen.dart';
 import '../screens/timetable/timetable_screen.dart';
 import '../screens/achievements/achievements_screen.dart';
 import '../screens/help/help_screen.dart';
@@ -191,6 +192,8 @@ class AppRouter {
 
   static const String profileRoute = '/profile';
   static const String editProfileRoute = '/profile/edit';
+  static const String userProfileRoute =
+      '/profile/user'; // View other user's profile
   static const String timetableRoute = '/timetable';
   static const String achievementsRoute = '/achievements';
   static const String helpRoute = '/help';
@@ -644,6 +647,16 @@ class AppRouter {
       case editProfileRoute:
         return MaterialPageRoute(
           builder: (_) => const EditProfileScreen(),
+          settings: settings,
+        );
+
+      case userProfileRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => UserProfileScreen(
+            userId: args?['userId'] ?? '',
+            userName: args?['userName'],
+          ),
           settings: settings,
         );
 

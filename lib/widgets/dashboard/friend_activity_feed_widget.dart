@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import '../../models/dashboard_widget_data.dart';
+import '../../navigation/app_router.dart';
 
 /// 🆕 Friend Activity Feed Widget
 /// Displays recent friend activities (battles, study sessions, achievements)
 class FriendActivityFeedWidget extends StatelessWidget {
   final List<FriendActivityWidgetData> activities;
   final VoidCallback? onViewAll;
+  final Function(String userId)? onUserTap;
 
   const FriendActivityFeedWidget({
     super.key,
     required this.activities,
     this.onViewAll,
+    this.onUserTap,
   });
 
   @override
@@ -58,97 +61,113 @@ class FriendActivityFeedWidget extends StatelessWidget {
     );
   }
 
+  void _navigateToUserProfile(BuildContext context, String userId) {
+    if (onUserTap != null) {
+      onUserTap!(userId);
+    } else {
+      Navigator.pushNamed(
+        context,
+        AppRouter.userProfileRoute,
+        arguments: {'userId': userId},
+      );
+    }
+  }
+
   Widget _buildActivityItem(
       BuildContext context, FriendActivityWidgetData activity) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 16),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Avatar with activity icon badge
-          Stack(
-            children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundImage: activity.friendAvatarUrl.isNotEmpty
-                    ? NetworkImage(activity.friendAvatarUrl)
-                    : null,
-                child: activity.friendAvatarUrl.isEmpty
-                    ? Text(
-                        activity.friendUsername[0].toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      )
-                    : null,
-              ),
-              Positioned(
-                bottom: 0,
-                right: 0,
-                child: Container(
-                  padding: const EdgeInsets.all(4),
-                  decoration: BoxDecoration(
-                    color: activity.getActivityColor(),
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
-                  ),
-                  child: Icon(
-                    activity.getActivityIcon(),
-                    size: 12,
-                    color: Colors.white,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 12),
-
-          // Activity content
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+    return InkWell(
+      onTap: () => _navigateToUserProfile(context, activity.friendId),
+      borderRadius: BorderRadius.circular(8),
+      child: Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Avatar with activity icon badge
+            Stack(
               children: [
-                // Username and time
-                Row(
-                  children: [
-                    Text(
-                      activity.friendUsername,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      activity.getTimeAgoText(),
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: Colors.grey[600],
-                      ),
-                    ),
-                  ],
+                CircleAvatar(
+                  radius: 24,
+                  backgroundImage: activity.friendAvatarUrl.isNotEmpty
+                      ? NetworkImage(activity.friendAvatarUrl)
+                      : null,
+                  child: activity.friendAvatarUrl.isEmpty
+                      ? Text(
+                          activity.friendUsername[0].toUpperCase(),
+                          style: const TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        )
+                      : null,
                 ),
-                const SizedBox(height: 4),
-
-                // Description
-                Text(
-                  activity.description,
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Colors.grey[800],
+                Positioned(
+                  bottom: 0,
+                  right: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(4),
+                    decoration: BoxDecoration(
+                      color: activity.getActivityColor(),
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
+                    ),
+                    child: Icon(
+                      activity.getActivityIcon(),
+                      size: 12,
+                      color: Colors.white,
+                    ),
                   ),
                 ),
-
-                // Metadata (if available)
-                if (activity.metadata.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  _buildMetadata(context, activity),
-                ],
               ],
             ),
-          ),
-        ],
+            const SizedBox(width: 12),
+
+            // Activity content
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Username and time
+                  Row(
+                    children: [
+                      Text(
+                        activity.friendUsername,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        activity.getTimeAgoText(),
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.grey[600],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 4),
+
+                  // Description
+                  Text(
+                    activity.description,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: Colors.grey[800],
+                    ),
+                  ),
+
+                  // Metadata (if available)
+                  if (activity.metadata.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    _buildMetadata(context, activity),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

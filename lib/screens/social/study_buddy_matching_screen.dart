@@ -1,4 +1,4 @@
-// ignore_for_file: duplicate_import
+// ignore_for_file: duplicate_import, unused_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/gradient_theme_provider.dart';
@@ -11,6 +11,8 @@ import '../../widgets/ui/error_widget.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
+import '../profile/user_profile_screen.dart';
+import '../../navigation/app_router.dart';
 
 class StudyBuddyMatchingScreen extends StatefulWidget {
   const StudyBuddyMatchingScreen({super.key});
@@ -271,161 +273,179 @@ class _StudyBuddyMatchingScreenState extends State<StudyBuddyMatchingScreen> {
     );
   }
 
+  void _viewBuddyProfile(StudyBuddy buddy) {
+    Navigator.pushNamed(
+      context,
+      AppRouter.userProfileRoute,
+      arguments: {'userId': buddy.id},
+    );
+  }
+
   Widget _buildBuddyCard(StudyBuddy buddy) {
-    return Card(
-      margin: const EdgeInsets.only(bottom: 16),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                CircleAvatar(
-                  radius: 30,
-                  backgroundColor:
-                      _getCompatibilityColor(buddy.compatibilityScore),
-                  child: Text(
-                    buddy.name.isNotEmpty ? buddy.name[0].toUpperCase() : '?',
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: context.textPrimary,
+    return InkWell(
+      onTap: () => _viewBuddyProfile(buddy),
+      borderRadius: BorderRadius.circular(12),
+      child: Card(
+        margin: const EdgeInsets.only(bottom: 16),
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  CircleAvatar(
+                    radius: 30,
+                    backgroundColor:
+                        _getCompatibilityColor(buddy.compatibilityScore),
+                    child: Text(
+                      buddy.name.isNotEmpty ? buddy.name[0].toUpperCase() : '?',
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: context.textPrimary,
+                      ),
                     ),
                   ),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        buddy.name,
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                      ),
-                      Text(
-                        buddy.level,
-                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              color: context.textSecondary,
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          buddy.name,
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                        ),
+                        Text(
+                          buddy.level,
+                          style:
+                              Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                    color: context.textSecondary,
+                                  ),
+                        ),
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.star,
+                              size: 16,
+                              color: context.warningColor,
                             ),
+                            const SizedBox(width: 4),
+                            Text(
+                              buddy.rating.toStringAsFixed(1),
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: context.textSecondary,
+                                  ),
+                            ),
+                            const SizedBox(width: 16),
+                            Icon(
+                              Icons.people,
+                              size: 16,
+                              color: context.iconSecondary,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              '${buddy.studySessionsCompleted} sessions',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: context.textSecondary,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: _getCompatibilityColor(buddy.compatibilityScore),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Text(
+                      '${(buddy.compatibilityScore * 100).toInt()}% match',
+                      style: TextStyle(
+                        color: context.onPrimaryColor,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
                       ),
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.star,
-                            size: 16,
-                            color: context.warningColor,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              if (buddy.bio.isNotEmpty) ...[
+                Text(
+                  buddy.bio,
+                  style: Theme.of(context).textTheme.bodyMedium,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 12),
+              ],
+              Wrap(
+                spacing: 8,
+                runSpacing: 4,
+                children: buddy.subjects
+                    .map((subject) => Chip(
+                          label: Text(
+                            subject,
+                            style: const TextStyle(fontSize: 12),
                           ),
-                          const SizedBox(width: 4),
-                          Text(
-                            buddy.rating.toStringAsFixed(1),
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: context.textSecondary,
-                                    ),
-                          ),
-                          const SizedBox(width: 16),
-                          Icon(
-                            Icons.people,
-                            size: 16,
-                            color: context.iconSecondary,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${buddy.studySessionsCompleted} sessions',
-                            style:
-                                Theme.of(context).textTheme.bodySmall?.copyWith(
-                                      color: context.textSecondary,
-                                    ),
-                          ),
-                        ],
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          backgroundColor: Theme.of(context)
+                              .primaryColor
+                              .withValues(alpha: 0.1),
+                        ))
+                    .toList(),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(
+                    Icons.schedule,
+                    size: 16,
+                    color: context.iconSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Available: ${buddy.availability}',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: context.textSecondary,
+                        ),
+                  ),
+                  const Spacer(),
+                  Row(
+                    children: [
+                      TextButton.icon(
+                        onPressed: () => _sendMessage(buddy),
+                        icon: const Icon(Icons.message, size: 16),
+                        label: const Text('Message'),
+                      ),
+                      const SizedBox(width: 8),
+                      ElevatedButton.icon(
+                        onPressed: () => _requestStudySession(buddy),
+                        icon: const Icon(Icons.school, size: 16),
+                        label: const Text('Study Together'),
                       ),
                     ],
                   ),
-                ),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    color: _getCompatibilityColor(buddy.compatibilityScore),
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                  child: Text(
-                    '${(buddy.compatibilityScore * 100).toInt()}% match',
-                    style: TextStyle(
-                      color: context.onPrimaryColor,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            if (buddy.bio.isNotEmpty) ...[
-              Text(
-                buddy.bio,
-                style: Theme.of(context).textTheme.bodyMedium,
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
+                ],
               ),
-              const SizedBox(height: 12),
             ],
-            Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              children: buddy.subjects
-                  .map((subject) => Chip(
-                        label: Text(
-                          subject,
-                          style: const TextStyle(fontSize: 12),
-                        ),
-                        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        backgroundColor: Theme.of(context)
-                            .primaryColor
-                            .withValues(alpha: 0.1),
-                      ))
-                  .toList(),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Icon(
-                  Icons.schedule,
-                  size: 16,
-                  color: context.iconSecondary,
-                ),
-                const SizedBox(width: 4),
-                Text(
-                  'Available: ${buddy.availability}',
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: context.textSecondary,
-                      ),
-                ),
-                const Spacer(),
-                Row(
-                  children: [
-                    TextButton.icon(
-                      onPressed: () => _sendMessage(buddy),
-                      icon: const Icon(Icons.message, size: 16),
-                      label: const Text('Message'),
-                    ),
-                    const SizedBox(width: 8),
-                    ElevatedButton.icon(
-                      onPressed: () => _requestStudySession(buddy),
-                      icon: const Icon(Icons.school, size: 16),
-                      label: const Text('Study Together'),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ],
+          ),
         ),
       ),
     );
