@@ -48,6 +48,7 @@ import '../../models/mention.dart';
 import '../../services/mention_service.dart';
 import 'mention_notifications_screen.dart';
 import '../profile/user_profile_screen.dart';
+import '../../navigation/app_router.dart';
 // 🚀 PHASE 4.4: Read Receipts
 import '../../models/message_status.dart' as status_model;
 import '../../services/message_status_service.dart';
@@ -960,16 +961,19 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!isUser) ...[
-            CircleAvatar(
-              radius: 16,
-              backgroundColor: Theme.of(context).colorScheme.primary,
-              child: Text(
-                (message.senderName?.isNotEmpty ?? false)
-                    ? message.senderName![0].toUpperCase()
-                    : '?',
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontWeight: FontWeight.bold,
+            GestureDetector(
+              onTap: () => _viewSenderProfile(message.senderId),
+              child: CircleAvatar(
+                radius: 16,
+                backgroundColor: Theme.of(context).colorScheme.primary,
+                child: Text(
+                  (message.senderName?.isNotEmpty ?? false)
+                      ? message.senderName![0].toUpperCase()
+                      : '?',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
@@ -1048,14 +1052,17 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                           const SizedBox(height: 4),
                         ],
                         if (!isUser) ...[
-                          Text(
-                            message.senderName ?? 'Unknown',
-                            style:
-                                ResponsiveTypography.label2(context).copyWith(
-                              fontWeight: FontWeight.bold,
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .onSurfaceVariant,
+                          GestureDetector(
+                            onTap: () => _viewSenderProfile(message.senderId),
+                            child: Text(
+                              message.senderName ?? 'Unknown',
+                              style:
+                                  ResponsiveTypography.label2(context).copyWith(
+                                fontWeight: FontWeight.bold,
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .onSurfaceVariant,
+                              ),
                             ),
                           ),
                           const SizedBox(height: 4),
@@ -2096,6 +2103,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   // ============================================================================
   // 🚀 PHASE 2.4: MESSAGE OPTIONS & FORWARD
   // ============================================================================
+
+  /// Navigate to sender's profile
+  void _viewSenderProfile(String senderId) {
+    Navigator.pushNamed(
+      context,
+      AppRouter.userProfileRoute,
+      arguments: {'userId': senderId},
+    );
+  }
 
   /// Show message options menu (Copy, Forward, Delete, etc.)
   void _showMessageOptions(GroupMessage message) {
