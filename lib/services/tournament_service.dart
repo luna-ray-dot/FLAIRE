@@ -465,17 +465,25 @@ class TournamentService {
     required DateTime startDate,
   }) async {
     try {
-      // Get all users who have opted into tournament notifications
-      // For now, we'll just log it - in production, you'd query
-      // users who have tournament notifications enabled
-      // This could also notify users who follow the creator
-
-      // Example: Notify creator's friends/followers
       final user = _auth.currentUser;
       if (user == null) return;
 
-      // Could add logic to notify followers here
-      // For now, this serves as a placeholder that can be extended
+      // Get creator's followers/friends to notify them
+      final friendsSnapshot = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('friends')
+          .get();
+
+      for (final friendDoc in friendsSnapshot.docs) {
+        NotificationIntegration.tournamentCreated(
+          userId: friendDoc.id,
+          tournamentId: tournamentId,
+          tournamentName: tournamentName,
+          startTime: startDate,
+          participantCount: 0, // Just created, no participants yet
+        );
+      }
     } catch (e) {
       // Don't rethrow - notifications are non-critical
     }
