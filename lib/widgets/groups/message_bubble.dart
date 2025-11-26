@@ -14,6 +14,8 @@ import 'voice_message_player.dart';
 import 'read_receipt_indicator.dart';
 import 'full_screen_media_viewer.dart';
 import 'message_interaction_overlay.dart';
+import 'reply_preview_widget.dart';
+import 'swipe_to_reply_widget.dart';
 
 class MessageBubble extends StatefulWidget {
   final GroupMessage message;
@@ -234,230 +236,223 @@ class _MessageBubbleState extends State<MessageBubble>
     final theme = context.watch<GradientThemeProvider>();
     final size = MediaQuery.of(context).size;
 
-    return GestureDetector(
-      onLongPress: _showInteractionOverlay,
-      child: Padding(
-        key: _bubbleKey,
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Column(
-          crossAxisAlignment: widget.isCurrentUser
-              ? CrossAxisAlignment.end
-              : CrossAxisAlignment.start,
-          children: [
-            // Sender name (if not current user)
-            if (!widget.isCurrentUser && widget.sender != null)
-              Padding(
-                padding: const EdgeInsets.only(left: 12, bottom: 4),
-                child: Text(
-                  widget.sender!.displayNameOrNickname,
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: Colors.white.withOpacity(0.7),
-                    fontWeight: FontWeight.w500,
-                  ),
-                ),
-              ),
-
-            // Message bubble with glassmorphic effect
-            Row(
-              mainAxisAlignment: widget.isCurrentUser
-                  ? MainAxisAlignment.end
-                  : MainAxisAlignment.start,
-              children: [
-                // Avatar (for other users)
-                if (!widget.isCurrentUser && widget.sender != null)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: CircleAvatar(
-                      radius: 16,
-                      backgroundImage: widget.sender!.avatar != null
-                          ? CachedNetworkImageProvider(widget.sender!.avatar!)
-                          : null,
-                      child: widget.sender!.avatar == null
-                          ? Text(
-                              widget.sender!.displayNameOrNickname[0]
-                                  .toUpperCase(),
-                              style: const TextStyle(fontSize: 14),
-                            )
-                          : null,
+    return SwipeToReplyWrapper(
+      onSwipeToReply: () {
+        widget.onReply?.call();
+      },
+      enabled: widget.onReply != null,
+      child: GestureDetector(
+        onLongPress: _showInteractionOverlay,
+        child: Padding(
+          key: _bubbleKey,
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: Column(
+            crossAxisAlignment: widget.isCurrentUser
+                ? CrossAxisAlignment.end
+                : CrossAxisAlignment.start,
+            children: [
+              // Sender name (if not current user)
+              if (!widget.isCurrentUser && widget.sender != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 12, bottom: 4),
+                  child: Text(
+                    widget.sender!.displayNameOrNickname,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.white.withOpacity(0.7),
+                      fontWeight: FontWeight.w500,
                     ),
                   ),
+                ),
 
-                // Message content container
-                Flexible(
-                  child: Container(
-                    constraints: BoxConstraints(maxWidth: size.width * 0.7),
-                    child: Stack(
-                      children: [
-                        // Glassmorphic container
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: BackdropFilter(
-                            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 12,
-                              ),
-                              decoration: BoxDecoration(
-                                gradient: LinearGradient(
-                                  begin: Alignment.topLeft,
-                                  end: Alignment.bottomRight,
-                                  colors: widget.isCurrentUser
-                                      ? [
-                                          theme.currentGradient.colors.first
-                                              .withOpacity(0.3),
-                                          theme.currentGradient.colors.last
-                                              .withOpacity(0.2),
-                                        ]
-                                      : [
-                                          Colors.white.withOpacity(0.15),
-                                          Colors.white.withOpacity(0.05),
-                                        ],
+              // Message bubble with glassmorphic effect
+              Row(
+                mainAxisAlignment: widget.isCurrentUser
+                    ? MainAxisAlignment.end
+                    : MainAxisAlignment.start,
+                children: [
+                  // Avatar (for other users)
+                  if (!widget.isCurrentUser && widget.sender != null)
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: CircleAvatar(
+                        radius: 16,
+                        backgroundImage: widget.sender!.avatar != null
+                            ? CachedNetworkImageProvider(widget.sender!.avatar!)
+                            : null,
+                        child: widget.sender!.avatar == null
+                            ? Text(
+                                widget.sender!.displayNameOrNickname[0]
+                                    .toUpperCase(),
+                                style: const TextStyle(fontSize: 14),
+                              )
+                            : null,
+                      ),
+                    ),
+
+                  // Message content container
+                  Flexible(
+                    child: Container(
+                      constraints: BoxConstraints(maxWidth: size.width * 0.7),
+                      child: Stack(
+                        children: [
+                          // Glassmorphic container
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(20),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                  vertical: 12,
                                 ),
-                                borderRadius: BorderRadius.circular(20),
-                                border: Border.all(
-                                  color: Colors.white.withOpacity(0.2),
-                                  width: 1,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: widget.isCurrentUser
+                                        ? [
+                                            theme.currentGradient.colors.first
+                                                .withOpacity(0.3),
+                                            theme.currentGradient.colors.last
+                                                .withOpacity(0.2),
+                                          ]
+                                        : [
+                                            Colors.white.withOpacity(0.15),
+                                            Colors.white.withOpacity(0.05),
+                                          ],
+                                  ),
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(
+                                    color: Colors.white.withOpacity(0.2),
+                                    width: 1,
+                                  ),
                                 ),
-                              ),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  // Reply indicator (if replying to another message)
-                                  if (widget.message.replyToMessageId != null)
-                                    _buildReplyIndicator(),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    // Reply indicator (if replying to another message)
+                                    if (widget.message.replyToMessageId != null)
+                                      _buildReplyIndicator(),
 
-                                  // Message content based on type
-                                  _buildMessageContent(),
+                                    // Message content based on type
+                                    _buildMessageContent(),
 
-                                  const SizedBox(height: 4),
+                                    const SizedBox(height: 4),
 
-                                  // Timestamp and status
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      if (widget.message.isEdited)
-                                        Padding(
-                                          padding:
-                                              const EdgeInsets.only(right: 4),
-                                          child: Text(
-                                            'edited',
-                                            style: TextStyle(
-                                              fontSize: 10,
-                                              color:
-                                                  Colors.white.withOpacity(0.5),
-                                              fontStyle: FontStyle.italic,
+                                    // Timestamp and status
+                                    Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        if (widget.message.isEdited)
+                                          Padding(
+                                            padding:
+                                                const EdgeInsets.only(right: 4),
+                                            child: Text(
+                                              'edited',
+                                              style: TextStyle(
+                                                fontSize: 10,
+                                                color: Colors.white
+                                                    .withOpacity(0.5),
+                                                fontStyle: FontStyle.italic,
+                                              ),
                                             ),
                                           ),
+                                        Text(
+                                          DateFormat('HH:mm')
+                                              .format(widget.message.timestamp),
+                                          style: TextStyle(
+                                            fontSize: 10,
+                                            color:
+                                                Colors.white.withOpacity(0.6),
+                                          ),
                                         ),
-                                      Text(
-                                        DateFormat('HH:mm')
-                                            .format(widget.message.timestamp),
-                                        style: TextStyle(
-                                          fontSize: 10,
-                                          color: Colors.white.withOpacity(0.6),
-                                        ),
-                                      ),
-                                      if (widget.isCurrentUser) ...[
-                                        const SizedBox(width: 4),
-                                        ReadReceiptIndicator(
-                                          status: widget
-                                              .message.effectiveDeliveryStatus,
-                                          readCount:
-                                              widget.message.readBy.length,
-                                          deliveredCount:
-                                              widget.message.deliveredTo.length,
-                                          size: 14,
-                                        ),
+                                        if (widget.isCurrentUser) ...[
+                                          const SizedBox(width: 4),
+                                          ReadReceiptIndicator(
+                                            status: widget.message
+                                                .effectiveDeliveryStatus,
+                                            readCount:
+                                                widget.message.readBy.length,
+                                            deliveredCount: widget
+                                                .message.deliveredTo.length,
+                                            size: 14,
+                                          ),
+                                        ],
                                       ],
-                                    ],
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-
-                        // Priority indicator (if important or urgent)
-                        if (widget.message.priority ==
-                                MessagePriority.important ||
-                            widget.message.priority == MessagePriority.urgent)
-                          Positioned(
-                            top: 0,
-                            left: 0,
-                            child: Container(
-                              padding: const EdgeInsets.all(4),
-                              decoration: BoxDecoration(
-                                color: widget.message.priority ==
-                                        MessagePriority.urgent
-                                    ? Colors.red
-                                    : Colors.orange,
-                                borderRadius: const BorderRadius.only(
-                                  topLeft: Radius.circular(20),
-                                  bottomRight: Radius.circular(12),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              child: Icon(
-                                Icons.priority_high,
-                                size: 12,
-                                color: Colors.white,
-                              ),
                             ),
                           ),
-                      ],
+
+                          // Priority indicator (if important or urgent)
+                          if (widget.message.priority ==
+                                  MessagePriority.important ||
+                              widget.message.priority == MessagePriority.urgent)
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              child: Container(
+                                padding: const EdgeInsets.all(4),
+                                decoration: BoxDecoration(
+                                  color: widget.message.priority ==
+                                          MessagePriority.urgent
+                                      ? Colors.red
+                                      : Colors.orange,
+                                  borderRadius: const BorderRadius.only(
+                                    topLeft: Radius.circular(20),
+                                    bottomRight: Radius.circular(12),
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.priority_high,
+                                  size: 12,
+                                  color: Colors.white,
+                                ),
+                              ),
+                            ),
+                        ],
+                      ),
                     ),
                   ),
-                ),
-              ],
-            ),
-
-            // Reactions display
-            if (widget.message.reactions.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.only(top: 4),
-                child: _buildReactions(),
+                ],
               ),
 
-            // Quick actions (when long-pressed)
-            if (_showActions)
-              ScaleTransition(
-                scale: _actionsAnimation,
-                child: Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: _buildQuickActions(),
+              // Reactions display
+              if (widget.message.reactions.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: _buildReactions(),
                 ),
-              ),
-          ],
+
+              // Quick actions (when long-pressed)
+              if (_showActions)
+                ScaleTransition(
+                  scale: _actionsAnimation,
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: _buildQuickActions(),
+                  ),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildReplyIndicator() {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
-        borderRadius: BorderRadius.circular(8),
-        border: Border(
-          left: BorderSide(
-            color: Colors.white.withOpacity(0.5),
-            width: 3,
-          ),
-        ),
-      ),
-      child: Text(
-        'Replying to message...', // In production, fetch and display the original message
-        style: TextStyle(
-          fontSize: 12,
-          color: Colors.white.withOpacity(0.7),
-          fontStyle: FontStyle.italic,
-        ),
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
-      ),
+    return ReplyPreviewWidget(
+      replyToMessage: widget.message.replyToMessage,
+      replyToMessageId: widget.message.replyToMessageId,
+      isInBubble: true,
+      accentColor:
+          widget.isCurrentUser ? Colors.blue.shade300 : Colors.purple.shade300,
+      onTap: () {
+        // TODO: Scroll to original message
+      },
     );
   }
 
