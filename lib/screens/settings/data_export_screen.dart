@@ -13,6 +13,7 @@ import '../../config/responsive_typography.dart';
 import '../../utils/logger.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../services/data_export_integration_service.dart';
 
 class DataExportScreen extends StatefulWidget {
   const DataExportScreen({super.key});
@@ -22,6 +23,8 @@ class DataExportScreen extends StatefulWidget {
 }
 
 class _DataExportScreenState extends State<DataExportScreen> {
+  final DataExportIntegrationService _dataExportService =
+      DataExportIntegrationService();
   bool _isExporting = false;
   String _exportFormat = 'JSON';
   bool _includeStudyData = true;

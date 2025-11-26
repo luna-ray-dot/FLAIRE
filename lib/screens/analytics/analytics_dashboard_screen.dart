@@ -6,6 +6,7 @@ import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/usage_analytics.dart';
 import '../../services/analytics_service.dart';
+import '../../services/analytics_dashboard_integration_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/logger.dart';
 import 'widgets/overview_cards.dart';
@@ -25,6 +26,8 @@ class AnalyticsDashboardScreen extends StatefulWidget {
 class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
     with SingleTickerProviderStateMixin {
   final AnalyticsService _analyticsService = AnalyticsService();
+  final AnalyticsDashboardIntegrationService _dashboardIntegrationService =
+      AnalyticsDashboardIntegrationService();
   late TabController _tabController;
 
   AnalyticsPeriod _selectedPeriod = AnalyticsPeriod.month;

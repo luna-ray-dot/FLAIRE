@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../services/ceat/ceat_engine_service.dart';
+import '../../services/ceat/ceat_analytics_service.dart';
 import '../../models/ceat/pedagogy_style.dart';
 import '../../widgets/ceat/emotional_state_widget.dart';
 import '../../widgets/ceat/cognitive_load_gauge.dart';
@@ -28,6 +29,7 @@ class CEATDashboardScreen extends StatefulWidget {
 class _CEATDashboardScreenState extends State<CEATDashboardScreen>
     with SingleTickerProviderStateMixin {
   final CEATEngineService _ceatEngine = CEATEngineService();
+  final CEATAnalyticsService _ceatAnalytics = CEATAnalyticsService();
   late TabController _tabController;
 
   String? _userId;
