@@ -4,6 +4,7 @@ import '../../services/tournament_service.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../navigation/app_router.dart';
 
 class TournamentBracketScreen extends StatefulWidget {
   const TournamentBracketScreen({
@@ -341,6 +342,14 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
     );
   }
 
+  void _viewPlayerProfile(String userId) {
+    Navigator.pushNamed(
+      context,
+      AppRouter.userProfileRoute,
+      arguments: {'userId': userId},
+    );
+  }
+
   Widget _buildPlayerRow(
       TournamentParticipant? player, int? score, bool isWinner) {
     if (player == null) {
@@ -372,70 +381,75 @@ class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
       );
     }
 
-    return Container(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(
-        children: [
-          Container(
-            width: 32,
-            height: 32,
-            decoration: BoxDecoration(
-              color: isWinner ? Colors.green : Colors.deepPurple,
-              borderRadius: BorderRadius.circular(16),
-            ),
-            child: Center(
-              child: Text(
-                player.username.substring(0, 1).toUpperCase(),
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+    return InkWell(
+      onTap: () => _viewPlayerProfile(player.userId),
+      borderRadius: BorderRadius.circular(8),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: Row(
+          children: [
+            Container(
+              width: 32,
+              height: 32,
+              decoration: BoxDecoration(
+                color: isWinner ? Colors.green : Colors.deepPurple,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Center(
+                child: Text(
+                  player.username.substring(0, 1).toUpperCase(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  player.username,
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: isWinner ? FontWeight.bold : FontWeight.normal,
-                    color: isWinner ? Colors.green : Colors.black,
+            const SizedBox(width: 8),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    player.username,
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight:
+                          isWinner ? FontWeight.bold : FontWeight.normal,
+                      color: isWinner ? Colors.green : Colors.black,
+                    ),
                   ),
+                  Text(
+                    'Level ${player.level}',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (score != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isWinner
+                      ? Colors.green.withValues(alpha: 0.1)
+                      : Colors.grey.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
                 ),
-                Text(
-                  'Level ${player.level}',
+                child: Text(
+                  score.toString(),
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.grey[600],
+                    fontWeight: FontWeight.bold,
+                    color: isWinner ? Colors.green : Colors.grey[600],
                   ),
                 ),
-              ],
-            ),
-          ),
-          if (score != null)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: isWinner
-                    ? Colors.green.withValues(alpha: 0.1)
-                    : Colors.grey.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
               ),
-              child: Text(
-                score.toString(),
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: isWinner ? Colors.green : Colors.grey[600],
-                ),
-              ),
-            ),
-        ],
+          ],
+        ),
       ),
     );
   }
