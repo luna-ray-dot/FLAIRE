@@ -2,8 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/gradient_theme_provider.dart';
-import '../../screens/journal/journal_list_screen.dart';
-import '../../screens/journal/journal_editor_screen.dart';
+import '../../navigation/app_router.dart';
 
 /// Floating glassmorphic journal button that appears on every screen
 /// Students can quickly access their study diary/journal
@@ -62,20 +61,14 @@ class _FloatingJournalButtonState extends State<FloatingJournalButton>
     setState(() => _isExpanded = false);
     _controller.reverse();
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const JournalListScreen()),
-    );
+    Navigator.pushNamed(context, AppRouter.journalListRoute);
   }
 
   void _createNewEntry() {
     setState(() => _isExpanded = false);
     _controller.reverse();
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(builder: (context) => const JournalEditorScreen()),
-    );
+    Navigator.pushNamed(context, AppRouter.journalEditorRoute);
   }
 
   @override

@@ -126,6 +126,24 @@ import '../screens/podcast/podcast_player_screen.dart';
 import '../screens/podcast/podcast_library_screen.dart';
 import '../screens/podcast/enhanced_podcast_generator_screen.dart';
 import '../screens/podcast/enhanced_podcast_player_screen.dart';
+import '../screens/podcast/podcast_analytics_screen.dart';
+import '../screens/journal/journal_list_screen.dart';
+import '../screens/journal/journal_editor_screen.dart';
+import '../screens/practice/practice_home_screen.dart';
+import '../screens/practice/practice_history_screen.dart';
+import '../screens/practice/practice_stats_screen.dart';
+import '../screens/marketplace/item_detail_screen.dart';
+import '../screens/marketplace/my_earnings_screen.dart';
+import '../screens/marketplace/publish_note_screen.dart';
+import '../screens/ai_coach/ai_coach_hub_screen.dart';
+import '../screens/ai_tutor/image_analysis_screen.dart';
+import '../screens/ai_tutor/problem_solving_screen.dart';
+import '../screens/tournament/tournament_home_screen.dart';
+import '../screens/tournament/create_tournament_screen.dart';
+import '../screens/settings/sound_settings_screen.dart';
+import '../screens/settings/visual_content_preferences_screen.dart';
+import '../models/journal_entry.dart';
+import '../models/marketplace/marketplace_item.dart';
 
 /// Main app router for navigation management
 class AppRouter {
@@ -294,6 +312,35 @@ class AppRouter {
   static const String enhancedPodcastGeneratorRoute =
       '/podcast/enhanced-generator';
   static const String enhancedPodcastPlayerRoute = '/podcast/enhanced-player';
+  static const String podcastAnalyticsRoute = '/podcast/analytics';
+
+  // 📓 Journal Routes
+  static const String journalListRoute = '/journal';
+  static const String journalEditorRoute = '/journal/editor';
+
+  // 🏋️ Practice Routes
+  static const String practiceHomeRoute = '/practice/home';
+  static const String practiceHistoryRoute = '/practice/history';
+  static const String practiceStatsRoute = '/practice/stats';
+
+  // 🛒 Marketplace Additional Routes
+  static const String marketplaceItemDetailRoute = '/marketplace/item';
+  static const String marketplaceEarningsRoute = '/marketplace/earnings';
+  static const String marketplacePublishNoteRoute = '/marketplace/publish-note';
+
+  // 🤖 AI Coach & Tutor Routes
+  static const String aiCoachHubRoute = '/ai-coach/hub';
+  static const String imageAnalysisRoute = '/ai-tutor/image-analysis';
+  static const String problemSolvingRoute = '/ai-tutor/problem-solving';
+
+  // 🏆 Tournament Routes
+  static const String tournamentHomeRoute = '/tournament/home';
+  static const String createTournamentRoute = '/tournament/create';
+
+  // ⚙️ Additional Settings Routes
+  static const String soundSettingsRoute = '/settings/sound';
+  static const String visualContentPreferencesRoute =
+      '/settings/visual-content';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -1213,6 +1260,125 @@ class AppRouter {
         final podcast = settings.arguments as Podcast;
         return MaterialPageRoute(
           builder: (_) => EnhancedPodcastPlayerScreen(podcast: podcast),
+          settings: settings,
+        );
+
+      // 🎙️ Podcast Analytics
+      case podcastAnalyticsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PodcastAnalyticsScreen(),
+          settings: settings,
+        );
+
+      // 📓 Journal Routes
+      case journalListRoute:
+        return MaterialPageRoute(
+          builder: (_) => const JournalListScreen(),
+          settings: settings,
+        );
+
+      case journalEditorRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final entry = args?['entry'] as JournalEntry?;
+        return MaterialPageRoute(
+          builder: (_) => JournalEditorScreen(entry: entry),
+          settings: settings,
+        );
+
+      // 🏋️ Practice Routes
+      case practiceHomeRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PracticeHomeScreen(),
+          settings: settings,
+        );
+
+      case practiceHistoryRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PracticeHistoryScreen(),
+          settings: settings,
+        );
+
+      case practiceStatsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PracticeStatsScreen(),
+          settings: settings,
+        );
+
+      // 🛒 Marketplace Additional Routes
+      case marketplaceItemDetailRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final item = args?['item'] as MarketplaceItem?;
+        final userId = args?['userId'] as String? ?? '';
+        if (item != null) {
+          return MaterialPageRoute(
+            builder: (_) => ItemDetailScreen(
+              item: item,
+              userId: userId,
+            ),
+            settings: settings,
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => const NotFoundScreen(),
+          settings: settings,
+        );
+
+      case marketplaceEarningsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const MyEarningsScreen(),
+          settings: settings,
+        );
+
+      case marketplacePublishNoteRoute:
+        return MaterialPageRoute(
+          builder: (_) => const PublishNoteScreen(),
+          settings: settings,
+        );
+
+      // 🤖 AI Coach & Tutor Routes
+      case aiCoachHubRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AICoachHubScreen(),
+          settings: settings,
+        );
+
+      case imageAnalysisRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ImageAnalysisScreen(),
+          settings: settings,
+        );
+
+      case problemSolvingRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ProblemSolvingScreen(),
+          settings: settings,
+        );
+
+      // 🏆 Tournament Routes
+      case tournamentHomeRoute:
+        return MaterialPageRoute(
+          builder: (_) => const TournamentHomeScreen(),
+          settings: settings,
+        );
+
+      case createTournamentRoute:
+        return MaterialPageRoute(
+          builder: (_) => const CreateTournamentScreen(),
+          settings: settings,
+        );
+
+      // ⚙️ Additional Settings Routes
+      case soundSettingsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const SoundSettingsScreen(),
+          settings: settings,
+        );
+
+      case visualContentPreferencesRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final userId = args?['userId'] as String? ?? '';
+        return MaterialPageRoute(
+          builder: (_) => VisualContentPreferencesScreen(userId: userId),
           settings: settings,
         );
 
