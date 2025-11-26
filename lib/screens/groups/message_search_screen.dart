@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../models/group_message.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../services/group_chat_service.dart';
+import '../../navigation/app_router.dart';
 
 /// Message Search Screen - WhatsApp Parity Feature
 /// Allows users to search through group chat messages with full-text search
@@ -389,12 +390,21 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text(
-                        message.senderName ?? 'Unknown',
-                        style: TextStyle(
-                          color: theme.currentGradient.colors.first,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 13,
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pushNamed(
+                            context,
+                            AppRouter.userProfileRoute,
+                            arguments: {'userId': message.senderId},
+                          );
+                        },
+                        child: Text(
+                          message.senderName ?? 'Unknown',
+                          style: TextStyle(
+                            color: theme.currentGradient.colors.first,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 13,
+                          ),
                         ),
                       ),
                       Text(

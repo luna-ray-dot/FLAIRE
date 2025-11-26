@@ -6,6 +6,7 @@ import '../../models/group_message.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../services/group_chat_service.dart';
+import '../../navigation/app_router.dart';
 
 /// Starred Messages Screen - WhatsApp Parity Feature
 /// Displays all messages the user has starred/bookmarked for quick access.
@@ -408,18 +409,27 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                     color: Colors.white24,
                     height: 24,
                   ),
-                  // Sender info
+                  // Sender info - tappable to view profile
                   Row(
                     children: [
-                      CircleAvatar(
-                        radius: 18,
-                        backgroundColor:
-                            theme.currentGradient.colors.first.withValues(alpha: 0.3),
-                        child: Text(
-                          (message.senderName ?? 'U')[0].toUpperCase(),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
+                      GestureDetector(
+                        onTap: () {
+                          Navigator.pushNamed(
+                            context,
+                            AppRouter.userProfileRoute,
+                            arguments: {'userId': message.senderId},
+                          );
+                        },
+                        child: CircleAvatar(
+                          radius: 18,
+                          backgroundColor: theme.currentGradient.colors.first
+                              .withValues(alpha: 0.3),
+                          child: Text(
+                            (message.senderName ?? 'U')[0].toUpperCase(),
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       ),
@@ -428,12 +438,21 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Text(
-                              message.senderName ?? 'Unknown',
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 14,
+                            GestureDetector(
+                              onTap: () {
+                                Navigator.pushNamed(
+                                  context,
+                                  AppRouter.userProfileRoute,
+                                  arguments: {'userId': message.senderId},
+                                );
+                              },
+                              child: Text(
+                                message.senderName ?? 'Unknown',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 14,
+                                ),
                               ),
                             ),
                             Text(
