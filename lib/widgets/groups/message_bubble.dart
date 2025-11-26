@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'dart:ui';
 import '../../models/groups/group_message.dart';
@@ -12,6 +13,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'voice_message_player.dart';
 import 'read_receipt_indicator.dart';
 import 'full_screen_media_viewer.dart';
+import 'message_interaction_overlay.dart';
 
 class MessageBubble extends StatefulWidget {
   final GroupMessage message;
@@ -42,6 +44,8 @@ class _MessageBubbleState extends State<MessageBubble>
   bool _showActions = false;
   late AnimationController _actionsController;
   late Animation<double> _actionsAnimation;
+  final GlobalKey _bubbleKey = GlobalKey();
+  OverlayEntry? _overlayEntry;
 
   @override
   void initState() {
@@ -73,6 +77,143 @@ class _MessageBubbleState extends State<MessageBubble>
     });
   }
 
+  void _showInteractionOverlay() {
+    HapticFeedback.mediumImpact();
+
+    // Get the position of the message bubble
+    final RenderBox? renderBox =
+        _bubbleKey.currentContext?.findRenderObject() as RenderBox?;
+    if (renderBox == null) return;
+
+    final position = renderBox.localToGlobal(Offset.zero);
+    final size = renderBox.size;
+
+    // Check if message can be edited (within 15 min window)
+    final canEdit = widget.isCurrentUser &&
+        DateTime.now().difference(widget.message.timestamp).inMinutes < 15;
+
+    // Check if user already reacted
+    final authProvider = context.read<AuthProvider>();
+    final currentUserId = authProvider.user?.id ?? '';
+    String? currentReaction;
+    for (final reaction in widget.message.reactions) {
+      if (reaction.userIds.contains(currentUserId)) {
+        currentReaction = reaction.emoji;
+        break;
+      }
+    }
+
+    _overlayEntry = OverlayEntry(
+      builder: (overlayContext) => MessageInteractionOverlay(
+        anchorPosition: position,
+        anchorSize: size,
+        isCurrentUser: widget.isCurrentUser,
+        canEdit: canEdit,
+        canDelete: widget.isCurrentUser,
+        isStarred: false, // Starred is per-user, stored separately
+        currentUserReaction: currentReaction,
+        onReactionSelected: _reactToMessage,
+        onReply: widget.onReply,
+        onForward: widget.onForward,
+        onCopy: () {
+          Clipboard.setData(ClipboardData(text: widget.message.content));
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Message copied')),
+          );
+        },
+        onEdit: canEdit ? widget.onEdit : null,
+        onDelete: widget.isCurrentUser ? widget.onDelete : null,
+        onStar: () => _handleStarMessage(),
+        onInfo: () => _showMessageInfo(),
+        onDismiss: _dismissOverlay,
+        onShowFullEmojiPicker: _showEmojiPicker,
+      ),
+    );
+
+    Overlay.of(context).insert(_overlayEntry!);
+  }
+
+  void _dismissOverlay() {
+    _overlayEntry?.remove();
+    _overlayEntry = null;
+  }
+
+  void _handleStarMessage() async {
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+    if (userId == null) return;
+
+    // For now, just show a snackbar - starred messages are per-user in a separate collection
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Message starred')),
+    );
+  }
+
+  void _showMessageInfo() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (context) => Container(
+        decoration: BoxDecoration(
+          color: Colors.grey.shade900,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Message Info',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 16),
+            _buildInfoRow(
+              'Sent',
+              DateFormat('MMM d, y • h:mm a').format(widget.message.timestamp),
+            ),
+            if (widget.message.isEdited)
+              _buildInfoRow(
+                'Edited',
+                widget.message.editedAt != null
+                    ? DateFormat('MMM d, y • h:mm a')
+                        .format(widget.message.editedAt!)
+                    : 'Yes',
+              ),
+            _buildInfoRow(
+              'Status',
+              widget.message.deliveryStatus.name.toUpperCase(),
+            ),
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildInfoRow(String label, String value) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          Text(
+            label,
+            style: TextStyle(color: Colors.grey.shade400),
+          ),
+          Text(
+            value,
+            style: const TextStyle(color: Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _reactToMessage(String emoji) async {
     final authProvider = context.read<AuthProvider>();
     final groupProvider = context.read<AdvancedGroupProvider>();
@@ -94,8 +235,9 @@ class _MessageBubbleState extends State<MessageBubble>
     final size = MediaQuery.of(context).size;
 
     return GestureDetector(
-      onLongPress: _toggleActions,
+      onLongPress: _showInteractionOverlay,
       child: Padding(
+        key: _bubbleKey,
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Column(
           crossAxisAlignment: widget.isCurrentUser
