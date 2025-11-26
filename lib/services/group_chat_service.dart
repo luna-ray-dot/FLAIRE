@@ -6,6 +6,7 @@ import 'package:firebase_storage/firebase_storage.dart';
 import '../models/group.dart';
 import '../models/group_message.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 class GroupChatService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -183,6 +184,14 @@ class GroupChatService {
           .doc(groupId)
           .collection('messages')
           .add(message.toFirestore());
+
+      // Notify other group members (fire and forget - non-blocking)
+      _notifyGroupMembers(
+        groupId: groupId,
+        senderId: senderId,
+        content: content,
+        messageType: type,
+      );
 
       Logger.info('Message sent to group $groupId');
     } catch (e) {
@@ -1823,5 +1832,82 @@ class GroupChatService {
         'deliveryStatus': data['deliveryStatus'] ?? 'sent',
       };
     });
+  }
+
+  // ============================================================================
+  // NOTIFICATION HELPERS
+  // ============================================================================
+
+  /// Notify group members about a new message (fire and forget)
+  void _notifyGroupMembers({
+    required String groupId,
+    required String senderId,
+    required String content,
+    required MessageType messageType,
+  }) async {
+    try {
+      // Get group info
+      final groupDoc = await _firestore.collection('groups').doc(groupId).get();
+      if (!groupDoc.exists) return;
+
+      final groupData = groupDoc.data();
+      final members = List<String>.from(groupData?['members'] ?? []);
+      final groupName = groupData?['name'] ?? 'Group';
+
+      // Get sender name
+      final senderDoc =
+          await _firestore.collection('users').doc(senderId).get();
+      final senderName = senderDoc.data()?['displayName'] ?? 'Someone';
+
+      // Truncate content for notification preview
+      final preview =
+          content.length > 50 ? '${content.substring(0, 50)}...' : content;
+
+      // Determine message preview based on type
+      String messagePreview;
+      switch (messageType) {
+        case MessageType.image:
+          messagePreview = '📷 Sent an image';
+          break;
+        case MessageType.file:
+          messagePreview = '📎 Sent a file';
+          break;
+        case MessageType.voice:
+          messagePreview = '🎤 Sent a voice message';
+          break;
+        case MessageType.video:
+          messagePreview = '🎬 Sent a video';
+          break;
+        case MessageType.flashcard:
+          messagePreview = '� Shared a flashcard';
+          break;
+        case MessageType.system:
+          return; // Don't notify for system messages
+        case MessageType.text:
+          messagePreview = preview;
+      }
+
+      // Generate a message ID for notification tracking
+      final messageId = '${groupId}_${DateTime.now().millisecondsSinceEpoch}';
+
+      // Notify all members except sender
+      for (final memberId in members) {
+        if (memberId != senderId) {
+          await NotificationIntegration.groupMessage(
+            userId: memberId,
+            groupId: groupId,
+            groupName: groupName,
+            senderName: senderName,
+            messageContent: messagePreview,
+            messageId: messageId,
+          );
+        }
+      }
+
+      Logger.info('Group message notifications sent for group $groupId');
+    } catch (e) {
+      Logger.error('Error sending group message notifications: $e');
+      // Don't rethrow - notifications are non-critical
+    }
   }
 }
