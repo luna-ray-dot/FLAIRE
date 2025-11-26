@@ -26,6 +26,8 @@ class FullScreenMediaViewer extends StatefulWidget {
   final int initialIndex;
   final VoidCallback? onDelete;
   final Function(MediaItem)? onForward;
+  final Function(MediaItem)? onStar;
+  final Set<String>? starredMediaIds;
 
   const FullScreenMediaViewer({
     super.key,
@@ -33,6 +35,8 @@ class FullScreenMediaViewer extends StatefulWidget {
     this.initialIndex = 0,
     this.onDelete,
     this.onForward,
+    this.onStar,
+    this.starredMediaIds,
   });
 
   @override
@@ -48,12 +52,14 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
   bool _showUI = true;
   bool _isDownloading = false;
   Timer? _hideUITimer;
+  late Set<String> _localStarredIds;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex;
     _pageController = PageController(initialPage: _currentIndex);
+    _localStarredIds = Set<String>.from(widget.starredMediaIds ?? {});
 
     _uiAnimationController = AnimationController(
       vsync: this,
@@ -380,9 +386,15 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
                       onTap: _downloadMedia,
                     ),
                     _buildActionButton(
-                      icon: Icons.star_outline,
-                      label: 'Star',
+                      icon: _isMediaStarred(_currentMedia.id)
+                          ? Icons.star
+                          : Icons.star_outline,
+                      label:
+                          _isMediaStarred(_currentMedia.id) ? 'Unstar' : 'Star',
                       onTap: _starMedia,
+                      color: _isMediaStarred(_currentMedia.id)
+                          ? Colors.amber
+                          : null,
                     ),
                     if (widget.onDelete != null)
                       _buildActionButton(
@@ -545,8 +557,32 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
   }
 
   void _starMedia() {
-    // TODO: Implement star/favorite functionality
-    _showSnackBar('Media starred');
+    final currentMedia = widget.mediaItems[_currentIndex];
+    final isCurrentlyStarred = _localStarredIds.contains(currentMedia.id);
+
+    // Toggle local state for immediate UI feedback
+    setState(() {
+      if (isCurrentlyStarred) {
+        _localStarredIds.remove(currentMedia.id);
+      } else {
+        _localStarredIds.add(currentMedia.id);
+      }
+    });
+
+    // Haptic feedback
+    HapticFeedback.lightImpact();
+
+    // Call the callback to persist to backend
+    widget.onStar?.call(currentMedia);
+
+    // Show snackbar
+    _showSnackBar(
+      isCurrentlyStarred ? 'Removed from starred' : 'Added to starred ⭐',
+    );
+  }
+
+  bool _isMediaStarred(String mediaId) {
+    return _localStarredIds.contains(mediaId);
   }
 
   void _deleteMedia() {
@@ -675,6 +711,8 @@ void openMediaViewer({
   int initialIndex = 0,
   VoidCallback? onDelete,
   Function(MediaItem)? onForward,
+  Function(MediaItem)? onStar,
+  Set<String>? starredMediaIds,
 }) {
   Navigator.of(context).push(
     PageRouteBuilder(
@@ -687,6 +725,8 @@ void openMediaViewer({
             initialIndex: initialIndex,
             onDelete: onDelete,
             onForward: onForward,
+            onStar: onStar,
+            starredMediaIds: starredMediaIds,
           ),
         );
       },

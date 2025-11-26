@@ -25,6 +25,7 @@ class MessageBubble extends StatefulWidget {
   final VoidCallback? onEdit;
   final VoidCallback? onDelete;
   final VoidCallback? onForward;
+  final Function(String messageId)? onScrollToMessage;
 
   const MessageBubble({
     super.key,
@@ -35,6 +36,7 @@ class MessageBubble extends StatefulWidget {
     this.onEdit,
     this.onDelete,
     this.onForward,
+    this.onScrollToMessage,
   });
 
   @override
@@ -451,7 +453,12 @@ class _MessageBubbleState extends State<MessageBubble>
       accentColor:
           widget.isCurrentUser ? Colors.blue.shade300 : Colors.purple.shade300,
       onTap: () {
-        // TODO: Scroll to original message
+        // Scroll to original message
+        final replyToId = widget.message.replyToMessageId;
+        if (replyToId != null && widget.onScrollToMessage != null) {
+          HapticFeedback.lightImpact();
+          widget.onScrollToMessage!(replyToId);
+        }
       },
     );
   }

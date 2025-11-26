@@ -116,8 +116,8 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    theme.currentGradient.colors.first.withOpacity(0.3),
-                    theme.currentGradient.colors.last.withOpacity(0.2),
+                    theme.currentGradient.colors.first.withValues(alpha: 0.3),
+                    theme.currentGradient.colors.last.withValues(alpha: 0.2),
                   ],
                 ),
               ),
@@ -174,7 +174,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
             Icon(
               Icons.error_outline,
               size: 64,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
             const SizedBox(height: 16),
             Text(
@@ -234,7 +234,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
           Icon(
             Icons.star_outline,
             size: 80,
-            color: Colors.white.withOpacity(0.3),
+            color: Colors.white.withValues(alpha: 0.3),
           ),
           const SizedBox(height: 24),
           const Text(
@@ -252,7 +252,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
               'Star important messages in chats to find them quickly here',
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 15,
               ),
             ),
@@ -262,10 +262,10 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
             padding: const EdgeInsets.all(16),
             margin: const EdgeInsets.symmetric(horizontal: 40),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
               ),
             ),
             child: Column(
@@ -274,7 +274,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                   children: [
                     Icon(
                       Icons.touch_app,
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                       size: 20,
                     ),
                     const SizedBox(width: 12),
@@ -282,7 +282,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                       child: Text(
                         'Long press a message and tap the star icon',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.8),
+                          color: Colors.white.withValues(alpha: 0.8),
                           fontSize: 13,
                         ),
                       ),
@@ -309,7 +309,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
       background: Container(
         margin: const EdgeInsets.only(bottom: 12),
         decoration: BoxDecoration(
-          color: Colors.red.withOpacity(0.3),
+          color: Colors.red.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(16),
         ),
         alignment: Alignment.centerRight,
@@ -363,13 +363,13 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.white.withOpacity(0.15),
-                    Colors.white.withOpacity(0.05),
+                    Colors.white.withValues(alpha: 0.15),
+                    Colors.white.withValues(alpha: 0.05),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                 ),
               ),
               child: Column(
@@ -387,7 +387,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                       Text(
                         'Starred ${_formatStarredTime(starredAt)}',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.5),
+                          color: Colors.white.withValues(alpha: 0.5),
                           fontSize: 11,
                         ),
                       ),
@@ -395,7 +395,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                       IconButton(
                         icon: Icon(
                           Icons.more_vert,
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.7),
                           size: 20,
                         ),
                         onPressed: () => _showMessageOptions(message, groupId),
@@ -414,7 +414,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                       CircleAvatar(
                         radius: 18,
                         backgroundColor:
-                            theme.currentGradient.colors.first.withOpacity(0.3),
+                            theme.currentGradient.colors.first.withValues(alpha: 0.3),
                         child: Text(
                           (message.senderName ?? 'U')[0].toUpperCase(),
                           style: const TextStyle(
@@ -439,7 +439,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                             Text(
                               _formatMessageTime(message.timestamp),
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.5),
+                                color: Colors.white.withValues(alpha: 0.5),
                                 fontSize: 12,
                               ),
                             ),
@@ -496,14 +496,14 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
           children: [
             Icon(
               Icons.image,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
               'Photo',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.8),
+                color: Colors.white.withValues(alpha: 0.8),
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -514,14 +514,14 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
           children: [
             Icon(
               Icons.mic,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
               'Voice message',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.8),
+                color: Colors.white.withValues(alpha: 0.8),
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -532,14 +532,14 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
           children: [
             Icon(
               Icons.videocam,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               size: 20,
             ),
             const SizedBox(width: 8),
             Text(
               'Video',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.8),
+                color: Colors.white.withValues(alpha: 0.8),
                 fontStyle: FontStyle.italic,
               ),
             ),
@@ -550,7 +550,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
           children: [
             Icon(
               Icons.attach_file,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               size: 20,
             ),
             const SizedBox(width: 8),
@@ -558,7 +558,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
               child: Text(
                 message.content.isNotEmpty ? message.content : 'Document',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                   fontStyle: FontStyle.italic,
                 ),
                 maxLines: 1,
@@ -632,7 +632,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
               width: 40,
               height: 4,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.3),
+                color: Colors.white.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
@@ -710,7 +710,7 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
             Text(
               'Swipe left on a message to unstar it, or tap "Go to message" to jump to the original conversation.',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.6),
+                color: Colors.white.withValues(alpha: 0.6),
                 fontSize: 13,
               ),
             ),

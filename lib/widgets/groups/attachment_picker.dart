@@ -40,7 +40,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
   late Animation<double> _slideAnimation;
   late Animation<double> _fadeAnimation;
 
-  List<AttachmentItem> _selectedItems = [];
+  final List<AttachmentItem> _selectedItems = [];
   @override
   void initState() {
     super.initState();

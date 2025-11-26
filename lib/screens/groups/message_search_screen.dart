@@ -138,8 +138,8 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    theme.currentGradient.colors.first.withOpacity(0.3),
-                    theme.currentGradient.colors.last.withOpacity(0.2),
+                    theme.currentGradient.colors.first.withValues(alpha: 0.3),
+                    theme.currentGradient.colors.last.withValues(alpha: 0.2),
                   ],
                 ),
               ),
@@ -160,7 +160,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
             Text(
               widget.groupName,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 12,
               ),
             ),
@@ -209,17 +209,17 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
           child: Container(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
               ),
             ),
             child: Row(
               children: [
                 Icon(
                   Icons.search,
-                  color: Colors.white.withOpacity(0.7),
+                  color: Colors.white.withValues(alpha: 0.7),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
@@ -230,7 +230,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
                     decoration: InputDecoration(
                       hintText: 'Search messages...',
                       hintStyle: TextStyle(
-                        color: Colors.white.withOpacity(0.5),
+                        color: Colors.white.withValues(alpha: 0.5),
                       ),
                       border: InputBorder.none,
                     ),
@@ -285,7 +285,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
               Icons.arrow_upward,
               color: _currentResultIndex > 1
                   ? Colors.white
-                  : Colors.white.withOpacity(0.3),
+                  : Colors.white.withValues(alpha: 0.3),
             ),
             onPressed:
                 _currentResultIndex > 1 ? _navigateToPreviousResult : null,
@@ -293,7 +293,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(20),
             ),
             child: Text(
@@ -309,7 +309,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
               Icons.arrow_downward,
               color: _currentResultIndex < _totalResults
                   ? Colors.white
-                  : Colors.white.withOpacity(0.3),
+                  : Colors.white.withValues(alpha: 0.3),
             ),
             onPressed: _currentResultIndex < _totalResults
                 ? _navigateToNextResult
@@ -372,13 +372,13 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? theme.currentGradient.colors.first.withOpacity(0.3)
-                    : Colors.white.withOpacity(0.1),
+                    ? theme.currentGradient.colors.first.withValues(alpha: 0.3)
+                    : Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
                   color: isSelected
-                      ? Colors.white.withOpacity(0.4)
-                      : Colors.white.withOpacity(0.1),
+                      ? Colors.white.withValues(alpha: 0.4)
+                      : Colors.white.withValues(alpha: 0.1),
                   width: isSelected ? 2 : 1,
                 ),
               ),
@@ -400,7 +400,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
                       Text(
                         _formatTimestamp(message.timestamp),
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.5),
+                          color: Colors.white.withValues(alpha: 0.5),
                           fontSize: 12,
                         ),
                       ),
@@ -420,12 +420,12 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
                       Icon(
                         Icons.keyboard_arrow_right,
                         size: 16,
-                        color: Colors.white.withOpacity(0.5),
+                        color: Colors.white.withValues(alpha: 0.5),
                       ),
                       Text(
                         'Tap to jump to message',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.5),
+                          color: Colors.white.withValues(alpha: 0.5),
                           fontSize: 11,
                           fontStyle: FontStyle.italic,
                         ),
@@ -516,7 +516,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
           Icon(
             icon,
             size: 64,
-            color: Colors.white.withOpacity(0.3),
+            color: Colors.white.withValues(alpha: 0.3),
           ),
           const SizedBox(height: 16),
           Text(
@@ -534,7 +534,7 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
               subtitle,
               textAlign: TextAlign.center,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 14,
               ),
             ),

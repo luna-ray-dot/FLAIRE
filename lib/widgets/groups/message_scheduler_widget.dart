@@ -669,12 +669,12 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
-              child: Row(
+              child: const Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  const Icon(Icons.schedule_send, size: 18),
-                  const SizedBox(width: 8),
-                  const Text(
+                  Icon(Icons.schedule_send, size: 18),
+                  SizedBox(width: 8),
+                  Text(
                     'Schedule Message',
                     style: TextStyle(
                       fontWeight: FontWeight.w600,

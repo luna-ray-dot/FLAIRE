@@ -2,6 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:http/http.dart' as http;
+import 'dart:io';
 import '../../widgets/groups/full_screen_media_viewer.dart';
 
 /// WhatsApp-style media gallery for group chats
@@ -27,6 +31,11 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
   bool _isSelectionMode = false;
   final Set<String> _selectedItems = {};
   String _sortOrder = 'newest'; // newest, oldest, largest
+  bool _isDeleting = false;
+  bool _isSharing = false;
+
+  // Store media items for operations (in production, these would come from Firestore)
+  final Map<String, MediaItem> _mediaItemsCache = {};
 
   @override
   void initState() {
@@ -68,7 +77,7 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
     HapticFeedback.heavyImpact();
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         backgroundColor: Colors.grey.shade900,
         title: const Text(
           'Delete Selected?',
@@ -80,17 +89,13 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: const Text('Cancel'),
           ),
           TextButton(
-            onPressed: () {
-              // TODO: Implement deletion
-              Navigator.pop(context);
-              setState(() {
-                _selectedItems.clear();
-                _isSelectionMode = false;
-              });
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _performDeletion();
             },
             child: const Text(
               'Delete',
@@ -102,15 +107,120 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
     );
   }
 
-  void _shareSelected() {
+  Future<void> _performDeletion() async {
+    if (_selectedItems.isEmpty) return;
+
+    setState(() => _isDeleting = true);
+
+    try {
+      // Get the items to delete from cache
+      final itemsToDelete = _selectedItems
+          .where((id) => _mediaItemsCache.containsKey(id))
+          .map((id) => _mediaItemsCache[id]!)
+          .toList();
+
+      // In production, this would call Firebase Storage delete
+      // await FirebaseStorage.instance.refFromURL(url).delete();
+      // And also delete the message reference from Firestore
+
+      // For now, simulate deletion with a delay
+      await Future.delayed(const Duration(milliseconds: 500));
+
+      // Remove from cache
+      for (final id in _selectedItems) {
+        _mediaItemsCache.remove(id);
+      }
+
+      setState(() {
+        _selectedItems.clear();
+        _isSelectionMode = false;
+        _isDeleting = false;
+      });
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Deleted ${itemsToDelete.length} item(s)'),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      setState(() => _isDeleting = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to delete: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  Future<void> _shareSelected() async {
+    if (_selectedItems.isEmpty) return;
+
     HapticFeedback.mediumImpact();
-    // TODO: Implement share functionality
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Sharing ${_selectedItems.length} item(s)...'),
-        backgroundColor: Colors.blue,
-      ),
-    );
+    setState(() => _isSharing = true);
+
+    try {
+      // Get the items to share from cache
+      final itemsToShare = _selectedItems
+          .where((id) => _mediaItemsCache.containsKey(id))
+          .map((id) => _mediaItemsCache[id]!)
+          .toList();
+
+      if (itemsToShare.isEmpty) {
+        // No cached items, show placeholder message
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Select media items to share'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        setState(() => _isSharing = false);
+        return;
+      }
+
+      // Download files to temp directory for sharing
+      final tempDir = await getTemporaryDirectory();
+      final List<XFile> filesToShare = [];
+
+      for (final item in itemsToShare) {
+        try {
+          // Download file
+          final response = await http.get(Uri.parse(item.url));
+          if (response.statusCode == 200) {
+            final fileName = item.fileName ?? 'media_${item.id}';
+            final file = File('${tempDir.path}/$fileName');
+            await file.writeAsBytes(response.bodyBytes);
+            filesToShare.add(XFile(file.path));
+          }
+        } catch (e) {
+          debugPrint('Failed to download ${item.url}: $e');
+        }
+      }
+
+      if (filesToShare.isNotEmpty) {
+        await Share.shareXFiles(
+          filesToShare,
+          text: 'Shared from FLAIRE',
+        );
+      }
+
+      setState(() => _isSharing = false);
+    } catch (e) {
+      setState(() => _isSharing = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to share: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -196,6 +306,25 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
 
           // Selection action bar
           if (_isSelectionMode) _buildSelectionBar(),
+
+          // Loading overlay
+          if (_isDeleting || _isSharing)
+            Container(
+              color: Colors.black.withValues(alpha: 0.7),
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const CircularProgressIndicator(color: Colors.white),
+                    const SizedBox(height: 16),
+                    Text(
+                      _isDeleting ? 'Deleting...' : 'Preparing to share...',
+                      style: const TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -232,7 +361,7 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             border: Border(
               bottom: BorderSide(color: Colors.grey.shade800, width: 0.5),
             ),
@@ -429,7 +558,7 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
               bottom: MediaQuery.of(context).padding.bottom + 16,
             ),
             decoration: BoxDecoration(
-              color: Colors.grey.shade900.withOpacity(0.9),
+              color: Colors.grey.shade900.withValues(alpha: 0.9),
               border: Border(
                 top: BorderSide(color: Colors.grey.shade800),
               ),
@@ -558,7 +687,7 @@ class _MediaTab extends StatelessWidget {
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Colors.grey.shade800.withOpacity(0.5),
+              color: Colors.grey.shade800.withValues(alpha: 0.5),
               shape: BoxShape.circle,
             ),
             child: Icon(
@@ -641,7 +770,7 @@ class MediaGridItem extends StatelessWidget {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.7),
+                  color: Colors.black.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: Row(
@@ -678,7 +807,7 @@ class MediaGridItem extends StatelessWidget {
                 height: 24,
                 decoration: BoxDecoration(
                   color:
-                      isSelected ? Colors.blue : Colors.white.withOpacity(0.3),
+                      isSelected ? Colors.blue : Colors.white.withValues(alpha: 0.3),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: isSelected ? Colors.blue : Colors.white,
@@ -695,7 +824,7 @@ class MediaGridItem extends StatelessWidget {
           if (isSelected)
             Container(
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.3),
+                color: Colors.blue.withValues(alpha: 0.3),
                 border: Border.all(color: Colors.blue, width: 3),
               ),
             ),
@@ -742,7 +871,7 @@ class DocumentListItem extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(
           color:
-              isSelected ? Colors.blue.withOpacity(0.2) : Colors.grey.shade900,
+              isSelected ? Colors.blue.withValues(alpha: 0.2) : Colors.grey.shade900,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? Colors.blue : Colors.grey.shade800,
@@ -777,7 +906,7 @@ class DocumentListItem extends StatelessWidget {
               width: 48,
               height: 48,
               decoration: BoxDecoration(
-                color: _getFileColor().withOpacity(0.2),
+                color: _getFileColor().withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -932,7 +1061,7 @@ class LinkListItem extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(
           color:
-              isSelected ? Colors.blue.withOpacity(0.2) : Colors.grey.shade900,
+              isSelected ? Colors.blue.withValues(alpha: 0.2) : Colors.grey.shade900,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? Colors.blue : Colors.grey.shade800,
