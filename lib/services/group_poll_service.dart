@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/group_poll.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 /// Service for managing group polls
 class GroupPollService {
@@ -68,6 +69,14 @@ class GroupPollService {
       );
 
       await pollRef.set(poll.toFirestore());
+
+      // Notify group members about new poll
+      await _notifyPollCreated(
+        groupId: groupId,
+        pollId: poll.id,
+        question: question,
+        createdByName: createdByName,
+      );
 
       Logger.info('Poll created: ${poll.id} in group $groupId');
       return poll;
@@ -453,6 +462,43 @@ class GroupPollService {
     } catch (e) {
       Logger.error('Error getting poll stats: $e');
       return {};
+    }
+  }
+
+  // ============================================================================
+  // NOTIFICATIONS
+  // ============================================================================
+
+  /// Notify group members about a new poll
+  Future<void> _notifyPollCreated({
+    required String groupId,
+    required String pollId,
+    required String question,
+    required String createdByName,
+  }) async {
+    try {
+      // Get group members
+      final groupDoc = await _firestore.collection('groups').doc(groupId).get();
+      if (!groupDoc.exists) return;
+
+      final groupData = groupDoc.data();
+      final members = List<String>.from(groupData?['members'] ?? []);
+
+      // Notify all members about the new poll
+      for (final memberId in members) {
+        await NotificationIntegration.pollCreated(
+          userId: memberId,
+          pollId: pollId,
+          groupId: groupId,
+          pollQuestion: question.length > 50
+              ? '${question.substring(0, 50)}...'
+              : question,
+        );
+      }
+      Logger.info('Poll creation notifications sent for poll $pollId');
+    } catch (e) {
+      Logger.error('Error sending poll notifications: $e');
+      // Don't rethrow - notifications are non-critical
     }
   }
 }

@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/group_event.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 /// Service for managing group events
 class GroupEventService {
@@ -52,6 +53,14 @@ class GroupEventService {
       );
 
       await eventRef.set(event.toFirestore());
+
+      // Notify group members about new event
+      await _notifyEventCreated(
+        groupId: groupId,
+        eventId: event.id,
+        title: title,
+        startTime: startTime,
+      );
 
       Logger.info('Event created: ${event.id}');
       return event;
@@ -384,6 +393,42 @@ class GroupEventService {
     } catch (e) {
       Logger.error('Error getting event stats: $e');
       return {};
+    }
+  }
+
+  // ============================================================================
+  // NOTIFICATIONS
+  // ============================================================================
+
+  /// Notify group members about a new event
+  Future<void> _notifyEventCreated({
+    required String groupId,
+    required String eventId,
+    required String title,
+    required DateTime startTime,
+  }) async {
+    try {
+      // Get group members
+      final groupDoc = await _firestore.collection('groups').doc(groupId).get();
+      if (!groupDoc.exists) return;
+
+      final groupData = groupDoc.data();
+      final members = List<String>.from(groupData?['members'] ?? []);
+
+      // Notify all members about the new event
+      for (final memberId in members) {
+        await NotificationIntegration.eventCreated(
+          userId: memberId,
+          eventId: eventId,
+          eventTitle: title,
+          eventDate: startTime,
+        );
+      }
+
+      Logger.info('Event creation notifications sent for event $eventId');
+    } catch (e) {
+      Logger.error('Error sending event notifications: $e');
+      // Don't rethrow - notifications are non-critical
     }
   }
 }

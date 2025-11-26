@@ -4,11 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../models/voice_note.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 class VoiceNotesProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseStorage _storage = FirebaseStorage.instance;
-  
+
   List<VoiceNote> _voiceNotes = [];
   bool _isLoading = false;
   String? _error;
@@ -29,9 +30,8 @@ class VoiceNotesProvider extends ChangeNotifier {
           .orderBy('createdAt', descending: true)
           .get();
 
-      _voiceNotes = snapshot.docs
-          .map((doc) => VoiceNote.fromFirestore(doc))
-          .toList();
+      _voiceNotes =
+          snapshot.docs.map((doc) => VoiceNote.fromFirestore(doc)).toList();
 
       Logger.info('Loaded ${_voiceNotes.length} voice notes for user: $userId');
     } catch (e) {
@@ -76,9 +76,7 @@ class VoiceNotesProvider extends ChangeNotifier {
         isPublic: isPublic,
       );
 
-      await _firestore
-          .collection('voice_notes')
-          .add(voiceNote.toFirestore());
+      await _firestore.collection('voice_notes').add(voiceNote.toFirestore());
 
       Logger.info('Voice note created: $title');
     } catch (e) {
@@ -91,7 +89,8 @@ class VoiceNotesProvider extends ChangeNotifier {
   }
 
   // Update voice note
-  Future<void> updateVoiceNote(String voiceNoteId, Map<String, dynamic> updates) async {
+  Future<void> updateVoiceNote(
+      String voiceNoteId, Map<String, dynamic> updates) async {
     try {
       _setLoading(true);
       _clearError();
@@ -107,7 +106,9 @@ class VoiceNotesProvider extends ChangeNotifier {
         final updatedNote = _voiceNotes[index].copyWith(
           title: updates['title'],
           description: updates['description'],
-          tags: updates['tags'] != null ? List<String>.from(updates['tags']) : null,
+          tags: updates['tags'] != null
+              ? List<String>.from(updates['tags'])
+              : null,
           isPublic: updates['isPublic'],
         );
         _voiceNotes[index] = updatedNote;
@@ -131,8 +132,9 @@ class VoiceNotesProvider extends ChangeNotifier {
       _clearError();
 
       // Get the voice note to delete the audio file
-      final voiceNote = _voiceNotes.firstWhere((note) => note.id == voiceNoteId);
-      
+      final voiceNote =
+          _voiceNotes.firstWhere((note) => note.id == voiceNoteId);
+
       // Delete audio file from storage
       try {
         final ref = _storage.refFromURL(voiceNote.audioUrl);
@@ -142,10 +144,7 @@ class VoiceNotesProvider extends ChangeNotifier {
       }
 
       // Delete from Firestore
-      await _firestore
-          .collection('voice_notes')
-          .doc(voiceNoteId)
-          .delete();
+      await _firestore.collection('voice_notes').doc(voiceNoteId).delete();
 
       // Remove from local list
       _voiceNotes.removeWhere((note) => note.id == voiceNoteId);
@@ -168,11 +167,8 @@ class VoiceNotesProvider extends ChangeNotifier {
       if (index == -1) return;
 
       final currentBookmarkStatus = _voiceNotes[index].isBookmarked;
-      
-      await _firestore
-          .collection('voice_notes')
-          .doc(voiceNoteId)
-          .update({
+
+      await _firestore.collection('voice_notes').doc(voiceNoteId).update({
         'isBookmarked': !currentBookmarkStatus,
       });
 
@@ -197,11 +193,8 @@ class VoiceNotesProvider extends ChangeNotifier {
       if (index == -1) return;
 
       final newPlayCount = _voiceNotes[index].playCount + 1;
-      
-      await _firestore
-          .collection('voice_notes')
-          .doc(voiceNoteId)
-          .update({
+
+      await _firestore.collection('voice_notes').doc(voiceNoteId).update({
         'playCount': newPlayCount,
         'lastPlayedAt': FieldValue.serverTimestamp(),
       });
@@ -226,20 +219,18 @@ class VoiceNotesProvider extends ChangeNotifier {
     required List<int> audioData,
   }) async {
     try {
-      final ref = _storage
-          .ref()
-          .child('users/$userId/voice_notes/$fileName');
-      
+      final ref = _storage.ref().child('users/$userId/voice_notes/$fileName');
+
       final uploadTask = ref.putData(
         Uint8List.fromList(audioData),
         SettableMetadata(
           contentType: 'audio/mpeg',
         ),
       );
-      
+
       final snapshot = await uploadTask;
       final downloadUrl = await snapshot.ref.getDownloadURL();
-      
+
       Logger.info('Audio file uploaded: $fileName');
       return downloadUrl;
     } catch (e) {
@@ -266,12 +257,12 @@ class VoiceNotesProvider extends ChangeNotifier {
   // Search voice notes
   List<VoiceNote> searchVoiceNotes(String query) {
     if (query.isEmpty) return _voiceNotes;
-    
+
     final lowercaseQuery = query.toLowerCase();
     return _voiceNotes.where((note) {
       return note.title.toLowerCase().contains(lowercaseQuery) ||
-             (note.description?.toLowerCase().contains(lowercaseQuery) ?? false) ||
-             note.tags.any((tag) => tag.toLowerCase().contains(lowercaseQuery));
+          (note.description?.toLowerCase().contains(lowercaseQuery) ?? false) ||
+          note.tags.any((tag) => tag.toLowerCase().contains(lowercaseQuery));
     }).toList();
   }
 
@@ -282,10 +273,12 @@ class VoiceNotesProvider extends ChangeNotifier {
       Duration.zero,
       (total, note) => total + note.duration,
     );
-    final totalPlayCount = _voiceNotes.fold(0, (total, note) => total + note.playCount);
-    final bookmarkedCount = _voiceNotes.where((note) => note.isBookmarked).length;
+    final totalPlayCount =
+        _voiceNotes.fold(0, (total, note) => total + note.playCount);
+    final bookmarkedCount =
+        _voiceNotes.where((note) => note.isBookmarked).length;
     final publicCount = _voiceNotes.where((note) => note.isPublic).length;
-    
+
     final typeStats = <String, int>{};
     for (final note in _voiceNotes) {
       final typeName = note.type.toString().split('.').last;
@@ -299,7 +292,8 @@ class VoiceNotesProvider extends ChangeNotifier {
       'bookmarkedCount': bookmarkedCount,
       'publicCount': publicCount,
       'typeStats': typeStats,
-      'averageDuration': totalNotes > 0 ? (totalDuration.inMinutes / totalNotes).round() : 0,
+      'averageDuration':
+          totalNotes > 0 ? (totalDuration.inMinutes / totalNotes).round() : 0,
     };
   }
 
@@ -323,14 +317,28 @@ class VoiceNotesProvider extends ChangeNotifier {
   }
 
   // Share voice note
-  Future<void> shareVoiceNote(String voiceNoteId, List<String> userIds) async {
+  Future<void> shareVoiceNote(
+    String voiceNoteId,
+    List<String> userIds, {
+    String? ownerName,
+    String? noteTitle,
+  }) async {
     try {
-      await _firestore
-          .collection('voice_notes')
-          .doc(voiceNoteId)
-          .update({
+      await _firestore.collection('voice_notes').doc(voiceNoteId).update({
         'sharedWith': userIds,
       });
+
+      // Notify recipients about the shared document
+      final title = noteTitle ?? 'Voice Note';
+      final sharer = ownerName ?? 'Someone';
+      for (final userId in userIds) {
+        await NotificationIntegration.documentShared(
+          userId: userId,
+          documentId: voiceNoteId,
+          documentTitle: title,
+          sharedBy: sharer,
+        );
+      }
 
       Logger.info('Voice note shared: $voiceNoteId');
     } catch (e) {
@@ -343,10 +351,7 @@ class VoiceNotesProvider extends ChangeNotifier {
   // Make voice note public
   Future<void> makePublic(String voiceNoteId) async {
     try {
-      await _firestore
-          .collection('voice_notes')
-          .doc(voiceNoteId)
-          .update({
+      await _firestore.collection('voice_notes').doc(voiceNoteId).update({
         'isPublic': true,
       });
 
@@ -368,10 +373,7 @@ class VoiceNotesProvider extends ChangeNotifier {
   // Make voice note private
   Future<void> makePrivate(String voiceNoteId) async {
     try {
-      await _firestore
-          .collection('voice_notes')
-          .doc(voiceNoteId)
-          .update({
+      await _firestore.collection('voice_notes').doc(voiceNoteId).update({
         'isPublic': false,
         'sharedWith': null,
       });
