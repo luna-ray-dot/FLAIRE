@@ -11,6 +11,7 @@ import 'package:intl/intl.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'voice_message_player.dart';
 import 'read_receipt_indicator.dart';
+import 'full_screen_media_viewer.dart';
 
 class MessageBubble extends StatefulWidget {
   final GroupMessage message;
@@ -371,24 +372,47 @@ class _MessageBubbleState extends State<MessageBubble>
               style: const TextStyle(color: Colors.white),
             ),
           ),
-        ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: CachedNetworkImage(
-            imageUrl: imageMedia.url,
-            fit: BoxFit.cover,
-            placeholder: (context, url) => Container(
-              height: 200,
-              color: Colors.white.withOpacity(0.1),
-              child: const Center(child: CircularProgressIndicator()),
-            ),
-            errorWidget: (context, url, error) => Container(
-              height: 200,
-              color: Colors.white.withOpacity(0.1),
-              child: const Icon(Icons.error, color: Colors.white),
+        GestureDetector(
+          onTap: () => _openMediaViewer(imageMedia),
+          child: Hero(
+            tag: widget.message.id,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: CachedNetworkImage(
+                imageUrl: imageMedia.url,
+                fit: BoxFit.cover,
+                placeholder: (context, url) => Container(
+                  height: 200,
+                  color: Colors.white.withOpacity(0.1),
+                  child: const Center(child: CircularProgressIndicator()),
+                ),
+                errorWidget: (context, url, error) => Container(
+                  height: 200,
+                  color: Colors.white.withOpacity(0.1),
+                  child: const Icon(Icons.error, color: Colors.white),
+                ),
+              ),
             ),
           ),
         ),
       ],
+    );
+  }
+
+  void _openMediaViewer(MessageMedia media) {
+    final mediaItem = MediaItem.fromMessageMedia(
+      id: widget.message.id,
+      media: media,
+      senderName: widget.sender?.displayName ?? widget.message.senderName,
+      senderAvatar: widget.sender?.avatar,
+      timestamp: widget.message.timestamp,
+      caption: widget.message.content,
+    );
+
+    openMediaViewer(
+      context: context,
+      mediaItems: [mediaItem],
+      initialIndex: 0,
     );
   }
 
