@@ -1232,6 +1232,198 @@ class AdvancedGroupService {
     }
   }
 
+  /// 🚀 DIRECT INVITE: Send a direct invitation to a user
+  /// Unlike invite codes, this sends a notification directly to the user
+  Future<void> sendDirectInvite({
+    required String groupId,
+    required String targetUserId,
+    required String inviterId,
+    required String inviterName,
+  }) async {
+    try {
+      // Check if inviter is a member and has invite permission
+      final inviterMemberDoc = await _firestore
+          .collection('groups/$groupId/members')
+          .doc(inviterId)
+          .get();
+
+      if (!inviterMemberDoc.exists) {
+        throw Exception('You must be a member to invite others');
+      }
+
+      // Check group settings for invite permissions
+      final groupDoc = await _firestore.collection('groups').doc(groupId).get();
+      if (!groupDoc.exists) {
+        throw Exception('Group not found');
+      }
+
+      final groupData = groupDoc.data()!;
+      final groupName = groupData['name'] ?? 'Study Group';
+      final settings = groupData['settings'] as Map<String, dynamic>? ?? {};
+      final allowMemberInvites = settings['allowMemberInvites'] ?? true;
+
+      // Check permissions
+      final inviterRole = inviterMemberDoc.data()?['role'] ?? 'member';
+      final isAdmin = inviterRole == 'admin' || inviterRole == 'owner';
+
+      if (!allowMemberInvites && !isAdmin) {
+        throw Exception('Only admins can send invites in this group');
+      }
+
+      // Check if target is already a member
+      final existingMembers = List<String>.from(groupData['members'] ?? []);
+      if (existingMembers.contains(targetUserId)) {
+        throw Exception('User is already a member of this group');
+      }
+
+      // Check for existing pending invite
+      final existingInvite = await _firestore
+          .collection('group_invites')
+          .where('groupId', isEqualTo: groupId)
+          .where('targetUserId', isEqualTo: targetUserId)
+          .where('status', isEqualTo: 'pending')
+          .limit(1)
+          .get();
+
+      if (existingInvite.docs.isNotEmpty) {
+        throw Exception('User already has a pending invite');
+      }
+
+      // Create invite record
+      await _firestore.collection('group_invites').add({
+        'groupId': groupId,
+        'groupName': groupName,
+        'targetUserId': targetUserId,
+        'inviterId': inviterId,
+        'inviterName': inviterName,
+        'status': 'pending',
+        'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': Timestamp.fromDate(
+          DateTime.now().add(const Duration(days: 7)),
+        ),
+      });
+
+      // Send notification to target user
+      await NotificationIntegration.groupInvite(
+        userId: targetUserId,
+        groupName: groupName,
+        groupId: groupId,
+        inviterName: inviterName,
+      );
+
+      Logger.info('Direct invite sent to $targetUserId for group $groupId');
+    } catch (e) {
+      Logger.error('Error sending direct invite: $e');
+      rethrow;
+    }
+  }
+
+  /// Accept a group invite
+  Future<void> acceptGroupInvite({
+    required String inviteId,
+    required String userId,
+    required String userName,
+    String? profileImage,
+  }) async {
+    try {
+      final inviteDoc =
+          await _firestore.collection('group_invites').doc(inviteId).get();
+
+      if (!inviteDoc.exists) {
+        throw Exception('Invite not found');
+      }
+
+      final inviteData = inviteDoc.data()!;
+
+      if (inviteData['targetUserId'] != userId) {
+        throw Exception('This invite is not for you');
+      }
+
+      if (inviteData['status'] != 'pending') {
+        throw Exception('This invite has already been ${inviteData['status']}');
+      }
+
+      final expiresAt = (inviteData['expiresAt'] as Timestamp).toDate();
+      if (DateTime.now().isAfter(expiresAt)) {
+        throw Exception('This invite has expired');
+      }
+
+      final groupId = inviteData['groupId'] as String;
+
+      // Join the group
+      await joinGroup(
+        groupId: groupId,
+        userId: userId,
+        userName: userName,
+        profileImage: profileImage,
+      );
+
+      // Update invite status
+      await _firestore.collection('group_invites').doc(inviteId).update({
+        'status': 'accepted',
+        'acceptedAt': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('User $userId accepted invite to group $groupId');
+    } catch (e) {
+      Logger.error('Error accepting group invite: $e');
+      rethrow;
+    }
+  }
+
+  /// Decline a group invite
+  Future<void> declineGroupInvite({
+    required String inviteId,
+    required String userId,
+  }) async {
+    try {
+      final inviteDoc =
+          await _firestore.collection('group_invites').doc(inviteId).get();
+
+      if (!inviteDoc.exists) {
+        throw Exception('Invite not found');
+      }
+
+      final inviteData = inviteDoc.data()!;
+
+      if (inviteData['targetUserId'] != userId) {
+        throw Exception('This invite is not for you');
+      }
+
+      await _firestore.collection('group_invites').doc(inviteId).update({
+        'status': 'declined',
+        'declinedAt': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('User $userId declined invite');
+    } catch (e) {
+      Logger.error('Error declining group invite: $e');
+      rethrow;
+    }
+  }
+
+  /// Get pending invites for a user
+  Future<List<Map<String, dynamic>>> getPendingInvites(String userId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('group_invites')
+          .where('targetUserId', isEqualTo: userId)
+          .where('status', isEqualTo: 'pending')
+          .orderBy('createdAt', descending: true)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => {
+                ...doc.data(),
+                'id': doc.id,
+              })
+          .toList();
+    } catch (e) {
+      Logger.error('Error getting pending invites: $e');
+      return [];
+    }
+  }
+
   /// Remove member from group
   Future<void> removeMember({
     required String groupId,

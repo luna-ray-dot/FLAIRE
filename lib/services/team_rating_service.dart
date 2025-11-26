@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 /// Enterprise-grade Team Rating Service
 ///
@@ -197,6 +198,8 @@ class TeamRatingService {
   }) async {
     final newWinStreak = currentStats.winStreak + 1;
     final newGamesPlayed = currentStats.gamesPlayed + 1;
+    final oldBracket = currentStats.skillBracket;
+    final newBracket = _getSkillBracket(newRating);
 
     final updateData = {
       'rating': newRating,
@@ -206,7 +209,7 @@ class TeamRatingService {
       'bestWinStreak': newWinStreak > currentStats.bestWinStreak
           ? newWinStreak
           : currentStats.bestWinStreak,
-      'skillBracket': _getSkillBracket(newRating),
+      'skillBracket': newBracket,
       'isProvisional': newGamesPlayed < _provisionalGamesCount,
       'volatility': _calculateVolatility(ratingChange),
       'peakRating': newRating > currentStats.peakRating
@@ -226,6 +229,111 @@ class TeamRatingService {
       battleId: battleId,
       result: 'win',
     );
+
+    // 🎉 Check for rank up and send notification
+    if (oldBracket != newBracket &&
+        _isBracketPromotion(oldBracket, newBracket)) {
+      await _sendRankUpNotification(
+        teamId: teamId,
+        oldBracket: oldBracket,
+        newBracket: newBracket,
+        newRating: newRating,
+      );
+    }
+  }
+
+  /// Check if bracket change is a promotion (not demotion)
+  bool _isBracketPromotion(String oldBracket, String newBracket) {
+    const bracketOrder = [
+      'bronze',
+      'silver',
+      'gold',
+      'platinum',
+      'diamond',
+      'master',
+      'grandmaster'
+    ];
+    final oldIndex = bracketOrder.indexOf(oldBracket);
+    final newIndex = bracketOrder.indexOf(newBracket);
+    return newIndex > oldIndex;
+  }
+
+  /// Send rank up notification to all team members
+  Future<void> _sendRankUpNotification({
+    required String teamId,
+    required String oldBracket,
+    required String newBracket,
+    required int newRating,
+  }) async {
+    try {
+      // Get team document to find members
+      final teamDoc = await _firestore.collection('teams').doc(teamId).get();
+      if (!teamDoc.exists) {
+        Logger.warning('Team $teamId not found for rank up notification');
+        return;
+      }
+
+      final teamData = teamDoc.data()!;
+      final List<String> memberIds =
+          List<String>.from(teamData['memberIds'] ?? []);
+
+      // Get bracket tier number (1-7)
+      const bracketTiers = {
+        'bronze': 1,
+        'silver': 2,
+        'gold': 3,
+        'platinum': 4,
+        'diamond': 5,
+        'master': 6,
+        'grandmaster': 7,
+      };
+      final tierNumber = bracketTiers[newBracket] ?? 1;
+
+      // Format rank names with proper capitalization
+      final oldRankName =
+          '${oldBracket[0].toUpperCase()}${oldBracket.substring(1)}';
+      final newRankName =
+          '${newBracket[0].toUpperCase()}${newBracket.substring(1)}';
+
+      // Get perks for new rank
+      final perks = _getRankPerks(newBracket);
+
+      // Send notification to each team member
+      for (final memberId in memberIds) {
+        await NotificationIntegration.rankUp(
+          userId: memberId,
+          previousRank: oldRankName,
+          newRank: '$newRankName ($newRating MMR)',
+          newRankTier: tierNumber,
+          perks: perks,
+        );
+      }
+
+      Logger.info(
+          'Sent rank up notifications to ${memberIds.length} members for team $teamId → $newRankName');
+    } catch (e) {
+      Logger.error('Failed to send rank up notification: $e');
+    }
+  }
+
+  /// Get perks description for a rank
+  String? _getRankPerks(String bracket) {
+    switch (bracket) {
+      case 'silver':
+        return 'Profile badge, 10% XP boost';
+      case 'gold':
+        return 'Gold badge, 15% XP boost, Custom emotes';
+      case 'platinum':
+        return 'Platinum badge, 20% XP boost, Priority matchmaking';
+      case 'diamond':
+        return 'Diamond badge, 25% XP boost, Exclusive challenges';
+      case 'master':
+        return 'Master badge, 30% XP boost, All emotes, Featured profile';
+      case 'grandmaster':
+        return 'Grandmaster badge, 35% XP boost, All perks, Leaderboard crown';
+      default:
+        return null;
+    }
   }
 
   /// Update losing team's rating

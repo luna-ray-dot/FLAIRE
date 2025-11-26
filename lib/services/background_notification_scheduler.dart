@@ -2,12 +2,17 @@ import 'package:flutter/foundation.dart';
 import 'package:workmanager/workmanager.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/notification_integration.dart';
+import 'weekly_challenge_service.dart';
+import 'season_reward_service.dart';
+import 'ai_suggestion_service.dart';
 
 /// Background Notification Scheduler
 ///
 /// Handles scheduling and execution of background tasks for notifications:
 /// - Daily flashcard due reminders
 /// - Study streak reminders
+/// - Streak at risk warnings (6 PM evening check)
+/// - Daily reward available notifications
 /// - Event reminders (24h and 1h before)
 /// - Leaderboard position updates
 /// - Spaced repetition review reminders (Phase 3 Enhancement #9)
@@ -16,6 +21,11 @@ import '../utils/notification_integration.dart';
 class BackgroundNotificationScheduler {
   static const String _dailyFlashcardCheck = 'dailyFlashcardCheck';
   static const String _studyStreakReminder = 'studyStreakReminder';
+  static const String _streakAtRiskCheck = 'streakAtRiskCheck';
+  static const String _dailyRewardCheck = 'dailyRewardCheck';
+  static const String _weeklyChallengeAssignment = 'weeklyChallengeAssignment';
+  static const String _seasonEndCheck = 'seasonEndCheck';
+  static const String _aiSuggestions = 'aiSuggestions';
   static const String _eventReminders = 'eventReminders';
   static const String _leaderboardUpdate = 'leaderboardUpdate';
   static const String _spacedRepetitionReview = 'spacedRepetitionReview';
@@ -49,6 +59,62 @@ class BackgroundNotificationScheduler {
       _studyStreakReminder,
       frequency: const Duration(hours: 24),
       initialDelay: _calculateInitialDelay(20, 0), // 8:00 PM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // Streak at risk warning at 6:00 PM (earlier than general reminder)
+    await Workmanager().registerPeriodicTask(
+      _streakAtRiskCheck,
+      _streakAtRiskCheck,
+      frequency: const Duration(hours: 24),
+      initialDelay: _calculateInitialDelay(18, 0), // 6:00 PM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // Daily reward available check at 7:00 AM
+    await Workmanager().registerPeriodicTask(
+      _dailyRewardCheck,
+      _dailyRewardCheck,
+      frequency: const Duration(hours: 24),
+      initialDelay: _calculateInitialDelay(7, 0), // 7:00 AM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // Weekly challenge assignment on Monday at 6:00 AM
+    await Workmanager().registerPeriodicTask(
+      _weeklyChallengeAssignment,
+      _weeklyChallengeAssignment,
+      frequency: const Duration(days: 7),
+      initialDelay: _calculateDelayToNextMonday(6, 0), // Monday 6:00 AM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // Season end check every day at midnight
+    await Workmanager().registerPeriodicTask(
+      _seasonEndCheck,
+      _seasonEndCheck,
+      frequency: const Duration(hours: 24),
+      initialDelay:
+          _calculateInitialDelay(0, 5), // 12:05 AM (just after midnight)
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
+    // AI suggestions at 11:00 AM (optimal engagement time)
+    await Workmanager().registerPeriodicTask(
+      _aiSuggestions,
+      _aiSuggestions,
+      frequency: const Duration(hours: 24),
+      initialDelay: _calculateInitialDelay(11, 0), // 11:00 AM
       constraints: Constraints(
         networkType: NetworkType.connected,
       ),
@@ -114,6 +180,25 @@ class BackgroundNotificationScheduler {
 
     return scheduledTime.difference(now);
   }
+
+  /// Calculate delay to next Monday at specific time
+  static Duration _calculateDelayToNextMonday(
+      int targetHour, int targetMinute) {
+    final now = DateTime.now();
+    var daysUntilMonday = (DateTime.monday - now.weekday) % 7;
+    if (daysUntilMonday == 0) {
+      // If today is Monday, check if time has passed
+      final todayTarget =
+          DateTime(now.year, now.month, now.day, targetHour, targetMinute);
+      if (now.isAfter(todayTarget)) {
+        daysUntilMonday = 7; // Next Monday
+      }
+    }
+
+    final nextMonday = DateTime(now.year, now.month, now.day + daysUntilMonday,
+        targetHour, targetMinute);
+    return nextMonday.difference(now);
+  }
 }
 
 /// Background task callback dispatcher
@@ -130,6 +215,21 @@ void callbackDispatcher() {
           break;
         case 'studyStreakReminder':
           await _sendStudyStreakReminders();
+          break;
+        case 'streakAtRiskCheck':
+          await _sendStreakAtRiskWarnings();
+          break;
+        case 'dailyRewardCheck':
+          await _sendDailyRewardNotifications();
+          break;
+        case 'weeklyChallengeAssignment':
+          await WeeklyChallengeService.assignChallengesForAllUsers();
+          break;
+        case 'seasonEndCheck':
+          await SeasonRewardService.checkAndEndExpiredSeasons();
+          break;
+        case 'aiSuggestions':
+          await AISuggestionService.sendDailyAISuggestions();
           break;
         case 'eventReminders':
           await _sendEventReminders();
@@ -418,5 +518,135 @@ Future<void> _sendSpacedRepetitionReminders() async {
     }
   } catch (e) {
     debugPrint('BackgroundTask: Error sending review reminders: $e');
+  }
+}
+
+/// Send streak at risk warnings to users with significant streaks
+/// who haven't studied today (sent at 6 PM as urgent warning)
+Future<void> _sendStreakAtRiskWarnings() async {
+  try {
+    final firestore = FirebaseFirestore.instance;
+    final today = DateTime.now();
+    final startOfDay = DateTime(today.year, today.month, today.day);
+
+    // Get users with streaks >= 3 days (significant enough to warn)
+    final usersSnapshot = await firestore
+        .collection('users')
+        .where('currentStreak', isGreaterThanOrEqualTo: 3)
+        .get();
+
+    for (final userDoc in usersSnapshot.docs) {
+      final userId = userDoc.id;
+      final userData = userDoc.data();
+      final currentStreak = userData['currentStreak'] as int? ?? 0;
+
+      // Check notification preferences
+      final notificationSettings =
+          userData['notificationSettings'] as Map<String, dynamic>? ?? {};
+      final streakRemindersEnabled =
+          notificationSettings['streakReminders'] ?? true;
+
+      if (!streakRemindersEnabled) continue;
+
+      // Check if user studied today
+      final sessionsSnapshot = await firestore
+          .collection('study_sessions')
+          .where('userId', isEqualTo: userId)
+          .where('startTime',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+          .limit(1)
+          .get();
+
+      // If no sessions today and has significant streak, send urgent warning
+      if (sessionsSnapshot.docs.isEmpty) {
+        await NotificationIntegration.streakAtRisk(
+          userId: userId,
+          currentStreak: currentStreak,
+          hoursRemaining: _calculateHoursUntilMidnight(),
+        );
+
+        debugPrint(
+            'BackgroundTask: Sent streak at risk warning to user $userId (streak: $currentStreak)');
+      }
+    }
+  } catch (e) {
+    debugPrint('BackgroundTask: Error sending streak at risk warnings: $e');
+  }
+}
+
+/// Calculate hours remaining until midnight
+int _calculateHoursUntilMidnight() {
+  final now = DateTime.now();
+  final midnight = DateTime(now.year, now.month, now.day + 1);
+  return midnight.difference(now).inHours;
+}
+
+/// Send daily reward available notifications to users who haven't claimed today
+Future<void> _sendDailyRewardNotifications() async {
+  try {
+    final firestore = FirebaseFirestore.instance;
+    final today = DateTime.now();
+    final todayString =
+        '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+    // Get all users
+    final usersSnapshot = await firestore.collection('users').get();
+
+    for (final userDoc in usersSnapshot.docs) {
+      final userId = userDoc.id;
+      final userData = userDoc.data();
+
+      // Check notification preferences
+      final notificationSettings =
+          userData['notificationSettings'] as Map<String, dynamic>? ?? {};
+      final dailyRewardRemindersEnabled =
+          notificationSettings['dailyRewardReminders'] ?? true;
+
+      if (!dailyRewardRemindersEnabled) continue;
+
+      // Check last daily reward claim
+      final lastClaimDate = userData['lastDailyRewardClaim'] as String?;
+      final currentLoginStreak = userData['loginStreak'] as int? ?? 1;
+
+      // If hasn't claimed today, send notification
+      if (lastClaimDate != todayString) {
+        // Calculate day number for reward preview
+        final dayNumber = (currentLoginStreak % 7) + 1;
+        final rewardPreview = _getDailyRewardPreview(dayNumber);
+
+        await NotificationIntegration.dailyRewardAvailable(
+          userId: userId,
+          dayNumber: dayNumber,
+          rewardPreview: rewardPreview,
+        );
+
+        debugPrint(
+            'BackgroundTask: Sent daily reward notification to user $userId (day $dayNumber)');
+      }
+    }
+  } catch (e) {
+    debugPrint('BackgroundTask: Error sending daily reward notifications: $e');
+  }
+}
+
+/// Get preview text for daily reward based on day number
+String _getDailyRewardPreview(int dayNumber) {
+  switch (dayNumber) {
+    case 1:
+      return '50 LP';
+    case 2:
+      return '75 LP';
+    case 3:
+      return '100 LP';
+    case 4:
+      return '150 LP + Mystery Badge';
+    case 5:
+      return '200 LP';
+    case 6:
+      return '250 LP + XP Boost';
+    case 7:
+      return '🎁 500 LP + Premium Reward!';
+    default:
+      return 'Daily LP Bonus';
   }
 }
