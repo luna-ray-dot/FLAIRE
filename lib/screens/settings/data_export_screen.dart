@@ -23,6 +23,7 @@ class DataExportScreen extends StatefulWidget {
 }
 
 class _DataExportScreenState extends State<DataExportScreen> {
+  // ignore: unused_field - Reserved for future data export integration
   final DataExportIntegrationService _dataExportService =
       DataExportIntegrationService();
   bool _isExporting = false;

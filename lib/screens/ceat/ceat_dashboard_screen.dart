@@ -29,6 +29,7 @@ class CEATDashboardScreen extends StatefulWidget {
 class _CEATDashboardScreenState extends State<CEATDashboardScreen>
     with SingleTickerProviderStateMixin {
   final CEATEngineService _ceatEngine = CEATEngineService();
+  // ignore: unused_field - Reserved for future CEAT analytics integration
   final CEATAnalyticsService _ceatAnalytics = CEATAnalyticsService();
   late TabController _tabController;
 

@@ -551,7 +551,7 @@ class _BounceInWidgetState extends State<BounceInWidget>
 class FlairePageRoute<T> extends PageRouteBuilder<T> {
   FlairePageRoute({
     required WidgetBuilder builder,
-    RouteSettings? settings,
+    super.settings,
   }) : super(
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
@@ -573,7 +573,6 @@ class FlairePageRoute<T> extends PageRouteBuilder<T> {
             );
           },
           transitionDuration: FlaireDurations.medium,
-          settings: settings,
         );
 }
 
@@ -581,8 +580,8 @@ class FlairePageRoute<T> extends PageRouteBuilder<T> {
 class FlaireModalRoute<T> extends PageRouteBuilder<T> {
   FlaireModalRoute({
     required WidgetBuilder builder,
-    RouteSettings? settings,
-    bool barrierDismissible = true,
+    super.settings,
+    super.barrierDismissible = true,
   }) : super(
           pageBuilder: (context, animation, secondaryAnimation) =>
               builder(context),
@@ -603,7 +602,5 @@ class FlaireModalRoute<T> extends PageRouteBuilder<T> {
           transitionDuration: FlaireDurations.medium,
           opaque: false,
           barrierColor: Colors.black54,
-          barrierDismissible: barrierDismissible,
-          settings: settings,
         );
 }

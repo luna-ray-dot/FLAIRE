@@ -26,6 +26,7 @@ class AnalyticsDashboardScreen extends StatefulWidget {
 class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
     with SingleTickerProviderStateMixin {
   final AnalyticsService _analyticsService = AnalyticsService();
+  // ignore: unused_field - Reserved for future dashboard integration features
   final AnalyticsDashboardIntegrationService _dashboardIntegrationService =
       AnalyticsDashboardIntegrationService();
   late TabController _tabController;

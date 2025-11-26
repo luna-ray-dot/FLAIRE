@@ -111,26 +111,26 @@ class SkeletonCard extends StatelessWidget {
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
+          children: const [
             Row(
               children: [
-                const SkeletonCircle(size: 40),
-                const SizedBox(width: 12),
+                SkeletonCircle(size: 40),
+                SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       SkeletonBox(width: 120, height: 14),
-                      const SizedBox(height: 8),
+                      SizedBox(height: 8),
                       SkeletonBox(width: 80, height: 12),
                     ],
                   ),
                 ),
               ],
             ),
-            const Spacer(),
+            Spacer(),
             SkeletonBox(height: 12),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             SkeletonBox(width: 200, height: 12),
           ],
         ),
@@ -205,13 +205,13 @@ class SkeletonFlashcard extends StatelessWidget {
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
-          children: [
+          children: const [
             SkeletonBox(width: 200, height: 20),
-            const SizedBox(height: 16),
+            SizedBox(height: 16),
             SkeletonBox(height: 14),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             SkeletonBox(width: 180, height: 14),
-            const SizedBox(height: 8),
+            SizedBox(height: 8),
             SkeletonBox(width: 160, height: 14),
           ],
         ),
@@ -250,9 +250,9 @@ class SkeletonCourseCard extends StatelessWidget {
               padding: const EdgeInsets.all(12),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: const [
                   SkeletonBox(width: 180, height: 16),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   SkeletonBox(width: 120, height: 12),
                 ],
               ),
@@ -298,9 +298,9 @@ class SkeletonChatMessage extends StatelessWidget {
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: const [
                   SkeletonBox(width: 150, height: 14),
-                  const SizedBox(height: 6),
+                  SizedBox(height: 6),
                   SkeletonBox(width: 100, height: 14),
                 ],
               ),
@@ -324,9 +324,9 @@ class SkeletonDashboardStats extends StatelessWidget {
         children: List.generate(
           4,
           (index) => Column(
-            children: [
-              const SkeletonCircle(size: 56),
-              const SizedBox(height: 8),
+            children: const [
+              SkeletonCircle(size: 56),
+              SizedBox(height: 8),
               SkeletonBox(width: 50, height: 12),
             ],
           ),
@@ -356,9 +356,9 @@ class SkeletonProfile extends StatelessWidget {
             children: List.generate(
               3,
               (index) => Column(
-                children: [
+                children: const [
                   SkeletonBox(width: 40, height: 20),
-                  const SizedBox(height: 4),
+                  SizedBox(height: 4),
                   SkeletonBox(width: 60, height: 12),
                 ],
               ),
@@ -435,11 +435,11 @@ class SkeletonPage extends StatelessWidget {
               color: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               child: Row(
-                children: [
+                children: const [
                   SkeletonBox(width: 24, height: 24),
-                  const SizedBox(width: 16),
+                  SizedBox(width: 16),
                   SkeletonBox(width: 120, height: 20),
-                  const Spacer(),
+                  Spacer(),
                   SkeletonBox(width: 24, height: 24),
                 ],
               ),
@@ -449,9 +449,9 @@ class SkeletonPage extends StatelessWidget {
               padding: const EdgeInsets.all(16),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
+                children: const [
                   SkeletonBox(width: 200, height: 24),
-                  const SizedBox(height: 8),
+                  SizedBox(height: 8),
                   SkeletonBox(height: 14),
                 ],
               ),
