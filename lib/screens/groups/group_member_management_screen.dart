@@ -4,6 +4,7 @@ import '../../models/group.dart';
 import '../../services/group_chat_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
+import '../../navigation/app_router.dart';
 
 class GroupMemberManagementScreen extends StatefulWidget {
   const GroupMemberManagementScreen({
@@ -409,7 +410,8 @@ class _GroupMemberManagementScreenState
                   icon: const Icon(Icons.copy),
                   tooltip: 'Copy code',
                   style: IconButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    backgroundColor:
+                        AppTheme.primaryColor.withValues(alpha: 0.1),
                   ),
                 ),
               ],
@@ -516,6 +518,14 @@ class _GroupMemberManagementScreenState
     );
   }
 
+  void _viewMemberProfile(String userId) {
+    Navigator.pushNamed(
+      context,
+      AppRouter.userProfileRoute,
+      arguments: {'userId': userId},
+    );
+  }
+
   Widget _buildMemberTile(
       Map<String, dynamic> member, bool currentUserIsAdmin) {
     final bool isCurrentUser = member['userId'] == widget.currentUserId;
@@ -524,127 +534,133 @@ class _GroupMemberManagementScreenState
     final bool isOnline = member['isOnline'] == true;
     final DateTime? lastSeen = member['lastSeen'] as DateTime?;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Stack(
-          children: [
-            CircleAvatar(
-              radius: 24,
-              backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.2),
-              child: Text(
-                member['username'].toString()[0].toUpperCase(),
-                style: AppTheme.headline6.copyWith(
-                  color: AppTheme.primaryColor,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
+    return InkWell(
+      onTap: () => _viewMemberProfile(member['userId']),
+      borderRadius: BorderRadius.circular(16),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
             ),
-            if (isOnline)
-              Positioned(
-                right: 0,
-                bottom: 0,
-                child: Container(
-                  width: 12,
-                  height: 12,
-                  decoration: BoxDecoration(
-                    color: AppTheme.successColor,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white, width: 2),
+          ],
+        ),
+        child: ListTile(
+          contentPadding:
+              const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          leading: Stack(
+            children: [
+              CircleAvatar(
+                radius: 24,
+                backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.2),
+                child: Text(
+                  member['username'].toString()[0].toUpperCase(),
+                  style: AppTheme.headline6.copyWith(
+                    color: AppTheme.primaryColor,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-          ],
-        ),
-        title: Row(
-          children: [
-            Flexible(
-              child: Text(
-                member['username'],
-                style: AppTheme.bodyLarge.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (isCreator)
-              _buildRoleBadge('Creator', AppTheme.warningColor)
-            else if (isMemberAdmin)
-              _buildRoleBadge('Admin', AppTheme.primaryColor),
-          ],
-        ),
-        subtitle: Text(
-          isOnline
-              ? 'Online'
-              : lastSeen != null
-                  ? _formatLastSeen(lastSeen)
-                  : 'Offline',
-          style: AppTheme.bodySmall.copyWith(
-            color: isOnline ? AppTheme.successColor : Colors.grey[600],
-          ),
-        ),
-        trailing: currentUserIsAdmin && !isCurrentUser && !isCreator
-            ? PopupMenuButton<String>(
-                icon: const Icon(Icons.more_vert),
-                onSelected: (value) {
-                  if (value == 'promote') {
-                    _promoteMember(member['userId']);
-                  } else if (value == 'demote') {
-                    _demoteMember(member['userId']);
-                  } else if (value == 'remove') {
-                    _removeMember(member['userId'], member['username']);
-                  }
-                },
-                itemBuilder: (context) => [
-                  if (!isMemberAdmin)
-                    const PopupMenuItem(
-                      value: 'promote',
-                      child: Row(
-                        children: [
-                          Icon(Icons.arrow_upward, size: 18),
-                          SizedBox(width: 8),
-                          Text('Promote to Admin'),
-                        ],
-                      ),
-                    ),
-                  if (isMemberAdmin)
-                    const PopupMenuItem(
-                      value: 'demote',
-                      child: Row(
-                        children: [
-                          Icon(Icons.arrow_downward, size: 18),
-                          SizedBox(width: 8),
-                          Text('Demote to Member'),
-                        ],
-                      ),
-                    ),
-                  const PopupMenuItem(
-                    value: 'remove',
-                    child: Row(
-                      children: [
-                        Icon(Icons.person_remove, size: 18, color: Colors.red),
-                        SizedBox(width: 8),
-                        Text('Remove from Group',
-                            style: TextStyle(color: Colors.red)),
-                      ],
+              if (isOnline)
+                Positioned(
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    width: 12,
+                    height: 12,
+                    decoration: BoxDecoration(
+                      color: AppTheme.successColor,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: Colors.white, width: 2),
                     ),
                   ),
-                ],
-              )
-            : null,
+                ),
+            ],
+          ),
+          title: Row(
+            children: [
+              Flexible(
+                child: Text(
+                  member['username'],
+                  style: AppTheme.bodyLarge.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (isCreator)
+                _buildRoleBadge('Creator', AppTheme.warningColor)
+              else if (isMemberAdmin)
+                _buildRoleBadge('Admin', AppTheme.primaryColor),
+            ],
+          ),
+          subtitle: Text(
+            isOnline
+                ? 'Online'
+                : lastSeen != null
+                    ? _formatLastSeen(lastSeen)
+                    : 'Offline',
+            style: AppTheme.bodySmall.copyWith(
+              color: isOnline ? AppTheme.successColor : Colors.grey[600],
+            ),
+          ),
+          trailing: currentUserIsAdmin && !isCurrentUser && !isCreator
+              ? PopupMenuButton<String>(
+                  icon: const Icon(Icons.more_vert),
+                  onSelected: (value) {
+                    if (value == 'promote') {
+                      _promoteMember(member['userId']);
+                    } else if (value == 'demote') {
+                      _demoteMember(member['userId']);
+                    } else if (value == 'remove') {
+                      _removeMember(member['userId'], member['username']);
+                    }
+                  },
+                  itemBuilder: (context) => [
+                    if (!isMemberAdmin)
+                      const PopupMenuItem(
+                        value: 'promote',
+                        child: Row(
+                          children: [
+                            Icon(Icons.arrow_upward, size: 18),
+                            SizedBox(width: 8),
+                            Text('Promote to Admin'),
+                          ],
+                        ),
+                      ),
+                    if (isMemberAdmin)
+                      const PopupMenuItem(
+                        value: 'demote',
+                        child: Row(
+                          children: [
+                            Icon(Icons.arrow_downward, size: 18),
+                            SizedBox(width: 8),
+                            Text('Demote to Member'),
+                          ],
+                        ),
+                      ),
+                    const PopupMenuItem(
+                      value: 'remove',
+                      child: Row(
+                        children: [
+                          Icon(Icons.person_remove,
+                              size: 18, color: Colors.red),
+                          SizedBox(width: 8),
+                          Text('Remove from Group',
+                              style: TextStyle(color: Colors.red)),
+                        ],
+                      ),
+                    ),
+                  ],
+                )
+              : null,
+        ),
       ),
     );
   }

@@ -19,6 +19,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
 import '../../utils/logger.dart';
+import '../../navigation/app_router.dart';
 import 'group_settings_screen.dart';
 import 'group_notification_settings_screen.dart';
 import 'scheduled_messages_screen.dart';
@@ -1226,6 +1227,20 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
+            // View Profile - available for all members
+            ListTile(
+              leading: const Icon(Icons.person),
+              title: const Text('View Profile'),
+              onTap: () {
+                Navigator.pop(context);
+                Navigator.pushNamed(
+                  context,
+                  AppRouter.userProfileRoute,
+                  arguments: {'userId': member.userId},
+                );
+              },
+            ),
+            const Divider(),
             // Admin-only actions
             if (_isAdmin && !isSelf) ...[
               ListTile(
