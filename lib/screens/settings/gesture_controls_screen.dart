@@ -136,8 +136,10 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              gradientProvider.currentGradient.colors.first.withOpacity(0.15),
-              gradientProvider.currentGradient.colors.last.withOpacity(0.15),
+              gradientProvider.currentGradient.colors.first
+                  .withValues(alpha: 0.15),
+              gradientProvider.currentGradient.colors.last
+                  .withValues(alpha: 0.15),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -184,7 +186,9 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
               onChanged: (value) {
                 _gestureService.setGesturesEnabled(value);
               },
-              activeColor: gradientProvider.currentGradient.colors.first,
+              activeTrackColor: gradientProvider.currentGradient.colors.first
+                  .withValues(alpha: 0.5),
+              activeThumbColor: gradientProvider.currentGradient.colors.first,
             ),
           ],
         ),
@@ -212,7 +216,7 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -225,7 +229,7 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: Colors.purple.withOpacity(0.1),
+                        color: Colors.purple.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: const Icon(
@@ -256,7 +260,8 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
                       onChanged: (value) {
                         _gestureService.setAccessibilityMode(value);
                       },
-                      activeColor: Colors.purple,
+                      activeTrackColor: Colors.purple.withValues(alpha: 0.5),
+                      activeThumbColor: Colors.purple,
                     ),
                   ],
                 ),
@@ -265,7 +270,7 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.purple.withOpacity(0.1),
+                      color: Colors.purple.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(
@@ -312,7 +317,7 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -441,7 +446,7 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -495,7 +500,7 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
         Container(
           padding: const EdgeInsets.all(10),
           decoration: BoxDecoration(
-            color: color.withOpacity(0.1),
+            color: color.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(10),
           ),
           child: Icon(icon, color: color),
@@ -521,7 +526,8 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
         Switch.adaptive(
           value: value,
           onChanged: onChanged,
-          activeColor: color,
+          activeTrackColor: color.withValues(alpha: 0.5),
+          activeThumbColor: color,
         ),
       ],
     );
@@ -554,7 +560,7 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
             Container(
               padding: const EdgeInsets.all(32),
               decoration: BoxDecoration(
-                color: Colors.grey.withOpacity(0.1),
+                color: Colors.grey.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Center(
@@ -592,17 +598,20 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
       margin: const EdgeInsets.only(bottom: 12),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: gesture.isEnabled ? Colors.white : Colors.grey.withOpacity(0.1),
+        color: gesture.isEnabled
+            ? Colors.white
+            : Colors.grey.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: gesture.isEnabled
-              ? gradientProvider.currentGradient.colors.first.withOpacity(0.3)
-              : Colors.grey.withOpacity(0.2),
+              ? gradientProvider.currentGradient.colors.first
+                  .withValues(alpha: 0.3)
+              : Colors.grey.withValues(alpha: 0.2),
         ),
         boxShadow: gesture.isEnabled
             ? [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, 4),
                 ),
@@ -616,8 +625,8 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
             decoration: BoxDecoration(
               color: gesture.isEnabled
                   ? gradientProvider.currentGradient.colors.first
-                      .withOpacity(0.1)
-                  : Colors.grey.withOpacity(0.1),
+                      .withValues(alpha: 0.1)
+                  : Colors.grey.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
@@ -670,7 +679,9 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
             onChanged: (value) {
               _gestureService.toggleGesture(gesture.id, value);
             },
-            activeColor: gradientProvider.currentGradient.colors.first,
+            activeTrackColor: gradientProvider.currentGradient.colors.first
+                .withValues(alpha: 0.5),
+            activeThumbColor: gradientProvider.currentGradient.colors.first,
           ),
           PopupMenuButton<String>(
             icon: Icon(Icons.more_vert, color: Colors.grey[400]),
@@ -730,14 +741,15 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
               gradient: LinearGradient(
                 colors: [
                   gradientProvider.currentGradient.colors.first
-                      .withOpacity(0.1),
-                  gradientProvider.currentGradient.colors.last.withOpacity(0.1),
+                      .withValues(alpha: 0.1),
+                  gradientProvider.currentGradient.colors.last
+                      .withValues(alpha: 0.1),
                 ],
               ),
               borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: gradientProvider.currentGradient.colors.first
-                    .withOpacity(0.3),
+                    .withValues(alpha: 0.3),
                 style: BorderStyle.solid,
               ),
             ),
@@ -834,60 +846,68 @@ class _GestureConfigDialogState extends State<_GestureConfigDialog> {
           children: [
             const Text('Gesture Type'),
             const SizedBox(height: 8),
-            DropdownButtonFormField<GestureType>(
-              value: _selectedGestureType,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey),
+                borderRadius: BorderRadius.circular(4),
               ),
-              items: GestureType.values.map((type) {
-                final info = GestureService.getGestureInfo(type);
-                return DropdownMenuItem(
-                  value: type,
-                  child: Row(
-                    children: [
-                      Icon(info['icon'] as IconData, size: 20),
-                      const SizedBox(width: 8),
-                      Text(info['name'] as String),
-                    ],
-                  ),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _selectedGestureType = value);
-                }
-              },
+              child: DropdownButton<GestureType>(
+                value: _selectedGestureType,
+                isExpanded: true,
+                underline: const SizedBox(),
+                items: GestureType.values.map((type) {
+                  final info = GestureService.getGestureInfo(type);
+                  return DropdownMenuItem(
+                    value: type,
+                    child: Row(
+                      children: [
+                        Icon(info['icon'] as IconData, size: 20),
+                        const SizedBox(width: 8),
+                        Text(info['name'] as String),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedGestureType = value);
+                  }
+                },
+              ),
             ),
             const SizedBox(height: 20),
             const Text('Action'),
             const SizedBox(height: 8),
-            DropdownButtonFormField<GestureAction>(
-              value: _selectedAction,
-              decoration: const InputDecoration(
-                border: OutlineInputBorder(),
-                contentPadding:
-                    EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                border: Border.all(color: Colors.grey),
+                borderRadius: BorderRadius.circular(4),
               ),
-              items: GestureAction.values.map((action) {
-                final info = GestureService.getActionInfo(action);
-                return DropdownMenuItem(
-                  value: action,
-                  child: Row(
-                    children: [
-                      Icon(info['icon'] as IconData, size: 20),
-                      const SizedBox(width: 8),
-                      Text(info['name'] as String),
-                    ],
-                  ),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) {
-                  setState(() => _selectedAction = value);
-                }
-              },
+              child: DropdownButton<GestureAction>(
+                value: _selectedAction,
+                isExpanded: true,
+                underline: const SizedBox(),
+                items: GestureAction.values.map((action) {
+                  final info = GestureService.getActionInfo(action);
+                  return DropdownMenuItem(
+                    value: action,
+                    child: Row(
+                      children: [
+                        Icon(info['icon'] as IconData, size: 20),
+                        const SizedBox(width: 8),
+                        Text(info['name'] as String),
+                      ],
+                    ),
+                  );
+                }).toList(),
+                onChanged: (value) {
+                  if (value != null) {
+                    setState(() => _selectedAction = value);
+                  }
+                },
+              ),
             ),
           ],
         ),

@@ -201,6 +201,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       title: 'Privacy & Security',
                       children: [
                         SettingsTileWidget(
+                          icon: Icons.devices,
+                          title: 'Connected Devices',
+                          subtitle: 'Manage your logged-in devices',
+                          onTap: () => Navigator.pushNamed(
+                              context, AppRouter.connectedDevicesRoute),
+                        ),
+                        SettingsTileWidget(
                           icon: Icons.privacy_tip,
                           title: 'Privacy Policy',
                           subtitle: 'Read our privacy policy',
@@ -255,6 +262,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       title: 'Advanced Features',
                       children: [
                         SettingsTileWidget(
+                          icon: Icons.gesture,
+                          title: 'Gesture Controls',
+                          subtitle: 'Customize swipe and tap gestures',
+                          onTap: () => Navigator.pushNamed(
+                              context, AppRouter.gestureControlsRoute),
+                        ),
+                        SettingsTileWidget(
                           icon: Icons.accessibility_new,
                           title: 'Accessibility',
                           subtitle: 'Screen reader, high contrast, and more',
@@ -292,6 +306,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SettingsSectionWidget(
                       title: 'AI Features',
                       children: [
+                        SettingsTileWidget(
+                          icon: Icons.lightbulb,
+                          title: 'Automated Insights',
+                          subtitle: 'AI-generated learning insights',
+                          onTap: () => Navigator.pushNamed(
+                              context, AppRouter.automatedInsightsRoute),
+                        ),
+                        SettingsTileWidget(
+                          icon: Icons.tune,
+                          title: 'Adaptive Difficulty',
+                          subtitle: 'Auto-adjusting learning difficulty',
+                          onTap: () => Navigator.pushNamed(
+                              context, AppRouter.adaptiveDifficultyRoute),
+                        ),
                         SettingsTileWidget(
                           icon: Icons.schedule,
                           title: 'Smart Study Scheduling',

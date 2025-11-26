@@ -464,7 +464,8 @@ class _AutomatedInsightsScreenState extends State<AutomatedInsightsScreen>
         trailing: Switch(
           value: schedule.active,
           onChanged: (value) => _toggleSchedule(schedule, value),
-          activeColor: primaryColor,
+          activeTrackColor: primaryColor.withValues(alpha: 0.5),
+          activeThumbColor: primaryColor,
         ),
         onTap: () => _showScheduleOptions(schedule),
       ),
@@ -826,7 +827,7 @@ class _AutomatedInsightsScreenState extends State<AutomatedInsightsScreen>
               const Text('Insight Type'),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: selectedType,
+                initialValue: selectedType,
                 items: const [
                   DropdownMenuItem(
                       value: 'weekly_summary', child: Text('Weekly Summary')),
@@ -852,7 +853,7 @@ class _AutomatedInsightsScreenState extends State<AutomatedInsightsScreen>
               const Text('Frequency'),
               const SizedBox(height: 8),
               DropdownButtonFormField<String>(
-                value: selectedFrequency,
+                initialValue: selectedFrequency,
                 items: const [
                   DropdownMenuItem(value: 'daily', child: Text('Daily')),
                   DropdownMenuItem(value: 'weekly', child: Text('Weekly')),

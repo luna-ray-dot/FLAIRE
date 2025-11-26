@@ -259,8 +259,10 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              gradientProvider.currentGradient.colors.first.withOpacity(0.15),
-              gradientProvider.currentGradient.colors.last.withOpacity(0.15),
+              gradientProvider.currentGradient.colors.first
+                  .withValues(alpha: 0.15),
+              gradientProvider.currentGradient.colors.last
+                  .withValues(alpha: 0.15),
             ],
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
@@ -392,7 +394,7 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
             Container(
               padding: const EdgeInsets.all(32),
               decoration: BoxDecoration(
-                color: Colors.grey.withOpacity(0.1),
+                color: Colors.grey.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Center(
@@ -476,18 +478,19 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: isCurrentDevice
-            ? gradientProvider.currentGradient.colors.first.withOpacity(0.1)
+            ? gradientProvider.currentGradient.colors.first
+                .withValues(alpha: 0.1)
             : Colors.white,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: isCurrentDevice
               ? gradientProvider.currentGradient.colors.first
-              : Colors.grey.withOpacity(0.2),
+              : Colors.grey.withValues(alpha: 0.2),
           width: isCurrentDevice ? 2 : 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -500,7 +503,7 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
             decoration: BoxDecoration(
               color: isCurrentDevice
                   ? gradientProvider.currentGradient.colors.first
-                  : Colors.grey.withOpacity(0.1),
+                  : Colors.grey.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
@@ -536,7 +539,8 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
                         ),
                         child: Text(
                           'This Device',
-                          style: ResponsiveTypography.caption1(context).copyWith(
+                          style:
+                              ResponsiveTypography.caption1(context).copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.w500,
                           ),
@@ -641,9 +645,9 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.blue.withOpacity(0.1),
+          color: Colors.blue.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: Colors.blue.withOpacity(0.3)),
+          border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

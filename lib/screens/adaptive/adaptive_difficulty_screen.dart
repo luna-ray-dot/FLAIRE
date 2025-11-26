@@ -240,14 +240,16 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
         decoration: BoxDecoration(
           gradient: LinearGradient(
             colors: [
-              gradientProvider.currentGradient.colors.first.withOpacity(0.1),
-              gradientProvider.currentGradient.colors.last.withOpacity(0.1),
+              gradientProvider.currentGradient.colors.first
+                  .withValues(alpha: 0.1),
+              gradientProvider.currentGradient.colors.last
+                  .withValues(alpha: 0.1),
             ],
           ),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
-            color:
-                gradientProvider.currentGradient.colors.first.withOpacity(0.3),
+            color: gradientProvider.currentGradient.colors.first
+                .withValues(alpha: 0.3),
           ),
         ),
         child: Row(
@@ -284,7 +286,9 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
               onChanged: (value) {
                 setState(() => _autoAdjustEnabled = value);
               },
-              activeColor: gradientProvider.currentGradient.colors.first,
+              activeTrackColor: gradientProvider.currentGradient.colors.first
+                  .withValues(alpha: 0.5),
+              activeThumbColor: gradientProvider.currentGradient.colors.first,
             ),
           ],
         ),
@@ -315,7 +319,7 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
             Container(
               padding: const EdgeInsets.all(32),
               decoration: BoxDecoration(
-                color: Colors.grey.withOpacity(0.1),
+                color: Colors.grey.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Center(
@@ -348,7 +352,7 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Colors.black.withValues(alpha: 0.05),
                     blurRadius: 10,
                     offset: const Offset(0, 4),
                   ),
@@ -518,18 +522,18 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: isSelected
-              ? (difficultyData['color'] as Color).withOpacity(0.1)
+              ? (difficultyData['color'] as Color).withValues(alpha: 0.1)
               : Colors.white,
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected
                 ? difficultyData['color'] as Color
-                : Colors.grey.withOpacity(0.2),
+                : Colors.grey.withValues(alpha: 0.2),
             width: isSelected ? 2 : 1,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 10,
               offset: const Offset(0, 4),
             ),
@@ -540,7 +544,8 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: (difficultyData['color'] as Color).withOpacity(0.2),
+                color:
+                    (difficultyData['color'] as Color).withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Icon(
@@ -574,7 +579,8 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
                         ),
                         child: Text(
                           difficultyData['label'] as String,
-                          style: ResponsiveTypography.caption1(context).copyWith(
+                          style:
+                              ResponsiveTypography.caption1(context).copyWith(
                             color: Colors.white,
                             fontWeight: FontWeight.w500,
                           ),
@@ -618,7 +624,7 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
           borderRadius: BorderRadius.circular(16),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.08),
+              color: Colors.black.withValues(alpha: 0.08),
               blurRadius: 15,
               offset: const Offset(0, 5),
             ),
@@ -663,7 +669,7 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
                     decoration: BoxDecoration(
                       color: isActive
                           ? level['color'] as Color
-                          : Colors.grey.withOpacity(0.1),
+                          : Colors.grey.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
                         color: level['color'] as Color,
@@ -702,7 +708,7 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
               Container(
                 padding: const EdgeInsets.all(8),
                 decoration: BoxDecoration(
-                  color: Colors.amber.withOpacity(0.1),
+                  color: Colors.amber.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
@@ -790,7 +796,7 @@ class _AdaptiveDifficultyScreenState extends State<AdaptiveDifficultyScreen> {
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.grey.withOpacity(0.05),
+          color: Colors.grey.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(16),
         ),
         child: Column(

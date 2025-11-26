@@ -425,6 +425,40 @@ class _CEATDashboardScreenState extends State<CEATDashboardScreen>
             const SizedBox(width: 12),
             Expanded(
               child: _buildQuickAccessCard(
+                title: 'Memory Graph',
+                subtitle: 'Spaced repetition',
+                icon: Icons.psychology,
+                gradient: [Colors.teal.shade400, Colors.teal.shade700],
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.memoryGraphRoute,
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Row(
+          children: [
+            Expanded(
+              child: _buildQuickAccessCard(
+                title: 'Motivation Profile',
+                subtitle: 'Learn your style',
+                icon: Icons.trending_up,
+                gradient: [Colors.orange.shade400, Colors.orange.shade700],
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.motivationProfileRoute,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildQuickAccessCard(
                 title: 'CEAT Overview',
                 subtitle: 'Full dashboard',
                 icon: Icons.analytics,
