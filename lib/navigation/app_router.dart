@@ -113,6 +113,9 @@ import '../screens/ai/predictive_interventions_screen.dart';
 import '../screens/ai/contextual_study_suggestions_screen.dart';
 import '../screens/ceat/emotion_tracking_screen.dart';
 import '../screens/ceat/ceat_dashboard_screen.dart';
+import '../screens/ceat/memory_graph_screen.dart';
+import '../screens/ceat/motivation_profile_screen.dart';
+import '../screens/insights/automated_insights_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
 import '../screens/features/all_features_menu_screen.dart';
@@ -266,7 +269,10 @@ class AppRouter {
   static const String peerComparisonRoute = '/social/peer-comparison';
   static const String emotionTrackingRoute = '/ceat/emotion-tracking';
   static const String ceatDashboardRoute = '/ceat/dashboard';
+  static const String memoryGraphRoute = '/ceat/memory-graph';
+  static const String motivationProfileRoute = '/ceat/motivation-profile';
   static const String aiScheduleOptimizerRoute = '/ai/schedule-optimizer';
+  static const String automatedInsightsRoute = '/insights/automated';
   static const String predictiveInterventionDashboardRoute =
       '/analytics/predictive-intervention';
   static const String aiAnalyticsDashboardRoute = '/analytics/ai-dashboard';
@@ -1110,6 +1116,24 @@ class AppRouter {
       case ceatDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const CEATDashboardScreen(),
+          settings: settings,
+        );
+
+      case memoryGraphRoute:
+        return MaterialPageRoute(
+          builder: (_) => const MemoryGraphScreen(),
+          settings: settings,
+        );
+
+      case motivationProfileRoute:
+        return MaterialPageRoute(
+          builder: (_) => const MotivationProfileScreen(),
+          settings: settings,
+        );
+
+      case automatedInsightsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AutomatedInsightsScreen(),
           settings: settings,
         );
 
