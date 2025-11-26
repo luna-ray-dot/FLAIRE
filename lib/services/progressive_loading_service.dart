@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:connectivity_plus/connectivity_plus.dart';
 import '../utils/logger.dart';
 import 'cache_service.dart';
 import 'gemini_service.dart';
@@ -23,6 +24,8 @@ class ProgressiveLoadingService {
 
   final CacheService _cacheService = CacheService();
   final GeminiService _geminiService = GeminiService();
+  final Connectivity _connectivity = Connectivity();
+  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
 
   // Network state tracking
   bool _isOnline = true;
@@ -282,19 +285,44 @@ class ProgressiveLoadingService {
   // ========== Private Helper Methods ==========
 
   Future<void> _detectNetworkState() async {
-    // In production, this would check actual network connectivity
-    // For now, assume online
-    _isOnline = true;
+    try {
+      final connectivityResult = await _connectivity.checkConnectivity();
+      _isOnline = connectivityResult != ConnectivityResult.none;
+      _networkStateController.add(
+        _isOnline ? NetworkState.online : NetworkState.offline,
+      );
+      Logger.info(
+          'Network state detected: ${_isOnline ? "online" : "offline"}');
+    } catch (e) {
+      Logger.error('Error detecting network state: $e');
+      _isOnline = true; // Default to online on error
+    }
   }
 
   void _startNetworkMonitoring() {
-    // In production, this would monitor network changes
-    // For now, manual updates only
+    _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
+      (ConnectivityResult result) {
+        final wasOnline = _isOnline;
+        _isOnline = result != ConnectivityResult.none;
+
+        if (wasOnline != _isOnline) {
+          _networkStateController.add(
+            _isOnline ? NetworkState.online : NetworkState.offline,
+          );
+          Logger.info(
+              'Network state changed: ${_isOnline ? "online" : "offline"}');
+        }
+      },
+      onError: (error) {
+        Logger.error('Error monitoring network: $error');
+      },
+    );
     Logger.info('Network monitoring started');
   }
 
   /// Dispose resources
   void dispose() {
+    _connectivitySubscription?.cancel();
     _networkStateController.close();
     _loadStates.clear();
   }

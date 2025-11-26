@@ -151,6 +151,150 @@ class _VoiceCallScreenState extends State<VoiceCallScreen>
     Navigator.pop(context);
   }
 
+  void _showAddParticipantSheet() {
+    HapticFeedback.selectionClick();
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (context) => Container(
+        height: MediaQuery.of(context).size.height * 0.7,
+        decoration: BoxDecoration(
+          color: Colors.grey.shade900,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        child: Column(
+          children: [
+            // Handle
+            Container(
+              margin: const EdgeInsets.symmetric(vertical: 12),
+              width: 40,
+              height: 4,
+              decoration: BoxDecoration(
+                color: Colors.grey.shade700,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            // Title
+            const Padding(
+              padding: EdgeInsets.all(16),
+              child: Text(
+                'Add to Call',
+                style: TextStyle(
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                  color: Colors.white,
+                ),
+              ),
+            ),
+            // Search bar
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: TextField(
+                style: const TextStyle(color: Colors.white),
+                decoration: InputDecoration(
+                  hintText: 'Search contacts...',
+                  hintStyle: TextStyle(color: Colors.grey.shade500),
+                  prefixIcon: Icon(Icons.search, color: Colors.grey.shade500),
+                  filled: true,
+                  fillColor: Colors.grey.shade800,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            // Current participants
+            if (widget.participants != null &&
+                widget.participants!.isNotEmpty) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'In Call (${widget.participants!.length})',
+                    style: TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      color: Colors.grey.shade400,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                height: 80,
+                child: ListView.builder(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: widget.participants!.length,
+                  itemBuilder: (context, index) {
+                    final participant = widget.participants![index];
+                    return Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: Column(
+                        children: [
+                          CircleAvatar(
+                            radius: 25,
+                            backgroundImage: participant.avatar != null
+                                ? CachedNetworkImageProvider(
+                                    participant.avatar!)
+                                : null,
+                            backgroundColor: Colors.grey.shade700,
+                            child: participant.avatar == null
+                                ? Text(
+                                    participant.name[0].toUpperCase(),
+                                    style: const TextStyle(color: Colors.white),
+                                  )
+                                : null,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            participant.name.split(' ').first,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const Divider(color: Colors.grey),
+            ],
+            // Contacts list placeholder - would integrate with contacts provider
+            Expanded(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.contacts,
+                      size: 64,
+                      color: Colors.grey.shade600,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Select contacts to add',
+                      style: TextStyle(
+                        fontSize: 16,
+                        color: Colors.grey.shade500,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -213,10 +357,13 @@ class _VoiceCallScreenState extends State<VoiceCallScreen>
           // Minimize button
           IconButton(
             onPressed: () {
-              // TODO: Implement PiP mode
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Picture-in-picture coming soon')),
-              );
+              // Minimize call to floating overlay - requires native implementation
+              // For iOS: CallKit integration for background calls
+              // For Android: PiP mode via AndroidManifest + Activity configuration
+              // Currently returns to previous screen with call state for overlay
+              HapticFeedback.selectionClick();
+              Navigator.of(context)
+                  .pop({'minimized': true, 'callState': _callState});
             },
             icon: Icon(
               Icons.picture_in_picture_alt,
@@ -254,9 +401,7 @@ class _VoiceCallScreenState extends State<VoiceCallScreen>
           // Add participant (group calls)
           if (widget.isGroupCall)
             IconButton(
-              onPressed: () {
-                // TODO: Add participant
-              },
+              onPressed: _showAddParticipantSheet,
               icon: Icon(
                 Icons.person_add,
                 color: Colors.white.withValues(alpha: 0.7),

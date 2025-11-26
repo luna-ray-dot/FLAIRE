@@ -46,7 +46,8 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
   Duration _position = Duration.zero;
   double _playbackSpeed = 1.0;
 
-  // Waveform data (simulated - in production, extract from audio file)
+  // Waveform data - can be pre-computed and stored in message metadata,
+  // or generated deterministically from audio URL hash for consistent display
   late List<double> _waveformData;
 
   StreamSubscription<Duration>? _positionSubscription;
@@ -75,7 +76,12 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
   }
 
   void _generateWaveformData() {
-    // Generate random waveform data (in production, extract from audio)
+    // Generate deterministic waveform based on audio URL hash
+    // This ensures consistent waveform display for the same audio file
+    // For real audio analysis, use packages like:
+    // - flutter_audio_waveforms (for pre-rendering)
+    // - just_waveform (for extraction)
+    // - Or compute server-side during upload and store in message metadata
     final random = Random(widget.audioUrl.hashCode);
     _waveformData = List.generate(
       40,

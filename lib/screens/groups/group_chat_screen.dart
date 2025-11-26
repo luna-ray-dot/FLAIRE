@@ -1544,9 +1544,32 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   }
 
   Future<String> _uploadVoiceToStorage(String filePath) async {
-    // This would upload to Firebase Storage
-    // For now, return a placeholder URL
-    return 'https://storage.googleapis.com/flaire-voice-messages/voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+    try {
+      final file = File(filePath);
+      final fileName = 'voice_${DateTime.now().millisecondsSinceEpoch}.m4a';
+      final ref = FirebaseStorage.instance
+          .ref()
+          .child('voice_messages')
+          .child(widget.group.id)
+          .child(fileName);
+
+      final uploadTask = await ref.putFile(
+        file,
+        SettableMetadata(
+          contentType: 'audio/m4a',
+          customMetadata: {
+            'groupId': widget.group.id,
+            'uploadedAt': DateTime.now().toIso8601String(),
+          },
+        ),
+      );
+
+      final downloadUrl = await uploadTask.ref.getDownloadURL();
+      return downloadUrl;
+    } catch (e) {
+      Logger.error('Error uploading voice message: $e');
+      rethrow;
+    }
   }
 
   Future<void> _sendFileMessage(PlatformFile file) async {
@@ -2465,21 +2488,38 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   }
 
   /// Show detailed reaction information
-  void _showReactionDetails(GroupMessage message) {
-    // Build user ID to name map - for now use simple mapping
-    // In production, fetch actual user names from Firestore
+  Future<void> _showReactionDetails(GroupMessage message) async {
+    // Build user ID to name map by fetching from Firestore
     final userIdToName = <String, String>{};
 
     // Get unique user IDs from all reactions
+    final uniqueUserIds = <String>{};
     for (final userIds in message.reactionsByType.values) {
-      for (final userId in userIds) {
-        if (!userIdToName.containsKey(userId)) {
-          // For now, use "User" + first 4 chars of ID
-          // In production, fetch from users collection
-          userIdToName[userId] = 'User ${userId.substring(0, 4)}';
+      uniqueUserIds.addAll(userIds);
+    }
+
+    // Fetch user names from Firestore users collection
+    for (final userId in uniqueUserIds) {
+      try {
+        final userDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(userId)
+            .get();
+
+        if (userDoc.exists) {
+          final userData = userDoc.data()!;
+          userIdToName[userId] =
+              userData['displayName'] as String? ?? 'Unknown User';
+        } else {
+          userIdToName[userId] = 'Unknown User';
         }
+      } catch (e) {
+        Logger.error('Error fetching user name for $userId: $e');
+        userIdToName[userId] = 'Unknown User';
       }
     }
+
+    if (!mounted) return;
 
     showDialog(
       context: context,

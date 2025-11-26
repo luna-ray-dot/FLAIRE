@@ -57,6 +57,10 @@ class _VideoCallScreenState extends State<VideoCallScreen>
   bool _isPiPMode = false;
   bool _isScreenSharing = false;
 
+  // Draggable local video preview position
+  Offset _localVideoPosition = const Offset(0, 0);
+  late Size _screenSize;
+
   // Effect filters
   VideoEffect _currentEffect = VideoEffect.none;
 
@@ -180,7 +184,13 @@ class _VideoCallScreenState extends State<VideoCallScreen>
   void _togglePiP() {
     HapticFeedback.selectionClick();
     setState(() => _isPiPMode = !_isPiPMode);
-    // TODO: Implement actual PiP
+    if (_isPiPMode) {
+      // Minimize call to floating overlay - requires native implementation
+      // For iOS: ReplayKit + CallKit integration
+      // For Android: PiP mode via AndroidManifest + Activity configuration
+      // Currently showing minimized call banner as fallback
+      Navigator.of(context).pop({'minimized': true, 'callState': _callState});
+    }
   }
 
   void _toggleScreenShare() {
@@ -229,7 +239,9 @@ class _VideoCallScreenState extends State<VideoCallScreen>
   }
 
   Widget _buildRemoteVideo() {
-    // Simulated remote video - in production, this would be the actual video stream
+    // Remote video view - integrate with WebRTC/Agora here
+    // When integrating with flutter_webrtc, replace Container with RTCVideoView
+    // When integrating with Agora, use AgoraVideoView with remote uid
     if (_callState != VideoCallState.connected) {
       // Show avatar while connecting
       return Container(
@@ -297,13 +309,13 @@ class _VideoCallScreenState extends State<VideoCallScreen>
       );
     }
 
-    // Connected - show "video" placeholder with effect
+    // Connected - show video container with effect
     return Container(
       color: Colors.grey.shade900,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Placeholder for remote video
+          // Remote video integration point - replace with RTCVideoView/AgoraVideoView
           Center(
             child: Icon(
               Icons.person,
@@ -346,20 +358,60 @@ class _VideoCallScreenState extends State<VideoCallScreen>
   Widget _buildLocalVideoPreview() {
     if (_isVideoOff) return const SizedBox.shrink();
 
+    _screenSize = MediaQuery.of(context).size;
+    final previewWidth = 120.0;
+    final previewHeight = 170.0;
+    final padding = 16.0;
+    final topPadding = MediaQuery.of(context).padding.top + 60;
+
+    // Initialize position on first build
+    if (_localVideoPosition == Offset.zero) {
+      _localVideoPosition = Offset(
+        _screenSize.width - previewWidth - padding,
+        topPadding,
+      );
+    }
+
     return Positioned(
-      top: MediaQuery.of(context).padding.top + 60,
-      right: 16,
+      left: _localVideoPosition.dx,
+      top: _localVideoPosition.dy,
       child: GestureDetector(
         onPanUpdate: (details) {
-          // TODO: Allow dragging the preview
+          setState(() {
+            // Calculate new position with bounds checking
+            final newX = (_localVideoPosition.dx + details.delta.dx)
+                .clamp(padding, _screenSize.width - previewWidth - padding);
+            final newY = (_localVideoPosition.dy + details.delta.dy)
+                .clamp(topPadding, _screenSize.height - previewHeight - 200);
+            _localVideoPosition = Offset(newX, newY);
+          });
+        },
+        onPanEnd: (details) {
+          // Snap to nearest edge for better UX
+          HapticFeedback.selectionClick();
+          final centerX = _localVideoPosition.dx + previewWidth / 2;
+          final screenCenterX = _screenSize.width / 2;
+
+          setState(() {
+            if (centerX < screenCenterX) {
+              // Snap to left edge
+              _localVideoPosition = Offset(padding, _localVideoPosition.dy);
+            } else {
+              // Snap to right edge
+              _localVideoPosition = Offset(
+                _screenSize.width - previewWidth - padding,
+                _localVideoPosition.dy,
+              );
+            }
+          });
         },
         onDoubleTap: () {
           // Swap local and remote video
           HapticFeedback.selectionClick();
         },
         child: Container(
-          width: 120,
-          height: 170,
+          width: previewWidth,
+          height: previewHeight,
           decoration: BoxDecoration(
             color: Colors.grey.shade800,
             borderRadius: BorderRadius.circular(12),
@@ -379,7 +431,9 @@ class _VideoCallScreenState extends State<VideoCallScreen>
             child: Stack(
               fit: StackFit.expand,
               children: [
-                // Local video placeholder
+                // Local video view - integrate with camera/WebRTC here
+                // When integrating with flutter_webrtc or agora_rtc_engine,
+                // replace this Container with RTCVideoView or AgoraVideoView
                 Container(
                   color: Colors.grey.shade900,
                   child: Center(

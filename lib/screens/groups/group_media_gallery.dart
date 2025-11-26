@@ -5,8 +5,11 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:http/http.dart' as http;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'dart:io';
 import '../../widgets/groups/full_screen_media_viewer.dart';
+import '../../utils/logger.dart';
 
 /// WhatsApp-style media gallery for group chats
 /// Shows all shared media organized by type with grid/list views
@@ -34,7 +37,7 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
   bool _isDeleting = false;
   bool _isSharing = false;
 
-  // Store media items for operations (in production, these would come from Firestore)
+  // Cache media items for batch operations
   final Map<String, MediaItem> _mediaItemsCache = {};
 
   @override
@@ -119,12 +122,29 @@ class _GroupMediaGalleryState extends State<GroupMediaGallery>
           .map((id) => _mediaItemsCache[id]!)
           .toList();
 
-      // In production, this would call Firebase Storage delete
-      // await FirebaseStorage.instance.refFromURL(url).delete();
-      // And also delete the message reference from Firestore
+      // Delete from Firebase Storage and Firestore
+      for (final item in itemsToDelete) {
+        try {
+          // Delete from Firebase Storage using the URL
+          if (item.url.contains('firebasestorage.googleapis.com') ||
+              item.url.contains('storage.googleapis.com')) {
+            final ref = FirebaseStorage.instance.refFromURL(item.url);
+            await ref.delete();
+          }
 
-      // For now, simulate deletion with a delay
-      await Future.delayed(const Duration(milliseconds: 500));
+          // Delete message reference from Firestore if messageId is available
+          if (item.messageId != null) {
+            await FirebaseFirestore.instance
+                .collection('groups')
+                .doc(widget.groupId)
+                .collection('messages')
+                .doc(item.messageId)
+                .delete();
+          }
+        } catch (e) {
+          Logger.error('Failed to delete item ${item.id}: $e');
+        }
+      }
 
       // Remove from cache
       for (final id in _selectedItems) {
@@ -650,11 +670,178 @@ class _MediaTab extends StatelessWidget {
     required this.sortOrder,
   });
 
+  String get _messageTypeFilter {
+    switch (type) {
+      case MediaTabType.photos:
+        return 'image';
+      case MediaTabType.videos:
+        return 'video';
+      case MediaTabType.documents:
+        return 'file';
+      case MediaTabType.links:
+        return 'link';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
-    // In production, this would stream from Firestore
-    // For now, show empty state or mock data
-    return _buildEmptyState();
+    // Stream media messages from Firestore filtered by type
+    return StreamBuilder<QuerySnapshot>(
+      stream: FirebaseFirestore.instance
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .where('type', isEqualTo: _messageTypeFilter)
+          .orderBy('timestamp', descending: sortOrder == 'newest')
+          .limit(100)
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(
+            child: CircularProgressIndicator(),
+          );
+        }
+
+        if (snapshot.hasError) {
+          return Center(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.error_outline,
+                  size: 48,
+                  color: Colors.red.shade400,
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'Failed to load media',
+                  style: TextStyle(color: Colors.grey.shade500),
+                ),
+              ],
+            ),
+          );
+        }
+
+        final docs = snapshot.data?.docs ?? [];
+        if (docs.isEmpty) {
+          return _buildEmptyState();
+        }
+
+        // Convert documents to MediaItems
+        final items = docs.map((doc) {
+          final data = doc.data() as Map<String, dynamic>;
+          return MediaItem(
+            id: doc.id,
+            url: data['mediaUrl'] ?? data['content'] ?? '',
+            thumbnailUrl: data['thumbnailUrl'],
+            type: _getMediaType(data['type']),
+            senderName: data['senderName'] ?? 'Unknown',
+            senderAvatar: data['senderAvatar'],
+            timestamp:
+                (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+            caption: data['content'],
+            messageId: doc.id,
+          );
+        }).toList();
+
+        // Sort by size if needed
+        if (sortOrder == 'largest') {
+          items.sort((a, b) => (b.size ?? 0).compareTo(a.size ?? 0));
+        }
+
+        if (isGridView) {
+          return _buildGridView(items);
+        } else {
+          return _buildListView(items);
+        }
+      },
+    );
+  }
+
+  MediaType _getMediaType(String? type) {
+    switch (type?.toLowerCase()) {
+      case 'image':
+        return MediaType.image;
+      case 'video':
+        return MediaType.video;
+      case 'audio':
+        return MediaType.audio;
+      default:
+        return MediaType.document;
+    }
+  }
+
+  Widget _buildGridView(List<MediaItem> items) {
+    return GridView.builder(
+      padding: const EdgeInsets.all(8),
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 3,
+        crossAxisSpacing: 4,
+        mainAxisSpacing: 4,
+      ),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final isSelected = selectedItems.contains(item.id);
+
+        return MediaGridItem(
+          item: item,
+          isSelected: isSelected,
+          isSelectionMode: isSelectionMode,
+          onTap: () => onItemTap(item),
+          onLongPress: () => onItemLongPress(item),
+        );
+      },
+    );
+  }
+
+  Widget _buildListView(List<MediaItem> items) {
+    return ListView.builder(
+      padding: const EdgeInsets.all(8),
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final isSelected = selectedItems.contains(item.id);
+
+        // Use appropriate list item widget based on type
+        switch (type) {
+          case MediaTabType.documents:
+            return DocumentListItem(
+              item: item,
+              isSelected: isSelected,
+              isSelectionMode: isSelectionMode,
+              onTap: () => onItemTap(item),
+              onLongPress: () => onItemLongPress(item),
+            );
+          case MediaTabType.links:
+            return LinkListItem(
+              url: item.url,
+              title: item.caption,
+              timestamp: item.timestamp,
+              senderName: item.senderName,
+              isSelected: isSelected,
+              isSelectionMode: isSelectionMode,
+              onTap: () => onItemTap(item),
+              onLongPress: () => onItemLongPress(item),
+            );
+          default:
+            // For photos/videos in list view, use grid item wrapped in a container
+            return Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: SizedBox(
+                height: 100,
+                child: MediaGridItem(
+                  item: item,
+                  isSelected: isSelected,
+                  isSelectionMode: isSelectionMode,
+                  onTap: () => onItemTap(item),
+                  onLongPress: () => onItemLongPress(item),
+                ),
+              ),
+            );
+        }
+      },
+    );
   }
 
   Widget _buildEmptyState() {
@@ -806,8 +993,9 @@ class MediaGridItem extends StatelessWidget {
                 width: 24,
                 height: 24,
                 decoration: BoxDecoration(
-                  color:
-                      isSelected ? Colors.blue : Colors.white.withValues(alpha: 0.3),
+                  color: isSelected
+                      ? Colors.blue
+                      : Colors.white.withValues(alpha: 0.3),
                   shape: BoxShape.circle,
                   border: Border.all(
                     color: isSelected ? Colors.blue : Colors.white,
@@ -870,8 +1058,9 @@ class DocumentListItem extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(
-          color:
-              isSelected ? Colors.blue.withValues(alpha: 0.2) : Colors.grey.shade900,
+          color: isSelected
+              ? Colors.blue.withValues(alpha: 0.2)
+              : Colors.grey.shade900,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? Colors.blue : Colors.grey.shade800,
@@ -1060,8 +1249,9 @@ class LinkListItem extends StatelessWidget {
         padding: const EdgeInsets.all(12),
         margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         decoration: BoxDecoration(
-          color:
-              isSelected ? Colors.blue.withValues(alpha: 0.2) : Colors.grey.shade900,
+          color: isSelected
+              ? Colors.blue.withValues(alpha: 0.2)
+              : Colors.grey.shade900,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? Colors.blue : Colors.grey.shade800,

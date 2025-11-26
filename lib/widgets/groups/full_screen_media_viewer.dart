@@ -638,6 +638,7 @@ class MediaItem {
   final String? fileName;
   final int? fileSize;
   final Duration? duration;
+  final String? messageId;
 
   MediaItem({
     required this.id,
@@ -654,6 +655,7 @@ class MediaItem {
     this.fileName,
     this.fileSize,
     this.duration,
+    this.messageId,
   });
 
   /// Create from GroupMessage media
@@ -664,6 +666,7 @@ class MediaItem {
     String? senderAvatar,
     required DateTime timestamp,
     String? caption,
+    String? messageId,
   }) {
     return MediaItem(
       id: id,
@@ -677,6 +680,7 @@ class MediaItem {
       width: media.width,
       height: media.height,
       size: media.size,
+      messageId: messageId,
     );
   }
 

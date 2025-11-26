@@ -79,7 +79,8 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
     [Color(0xFF667eea), Color(0xFF764ba2)], // Cool
   ];
 
-  // Pattern URLs (would be stored in Firebase Storage in production)
+  // Pattern assets bundled with the app for offline availability
+  // Custom patterns uploaded by users would be stored in Firebase Storage
   static const List<String> patternAssets = [
     'assets/patterns/doodle_light.png',
     'assets/patterns/doodle_dark.png',
