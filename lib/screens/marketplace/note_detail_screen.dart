@@ -9,6 +9,7 @@ import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../navigation/app_router.dart';
 import 'pdf_viewer_screen.dart';
 
 /// Note Detail Screen
@@ -399,19 +400,28 @@ ${widget.note.description}
                       ),
                       const SizedBox(height: 12),
 
-                      // Creator info
+                      // Creator info - tappable to view profile
                       Row(
                         children: [
-                          CircleAvatar(
-                            radius: 20,
-                            backgroundColor:
-                                context.surfaceColor.withValues(alpha: 0.2),
-                            child: Text(
-                              widget.note.creatorName[0].toUpperCase(),
-                              style: TextStyle(
-                                color: context.textPrimary,
-                                fontSize: 18,
-                                fontWeight: FontWeight.bold,
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.pushNamed(
+                                context,
+                                AppRouter.userProfileRoute,
+                                arguments: {'userId': widget.note.creatorId},
+                              );
+                            },
+                            child: CircleAvatar(
+                              radius: 20,
+                              backgroundColor:
+                                  context.surfaceColor.withValues(alpha: 0.2),
+                              child: Text(
+                                widget.note.creatorName[0].toUpperCase(),
+                                style: TextStyle(
+                                  color: context.textPrimary,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
                             ),
                           ),
@@ -420,12 +430,23 @@ ${widget.note.description}
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  widget.note.creatorName,
-                                  style: TextStyle(
-                                    color: context.textPrimary,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
+                                GestureDetector(
+                                  onTap: () {
+                                    Navigator.pushNamed(
+                                      context,
+                                      AppRouter.userProfileRoute,
+                                      arguments: {
+                                        'userId': widget.note.creatorId
+                                      },
+                                    );
+                                  },
+                                  child: Text(
+                                    widget.note.creatorName,
+                                    style: TextStyle(
+                                      color: context.textPrimary,
+                                      fontSize: 16,
+                                      fontWeight: FontWeight.w600,
+                                    ),
                                   ),
                                 ),
                                 Text(
@@ -796,15 +817,24 @@ ${widget.note.description}
               children: [
                 Row(
                   children: [
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor:
-                          context.surfaceColor.withValues(alpha: 0.2),
-                      child: Text(
-                        rating.userName[0].toUpperCase(),
-                        style: TextStyle(
-                          color: context.textPrimary,
-                          fontSize: 14,
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.pushNamed(
+                          context,
+                          AppRouter.userProfileRoute,
+                          arguments: {'userId': rating.userId},
+                        );
+                      },
+                      child: CircleAvatar(
+                        radius: 16,
+                        backgroundColor:
+                            context.surfaceColor.withValues(alpha: 0.2),
+                        child: Text(
+                          rating.userName[0].toUpperCase(),
+                          style: TextStyle(
+                            color: context.textPrimary,
+                            fontSize: 14,
+                          ),
                         ),
                       ),
                     ),
@@ -813,12 +843,21 @@ ${widget.note.description}
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            rating.userName,
-                            style: TextStyle(
-                              color: context.textPrimary,
-                              fontSize: 14,
-                              fontWeight: FontWeight.w600,
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.pushNamed(
+                                context,
+                                AppRouter.userProfileRoute,
+                                arguments: {'userId': rating.userId},
+                              );
+                            },
+                            child: Text(
+                              rating.userName,
+                              style: TextStyle(
+                                color: context.textPrimary,
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                              ),
                             ),
                           ),
                           Text(

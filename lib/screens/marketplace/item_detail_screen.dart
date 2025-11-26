@@ -770,22 +770,40 @@ ${widget.item.description}
           ),
           child: Row(
             children: [
-              CircleAvatar(
-                radius: 24,
-                backgroundColor: context.warningColor.withValues(alpha: 0.2),
-                child: Icon(Icons.person, color: context.warningColor),
+              GestureDetector(
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.userProfileRoute,
+                    arguments: {'userId': widget.item.creatorId},
+                  );
+                },
+                child: CircleAvatar(
+                  radius: 24,
+                  backgroundColor: context.warningColor.withValues(alpha: 0.2),
+                  child: Icon(Icons.person, color: context.warningColor),
+                ),
               ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      widget.item.creatorName,
-                      style: TextStyle(
-                        color: context.textPrimary,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.pushNamed(
+                          context,
+                          AppRouter.userProfileRoute,
+                          arguments: {'userId': widget.item.creatorId},
+                        );
+                      },
+                      child: Text(
+                        widget.item.creatorName,
+                        style: TextStyle(
+                          color: context.textPrimary,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 2),
