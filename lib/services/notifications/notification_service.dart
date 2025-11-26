@@ -46,6 +46,23 @@ enum NotificationType {
   aiGenerationStarted,
   aiGenerationError,
 
+  // Marketplace
+  itemPublished,
+  itemPurchased,
+  itemUnlocked,
+  itemComment,
+  itemRating,
+  itemFollowed,
+  itemWishlisted,
+  itemVersionUpdate,
+  itemPriceChanged,
+  creatorNewItem,
+  revenueMilestone,
+  qualityScoreUpdated,
+  itemModerated,
+  itemTrending,
+  similarItemsAvailable,
+
   // System
   systemUpdate,
   maintenanceScheduled,
@@ -715,6 +732,46 @@ class NotificationService {
           prefs.setString('pending_navigation', 'ai_chat');
           if (mediaPath != null) {
             prefs.setString('pending_media_path', mediaPath);
+          }
+          break;
+
+        // Marketplace notifications
+        case NotificationType.itemPublished:
+        case NotificationType.itemPurchased:
+        case NotificationType.itemUnlocked:
+        case NotificationType.itemComment:
+        case NotificationType.itemRating:
+        case NotificationType.itemFollowed:
+        case NotificationType.itemWishlisted:
+        case NotificationType.itemVersionUpdate:
+        case NotificationType.itemPriceChanged:
+        case NotificationType.creatorNewItem:
+        case NotificationType.similarItemsAvailable:
+          final itemId = data['itemId'] as String?;
+          prefs.setString('pending_navigation', 'marketplace_item');
+          if (itemId != null) {
+            prefs.setString('pending_item_id', itemId);
+          }
+          break;
+
+        case NotificationType.revenueMilestone:
+          prefs.setString('pending_navigation', 'marketplace_earnings');
+          break;
+
+        case NotificationType.qualityScoreUpdated:
+        case NotificationType.itemModerated:
+          final itemId = data['itemId'] as String?;
+          prefs.setString('pending_navigation', 'marketplace_my_items');
+          if (itemId != null) {
+            prefs.setString('pending_item_id', itemId);
+          }
+          break;
+
+        case NotificationType.itemTrending:
+          final itemId = data['itemId'] as String?;
+          prefs.setString('pending_navigation', 'marketplace_trending');
+          if (itemId != null) {
+            prefs.setString('pending_item_id', itemId);
           }
           break;
       }

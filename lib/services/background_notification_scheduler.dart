@@ -10,6 +10,7 @@ import '../utils/notification_integration.dart';
 /// - Study streak reminders
 /// - Event reminders (24h and 1h before)
 /// - Leaderboard position updates
+/// - Spaced repetition review reminders (Phase 3 Enhancement #9)
 ///
 /// Uses Workmanager plugin for reliable background execution
 class BackgroundNotificationScheduler {
@@ -17,6 +18,7 @@ class BackgroundNotificationScheduler {
   static const String _studyStreakReminder = 'studyStreakReminder';
   static const String _eventReminders = 'eventReminders';
   static const String _leaderboardUpdate = 'leaderboardUpdate';
+  static const String _spacedRepetitionReview = 'spacedRepetitionReview';
 
   /// Initialize background tasks
   static Future<void> initialize() async {
@@ -73,6 +75,17 @@ class BackgroundNotificationScheduler {
       ),
     );
 
+    // Spaced repetition review reminder at 10:00 AM
+    await Workmanager().registerPeriodicTask(
+      _spacedRepetitionReview,
+      _spacedRepetitionReview,
+      frequency: const Duration(hours: 24),
+      initialDelay: _calculateInitialDelay(10, 0), // 10:00 AM
+      constraints: Constraints(
+        networkType: NetworkType.connected,
+      ),
+    );
+
     debugPrint(
         'BackgroundNotificationScheduler: All periodic tasks registered');
   }
@@ -123,6 +136,9 @@ void callbackDispatcher() {
           break;
         case 'leaderboardUpdate':
           await _updateLeaderboardNotifications();
+          break;
+        case 'spacedRepetitionReview':
+          await _sendSpacedRepetitionReminders();
           break;
         default:
           debugPrint('BackgroundTask: Unknown task $task');
@@ -339,5 +355,68 @@ Future<void> _updateLeaderboardNotifications() async {
     });
   } catch (e) {
     debugPrint('BackgroundTask: Error updating leaderboard: $e');
+  }
+}
+
+/// Send spaced repetition review reminders (Phase 3 Enhancement #9)
+Future<void> _sendSpacedRepetitionReminders() async {
+  try {
+    final firestore = FirebaseFirestore.instance;
+    final now = DateTime.now();
+    final endOfDay = DateTime(now.year, now.month, now.day, 23, 59, 59);
+
+    // Get all users
+    final usersSnapshot = await firestore.collection('users').get();
+
+    for (final userDoc in usersSnapshot.docs) {
+      final userId = userDoc.id;
+
+      // Check user's notification preferences
+      final userData = userDoc.data();
+      final notificationSettings =
+          userData['notificationSettings'] as Map<String, dynamic>? ?? {};
+      final reviewRemindersEnabled =
+          notificationSettings['reviewReminders'] ?? true;
+
+      if (!reviewRemindersEnabled) {
+        continue; // Skip if user disabled review reminders
+      }
+
+      // Get lessons due for review today
+      final reviewsSnapshot = await firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .where('nextReview', isLessThan: Timestamp.fromDate(endOfDay))
+          .get();
+
+      if (reviewsSnapshot.docs.isEmpty) {
+        continue; // No reviews due
+      }
+
+      final reviewCount = reviewsSnapshot.docs.length;
+
+      // Get weak spots count
+      final weakSpotsSnapshot = await firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .where('weakSpot', isEqualTo: true)
+          .get();
+
+      final weakSpotsCount = weakSpotsSnapshot.docs.length;
+
+      // Send review reminder notification
+      await NotificationIntegration.spacedRepetitionReview(
+        userId: userId,
+        reviewCount: reviewCount,
+        weakSpotsCount: weakSpotsCount,
+      );
+
+      debugPrint(
+          'BackgroundTask: Sent review reminder to user $userId ($reviewCount reviews, $weakSpotsCount weak spots)');
+    }
+  } catch (e) {
+    debugPrint('BackgroundTask: Error sending review reminders: $e');
   }
 }

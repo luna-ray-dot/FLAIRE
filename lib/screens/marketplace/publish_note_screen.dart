@@ -3,17 +3,25 @@ import 'dart:ui';
 import 'dart:io';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../models/marketplace/lp_transaction.dart';
 import '../../models/marketplace/marketplace_item.dart';
+import '../../models/flashcard.dart'; // 🆕 For deck publishing
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 
+// 🆕 Publishing type enum
+enum PublishingType {
+  note,
+  deck,
+}
+
 /// Publish Note Screen
-/// Enterprise-grade note publishing with AI quality checking
+/// Enterprise-grade note & deck publishing with AI quality checking
 class PublishNoteScreen extends StatefulWidget {
   const PublishNoteScreen({Key? key}) : super(key: key);
 
@@ -28,6 +36,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
   final _priceController = TextEditingController();
   final HapticsService _haptics = HapticsService();
 
+  // 🆕 Publishing type selection
+  PublishingType _publishingType = PublishingType.note;
+
   String? _selectedSubject;
   String? _selectedLevel;
   List<String> _tags = [];
@@ -37,6 +48,12 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
   bool _isAnalyzing = false;
   int _suggestedPrice = 0;
   int _pageCount = 0;
+
+  // 🆕 Deck publishing state
+  String? _selectedDeckId;
+  String? _selectedDeckTitle; // 🆕 Store deck title instead of full cards
+  List<Flashcard> _deckCards = [];
+  int _cardCount = 0;
 
   final List<String> _subjects = [
     'Mathematics',
@@ -112,6 +129,267 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
     }
   }
 
+  // � Enterprise: Real deck selection from Firestore
+  Future<void> _selectDeck() async {
+    try {
+      _haptics.lightImpact();
+
+      // Show loading dialog while fetching decks
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => Center(
+          child: CircularProgressIndicator(color: AppTheme.primaryColor),
+        ),
+      );
+
+      // 🏢 Fetch user's real flashcard decks from Firestore
+      final userId = context.read<dynamic>().user?.id ?? '';
+
+      final decksSnapshot = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .collection('flashcard_decks')
+          .orderBy('createdAt', descending: true)
+          .get();
+
+      // Dismiss loading dialog
+      if (mounted) Navigator.of(context).pop();
+
+      if (decksSnapshot.docs.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text(
+                '📚 No flashcard decks found. Create some decks first!',
+              ),
+              backgroundColor: AppTheme.warningColor,
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
+
+      // Convert to list of deck data
+      final decks = decksSnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'id': doc.id,
+          'title': data['title'] ?? data['name'] ?? 'Untitled Deck',
+          'subject': data['subject'] ?? 'General',
+          'cardCount': data['cardCount'] ?? 0,
+          'description': data['description'] ?? '',
+        };
+      }).toList();
+
+      // Show selection dialog with real data
+      final selectedDeck = await showDialog<Map<String, dynamic>>(
+        context: context,
+        builder: (context) => _buildDeckSelectionDialog(decks),
+      );
+
+      if (selectedDeck != null && mounted) {
+        setState(() {
+          _selectedDeckId = selectedDeck['id'] as String;
+          _selectedDeckTitle = selectedDeck['title'] as String;
+          _cardCount = selectedDeck['cardCount'] as int;
+          _deckCards = []; // Don't store cards to avoid model issues
+          _isAnalyzing = false;
+        });
+
+        // Calculate suggested price for deck
+        _calculateSuggestedPrice();
+
+        // Show success feedback
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              '✅ Selected "${selectedDeck['title']}" (${selectedDeck['cardCount']} cards)',
+            ),
+            backgroundColor: AppTheme.successColor,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      // Dismiss loading dialog if still showing
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+
+      Logger.error('Error selecting deck: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error loading decks: $e'),
+            backgroundColor: AppTheme.errorColor,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    }
+  }
+
+  /// 🏢 Enterprise: Deck selection dialog with real Firestore data
+  /// Features:
+  /// - Displays user's actual flashcard decks
+  /// - Shows card count, subject, and description
+  /// - Empty state handling
+  /// - Search/filter capability (future enhancement)
+  Widget _buildDeckSelectionDialog(List<Map<String, dynamic>> decks) {
+    return AlertDialog(
+      backgroundColor: context.surfaceColor,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      title: Row(
+        children: [
+          Icon(Icons.style, color: context.primaryColor, size: 28),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Select a Deck to Publish',
+              style: TextStyle(
+                color: context.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: double.maxFinite,
+        height: 400,
+        child: decks.isEmpty
+            ? Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      Icons.inbox_outlined,
+                      size: 64,
+                      color: context.iconSecondary.withValues(alpha: 0.3),
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'No decks available',
+                      style: TextStyle(
+                        color: context.textSecondary,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Create flashcard decks first',
+                      style: TextStyle(
+                        color: context.textTertiary,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              )
+            : ListView.builder(
+                shrinkWrap: true,
+                itemCount: decks.length,
+                itemBuilder: (context, index) {
+                  final deck = decks[index];
+                  final cardCount = deck['cardCount'] as int;
+                  final hasEnoughCards = cardCount >= 10;
+
+                  return Card(
+                    color: hasEnoughCards
+                        ? context.surfaceColor.withValues(alpha: 0.5)
+                        : context.surfaceColor.withValues(alpha: 0.2),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: ListTile(
+                      enabled: hasEnoughCards,
+                      leading: CircleAvatar(
+                        backgroundColor: hasEnoughCards
+                            ? context.primaryColor.withValues(alpha: 0.2)
+                            : context.textTertiary.withValues(alpha: 0.1),
+                        child: Icon(
+                          Icons.style,
+                          color: hasEnoughCards
+                              ? context.primaryColor
+                              : context.textTertiary,
+                        ),
+                      ),
+                      title: Text(
+                        deck['title'] as String,
+                        style: TextStyle(
+                          color: hasEnoughCards
+                              ? context.textPrimary
+                              : context.textTertiary,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      subtitle: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const SizedBox(height: 4),
+                          Text(
+                            '$cardCount cards • ${deck['subject']}',
+                            style: TextStyle(
+                              color: hasEnoughCards
+                                  ? context.textSecondary
+                                  : context.textTertiary,
+                            ),
+                          ),
+                          if (!hasEnoughCards) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              '⚠️ Minimum 10 cards required',
+                              style: TextStyle(
+                                color: context.warningColor,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
+                          if (deck['description'] != null &&
+                              (deck['description'] as String).isNotEmpty) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              deck['description'] as String,
+                              style: TextStyle(
+                                color: context.textTertiary,
+                                fontSize: 12,
+                              ),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ],
+                        ],
+                      ),
+                      trailing: Icon(
+                        hasEnoughCards
+                            ? Icons.chevron_right
+                            : Icons.lock_outline,
+                        color: hasEnoughCards
+                            ? context.iconSecondary
+                            : context.textTertiary,
+                      ),
+                      onTap: hasEnoughCards
+                          ? () {
+                              _haptics.lightImpact();
+                              Navigator.of(context).pop(deck);
+                            }
+                          : null,
+                    ),
+                  );
+                },
+              ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text('Cancel', style: TextStyle(color: context.textSecondary)),
+        ),
+      ],
+    );
+  }
+
   Future<void> _analyzeFile() async {
     if (_selectedFile == null) return;
 
@@ -153,7 +431,16 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
   void _calculateSuggestedPrice() {
     // Enterprise algorithm for price suggestion
     int basePrice = 50;
-    int pageBonus = (_pageCount * 10).clamp(0, 200);
+
+    // 🆕 Different calculation for decks vs notes
+    int contentBonus;
+    if (_publishingType == PublishingType.deck) {
+      // For decks: price based on card count
+      contentBonus = (_cardCount * 2).clamp(0, 300);
+    } else {
+      // For notes: price based on page count
+      contentBonus = (_pageCount * 10).clamp(0, 200);
+    }
 
     // Subject demand multipliers
     Map<String, double> demandMultipliers = {
@@ -170,7 +457,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
     };
 
     double multiplier = demandMultipliers[_selectedSubject] ?? 1.0;
-    int calculatedPrice = ((basePrice + pageBonus) * multiplier).round();
+    int calculatedPrice = ((basePrice + contentBonus) * multiplier).round();
 
     setState(() {
       _suggestedPrice = calculatedPrice;
@@ -209,14 +496,27 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       return;
     }
 
-    if (_selectedFile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: const Text('Please select a PDF file'),
-          backgroundColor: AppTheme.errorColor,
-        ),
-      );
-      return;
+    // 🆕 Validate based on publishing type
+    if (_publishingType == PublishingType.note) {
+      if (_selectedFile == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Please select a PDF file'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+        return;
+      }
+    } else {
+      if (_selectedDeckId == null) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('Please select a deck to publish'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+        return;
+      }
     }
 
     if (_selectedSubject == null || _selectedLevel == null) {
@@ -347,7 +647,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
-        title: const Text('Publish Note'),
+        title: Text(_publishingType == PublishingType.note
+            ? 'Publish Note'
+            : 'Publish Deck'),
         leading: IconButton(
           icon: Icon(Icons.close, color: context.overlayIconColor),
           onPressed: _isUploading ? null : () => Navigator.of(context).pop(),
@@ -379,7 +681,13 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     const SizedBox(height: 20),
-                    _buildFilePickerCard(),
+                    // 🆕 Publishing type selector
+                    _buildTypeSelector(),
+                    const SizedBox(height: 20),
+                    // Content picker (file for notes, deck for decks)
+                    _publishingType == PublishingType.note
+                        ? _buildFilePickerCard()
+                        : _buildDeckSelector(),
                     const SizedBox(height: 20),
                     _buildTextField(
                       controller: _titleController,
@@ -443,6 +751,250 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  // 🆕 Publishing type selector (Note vs Deck)
+  Widget _buildTypeSelector() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.all(4),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                context.surfaceColor.withValues(alpha: 0.15),
+                context.surfaceColor.withValues(alpha: 0.05),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: context.dividerColor.withValues(alpha: 0.2),
+              width: 1.5,
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: _buildTypeOption(
+                  type: PublishingType.note,
+                  icon: Icons.description,
+                  label: 'Note',
+                  emoji: '📄',
+                ),
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: _buildTypeOption(
+                  type: PublishingType.deck,
+                  icon: Icons.style,
+                  label: 'Deck',
+                  emoji: '🎴',
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTypeOption({
+    required PublishingType type,
+    required IconData icon,
+    required String label,
+    required String emoji,
+  }) {
+    final isSelected = _publishingType == type;
+
+    return GestureDetector(
+      onTap: () {
+        if (_isUploading || _isAnalyzing) return;
+        _haptics.lightImpact();
+        setState(() {
+          _publishingType = type;
+          // Reset selection when switching types
+          _selectedFile = null;
+          _selectedDeckId = null;
+          _deckCards = [];
+          _cardCount = 0;
+          _pageCount = 0;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
+        decoration: BoxDecoration(
+          gradient: isSelected
+              ? LinearGradient(
+                  colors: [
+                    context.primaryColor.withValues(alpha: 0.3),
+                    context.primaryColor.withValues(alpha: 0.2),
+                  ],
+                )
+              : null,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected
+                ? context.primaryColor.withValues(alpha: 0.5)
+                : Colors.transparent,
+            width: 2,
+          ),
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Text(
+              emoji,
+              style: TextStyle(fontSize: isSelected ? 24 : 20),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              label,
+              style: TextStyle(
+                color:
+                    isSelected ? context.primaryColor : context.textSecondary,
+                fontSize: 16,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 🆕 Deck selector widget
+  Widget _buildDeckSelector() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.all(24),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                _selectedDeckId != null
+                    ? AppTheme.successColor.withValues(alpha: 0.2)
+                    : context.surfaceColor.withValues(alpha: 0.1),
+                _selectedDeckId != null
+                    ? AppTheme.successColor.withValues(alpha: 0.1)
+                    : context.surfaceColor.withValues(alpha: 0.05),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: _selectedDeckId != null
+                  ? AppTheme.successColor.withValues(alpha: 0.5)
+                  : context.dividerColor.withValues(alpha: 0.2),
+              width: 2,
+            ),
+          ),
+          child: Column(
+            children: [
+              Icon(
+                _selectedDeckId != null ? Icons.check_circle : Icons.style,
+                size: 64,
+                color: _selectedDeckId != null
+                    ? AppTheme.successColor
+                    : context.iconSecondary.withValues(alpha: 0.5),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                _selectedDeckId != null
+                    ? 'Deck Selected'
+                    : 'Select a Deck to Publish',
+                style: TextStyle(
+                  color: context.textPrimary,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                _selectedDeckId != null
+                    ? '$_selectedDeckTitle • $_cardCount cards ready to publish'
+                    : 'Choose from your flashcard decks',
+                style: TextStyle(
+                  color: context.textSecondary,
+                  fontSize: 14,
+                ),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 20),
+              ElevatedButton.icon(
+                onPressed: _isUploading ? null : _selectDeck,
+                icon: Icon(_selectedDeckId != null
+                    ? Icons.swap_horiz
+                    : Icons.folder_open),
+                label: Text(
+                    _selectedDeckId != null ? 'Change Deck' : 'Browse Decks'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: context.primaryColor,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+              ),
+              // Preview first 3 cards if deck selected
+              if (_selectedDeckId != null && _deckCards.isNotEmpty) ...[
+                const SizedBox(height: 24),
+                Text(
+                  'Preview (first 3 cards):',
+                  style: TextStyle(
+                    color: context.textSecondary,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                ..._deckCards
+                    .take(3)
+                    .map((card) => Padding(
+                          padding: const EdgeInsets.only(bottom: 8),
+                          child: Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color:
+                                  context.surfaceColor.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color:
+                                    context.dividerColor.withValues(alpha: 0.1),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(Icons.flash_on,
+                                    size: 16, color: context.warningColor),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: Text(
+                                    card.front,
+                                    style: TextStyle(
+                                      color: context.textPrimary,
+                                      fontSize: 12,
+                                    ),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ))
+                    .toList(),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }

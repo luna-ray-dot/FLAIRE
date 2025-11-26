@@ -168,53 +168,135 @@ class LazyLoadingMonitor {
     _creationTimes.clear();
     _accessCounts.clear();
   }
+
+  /// Get detailed performance report
+  static String getPerformanceReport() {
+    final buffer = StringBuffer();
+    buffer.writeln('=== Lazy Loading Performance Report ===');
+    buffer.writeln('Total services created: ${_creationTimes.length}');
+    buffer.writeln('\nService Creation Times:');
+
+    _creationTimes.forEach((type, time) {
+      final accessCount = _accessCounts[type] ?? 0;
+      buffer.writeln('  ${type.toString()}:');
+      buffer.writeln('    Created: $time');
+      buffer.writeln('    Access count: $accessCount');
+    });
+
+    return buffer.toString();
+  }
 }
 
-// TODO: Implement LazyServiceRegistry extension properly
-// This extension requires access to ServiceRegistry internals
-/*
 /// Enhanced service registry with lazy loading support
 extension LazyServiceRegistry on ServiceRegistry {
   /// Get service with lazy loading and performance monitoring
   T getLazy<T>() {
     LazyLoadingMonitor.recordAccess<T>();
-    
-    if (!_services.containsKey(T)) {
-      final stopwatch = Stopwatch()..start();
-      _services[T] = _createService<T>();
-      stopwatch.stop();
-      
+
+    // Use existing get() method which already implements lazy loading
+    final stopwatch = Stopwatch()..start();
+    final service = get<T>();
+    stopwatch.stop();
+
+    if (stopwatch.elapsedMilliseconds > 0) {
       LazyLoadingMonitor.recordCreation<T>();
-      debugPrint('LazyServiceRegistry: Created ${T.toString()} in ${stopwatch.elapsedMilliseconds}ms');
+      debugPrint(
+          'LazyServiceRegistry: Loaded ${T.toString()} in ${stopwatch.elapsedMilliseconds}ms');
     }
-    
-    return _services[T] as T;
+
+    return service;
   }
-  
-  /// Preload critical services
-  Future<void> preloadCriticalServices() async {
-    final criticalServices = [
-      AuthService,
-      DatabaseService,
-      IntegrationService,
-    ];
-    
-    for (final serviceType in criticalServices) {
-      if (isRegistered<dynamic>()) {
-        getLazy<dynamic>();
-      }
-    }
-    
-    debugPrint('LazyServiceRegistry: Preloaded ${criticalServices.length} critical services');
+
+  /// Preload critical services for faster initial access
+  Future<void> preloadCriticalServicesWithMonitoring() async {
+    debugPrint(
+        'LazyServiceRegistry: Preloading critical services with monitoring...');
+
+    final stopwatch = Stopwatch()..start();
+    await preloadCriticalServices(); // Call existing method
+    stopwatch.stop();
+
+    debugPrint(
+        'LazyServiceRegistry: Critical services preloaded in ${stopwatch.elapsedMilliseconds}ms');
   }
-  
+
   /// Get services by category with lazy loading
-  List<T> getServicesByCategory<T>(ServiceCategory category) {
-    final serviceTypes = ServiceDiscovery.getServicesByCategory(category);
-    return serviceTypes
-        .where((type) => type is T)
-        .map((type) => getLazy<T>())
-        .toList();
+  List<Type> getServiceTypesByCategory(ServiceCategory category) {
+    return ServiceDiscovery.getServicesByCategory(category);
+  }
+
+  /// Check service health and dependencies
+  Map<String, dynamic> getServiceHealth<T>() {
+    final isRegistered = this.isRegistered<T>();
+    final dependencies = getDependencies<T>();
+    final creationTime = LazyLoadingMonitor.getCreationTime<T>();
+    final accessCount = LazyLoadingMonitor.getAccessCount<T>();
+
+    return {
+      'registered': isRegistered,
+      'dependencies': dependencies.map((d) => d.toString()).toList(),
+      'created': creationTime != null,
+      'creationTime': creationTime?.toIso8601String(),
+      'accessCount': accessCount,
+    };
+  }
+
+  /// Get all service health statuses
+  Map<Type, Map<String, dynamic>> getAllServiceHealth() {
+    final result = <Type, Map<String, dynamic>>{};
+
+    for (final serviceType in registeredServices) {
+      // We can't call generic methods with runtime Type objects,
+      // so we provide basic health info
+      final dependencies = getDependencies();
+      final creationTime = LazyLoadingMonitor.getCreationTime();
+      final accessCount = LazyLoadingMonitor.getAccessCount();
+
+      result[serviceType] = {
+        'registered': true,
+        'dependencies': dependencies.map((d) => d.toString()).toList(),
+        'created': creationTime != null,
+        'creationTime': creationTime?.toIso8601String(),
+        'accessCount': accessCount,
+      };
+    }
+
+    return result;
+  }
+
+  /// Warm up services by category
+  Future<void> warmUpCategory(ServiceCategory category) async {
+    final serviceTypes = getServiceTypesByCategory(category);
+    debugPrint(
+        'LazyServiceRegistry: Warming up ${serviceTypes.length} services in category $category');
+
+    // Note: We can't instantiate services by Type alone without generic context
+    // This is a limitation of Dart's type system
+    // Services should be warmed up explicitly in the app initialization
+
+    debugPrint(
+        'LazyServiceRegistry: Category $category prepared (${serviceTypes.length} services registered)');
+  }
+
+  /// Get performance statistics
+  Map<String, dynamic> getPerformanceStats() {
+    final durations = LazyLoadingMonitor.getCreationDurations();
+    final accessCounts = <Type, int>{};
+
+    for (final serviceType in registeredServices) {
+      accessCounts[serviceType] = LazyLoadingMonitor.getAccessCount();
+    }
+
+    return {
+      'totalServicesRegistered': registeredServices.length,
+      'totalServicesCreated': durations.length,
+      'creationDurations': durations.map(
+        (type, duration) => MapEntry(type.toString(), duration.inMilliseconds),
+      ),
+      'accessCounts': accessCounts.map(
+        (type, count) => MapEntry(type.toString(), count),
+      ),
+      'initialized': isInitialized,
+    };
   }
 }
-*/

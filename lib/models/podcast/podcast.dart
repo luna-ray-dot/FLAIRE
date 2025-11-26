@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'podcast_enhanced.dart';
 
 /// Podcast quality options
 enum PodcastQuality {
@@ -174,6 +175,17 @@ class Podcast {
   final double? estimatedCost;
   final String? errorMessage;
 
+  // NEW ENHANCED FIELDS
+  final PodcastGenerationPreferences? preferences;
+  final List<PodcastChapter>? chapters;
+  final ShowNotes? showNotes;
+  final List<DocumentSource>? sources;
+  final bool hasBackgroundMusic;
+  final MusicMood? musicMood;
+  final String? transcriptUrl;
+  final String? voiceStyle;
+  final String? tone;
+
   const Podcast({
     required this.id,
     required this.userId,
@@ -191,6 +203,16 @@ class Podcast {
     this.completedAt,
     this.estimatedCost,
     this.errorMessage,
+    // NEW FIELDS
+    this.preferences,
+    this.chapters,
+    this.showNotes,
+    this.sources,
+    this.hasBackgroundMusic = false,
+    this.musicMood,
+    this.transcriptUrl,
+    this.voiceStyle,
+    this.tone,
   });
 
   factory Podcast.fromFirestore(DocumentSnapshot doc) {
@@ -227,6 +249,28 @@ class Podcast {
           : null,
       estimatedCost: (data['estimatedCost'] as num?)?.toDouble(),
       errorMessage: data['errorMessage'] as String?,
+      // NEW FIELDS
+      preferences: data['preferences'] != null
+          ? PodcastGenerationPreferences.fromJson(
+              data['preferences'] as Map<String, dynamic>)
+          : null,
+      chapters: (data['chapters'] as List<dynamic>?)
+          ?.map((c) => PodcastChapter.fromJson(c as Map<String, dynamic>))
+          .toList(),
+      showNotes: data['showNotes'] != null
+          ? ShowNotes.fromJson(data['showNotes'] as Map<String, dynamic>)
+          : null,
+      sources: (data['sources'] as List<dynamic>?)
+          ?.map((s) => DocumentSource.fromJson(s as Map<String, dynamic>))
+          .toList(),
+      hasBackgroundMusic: data['hasBackgroundMusic'] as bool? ?? false,
+      musicMood: data['musicMood'] != null
+          ? MusicMood.values.firstWhere((e) => e.name == data['musicMood'],
+              orElse: () => MusicMood.none)
+          : null,
+      transcriptUrl: data['transcriptUrl'] as String?,
+      voiceStyle: data['voiceStyle'] as String?,
+      tone: data['tone'] as String?,
     );
   }
 
@@ -248,6 +292,16 @@ class Podcast {
           completedAt != null ? Timestamp.fromDate(completedAt!) : null,
       'estimatedCost': estimatedCost,
       'errorMessage': errorMessage,
+      // NEW FIELDS
+      'preferences': preferences?.toJson(),
+      'chapters': chapters?.map((c) => c.toJson()).toList(),
+      'showNotes': showNotes?.toJson(),
+      'sources': sources?.map((s) => s.toJson()).toList(),
+      'hasBackgroundMusic': hasBackgroundMusic,
+      'musicMood': musicMood?.name,
+      'transcriptUrl': transcriptUrl,
+      'voiceStyle': voiceStyle,
+      'tone': tone,
     };
   }
 
@@ -268,6 +322,16 @@ class Podcast {
     DateTime? completedAt,
     double? estimatedCost,
     String? errorMessage,
+    // NEW FIELDS
+    PodcastGenerationPreferences? preferences,
+    List<PodcastChapter>? chapters,
+    ShowNotes? showNotes,
+    List<DocumentSource>? sources,
+    bool? hasBackgroundMusic,
+    MusicMood? musicMood,
+    String? transcriptUrl,
+    String? voiceStyle,
+    String? tone,
   }) {
     return Podcast(
       id: id ?? this.id,
@@ -286,6 +350,16 @@ class Podcast {
       completedAt: completedAt ?? this.completedAt,
       estimatedCost: estimatedCost ?? this.estimatedCost,
       errorMessage: errorMessage ?? this.errorMessage,
+      // NEW FIELDS
+      preferences: preferences ?? this.preferences,
+      chapters: chapters ?? this.chapters,
+      showNotes: showNotes ?? this.showNotes,
+      sources: sources ?? this.sources,
+      hasBackgroundMusic: hasBackgroundMusic ?? this.hasBackgroundMusic,
+      musicMood: musicMood ?? this.musicMood,
+      transcriptUrl: transcriptUrl ?? this.transcriptUrl,
+      voiceStyle: voiceStyle ?? this.voiceStyle,
+      tone: tone ?? this.tone,
     );
   }
 

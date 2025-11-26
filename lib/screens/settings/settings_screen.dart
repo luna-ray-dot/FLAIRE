@@ -18,6 +18,10 @@ import '../../widgets/settings/notification_settings_widget.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/language/language_selector_widget.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import 'marketplace_notification_preferences_screen.dart';
+import 'email_digest_preferences_screen.dart';
+import 'visual_content_preferences_screen.dart';
+import 'cache_management_screen.dart';
 
 /// Settings Screen
 class SettingsScreen extends StatefulWidget {
@@ -145,6 +149,28 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                     const SizedBox(height: AppTheme.spacingL),
 
+                    // Visual Content Settings (Phase 1 - Enhancement #2)
+                    SettingsSectionWidget(
+                      title: 'Visual Content Preferences',
+                      children: [
+                        SettingsTileWidget(
+                          icon: Icons.auto_awesome,
+                          title: 'Diagram Preferences',
+                          subtitle:
+                              'Customize diagram style, complexity, and colors',
+                          onTap: _openVisualContentPreferences,
+                        ),
+                        SettingsTileWidget(
+                          icon: Icons.cached,
+                          title: 'Cache Management',
+                          subtitle: 'View cached diagrams and storage usage',
+                          onTap: _openCacheManagement,
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: AppTheme.spacingL),
+
                     // Notification Settings
                     SettingsSectionWidget(
                       title: 'Notifications',
@@ -152,6 +178,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         NotificationSettingsWidget(
                           onNotificationSettingsChanged:
                               _updateNotificationSettings,
+                        ),
+                        SettingsTileWidget(
+                          icon: Icons.storefront,
+                          title: 'Marketplace Notifications',
+                          subtitle: 'Customize marketplace alerts',
+                          onTap: _openMarketplaceNotifications,
+                        ),
+                        SettingsTileWidget(
+                          icon: Icons.email,
+                          title: 'Email Digests',
+                          subtitle: 'Manage email notification summaries',
+                          onTap: _openEmailDigests,
                         ),
                       ],
                     ),
@@ -371,6 +409,51 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
+  void _openMarketplaceNotifications() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to access notification settings'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) =>
+            MarketplaceNotificationPreferencesScreen(userId: userId),
+      ),
+    );
+  }
+
+  void _openEmailDigests() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to access email digest settings'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => EmailDigestPreferencesScreen(userId: userId),
+      ),
+    );
+  }
+
   void _openPrivacyPolicy() {
     // Open privacy policy
     ScaffoldMessenger.of(context).showSnackBar(
@@ -501,5 +584,49 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _openPersonalizedLearningPaths() {
     AppRouter.pushNamed(context, AppRouter.personalizedLearningPathsRoute);
+  }
+
+  void _openVisualContentPreferences() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to access visual preferences'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => VisualContentPreferencesScreen(userId: userId),
+      ),
+    );
+  }
+
+  void _openCacheManagement() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Please sign in to access cache management'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+      return;
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const CacheManagementScreen(),
+      ),
+    );
   }
 }

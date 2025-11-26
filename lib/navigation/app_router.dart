@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/gamification.dart';
 import '../models/ai_models.dart';
+import '../models/podcast/podcast.dart';
 import '../screens/onboarding/optimized_onboarding_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/study/study_screen.dart';
@@ -113,9 +114,10 @@ import '../screens/ceat/ceat_dashboard_screen.dart';
 import '../screens/ai/ai_schedule_optimizer_screen.dart';
 import '../screens/analytics/predictive_intervention_screen.dart';
 import '../screens/features/all_features_menu_screen.dart';
-import '../screens/podcast/podcast_generator_screen.dart';
 import '../screens/podcast/podcast_player_screen.dart';
 import '../screens/podcast/podcast_library_screen.dart';
+import '../screens/podcast/enhanced_podcast_generator_screen.dart';
+import '../screens/podcast/enhanced_podcast_player_screen.dart';
 
 /// Main app router for navigation management
 class AppRouter {
@@ -267,6 +269,11 @@ class AppRouter {
   static const String podcastGeneratorRoute = '/podcast';
   static const String podcastPlayerRoute = '/podcast/player';
   static const String podcastLibraryRoute = '/podcast/library';
+
+  // 🎙️ Enhanced Podcast Routes
+  static const String enhancedPodcastGeneratorRoute =
+      '/podcast/enhanced-generator';
+  static const String enhancedPodcastPlayerRoute = '/podcast/enhanced-player';
 
   /// Generate routes for the app
   static Route<dynamic> generateRoute(RouteSettings settings) {
@@ -1102,7 +1109,7 @@ class AppRouter {
       // 🎙️ Podcast Generator Routes
       case podcastGeneratorRoute:
         return MaterialPageRoute(
-          builder: (_) => const PodcastGeneratorScreen(),
+          builder: (_) => const EnhancedPodcastGeneratorScreen(),
           settings: settings,
         );
 
@@ -1116,6 +1123,20 @@ class AppRouter {
       case podcastLibraryRoute:
         return MaterialPageRoute(
           builder: (_) => const PodcastLibraryScreen(),
+          settings: settings,
+        );
+
+      // 🎙️ Enhanced Podcast Routes
+      case enhancedPodcastGeneratorRoute:
+        return MaterialPageRoute(
+          builder: (_) => const EnhancedPodcastGeneratorScreen(),
+          settings: settings,
+        );
+
+      case enhancedPodcastPlayerRoute:
+        final podcast = settings.arguments as Podcast;
+        return MaterialPageRoute(
+          builder: (_) => EnhancedPodcastPlayerScreen(podcast: podcast),
           settings: settings,
         );
 

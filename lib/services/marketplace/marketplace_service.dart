@@ -7,6 +7,7 @@ import '../../models/marketplace/lp_transaction.dart';
 import '../../models/flashcard.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
+import '../../utils/notification_integration.dart';
 import 'lp_economy_service.dart';
 import 'safety_service.dart';
 
@@ -403,6 +404,17 @@ class MarketplaceService {
       _haptics.success();
       Logger.info(
           '${type.name.toUpperCase()} published successfully: ${docRef.id}');
+
+      // 🔔 Send notification to creator
+      if (itemStatus == MarketplaceItemStatus.published) {
+        await NotificationIntegration.itemPublished(
+          creatorId: creatorId,
+          itemId: docRef.id,
+          itemTitle: title,
+          itemType: type.name,
+        );
+      }
+
       return savedItem;
     } catch (e) {
       Logger.error('Error publishing ${type.name}: $e');
@@ -609,6 +621,28 @@ class MarketplaceService {
 
       _haptics.heavyImpact();
       Logger.info('Item unlocked successfully');
+
+      // 🔔 Notify buyer of successful unlock
+      await NotificationIntegration.itemUnlocked(
+        buyerId: buyerId,
+        itemTitle: item.title,
+        itemId: itemId,
+        lpSpent: item.priceLP,
+      );
+
+      // 🔔 Notify creator of purchase
+      final buyerName = await _getCreatorName(buyerId);
+      int creatorEarnings = (item.priceLP * 0.70).round();
+      await NotificationIntegration.itemPurchased(
+        creatorId: item.creatorId,
+        buyerName: buyerName,
+        itemTitle: item.title,
+        lpEarned: creatorEarnings,
+        itemId: itemId,
+      );
+
+      // 🔔 Check for revenue milestones
+      await _checkRevenueMilestones(item.creatorId, creatorEarnings);
     } catch (e) {
       Logger.error('Error unlocking item: $e');
       _haptics.error();
@@ -997,6 +1031,23 @@ class MarketplaceService {
       _haptics.lightImpact();
 
       Logger.info('Note rated: $noteId - $rating stars');
+
+      // 🔔 Notify creator of new rating (only for new ratings, not updates)
+      if (existingRating.docs.isEmpty) {
+        final noteDoc =
+            await _firestore.collection('marketplace_notes').doc(noteId).get();
+        if (noteDoc.exists) {
+          final note = MarketplaceNote.fromFirestore(noteDoc);
+          final reviewerName = await _getCreatorName(userId);
+          await NotificationIntegration.itemRating(
+            creatorId: note.creatorId,
+            reviewerName: reviewerName,
+            itemTitle: note.title,
+            rating: rating,
+            itemId: noteId,
+          );
+        }
+      }
     } catch (e) {
       Logger.error('Error rating note: $e');
       rethrow;
@@ -1188,5 +1239,785 @@ class MarketplaceService {
     Logger.info(
         'Extracted deck content: ${content.length} characters from ${cards.length} cards');
     return content;
+  }
+
+  // ============================================================================
+  // ENTERPRISE FEATURES - VERSION CONTROL
+  // ============================================================================
+
+  /// Publish update to existing item
+  Future<void> publishUpdate({
+    required String itemId,
+    required String changelog,
+    File? updatedFile, // For notes
+    List<Flashcard>? updatedCards, // For decks
+  }) async {
+    try {
+      Logger.info('Publishing update for item: $itemId');
+
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+      if (!itemDoc.exists) {
+        throw Exception('Item not found');
+      }
+
+      final item = MarketplaceItem.fromFirestore(itemDoc);
+      final currentVersion = item.currentVersion;
+      final newVersion = currentVersion + 1;
+
+      String? newFileUrl;
+      if (updatedFile != null && item.isNote) {
+        // Upload new file version
+        final fileName =
+            '${DateTime.now().millisecondsSinceEpoch}_v${newVersion}_${updatedFile.path.split('/').last}';
+        final storageRef = _storage
+            .ref()
+            .child('marketplace_notes/${item.creatorId}/$fileName');
+        final uploadTask = await storageRef.putFile(updatedFile);
+        newFileUrl = await uploadTask.ref.getDownloadURL();
+      }
+
+      List<FlashcardPreview>? newPreviewCards;
+      if (updatedCards != null && item.isDeck) {
+        newPreviewCards = updatedCards
+            .take(5)
+            .map((card) => FlashcardPreview(
+                  front: card.front,
+                  back: card.back,
+                  hint: card.hint,
+                ))
+            .toList();
+      }
+
+      // Store version history
+      await _firestore
+          .collection('marketplace_items')
+          .doc(itemId)
+          .collection('versions')
+          .add(ItemVersion(
+            id: '',
+            itemId: itemId,
+            version: newVersion,
+            changelog: changelog,
+            publishedAt: DateTime.now(),
+            fileUrl: newFileUrl ?? item.fileUrl,
+            updatedCards: newPreviewCards,
+          ).toFirestore());
+
+      // Update main item
+      final updates = <String, dynamic>{
+        'currentVersion': newVersion,
+        'lastUpdated': FieldValue.serverTimestamp(),
+        'changelog': changelog,
+        'hasUpdates': true,
+      };
+
+      if (newFileUrl != null) {
+        updates['fileUrl'] = newFileUrl;
+      }
+      if (newPreviewCards != null) {
+        updates['previewCards'] =
+            newPreviewCards.map((c) => c.toMap()).toList();
+      }
+
+      await _firestore
+          .collection('marketplace_items')
+          .doc(itemId)
+          .update(updates);
+
+      // Notify all buyers
+      await _notifyBuyersOfUpdate(itemId, newVersion, changelog);
+
+      _haptics.success();
+      Logger.info('Update published: v$newVersion');
+    } catch (e) {
+      Logger.error('Error publishing update: $e');
+      _haptics.error();
+      rethrow;
+    }
+  }
+
+  /// Notify buyers of update
+  Future<void> _notifyBuyersOfUpdate(
+      String itemId, int version, String changelog) async {
+    try {
+      // Get item details
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+      if (!itemDoc.exists) return;
+
+      final item = MarketplaceItem.fromFirestore(itemDoc);
+
+      // Get all buyers
+      final unlocks = await _firestore
+          .collection('marketplace_unlocks')
+          .where('itemId', isEqualTo: itemId)
+          .get();
+
+      // 🔔 Send update notification to each buyer
+      for (final unlock in unlocks.docs) {
+        final buyerId = unlock.data()['userId'] as String;
+
+        await NotificationIntegration.itemVersionUpdate(
+          userId: buyerId,
+          itemTitle: item.title,
+          newVersion: version,
+          changelog: changelog.length > 100
+              ? '${changelog.substring(0, 100)}...'
+              : changelog,
+          itemId: itemId,
+        );
+      }
+    } catch (e) {
+      Logger.error('Error notifying buyers: $e');
+    }
+  }
+
+  /// Get version history
+  Future<List<ItemVersion>> getVersionHistory(String itemId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('marketplace_items')
+          .doc(itemId)
+          .collection('versions')
+          .orderBy('version', descending: true)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => ItemVersion.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error loading version history: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // ENTERPRISE FEATURES - WISHLIST & CART
+  // ============================================================================
+
+  /// Add item to wishlist
+  Future<void> addToWishlist(String userId, String itemId) async {
+    try {
+      Logger.info('Adding item $itemId to wishlist for user $userId');
+
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('wishlist')
+          .doc(itemId)
+          .set(WishlistEntry(
+            id: itemId,
+            userId: userId,
+            itemId: itemId,
+            addedAt: DateTime.now(),
+          ).toFirestore());
+
+      // Increment wishlist count on item
+      await _firestore.collection('marketplace_items').doc(itemId).update({
+        'wishlistCount': FieldValue.increment(1),
+      });
+
+      _haptics.success();
+    } catch (e) {
+      Logger.error('Error adding to wishlist: $e');
+      _haptics.error();
+      rethrow;
+    }
+  }
+
+  /// Remove item from wishlist
+  Future<void> removeFromWishlist(String userId, String itemId) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('wishlist')
+          .doc(itemId)
+          .delete();
+
+      // Decrement wishlist count
+      await _firestore.collection('marketplace_items').doc(itemId).update({
+        'wishlistCount': FieldValue.increment(-1),
+      });
+
+      _haptics.lightImpact();
+    } catch (e) {
+      Logger.error('Error removing from wishlist: $e');
+      rethrow;
+    }
+  }
+
+  /// Get user's wishlist
+  Future<List<MarketplaceItem>> getWishlist(String userId) async {
+    try {
+      final wishlistDocs = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('wishlist')
+          .orderBy('addedAt', descending: true)
+          .get();
+
+      final itemIds = wishlistDocs.docs.map((doc) => doc.id).toList();
+      if (itemIds.isEmpty) return [];
+
+      final itemDocs = await Future.wait(itemIds.map(
+          (id) => _firestore.collection('marketplace_items').doc(id).get()));
+
+      return itemDocs
+          .where((doc) => doc.exists)
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error loading wishlist: $e');
+      return [];
+    }
+  }
+
+  /// Check if item is in wishlist
+  Future<bool> isInWishlist(String userId, String itemId) async {
+    try {
+      final doc = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('wishlist')
+          .doc(itemId)
+          .get();
+      return doc.exists;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Toggle wishlist
+  Future<void> toggleWishlist(String userId, String itemId) async {
+    final inWishlist = await isInWishlist(userId, itemId);
+    if (inWishlist) {
+      await removeFromWishlist(userId, itemId);
+    } else {
+      await addToWishlist(userId, itemId);
+    }
+  }
+
+  // ============================================================================
+  // ENTERPRISE FEATURES - SOCIAL (COMMENTS, FOLLOWS, RATINGS)
+  // ============================================================================
+
+  /// Add comment to item
+  Future<void> addComment({
+    required String itemId,
+    required String userId,
+    required String userName,
+    required String comment,
+    String? userAvatarUrl,
+    bool isQuestion = false,
+    String? replyToId,
+  }) async {
+    try {
+      Logger.info('Adding comment to item $itemId');
+
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+      final item = MarketplaceItem.fromFirestore(itemDoc);
+
+      if (!item.allowComments) {
+        throw Exception('Comments are disabled for this item');
+      }
+
+      final commentData = ItemComment(
+        id: '',
+        itemId: itemId,
+        userId: userId,
+        userName: userName,
+        userAvatarUrl: userAvatarUrl,
+        comment: comment,
+        createdAt: DateTime.now(),
+        isCreatorResponse: userId == item.creatorId,
+        isQuestion: isQuestion,
+        replyToId: replyToId,
+      );
+
+      await _firestore
+          .collection('item_comments')
+          .add(commentData.toFirestore());
+
+      // Increment comment count
+      await _firestore.collection('marketplace_items').doc(itemId).update({
+        'commentCount': FieldValue.increment(1),
+      });
+
+      _haptics.success();
+
+      // 🔔 Notify creator of new comment (unless commenting on own item)
+      if (userId != item.creatorId) {
+        await NotificationIntegration.itemComment(
+          creatorId: item.creatorId,
+          commenterName: userName,
+          itemTitle: item.title,
+          commentText: comment,
+          itemId: itemId,
+        );
+      }
+    } catch (e) {
+      Logger.error('Error adding comment: $e');
+      _haptics.error();
+      rethrow;
+    }
+  }
+
+  /// Get comments for item
+  Future<List<ItemComment>> getComments(String itemId, {int limit = 50}) async {
+    try {
+      final snapshot = await _firestore
+          .collection('item_comments')
+          .where('itemId', isEqualTo: itemId)
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => ItemComment.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error loading comments: $e');
+      return [];
+    }
+  }
+
+  /// Like/unlike comment
+  Future<void> toggleCommentLike(String commentId, String userId) async {
+    try {
+      final likeDoc = await _firestore
+          .collection('comment_likes')
+          .where('commentId', isEqualTo: commentId)
+          .where('userId', isEqualTo: userId)
+          .limit(1)
+          .get();
+
+      if (likeDoc.docs.isEmpty) {
+        // Add like
+        await _firestore.collection('comment_likes').add({
+          'commentId': commentId,
+          'userId': userId,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        await _firestore.collection('item_comments').doc(commentId).update({
+          'likesCount': FieldValue.increment(1),
+        });
+      } else {
+        // Remove like
+        await _firestore
+            .collection('comment_likes')
+            .doc(likeDoc.docs.first.id)
+            .delete();
+        await _firestore.collection('item_comments').doc(commentId).update({
+          'likesCount': FieldValue.increment(-1),
+        });
+      }
+
+      _haptics.lightImpact();
+    } catch (e) {
+      Logger.error('Error toggling comment like: $e');
+    }
+  }
+
+  /// Follow creator
+  Future<void> followCreator(String followerId, String creatorId) async {
+    try {
+      Logger.info('User $followerId following creator $creatorId');
+
+      await _firestore.collection('creator_follows').add(CreatorFollow(
+            id: '',
+            followerId: followerId,
+            creatorId: creatorId,
+            followedAt: DateTime.now(),
+          ).toFirestore());
+
+      // Increment follower count
+      await _firestore.collection('creator_profiles').doc(creatorId).update({
+        'followerCount': FieldValue.increment(1),
+      });
+
+      _haptics.success();
+    } catch (e) {
+      Logger.error('Error following creator: $e');
+      _haptics.error();
+      rethrow;
+    }
+  }
+
+  /// Unfollow creator
+  Future<void> unfollowCreator(String followerId, String creatorId) async {
+    try {
+      final followDocs = await _firestore
+          .collection('creator_follows')
+          .where('followerId', isEqualTo: followerId)
+          .where('creatorId', isEqualTo: creatorId)
+          .limit(1)
+          .get();
+
+      if (followDocs.docs.isNotEmpty) {
+        await _firestore
+            .collection('creator_follows')
+            .doc(followDocs.docs.first.id)
+            .delete();
+
+        await _firestore.collection('creator_profiles').doc(creatorId).update({
+          'followerCount': FieldValue.increment(-1),
+        });
+      }
+
+      _haptics.lightImpact();
+    } catch (e) {
+      Logger.error('Error unfollowing creator: $e');
+      rethrow;
+    }
+  }
+
+  /// Check if following creator
+  Future<bool> isFollowingCreator(String followerId, String creatorId) async {
+    try {
+      final doc = await _firestore
+          .collection('creator_follows')
+          .where('followerId', isEqualTo: followerId)
+          .where('creatorId', isEqualTo: creatorId)
+          .limit(1)
+          .get();
+      return doc.docs.isNotEmpty;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  /// Get followed creators' latest items
+  Future<List<MarketplaceItem>> getFollowedCreatorsActivity(
+      String userId) async {
+    try {
+      final followDocs = await _firestore
+          .collection('creator_follows')
+          .where('followerId', isEqualTo: userId)
+          .get();
+
+      final creatorIds = followDocs.docs
+          .map((doc) => doc.data()['creatorId'] as String)
+          .toList();
+
+      if (creatorIds.isEmpty) return [];
+
+      final items = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', whereIn: creatorIds)
+          .where('status', isEqualTo: 'published')
+          .orderBy('publishedAt', descending: true)
+          .limit(20)
+          .get();
+
+      return items.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error loading followed creators activity: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // ENTERPRISE FEATURES - RECOMMENDATIONS
+  // ============================================================================
+
+  /// Get personalized recommendations
+  Future<List<MarketplaceItem>> getRecommendations(String userId) async {
+    try {
+      Logger.info('Generating recommendations for user $userId');
+
+      // Get user's purchase history
+      final purchases = await _firestore
+          .collection('marketplace_unlocks')
+          .where('buyerId', isEqualTo: userId)
+          .get();
+
+      if (purchases.docs.isEmpty) {
+        // New user - return popular items
+        return getTrendingItems(limit: 10);
+      }
+
+      final purchasedItemIds =
+          purchases.docs.map((doc) => doc.data()['itemId'] as String).toList();
+
+      // Get subjects user is interested in
+      final purchasedItems = await Future.wait(purchasedItemIds.map(
+          (id) => _firestore.collection('marketplace_items').doc(id).get()));
+
+      final subjects = purchasedItems
+          .where((doc) => doc.exists)
+          .map((doc) => MarketplaceItem.fromFirestore(doc).subject)
+          .toSet()
+          .toList();
+
+      // Find similar items in same subjects
+      if (subjects.isEmpty) {
+        return getTrendingItems(limit: 10);
+      }
+
+      final recommendations = await _firestore
+          .collection('marketplace_items')
+          .where('status', isEqualTo: 'published')
+          .where('subject', whereIn: subjects.take(10).toList())
+          .orderBy('qualityScore', descending: true)
+          .limit(20)
+          .get();
+
+      // Filter out already purchased items
+      final items = recommendations.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .where((item) => !purchasedItemIds.contains(item.id))
+          .toList();
+
+      // Sort by a combination of quality and popularity
+      items.sort((a, b) {
+        final scoreA = a.qualityScore * 0.6 + (a.unlockCount / 100) * 0.4;
+        final scoreB = b.qualityScore * 0.6 + (b.unlockCount / 100) * 0.4;
+        return scoreB.compareTo(scoreA);
+      });
+
+      return items.take(10).toList();
+    } catch (e) {
+      Logger.error('Error generating recommendations: $e');
+      return getTrendingItems(limit: 10);
+    }
+  }
+
+  /// Get similar items
+  Future<List<MarketplaceItem>> getSimilarItems(String itemId,
+      {int limit = 10}) async {
+    try {
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+      if (!itemDoc.exists) return [];
+
+      final item = MarketplaceItem.fromFirestore(itemDoc);
+
+      // Find items with same subject, similar price, and high quality
+      final similar = await _firestore
+          .collection('marketplace_items')
+          .where('status', isEqualTo: 'published')
+          .where('subject', isEqualTo: item.subject)
+          .where('type', isEqualTo: item.type.toString().split('.').last)
+          .orderBy('qualityScore', descending: true)
+          .limit(limit + 1)
+          .get();
+
+      return similar.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .where((i) => i.id != itemId) // Exclude the original item
+          .take(limit)
+          .toList();
+    } catch (e) {
+      Logger.error('Error finding similar items: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // ENTERPRISE FEATURES - COLLECTIONS
+  // ============================================================================
+
+  /// Create collection
+  Future<String> createCollection({
+    required String title,
+    required String description,
+    String? curatorId,
+    String? curatorName,
+    List<String> itemIds = const [],
+    CollectionType type = CollectionType.userGenerated,
+  }) async {
+    try {
+      Logger.info('Creating collection: $title');
+
+      final collectionRef =
+          await _firestore.collection('marketplace_collections').add(
+                MarketplaceCollection(
+                  id: '',
+                  title: title,
+                  description: description,
+                  curatorId: curatorId,
+                  curatorName: curatorName,
+                  itemIds: itemIds,
+                  type: type,
+                  createdAt: DateTime.now(),
+                ).toFirestore(),
+              );
+
+      _haptics.success();
+      return collectionRef.id;
+    } catch (e) {
+      Logger.error('Error creating collection: $e');
+      _haptics.error();
+      rethrow;
+    }
+  }
+
+  /// Get collection
+  Future<MarketplaceCollection?> getCollection(String collectionId) async {
+    try {
+      final doc = await _firestore
+          .collection('marketplace_collections')
+          .doc(collectionId)
+          .get();
+      return doc.exists ? MarketplaceCollection.fromFirestore(doc) : null;
+    } catch (e) {
+      Logger.error('Error loading collection: $e');
+      return null;
+    }
+  }
+
+  /// Get all collections
+  Future<List<MarketplaceCollection>> getCollections(
+      {CollectionType? type}) async {
+    try {
+      var query = _firestore
+          .collection('marketplace_collections')
+          .where('isActive', isEqualTo: true);
+
+      if (type != null) {
+        query = query.where('type', isEqualTo: type.toString().split('.').last);
+      }
+
+      final snapshot = await query.orderBy('createdAt', descending: true).get();
+      return snapshot.docs
+          .map((doc) => MarketplaceCollection.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error loading collections: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // ENTERPRISE FEATURES - ADVANCED ANALYTICS
+  // ============================================================================
+
+  /// Get detailed creator analytics
+  Future<Map<String, dynamic>> getCreatorAnalytics(String creatorId) async {
+    try {
+      Logger.info('Loading analytics for creator: $creatorId');
+
+      // Get all creator items
+      final itemsSnapshot = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId)
+          .get();
+
+      final items = itemsSnapshot.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+
+      // Calculate metrics
+      final totalViews =
+          items.fold<int>(0, (acc, item) => acc + item.viewCount);
+      final totalUnlocks =
+          items.fold<int>(0, (acc, item) => acc + item.unlockCount);
+      final totalRevenue =
+          items.fold<int>(0, (acc, item) => acc + item.totalRevenue);
+      final avgRating = items.isNotEmpty
+          ? items.fold<double>(0, (acc, item) => acc + item.avgRating) /
+              items.length
+          : 0.0;
+      final totalWishlists =
+          items.fold<int>(0, (acc, item) => acc + item.wishlistCount);
+      final totalComments =
+          items.fold<int>(0, (acc, item) => acc + item.commentCount);
+      final conversionRate =
+          totalViews > 0 ? (totalUnlocks / totalViews) * 100 : 0.0;
+
+      // Get performance by item
+      final itemPerformance = items
+          .map((item) => {
+                'id': item.id,
+                'title': item.title,
+                'views': item.viewCount,
+                'unlocks': item.unlockCount,
+                'revenue': item.totalRevenue,
+                'rating': item.avgRating,
+                'conversionRate': item.conversionRate,
+              })
+          .toList();
+
+      // Sort by revenue
+      itemPerformance
+          .sort((a, b) => (b['revenue'] as int).compareTo(a['revenue'] as int));
+
+      return {
+        'totalItems': items.length,
+        'publishedItems': items.where((i) => i.isPublished).length,
+        'totalViews': totalViews,
+        'totalUnlocks': totalUnlocks,
+        'totalRevenue': totalRevenue,
+        'creatorEarnings': (totalRevenue * 0.7).round(),
+        'avgRating': avgRating,
+        'totalWishlists': totalWishlists,
+        'totalComments': totalComments,
+        'conversionRate': conversionRate,
+        'topItems': itemPerformance.take(5).toList(),
+        'allItems': itemPerformance,
+      };
+    } catch (e) {
+      Logger.error('Error loading creator analytics: $e');
+      return {};
+    }
+  }
+
+  /// Track item view (for analytics)
+  Future<void> trackItemView(String itemId, {String? source}) async {
+    try {
+      await _firestore.collection('marketplace_items').doc(itemId).update({
+        'viewCount': FieldValue.increment(1),
+        if (source != null) 'clicksBySource.$source': FieldValue.increment(1),
+      });
+
+      // Update conversion rate
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+      if (itemDoc.exists) {
+        final item = MarketplaceItem.fromFirestore(itemDoc);
+        final newRate =
+            item.viewCount > 0 ? (item.unlockCount / item.viewCount) : 0.0;
+        await _firestore.collection('marketplace_items').doc(itemId).update({
+          'conversionRate': newRate,
+        });
+      }
+    } catch (e) {
+      Logger.error('Error tracking view: $e');
+    }
+  }
+
+  /// Check and notify revenue milestones
+  /// Called after item purchase to see if creator reached a milestone
+  Future<void> _checkRevenueMilestones(
+      String creatorId, int newEarnings) async {
+    try {
+      // Get current total earnings
+      final earnings = await getCreatorEarnings(creatorId);
+      final totalEarnings = earnings['creatorEarnings'] as int? ?? 0;
+
+      // Revenue milestones to check
+      const milestones = [100, 500, 1000, 5000, 10000, 50000, 100000];
+
+      // Check if we just crossed a milestone
+      final previousEarnings = totalEarnings - newEarnings;
+
+      for (final milestone in milestones) {
+        if (previousEarnings < milestone && totalEarnings >= milestone) {
+          // 🔔 Milestone reached!
+          await NotificationIntegration.revenueMilestone(
+            creatorId: creatorId,
+            milestone: milestone,
+          );
+          Logger.info('Creator $creatorId reached $milestone LP milestone');
+        }
+      }
+    } catch (e) {
+      Logger.error('Error checking revenue milestones: $e');
+    }
   }
 }

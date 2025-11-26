@@ -82,6 +82,35 @@ class NotificationIntegration {
     );
   }
 
+  /// Notify user that spaced repetition reviews are due (Phase 3 Enhancement #9)
+  static Future<void> spacedRepetitionReview({
+    required String userId,
+    required int reviewCount,
+    int weakSpotsCount = 0,
+  }) async {
+    String body =
+        'You have $reviewCount item${reviewCount == 1 ? '' : 's'} ready for review';
+    if (weakSpotsCount > 0) {
+      body +=
+          ' (including $weakSpotsCount weak spot${weakSpotsCount == 1 ? '' : 's'})';
+    }
+
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🧠 Time to Review!',
+      body: body,
+      type: NotificationType.flashcardDue, // Reuse flashcard type for review
+      data: {
+        'reviewCount': reviewCount,
+        'weakSpotsCount': weakSpotsCount,
+        'reviewType': 'spaced_repetition'
+      },
+      priority: weakSpotsCount > 0
+          ? NotificationPriority.high
+          : NotificationPriority.normal,
+    );
+  }
+
   // ==================== SOCIAL NOTIFICATIONS ====================
 
   /// Notify user of achievement unlock
@@ -459,33 +488,131 @@ class NotificationIntegration {
     );
   }
 
-  /// Notify user of scheduled maintenance
-  static Future<void> maintenanceScheduled({
-    required String userId,
-    required DateTime maintenanceTime,
-    required Duration duration,
+  // ==================== MARKETPLACE NOTIFICATIONS ====================
+
+  /// Notify creator that item was published
+  static Future<void> itemPublished({
+    required String creatorId,
+    required String itemId,
+    required String itemTitle,
+    required String itemType,
   }) async {
     await ServiceRegistry.sendNotification(
-      userId: userId,
-      title: '🔧 Scheduled Maintenance',
+      userId: creatorId,
+      title: '✅ Item Published',
       body:
-          'FLAIRE will be down for maintenance on ${_formatDate(maintenanceTime)} for approximately ${duration.inHours} hours',
-      type: NotificationType.maintenanceScheduled,
+          'Your ${itemType == 'note' ? 'note' : 'deck'} "$itemTitle" is now live!',
+      type: NotificationType.itemPublished,
+      data: {'itemId': itemId, 'itemType': itemType},
       priority: NotificationPriority.high,
     );
   }
 
-  /// Notify user of security alert
-  static Future<void> securityAlert({
+  /// Notify creator of item purchase
+  static Future<void> itemPurchased({
+    required String creatorId,
+    required String buyerName,
+    required String itemTitle,
+    required int lpEarned,
+    required String itemId,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: creatorId,
+      title: '💰 Item Purchased!',
+      body: '$buyerName bought "$itemTitle" - You earned $lpEarned LP!',
+      type: NotificationType.itemPurchased,
+      data: {'itemId': itemId, 'lpEarned': lpEarned.toString()},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify buyer of successful unlock
+  static Future<void> itemUnlocked({
+    required String buyerId,
+    required String itemTitle,
+    required String itemId,
+    required int lpSpent,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: buyerId,
+      title: '🎉 Item Unlocked!',
+      body: 'You can now access "$itemTitle" ($lpSpent LP)',
+      type: NotificationType.itemUnlocked,
+      data: {'itemId': itemId, 'lpSpent': lpSpent.toString()},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify creator of new comment
+  static Future<void> itemComment({
+    required String creatorId,
+    required String commenterName,
+    required String itemTitle,
+    required String commentText,
+    required String itemId,
+  }) async {
+    final shortComment = commentText.length > 50
+        ? '${commentText.substring(0, 50)}...'
+        : commentText;
+    await ServiceRegistry.sendNotification(
+      userId: creatorId,
+      title: '💬 New Comment',
+      body: '$commenterName on "$itemTitle": $shortComment',
+      type: NotificationType.itemComment,
+      data: {'itemId': itemId},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify creator of new rating
+  static Future<void> itemRating({
+    required String creatorId,
+    required String reviewerName,
+    required String itemTitle,
+    required double rating,
+    required String itemId,
+  }) async {
+    final stars = '⭐' * rating.round();
+    await ServiceRegistry.sendNotification(
+      userId: creatorId,
+      title: '⭐ New Rating!',
+      body: '$reviewerName rated "$itemTitle" $stars',
+      type: NotificationType.itemRating,
+      data: {'itemId': itemId, 'rating': rating.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify user of version update
+  static Future<void> itemVersionUpdate({
     required String userId,
-    required String alertMessage,
+    required String itemTitle,
+    required int newVersion,
+    required String changelog,
+    required String itemId,
   }) async {
     await ServiceRegistry.sendNotification(
       userId: userId,
-      title: '🔐 Security Alert',
-      body: alertMessage,
-      type: NotificationType.securityAlert,
-      priority: NotificationPriority.critical,
+      title: '🆕 Update Available',
+      body: '"$itemTitle" v$newVersion: $changelog',
+      type: NotificationType.itemVersionUpdate,
+      data: {'itemId': itemId, 'version': newVersion.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify revenue milestone reached
+  static Future<void> revenueMilestone({
+    required String creatorId,
+    required int milestone,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: creatorId,
+      title: '🎉 Milestone Reached!',
+      body: 'You\'ve earned $milestone LP from marketplace sales!',
+      type: NotificationType.revenueMilestone,
+      data: {'milestone': milestone.toString()},
+      priority: NotificationPriority.high,
     );
   }
 

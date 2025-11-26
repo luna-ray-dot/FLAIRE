@@ -71,6 +71,7 @@ dependencies:
   permission_handler: ^11.0.1
   timezone: ^0.10.1
   battery_plus: ^5.0.0
+  mailer: ^6.0.1  # Email sending for digests
 
   # Device Info
   package_info_plus: ^4.2.0
@@ -154,6 +155,7 @@ dependencies:
   json_annotation: ^4.8.1
   json_serializable: ^6.7.1
   web_socket_channel: ^2.4.0
+  algolia: ^1.1.2  # 🆕 Enterprise search for marketplace
 
   # Testing
   mockito: ^5.4.2
@@ -197,6 +199,16 @@ dependency_overrides:
   # Fix platform interface mismatch during Flutter compilation by
   # ensuring the linux implementation matches record_platform_interface ^1.4.0
   record_linux: ^1.2.1
+  
+  # Fix algolia package uuid version conflict
+  # Algolia requires uuid ^3.0.5, but we use ^4.2.2
+  # uuid 4.x is backward compatible, so we force algolia to use our version
+  uuid: ^4.2.2
+  
+  # Fix algolia package http version conflict
+  # Algolia requires http ^0.13.0, but we use ^1.1.0
+  # http 1.x is backward compatible, so we force algolia to use our version
+  http: ^1.1.0
 
 flutter_launcher_icons:
   android: "launcher_icon"

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:share_plus/share_plus.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
@@ -37,6 +38,17 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   bool _isUnlocked = false;
   bool _isPurchasing = false;
 
+  // 🆕 Enhanced features state
+  bool _isInWishlist = false;
+  bool _isFollowingCreator = false;
+  List<MarketplaceItem> _similarItems = [];
+  List<ItemComment> _comments = [];
+  List<ItemVersion> _versionHistory = [];
+
+  // 🏢 Enterprise: User display name cache for performance
+  String? _cachedUserDisplayName;
+  static final Map<String, String> _userNameCache = {};
+
   @override
   void initState() {
     super.initState();
@@ -56,11 +68,49 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
         widget.item.id,
       );
 
+      // 🆕 Load enhanced features data
+      final inWishlist = await _marketplaceService.isInWishlist(
+        widget.userId,
+        widget.item.id,
+      );
+
+      final isFollowing = await _marketplaceService.isFollowingCreator(
+        widget.userId,
+        widget.item.creatorId,
+      );
+
+      final similarItems = await _marketplaceService.getSimilarItems(
+        widget.item.id,
+        limit: 5,
+      );
+
+      final comments = await _marketplaceService.getComments(
+        widget.item.id,
+      );
+
+      final versionHistory = widget.item.currentVersion > 1
+          ? await _marketplaceService.getVersionHistory(widget.item.id)
+          : <ItemVersion>[];
+
+      // Track view for analytics
+      await _marketplaceService.trackItemView(
+        widget.item.id,
+        source: 'detail_view',
+      );
+
       setState(() {
         _wallet = wallet;
         _isUnlocked = unlocked;
+        _isInWishlist = inWishlist;
+        _isFollowingCreator = isFollowing;
+        _similarItems = similarItems;
+        _comments = comments;
+        _versionHistory = versionHistory;
         _isLoading = false;
       });
+
+      // 🏢 Enterprise: Load current user's display name for comments
+      await _loadUserDisplayName();
     } catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
@@ -68,6 +118,54 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
           SnackBar(content: Text('Error loading details: $e')),
         );
       }
+    }
+  }
+
+  /// 🏢 Enterprise: Fetch user display name from Firestore with caching
+  /// Implements:
+  /// - Static cache for performance (survives widget rebuilds)
+  /// - Fallback chain: displayName → email username → 'User'
+  /// - Error handling with graceful degradation
+  Future<void> _loadUserDisplayName() async {
+    try {
+      // Check static cache first (shared across all instances)
+      if (_userNameCache.containsKey(widget.userId)) {
+        setState(() {
+          _cachedUserDisplayName = _userNameCache[widget.userId];
+        });
+        return;
+      }
+
+      // Fetch from Firestore
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(widget.userId)
+          .get();
+
+      if (userDoc.exists) {
+        final data = userDoc.data();
+        final displayName = data?['displayName'] as String? ??
+            data?['name'] as String? ??
+            data?['email']?.toString().split('@').first ??
+            'User';
+
+        // Cache the result
+        _userNameCache[widget.userId] = displayName;
+
+        setState(() {
+          _cachedUserDisplayName = displayName;
+        });
+      } else {
+        // User document doesn't exist - use fallback
+        setState(() {
+          _cachedUserDisplayName = 'User';
+        });
+      }
+    } catch (e) {
+      Logger.error('Error loading user display name: $e');
+      setState(() {
+        _cachedUserDisplayName = 'User'; // Fallback on error
+      });
     }
   }
 
@@ -218,6 +316,50 @@ ${widget.item.description}
           },
         ),
         actions: [
+          // 🆕 Wishlist heart button
+          IconButton(
+            icon: Icon(
+              _isInWishlist ? Icons.favorite : Icons.favorite_border,
+              color:
+                  _isInWishlist ? Colors.redAccent : context.overlayIconColor,
+            ),
+            onPressed: () async {
+              _haptics.mediumImpact();
+              try {
+                // Toggle wishlist using proper backend methods
+                if (_isInWishlist) {
+                  await _marketplaceService.removeFromWishlist(
+                    widget.userId,
+                    widget.item.id,
+                  );
+                } else {
+                  await _marketplaceService.addToWishlist(
+                    widget.userId,
+                    widget.item.id,
+                  );
+                }
+                setState(() => _isInWishlist = !_isInWishlist);
+
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      _isInWishlist
+                          ? '❤️ Added to Wishlist'
+                          : 'Removed from Wishlist',
+                    ),
+                    duration: const Duration(seconds: 1),
+                  ),
+                );
+              } catch (e) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text('Error updating wishlist: $e'),
+                    backgroundColor: context.errorColor,
+                  ),
+                );
+              }
+            },
+          ),
           IconButton(
             icon: Icon(Icons.share, color: context.overlayIconColor),
             onPressed: () {
@@ -278,6 +420,18 @@ ${widget.item.description}
                               _buildDescription(),
                               const SizedBox(height: 24),
 
+                              // 🆕 Similar Items section
+                              if (_similarItems.isNotEmpty) ...[
+                                _buildSimilarItemsSection(),
+                                const SizedBox(height: 24),
+                              ],
+
+                              // 🆕 Version History (if updates available)
+                              if (_versionHistory.isNotEmpty) ...[
+                                _buildVersionHistory(),
+                                const SizedBox(height: 24),
+                              ],
+
                               // Quality breakdown
                               _buildQualityBreakdown(),
                               const SizedBox(height: 24),
@@ -288,6 +442,10 @@ ${widget.item.description}
                               else
                                 _buildDeckDetails(),
 
+                              const SizedBox(height: 24),
+
+                              // 🆕 Comments/Q&A section
+                              _buildCommentsSection(),
                               const SizedBox(height: 24),
 
                               // Reviews section
@@ -611,17 +769,89 @@ ${widget.item.description}
                       ),
                     ),
                     const SizedBox(height: 2),
-                    Text(
-                      'Creator',
-                      style: TextStyle(
-                        color: context.textSecondary,
-                        fontSize: 13,
-                      ),
+                    Row(
+                      children: [
+                        Text(
+                          'Creator',
+                          style: TextStyle(
+                            color: context.textSecondary,
+                            fontSize: 13,
+                          ),
+                        ),
+                        if (widget.item.followerCount > 0) ...[
+                          Text(
+                            ' • ${widget.item.followerCount} followers',
+                            style: TextStyle(
+                              color: context.textSecondary,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ],
                 ),
               ),
-              Icon(Icons.chevron_right, color: context.iconSecondary),
+              // 🆕 Follow button
+              if (widget.userId != widget.item.creatorId)
+                Container(
+                  margin: const EdgeInsets.only(left: 8),
+                  child: ElevatedButton(
+                    onPressed: () async {
+                      _haptics.mediumImpact();
+                      try {
+                        if (_isFollowingCreator) {
+                          await _marketplaceService.unfollowCreator(
+                            widget.userId,
+                            widget.item.creatorId,
+                          );
+                        } else {
+                          await _marketplaceService.followCreator(
+                            widget.userId,
+                            widget.item.creatorId,
+                          );
+                        }
+                        setState(
+                            () => _isFollowingCreator = !_isFollowingCreator);
+
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              _isFollowingCreator
+                                  ? '✅ Following ${widget.item.creatorName}'
+                                  : 'Unfollowed ${widget.item.creatorName}',
+                            ),
+                            duration: const Duration(seconds: 1),
+                          ),
+                        );
+                      } catch (e) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Error: $e'),
+                            backgroundColor: context.errorColor,
+                          ),
+                        );
+                      }
+                    },
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: _isFollowingCreator
+                          ? context.surfaceColor.withValues(alpha: 0.2)
+                          : context.primaryColor,
+                      foregroundColor: _isFollowingCreator
+                          ? context.textSecondary
+                          : Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 8),
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                    ),
+                    child: Text(
+                      _isFollowingCreator ? 'Following' : 'Follow',
+                      style: const TextStyle(
+                          fontSize: 13, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                ),
             ],
           ),
         ),
@@ -945,6 +1175,586 @@ ${widget.item.description}
         ),
       ],
     );
+  }
+
+  // 🆕 Similar Items horizontal scroll section
+  Widget _buildSimilarItemsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '🔍 Similar Items',
+              style: TextStyle(
+                color: context.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            TextButton(
+              onPressed: () {
+                _haptics.lightImpact();
+                // Navigate to search with similar items
+              },
+              child: Text(
+                'See All',
+                style: TextStyle(
+                  color: context.primaryColor,
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          height: 200,
+          child: ListView.builder(
+            scrollDirection: Axis.horizontal,
+            itemCount: _similarItems.length,
+            itemBuilder: (context, index) {
+              final item = _similarItems[index];
+              return GestureDetector(
+                onTap: () {
+                  _haptics.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => ItemDetailScreen(
+                        userId: widget.userId,
+                        item: item,
+                      ),
+                    ),
+                  );
+                },
+                child: Container(
+                  width: 160,
+                  margin: EdgeInsets.only(
+                    right: index < _similarItems.length - 1 ? 12 : 0,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              context.surfaceColor.withValues(alpha: 0.15),
+                              context.surfaceColor.withValues(alpha: 0.05),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: context.dividerColor.withValues(alpha: 0.2),
+                            width: 1.5,
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            // Icon header
+                            Container(
+                              height: 80,
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  colors: [
+                                    context.primaryColor.withValues(alpha: 0.2),
+                                    context.primaryColor.withValues(alpha: 0.1),
+                                  ],
+                                ),
+                              ),
+                              child: Center(
+                                child: Icon(
+                                  item.isNote ? Icons.description : Icons.style,
+                                  size: 40,
+                                  color: context.primaryColor,
+                                ),
+                              ),
+                            ),
+                            // Item details
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.all(10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      item.title,
+                                      style: TextStyle(
+                                        color: context.textPrimary,
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const Spacer(),
+                                    Row(
+                                      children: [
+                                        Icon(Icons.star,
+                                            size: 12,
+                                            color: context.warningColor),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          item.avgRating > 0
+                                              ? item.avgRating
+                                                  .toStringAsFixed(1)
+                                              : 'New',
+                                          style: TextStyle(
+                                            color: context.textSecondary,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 4),
+                                    Text(
+                                      '${item.priceLP} LP',
+                                      style: TextStyle(
+                                        color: context.successColor,
+                                        fontSize: 14,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 🆕 Version History expansion section
+  Widget _buildVersionHistory() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          '📋 Update History',
+          style: TextStyle(
+            color: context.textPrimary,
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    context.surfaceColor.withValues(alpha: 0.15),
+                    context.surfaceColor.withValues(alpha: 0.05),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: context.dividerColor.withValues(alpha: 0.2),
+                  width: 1.5,
+                ),
+              ),
+              child: Theme(
+                data: Theme.of(context)
+                    .copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  title: Text(
+                    'Version ${widget.item.currentVersion.toStringAsFixed(1)} • ${_versionHistory.length} updates',
+                    style: TextStyle(
+                      color: context.textPrimary,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  iconColor: context.primaryColor,
+                  collapsedIconColor: context.iconSecondary,
+                  children: _versionHistory.map((version) {
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 16, vertical: 12),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          top: BorderSide(
+                            color: context.dividerColor.withValues(alpha: 0.1),
+                            width: 1,
+                          ),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Container(
+                            width: 60,
+                            child: Text(
+                              'v${version.version.toStringAsFixed(1)}',
+                              style: TextStyle(
+                                color: context.primaryColor,
+                                fontSize: 13,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  version.changelog,
+                                  style: TextStyle(
+                                    color: context.textPrimary,
+                                    fontSize: 13,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  _formatDate(version.publishedAt),
+                                  style: TextStyle(
+                                    color: context.textTertiary,
+                                    fontSize: 11,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  // 🆕 Comments/Q&A section
+  Widget _buildCommentsSection() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          children: [
+            Text(
+              '💬 Questions & Answers',
+              style: TextStyle(
+                color: context.textPrimary,
+                fontSize: 20,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            if (widget.item.commentCount > 0)
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                decoration: BoxDecoration(
+                  color: context.primaryColor.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  '${widget.item.commentCount}',
+                  style: TextStyle(
+                    color: context.primaryColor,
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+
+        // Post comment section
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    context.surfaceColor.withValues(alpha: 0.15),
+                    context.surfaceColor.withValues(alpha: 0.05),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: context.dividerColor.withValues(alpha: 0.2),
+                  width: 1.5,
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      decoration: InputDecoration(
+                        hintText: 'Ask a question...',
+                        hintStyle: TextStyle(color: context.textTertiary),
+                        border: InputBorder.none,
+                      ),
+                      style: TextStyle(color: context.textPrimary),
+                      onSubmitted: (text) async {
+                        if (text.trim().isEmpty) return;
+                        _haptics.mediumImpact();
+                        try {
+                          // 🏢 Enterprise: Use cached user display name with fallback
+                          final userName = _cachedUserDisplayName ?? 'User';
+
+                          await _marketplaceService.addComment(
+                            itemId: widget.item.id,
+                            userId: widget.userId,
+                            userName: userName,
+                            comment: text.trim(),
+                          );
+                          // Reload comments
+                          final updatedComments =
+                              await _marketplaceService.getComments(
+                            widget.item.id,
+                          );
+                          setState(() => _comments = updatedComments);
+
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('✅ Comment posted!'),
+                              duration: Duration(seconds: 1),
+                            ),
+                          );
+                        } catch (e) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Error posting comment: $e'),
+                              backgroundColor: context.errorColor,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                  ),
+                  Icon(Icons.send, color: context.primaryColor, size: 20),
+                ],
+              ),
+            ),
+          ),
+        ),
+
+        const SizedBox(height: 16),
+
+        // Comments list
+        if (_comments.isEmpty)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(16),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(
+                padding: const EdgeInsets.all(32),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      context.surfaceColor.withValues(alpha: 0.15),
+                      context.surfaceColor.withValues(alpha: 0.05),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(
+                    color: context.dividerColor.withValues(alpha: 0.2),
+                    width: 1.5,
+                  ),
+                ),
+                child: Center(
+                  child: Column(
+                    children: [
+                      Icon(
+                        Icons.question_answer_outlined,
+                        size: 48,
+                        color: context.iconSecondary.withValues(alpha: 0.3),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        'No questions yet',
+                        style: TextStyle(
+                          color: context.textSecondary.withValues(alpha: 0.5),
+                          fontSize: 16,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Be the first to ask!',
+                        style: TextStyle(
+                          color: context.textTertiary.withValues(alpha: 0.3),
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          )
+        else
+          ..._comments.map((comment) {
+            return Container(
+              margin: const EdgeInsets.only(bottom: 12),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          context.surfaceColor.withValues(alpha: 0.15),
+                          context.surfaceColor.withValues(alpha: 0.05),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: context.dividerColor.withValues(alpha: 0.2),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            CircleAvatar(
+                              radius: 14,
+                              backgroundColor:
+                                  context.primaryColor.withValues(alpha: 0.2),
+                              child: Icon(
+                                Icons.person,
+                                size: 14,
+                                color: context.primaryColor,
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    comment.userName,
+                                    style: TextStyle(
+                                      color: context.textPrimary,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  Text(
+                                    _formatDate(comment.createdAt),
+                                    style: TextStyle(
+                                      color: context.textTertiary,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            Row(
+                              children: [
+                                IconButton(
+                                  icon: const Icon(
+                                    Icons.thumb_up_outlined,
+                                    size: 16,
+                                  ),
+                                  color: context.iconSecondary,
+                                  onPressed: () async {
+                                    _haptics.lightImpact();
+                                    try {
+                                      await _marketplaceService
+                                          .toggleCommentLike(
+                                        comment.id,
+                                        widget.userId,
+                                      );
+                                      final updatedComments =
+                                          await _marketplaceService.getComments(
+                                        widget.item.id,
+                                      );
+                                      setState(
+                                          () => _comments = updatedComments);
+                                    } catch (e) {
+                                      ScaffoldMessenger.of(context)
+                                          .showSnackBar(
+                                        SnackBar(
+                                          content: Text('Error: $e'),
+                                          backgroundColor: context.errorColor,
+                                        ),
+                                      );
+                                    }
+                                  },
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(),
+                                ),
+                                if (comment.likesCount > 0) ...[
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    '${comment.likesCount}',
+                                    style: TextStyle(
+                                      color: context.textSecondary,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          comment.comment,
+                          style: TextStyle(
+                            color: context.textPrimary,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            );
+          }).toList(),
+      ],
+    );
+  }
+
+  String _formatDate(DateTime date) {
+    final now = DateTime.now();
+    final diff = now.difference(date);
+
+    if (diff.inDays > 30) {
+      return '${date.month}/${date.day}/${date.year}';
+    } else if (diff.inDays > 0) {
+      return '${diff.inDays}d ago';
+    } else if (diff.inHours > 0) {
+      return '${diff.inHours}h ago';
+    } else if (diff.inMinutes > 0) {
+      return '${diff.inMinutes}m ago';
+    } else {
+      return 'Just now';
+    }
   }
 
   Widget _buildReviewsSection() {
