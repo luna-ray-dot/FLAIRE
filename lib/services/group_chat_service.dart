@@ -412,11 +412,11 @@ class GroupChatService {
         throw Exception('Can only edit your own messages');
       }
 
-      // Check if message is within edit time limit (5 minutes)
+      // Check if message is within edit time limit (15 minutes - WhatsApp standard)
       final Duration timeSinceSent =
           DateTime.now().difference(message.timestamp);
-      if (timeSinceSent.inMinutes > 5) {
-        throw Exception('Message can only be edited within 5 minutes');
+      if (timeSinceSent.inMinutes > 15) {
+        throw Exception('Message can only be edited within 15 minutes');
       }
 
       await _firestore
@@ -436,11 +436,12 @@ class GroupChatService {
     }
   }
 
-  // Delete message
+  // Delete message (soft delete for "deleted for everyone" WhatsApp style)
   Future<void> deleteMessage({
     required String groupId,
     required String messageId,
     required String userId,
+    bool deleteForEveryone = true,
   }) async {
     try {
       // Check if user is admin or sender
@@ -465,14 +466,30 @@ class GroupChatService {
         throw Exception('Can only delete your own messages or be an admin');
       }
 
-      await _firestore
-          .collection('groups')
-          .doc(groupId)
-          .collection('messages')
-          .doc(messageId)
-          .delete();
-
-      Logger.info('Message deleted: $messageId');
+      if (deleteForEveryone) {
+        // Soft delete - WhatsApp style "This message was deleted"
+        await _firestore
+            .collection('groups')
+            .doc(groupId)
+            .collection('messages')
+            .doc(messageId)
+            .update({
+          'isDeleted': true,
+          'deletedAt': FieldValue.serverTimestamp(),
+          'deletedBy': userId,
+          'content': '', // Clear content for privacy
+        });
+        Logger.info('Message soft deleted (for everyone): $messageId');
+      } else {
+        // Hard delete - only for the user (not visible to them anymore)
+        await _firestore
+            .collection('groups')
+            .doc(groupId)
+            .collection('messages')
+            .doc(messageId)
+            .delete();
+        Logger.info('Message hard deleted: $messageId');
+      }
     } catch (e) {
       Logger.error('Error deleting message: $e');
       rethrow;
@@ -1109,6 +1126,499 @@ class GroupChatService {
       Logger.error('Error getting group members: $e');
       return [];
     }
+  }
+
+  // ==================== MESSAGE SEARCH (WHATSAPP PARITY) ====================
+
+  /// Search messages in a group by content
+  /// Returns list of messages matching the query with pagination
+  Future<List<GroupMessage>> searchMessages({
+    required String groupId,
+    required String query,
+    int limit = 50,
+    DocumentSnapshot? startAfter,
+  }) async {
+    try {
+      if (query.trim().isEmpty) {
+        return [];
+      }
+
+      final String searchQuery = query.toLowerCase();
+
+      // Get all messages (Firestore doesn't support full-text search natively)
+      // In production, consider Algolia or ElasticSearch for better search
+      Query messagesQuery = _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .orderBy('timestamp', descending: true);
+
+      if (startAfter != null) {
+        messagesQuery = messagesQuery.startAfterDocument(startAfter);
+      }
+
+      final QuerySnapshot snapshot = await messagesQuery.limit(200).get();
+
+      final List<GroupMessage> matchingMessages = [];
+
+      for (final doc in snapshot.docs) {
+        final GroupMessage message = GroupMessage.fromFirestore(doc);
+
+        // Skip deleted messages
+        if (message.isDeleted) continue;
+
+        // Search in content
+        if (message.content.toLowerCase().contains(searchQuery)) {
+          matchingMessages.add(message);
+          if (matchingMessages.length >= limit) break;
+        }
+      }
+
+      Logger.info(
+          'Found ${matchingMessages.length} messages matching "$query" in group $groupId');
+      return matchingMessages;
+    } catch (e) {
+      Logger.error('Error searching messages: $e');
+      return [];
+    }
+  }
+
+  /// Get messages around a specific message (for "jump to message" feature)
+  /// Returns messages before and after the target message
+  Future<List<GroupMessage>> getMessagesAroundMessage({
+    required String groupId,
+    required String messageId,
+    int beforeCount = 10,
+    int afterCount = 10,
+  }) async {
+    try {
+      // Get the target message
+      final DocumentSnapshot targetDoc = await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .doc(messageId)
+          .get();
+
+      if (!targetDoc.exists) {
+        throw Exception('Message not found');
+      }
+
+      final GroupMessage targetMessage = GroupMessage.fromFirestore(targetDoc);
+      final Timestamp targetTimestamp =
+          Timestamp.fromDate(targetMessage.timestamp);
+
+      // Get messages before
+      final QuerySnapshot beforeSnapshot = await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .orderBy('timestamp', descending: true)
+          .where('timestamp', isLessThan: targetTimestamp)
+          .limit(beforeCount)
+          .get();
+
+      // Get messages after
+      final QuerySnapshot afterSnapshot = await _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .orderBy('timestamp')
+          .where('timestamp', isGreaterThan: targetTimestamp)
+          .limit(afterCount)
+          .get();
+
+      // Combine: before (reversed) + target + after
+      final List<GroupMessage> result = [];
+
+      // Add messages before (oldest first)
+      final beforeMessages = beforeSnapshot.docs
+          .map((doc) => GroupMessage.fromFirestore(doc))
+          .toList()
+          .reversed
+          .toList();
+      result.addAll(beforeMessages);
+
+      // Add target message
+      result.add(targetMessage);
+
+      // Add messages after
+      final afterMessages = afterSnapshot.docs
+          .map((doc) => GroupMessage.fromFirestore(doc))
+          .toList();
+      result.addAll(afterMessages);
+
+      Logger.info(
+          'Retrieved ${result.length} messages around message $messageId');
+      return result;
+    } catch (e) {
+      Logger.error('Error getting messages around message: $e');
+      return [];
+    }
+  }
+
+  // ==================== STAR/BOOKMARK MESSAGES (WHATSAPP PARITY) ====================
+
+  /// Star a message for a user (personal bookmark)
+  Future<void> starMessage({
+    required String groupId,
+    required String messageId,
+    required String userId,
+  }) async {
+    try {
+      // Add to user's starred messages collection
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('starred_messages')
+          .doc('${groupId}_$messageId')
+          .set({
+        'groupId': groupId,
+        'messageId': messageId,
+        'starredAt': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('User $userId starred message $messageId');
+    } catch (e) {
+      Logger.error('Error starring message: $e');
+      rethrow;
+    }
+  }
+
+  /// Unstar a message for a user
+  Future<void> unstarMessage({
+    required String groupId,
+    required String messageId,
+    required String userId,
+  }) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('starred_messages')
+          .doc('${groupId}_$messageId')
+          .delete();
+
+      Logger.info('User $userId unstarred message $messageId');
+    } catch (e) {
+      Logger.error('Error unstarring message: $e');
+      rethrow;
+    }
+  }
+
+  /// Get all starred messages for a user
+  Future<List<Map<String, dynamic>>> getStarredMessages({
+    required String userId,
+    int limit = 50,
+  }) async {
+    try {
+      final QuerySnapshot snapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('starred_messages')
+          .orderBy('starredAt', descending: true)
+          .limit(limit)
+          .get();
+
+      final List<Map<String, dynamic>> starredMessages = [];
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final String groupId = data['groupId'];
+        final String messageId = data['messageId'];
+
+        // Fetch the actual message
+        try {
+          final messageDoc = await _firestore
+              .collection('groups')
+              .doc(groupId)
+              .collection('messages')
+              .doc(messageId)
+              .get();
+
+          if (messageDoc.exists) {
+            final message = GroupMessage.fromFirestore(messageDoc);
+            if (!message.isDeleted) {
+              starredMessages.add({
+                'message': message,
+                'groupId': groupId,
+                'starredAt': (data['starredAt'] as Timestamp?)?.toDate() ??
+                    DateTime.now(),
+              });
+            }
+          }
+        } catch (e) {
+          Logger.error('Error fetching starred message $messageId: $e');
+        }
+      }
+
+      return starredMessages;
+    } catch (e) {
+      Logger.error('Error getting starred messages: $e');
+      return [];
+    }
+  }
+
+  /// Check if a message is starred by a user
+  Future<bool> isMessageStarred({
+    required String groupId,
+    required String messageId,
+    required String userId,
+  }) async {
+    try {
+      final doc = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('starred_messages')
+          .doc('${groupId}_$messageId')
+          .get();
+
+      return doc.exists;
+    } catch (e) {
+      Logger.error('Error checking starred status: $e');
+      return false;
+    }
+  }
+
+  // ==================== MESSAGE FORWARDING (WHATSAPP PARITY) ====================
+
+  /// Forward a message to another group
+  /// Marks the forwarded message with "Forwarded" indicator
+  Future<void> forwardMessage({
+    required String sourceGroupId,
+    required String sourceMessageId,
+    required String targetGroupId,
+    required String senderId,
+  }) async {
+    try {
+      // Get original message
+      final DocumentSnapshot originalDoc = await _firestore
+          .collection('groups')
+          .doc(sourceGroupId)
+          .collection('messages')
+          .doc(sourceMessageId)
+          .get();
+
+      if (!originalDoc.exists) {
+        throw Exception('Original message not found');
+      }
+
+      final GroupMessage originalMessage =
+          GroupMessage.fromFirestore(originalDoc);
+
+      // Create forwarded message with "isForwarded" flag
+      await sendMessage(
+        groupId: targetGroupId,
+        senderId: senderId,
+        content: originalMessage.content,
+        type: originalMessage.type,
+        metadata: {
+          'isForwarded': true,
+          'forwardedFrom': sourceGroupId,
+          'originalSenderId': originalMessage.senderId,
+          'originalTimestamp': originalMessage.timestamp.toIso8601String(),
+          // Preserve original metadata if it exists
+          ...?originalMessage.metadata,
+        },
+      );
+
+      Logger.info('Message $sourceMessageId forwarded to group $targetGroupId');
+    } catch (e) {
+      Logger.error('Error forwarding message: $e');
+      rethrow;
+    }
+  }
+
+  // ==================== MESSAGE DRAFT (WHATSAPP PARITY) ====================
+
+  /// Save draft message for a group (local + cloud backup)
+  Future<void> saveDraft({
+    required String groupId,
+    required String userId,
+    required String content,
+  }) async {
+    try {
+      if (content.trim().isEmpty) {
+        // Delete draft if empty
+        await deleteDraft(groupId: groupId, userId: userId);
+        return;
+      }
+
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('message_drafts')
+          .doc(groupId)
+          .set({
+        'content': content,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info('Draft saved for group $groupId');
+    } catch (e) {
+      Logger.error('Error saving draft: $e');
+      // Don't rethrow - drafts are non-critical
+    }
+  }
+
+  /// Get draft message for a group
+  Future<String?> getDraft({
+    required String groupId,
+    required String userId,
+  }) async {
+    try {
+      final doc = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('message_drafts')
+          .doc(groupId)
+          .get();
+
+      if (doc.exists) {
+        return (doc.data() as Map<String, dynamic>)['content'] as String?;
+      }
+      return null;
+    } catch (e) {
+      Logger.error('Error getting draft: $e');
+      return null;
+    }
+  }
+
+  /// Delete draft for a group
+  Future<void> deleteDraft({
+    required String groupId,
+    required String userId,
+  }) async {
+    try {
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('message_drafts')
+          .doc(groupId)
+          .delete();
+
+      Logger.info('Draft deleted for group $groupId');
+    } catch (e) {
+      Logger.error('Error deleting draft: $e');
+    }
+  }
+
+  // ==================== EXPORT CHAT (WHATSAPP PARITY) ====================
+
+  /// Export chat history as text
+  /// Returns formatted string of all messages
+  Future<String> exportChatAsText({
+    required String groupId,
+    DateTime? startDate,
+    DateTime? endDate,
+  }) async {
+    try {
+      Query query = _firestore
+          .collection('groups')
+          .doc(groupId)
+          .collection('messages')
+          .orderBy('timestamp');
+
+      if (startDate != null) {
+        query = query.where('timestamp',
+            isGreaterThanOrEqualTo: Timestamp.fromDate(startDate));
+      }
+      if (endDate != null) {
+        query = query.where('timestamp',
+            isLessThanOrEqualTo: Timestamp.fromDate(endDate));
+      }
+
+      final QuerySnapshot snapshot = await query.get();
+
+      // Get group info
+      final groupDoc = await _firestore.collection('groups').doc(groupId).get();
+      final groupName = groupDoc.exists
+          ? (groupDoc.data() as Map<String, dynamic>)['name'] ?? 'Unknown Group'
+          : 'Unknown Group';
+
+      final StringBuffer buffer = StringBuffer();
+      buffer.writeln('Chat Export: $groupName');
+      buffer.writeln('Exported: ${DateTime.now().toIso8601String()}');
+      buffer.writeln('-' * 50);
+      buffer.writeln();
+
+      // Cache user names
+      final Map<String, String> userNames = {};
+
+      for (final doc in snapshot.docs) {
+        final message = GroupMessage.fromFirestore(doc);
+
+        if (message.isDeleted) {
+          buffer.writeln(
+              '[${_formatDateTime(message.timestamp)}] This message was deleted');
+          continue;
+        }
+
+        // Get sender name (cached)
+        String senderName = message.senderName ?? 'Unknown';
+        if (message.senderId != 'system' &&
+            !userNames.containsKey(message.senderId)) {
+          try {
+            final userDoc = await _firestore
+                .collection('users')
+                .doc(message.senderId)
+                .get();
+            if (userDoc.exists) {
+              senderName =
+                  (userDoc.data() as Map<String, dynamic>)['username'] ??
+                      'Unknown';
+            }
+            userNames[message.senderId] = senderName;
+          } catch (_) {}
+        }
+        senderName = userNames[message.senderId] ?? senderName;
+
+        final String timestamp = _formatDateTime(message.timestamp);
+        final String editedMarker = message.editedAt != null ? ' (edited)' : '';
+
+        switch (message.type) {
+          case MessageType.system:
+            buffer.writeln('[$timestamp] 📢 ${message.content}');
+            break;
+          case MessageType.image:
+            buffer.writeln('[$timestamp] $senderName: 📷 Image$editedMarker');
+            break;
+          case MessageType.voice:
+            buffer.writeln(
+                '[$timestamp] $senderName: 🎤 Voice message$editedMarker');
+            break;
+          case MessageType.video:
+            buffer.writeln('[$timestamp] $senderName: 🎬 Video$editedMarker');
+            break;
+          case MessageType.file:
+            buffer.writeln('[$timestamp] $senderName: 📎 File$editedMarker');
+            break;
+          case MessageType.flashcard:
+            buffer.writeln(
+                '[$timestamp] $senderName: 📚 Flashcard shared$editedMarker');
+            break;
+          default:
+            buffer.writeln(
+                '[$timestamp] $senderName: ${message.content}$editedMarker');
+        }
+      }
+
+      buffer.writeln();
+      buffer.writeln('-' * 50);
+      buffer.writeln('Total messages: ${snapshot.docs.length}');
+
+      Logger.info(
+          'Exported ${snapshot.docs.length} messages from group $groupId');
+      return buffer.toString();
+    } catch (e) {
+      Logger.error('Error exporting chat: $e');
+      rethrow;
+    }
+  }
+
+  String _formatDateTime(DateTime dt) {
+    return '${dt.year}-${dt.month.toString().padLeft(2, '0')}-${dt.day.toString().padLeft(2, '0')} '
+        '${dt.hour.toString().padLeft(2, '0')}:${dt.minute.toString().padLeft(2, '0')}';
   }
 
   // Helper method to generate random invite code

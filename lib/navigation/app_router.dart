@@ -44,6 +44,8 @@ import '../screens/help/support_screen.dart';
 import '../screens/groups/groups_screen.dart';
 import '../screens/groups/create_group_screen.dart';
 import '../screens/groups/group_chat_screen.dart';
+import '../screens/groups/message_search_screen.dart'; // 🚀 WhatsApp Parity
+import '../screens/groups/starred_messages_screen.dart'; // 🚀 WhatsApp Parity
 import '../screens/notifications/notification_settings_screen.dart';
 import '../screens/offline/offline_study_screen.dart';
 import '../screens/social/friends_screen.dart';
@@ -174,6 +176,10 @@ class AppRouter {
   static const String groupsRoute = '/groups';
   static const String createGroupRoute = '/groups/create';
   static const String groupChatRoute = '/groups/chat';
+  static const String groupMessageSearchRoute =
+      '/groups/search'; // 🚀 WhatsApp Parity
+  static const String groupStarredMessagesRoute =
+      '/groups/starred'; // 🚀 WhatsApp Parity
   static const String notificationsRoute = '/notifications';
   static const String offlineRoute = '/offline';
   static const String socialRoute = '/social';
@@ -633,6 +639,25 @@ class AppRouter {
           builder: (_) => GroupChatScreen(
             group: args?['group'],
           ),
+          settings: settings,
+        );
+
+      // 🚀 WhatsApp Parity: Message Search
+      case groupMessageSearchRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => MessageSearchScreen(
+            groupId: args?['groupId'] ?? '',
+            groupName: args?['groupName'] ?? 'Group',
+            onMessageSelected: args?['onMessageSelected'],
+          ),
+          settings: settings,
+        );
+
+      // 🚀 WhatsApp Parity: Starred Messages
+      case groupStarredMessagesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const StarredMessagesScreen(),
           settings: settings,
         );
 
