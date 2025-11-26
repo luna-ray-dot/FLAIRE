@@ -9,6 +9,7 @@ import '../theme/app_theme.dart';
 import '../config/responsive_typography.dart';
 import '../widgets/ui/glass_card.dart';
 import '../widgets/animations/animated_card.dart';
+import '../navigation/app_router.dart';
 
 /// Battle Replay Screen - Watch past battles question by question
 class BattleReplayScreen extends StatefulWidget {
@@ -86,6 +87,16 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
   void _previousQuestion() {
     if (_currentQuestionIndex > 0) {
       _goToQuestion(_currentQuestionIndex - 1);
+    }
+  }
+
+  void _viewOpponentProfile() {
+    if (_replay != null) {
+      Navigator.pushNamed(
+        context,
+        AppRouter.userProfileRoute,
+        arguments: {'userId': _replay!.opponentId},
+      );
     }
   }
 
@@ -222,9 +233,15 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
                         color: Colors.white70,
                       ),
                     ),
-                    Text(
-                      'vs ${replay.opponentName}',
-                      style: ResponsiveTypography.title2(context),
+                    GestureDetector(
+                      onTap: _viewOpponentProfile,
+                      child: Text(
+                        'vs ${replay.opponentName}',
+                        style: ResponsiveTypography.title2(context).copyWith(
+                          decoration: TextDecoration.underline,
+                          decorationColor: Colors.white54,
+                        ),
+                      ),
                     ),
                   ],
                 ),

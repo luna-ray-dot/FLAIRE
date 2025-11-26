@@ -1,17 +1,32 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/battle_statistics.dart';
+import '../../navigation/app_router.dart';
 
 /// Single battle history card
 class BattleHistoryCard extends StatelessWidget {
   final BattleHistoryItem battle;
   final VoidCallback? onTap;
+  final Function(String opponentId)? onOpponentTap;
 
   const BattleHistoryCard({
     super.key,
     required this.battle,
     this.onTap,
+    this.onOpponentTap,
   });
+
+  void _viewOpponentProfile(BuildContext context) {
+    if (onOpponentTap != null) {
+      onOpponentTap!(battle.opponentId);
+    } else {
+      Navigator.pushNamed(
+        context,
+        AppRouter.userProfileRoute,
+        arguments: {'userId': battle.opponentId},
+      );
+    }
+  }
 
   Color _getResultColor(BuildContext context) {
     switch (battle.result) {
@@ -39,28 +54,34 @@ class BattleHistoryCard extends StatelessWidget {
               // Header: Opponent info + result
               Row(
                 children: [
-                  // Opponent avatar
-                  OpponentAvatar(
-                    photoURL: battle.opponentPhotoURL,
-                    name: battle.opponentName,
-                    size: 48,
+                  // Opponent avatar - tappable to view profile
+                  GestureDetector(
+                    onTap: () => _viewOpponentProfile(context),
+                    child: OpponentAvatar(
+                      photoURL: battle.opponentPhotoURL,
+                      name: battle.opponentName,
+                      size: 48,
+                    ),
                   ),
                   const SizedBox(width: 12),
-                  // Opponent name + subject
+                  // Opponent name + subject - tappable to view profile
                   Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            Text(
-                              'vs. ${battle.opponentName}',
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .titleMedium
-                                  ?.copyWith(
-                                    fontWeight: FontWeight.bold,
-                                  ),
+                            GestureDetector(
+                              onTap: () => _viewOpponentProfile(context),
+                              child: Text(
+                                'vs. ${battle.opponentName}',
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .titleMedium
+                                    ?.copyWith(
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                              ),
                             ),
                             if (battle.wasPerfectGame) ...[
                               const SizedBox(width: 8),
