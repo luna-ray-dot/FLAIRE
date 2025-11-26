@@ -8,6 +8,7 @@ import '../services/ai/claude_service.dart';
 import '../services/spaced_repetition_service.dart';
 import '../services/document_text_extraction_service.dart';
 import '../models/enhanced_battle.dart';
+import '../utils/notification_integration.dart';
 
 /// Battle status enum
 enum BattleStatus {
@@ -706,6 +707,89 @@ class BattleService implements Disposable {
       battle.status = BattleStatus.completed;
       battle.endTime = DateTime.now();
       debugPrint('BattleService: Battle ${battle.id} completed!');
+
+      // Send battle result notifications to all participants
+      _sendBattleResultNotifications(battle);
+    }
+  }
+
+  /// Send notifications for battle results
+  Future<void> _sendBattleResultNotifications(Battle battle) async {
+    try {
+      // Sort participants by score
+      final sortedParticipants =
+          List<BattleParticipant>.from(battle.participants)
+            ..sort((a, b) => b.score.compareTo(a.score));
+
+      if (sortedParticipants.isEmpty) return;
+
+      final winner = sortedParticipants.first;
+      final isTie = sortedParticipants.length > 1 &&
+          sortedParticipants[0].score == sortedParticipants[1].score;
+
+      for (var i = 0; i < sortedParticipants.length; i++) {
+        final participant = sortedParticipants[i];
+
+        // Find opponent (for 2 player battles)
+        final opponentName = sortedParticipants.length == 2
+            ? 'Player ${sortedParticipants[1 - i].userId.substring(0, 6)}'
+            : 'Opponents';
+
+        final yourScore = participant.score;
+        final opponentScore = sortedParticipants.length == 2
+            ? sortedParticipants[1 - i].score
+            : sortedParticipants
+                .where((p) => p.userId != participant.userId)
+                .fold(0, (sum, p) => sum + p.score);
+
+        // Calculate XP earned (winner gets more)
+        final isWinner = participant.userId == winner.userId;
+        final xpEarned =
+            isWinner ? 100 + (participant.score * 2) : 50 + (participant.score);
+        final lpEarned = isWinner ? 50 : 10;
+
+        if (isTie) {
+          // Send tie notification
+          await NotificationIntegration.battleTied(
+            userId: participant.userId,
+            opponentName: opponentName,
+            battleId: battle.id,
+            xpEarned: xpEarned,
+          );
+        } else if (isWinner) {
+          // Send win notification
+          await NotificationIntegration.battleWon(
+            winnerId: participant.userId,
+            loserName: opponentName,
+            battleId: battle.id,
+            xpEarned: xpEarned,
+            lpEarned: lpEarned,
+          );
+        } else {
+          // Send loss notification
+          await NotificationIntegration.battleLost(
+            loserId: participant.userId,
+            winnerName: 'Player ${winner.userId.substring(0, 6)}',
+            battleId: battle.id,
+            xpEarned: xpEarned,
+          );
+        }
+
+        // Also send battle ended notification with scores
+        await NotificationIntegration.battleEnded(
+          userId: participant.userId,
+          battleId: battle.id,
+          yourScore: yourScore,
+          opponentScore: opponentScore,
+          opponentName: opponentName,
+        );
+      }
+
+      debugPrint(
+          'BattleService: Battle result notifications sent for battle ${battle.id}');
+    } catch (e) {
+      debugPrint(
+          'BattleService: Error sending battle result notifications: $e');
     }
   }
 
