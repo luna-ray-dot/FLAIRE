@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 /// Enhanced gamification service for FLAIRE
 /// New Features:
@@ -402,6 +403,27 @@ class GamificationEnhancementService {
         'read': false,
         'timestamp': FieldValue.serverTimestamp(),
       });
+
+      // Send push notification via NotificationIntegration
+      await NotificationIntegration.streakAchieved(
+        userId: userId,
+        streakDays: milestone,
+        bonusXp: bonusPoints,
+      );
+
+      // Send badge earned notification
+      await NotificationIntegration.badgeEarned(
+        userId: userId,
+        badgeName: '$milestone-Day Streak Champion! 🔥',
+        badgeId: achievementId,
+        badgeDescription:
+            'Maintained a study streak for $milestone consecutive days!',
+        badgeRarity: milestone >= 100
+            ? 'Legendary'
+            : milestone >= 30
+                ? 'Rare'
+                : 'Common',
+      );
 
       Logger.info('Streak milestone awarded successfully');
     } catch (e) {

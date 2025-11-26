@@ -63,6 +63,40 @@ enum NotificationType {
   itemTrending,
   similarItemsAvailable,
 
+  // Battles & Tournaments
+  battleInvite,
+  battleInviteAccepted,
+  battleInviteDeclined,
+  battleStarted,
+  battleEnded,
+  battleWon,
+  battleLost,
+  battleTied,
+  battleRematchRequested,
+  tournamentCreated,
+  tournamentStarting,
+  tournamentRoundStarted,
+  tournamentEliminated,
+  tournamentWon,
+  tournamentUpdate,
+
+  // Gamification & XP
+  xpEarned,
+  xpMilestone,
+  streakAchieved,
+  streakAtRisk,
+  streakLost,
+  dailyRewardAvailable,
+  dailyRewardClaimed,
+  weeklyChallenge,
+  weeklyChallengeComplete,
+  questAssigned,
+  questProgress,
+  questCompleted,
+  badgeEarned,
+  rankUp,
+  seasonReward,
+
   // System
   systemUpdate,
   maintenanceScheduled,
@@ -115,6 +149,26 @@ class NotificationService {
         'social',
         'Social',
         description: 'Friend requests, achievements, leaderboard',
+        importance: Importance.defaultImportance,
+      ),
+      AndroidNotificationChannel(
+        'battles',
+        'Battles & Tournaments',
+        description: 'Battle invites, results, and tournament updates',
+        importance: Importance.high,
+        enableVibration: true,
+        playSound: true,
+      ),
+      AndroidNotificationChannel(
+        'gamification',
+        'Gamification',
+        description: 'XP, streaks, quests, badges, and rewards',
+        importance: Importance.defaultImportance,
+      ),
+      AndroidNotificationChannel(
+        'marketplace',
+        'Marketplace',
+        description: 'Purchases, sales, ratings, and updates',
         importance: Importance.defaultImportance,
       ),
       AndroidNotificationChannel(
@@ -772,6 +826,84 @@ class NotificationService {
           prefs.setString('pending_navigation', 'marketplace_trending');
           if (itemId != null) {
             prefs.setString('pending_item_id', itemId);
+          }
+          break;
+
+        // Battle notifications
+        case NotificationType.battleInvite:
+        case NotificationType.battleInviteAccepted:
+        case NotificationType.battleInviteDeclined:
+        case NotificationType.battleStarted:
+        case NotificationType.battleEnded:
+        case NotificationType.battleWon:
+        case NotificationType.battleLost:
+        case NotificationType.battleTied:
+        case NotificationType.battleRematchRequested:
+          final battleId = data['battleId'] as String?;
+          prefs.setString('pending_navigation', 'battle');
+          if (battleId != null) {
+            prefs.setString('pending_battle_id', battleId);
+          }
+          break;
+
+        // Tournament notifications
+        case NotificationType.tournamentCreated:
+        case NotificationType.tournamentStarting:
+        case NotificationType.tournamentRoundStarted:
+        case NotificationType.tournamentEliminated:
+        case NotificationType.tournamentWon:
+        case NotificationType.tournamentUpdate:
+          final tournamentId = data['tournamentId'] as String?;
+          prefs.setString('pending_navigation', 'tournament');
+          if (tournamentId != null) {
+            prefs.setString('pending_tournament_id', tournamentId);
+          }
+          break;
+
+        // Gamification notifications
+        case NotificationType.xpEarned:
+        case NotificationType.xpMilestone:
+        case NotificationType.rankUp:
+        case NotificationType.seasonReward:
+          prefs.setString('pending_navigation', 'profile');
+          prefs.setString('pending_show_xp', 'true');
+          break;
+
+        case NotificationType.streakAchieved:
+        case NotificationType.streakAtRisk:
+        case NotificationType.streakLost:
+          prefs.setString('pending_navigation', 'streak');
+          break;
+
+        case NotificationType.dailyRewardAvailable:
+        case NotificationType.dailyRewardClaimed:
+          prefs.setString('pending_navigation', 'daily_rewards');
+          break;
+
+        case NotificationType.weeklyChallenge:
+        case NotificationType.weeklyChallengeComplete:
+          final challengeId = data['challengeId'] as String?;
+          prefs.setString('pending_navigation', 'challenges');
+          if (challengeId != null) {
+            prefs.setString('pending_challenge_id', challengeId);
+          }
+          break;
+
+        case NotificationType.questAssigned:
+        case NotificationType.questProgress:
+        case NotificationType.questCompleted:
+          final questId = data['questId'] as String?;
+          prefs.setString('pending_navigation', 'quests');
+          if (questId != null) {
+            prefs.setString('pending_quest_id', questId);
+          }
+          break;
+
+        case NotificationType.badgeEarned:
+          final badgeId = data['badgeId'] as String?;
+          prefs.setString('pending_navigation', 'badges');
+          if (badgeId != null) {
+            prefs.setString('pending_badge_id', badgeId);
           }
           break;
       }

@@ -2,10 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/sound_service.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 class GamificationProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  
+
   bool _isLoading = false;
   String? _error;
   String? _currentUserId;
@@ -51,10 +52,8 @@ class GamificationProvider extends ChangeNotifier {
   // Load user progress
   Future<void> _loadUserProgress(String userId) async {
     try {
-      final snapshot = await _firestore
-          .collection('user_progress')
-          .doc(userId)
-          .get();
+      final snapshot =
+          await _firestore.collection('user_progress').doc(userId).get();
 
       if (snapshot.exists) {
         final data = snapshot.data()!;
@@ -104,9 +103,7 @@ class GamificationProvider extends ChangeNotifier {
   // Load achievements
   Future<void> _loadAchievements(String userId) async {
     try {
-      final snapshot = await _firestore
-          .collection('achievements')
-          .get();
+      final snapshot = await _firestore.collection('achievements').get();
 
       _achievements = snapshot.docs.map((doc) {
         final data = doc.data();
@@ -128,9 +125,7 @@ class GamificationProvider extends ChangeNotifier {
   // Load rewards
   Future<void> _loadRewards(String userId) async {
     try {
-      final snapshot = await _firestore
-          .collection('rewards')
-          .get();
+      final snapshot = await _firestore.collection('rewards').get();
 
       _rewards = snapshot.docs.map((doc) {
         final data = doc.data();
@@ -233,20 +228,20 @@ class GamificationProvider extends ChangeNotifier {
   // Get next steps
   List<String> getNextSteps() {
     final nextSteps = <String>[];
-    
+
     if (_userProgress['streak'] == 0) {
       nextSteps.add('Start your first study streak');
     } else {
       nextSteps.add('Maintain your study streak');
     }
-    
+
     nextSteps.addAll([
       'Complete your daily study goal',
       'Review pending flashcards',
       'Take the next exam in your path',
       'Join a study group session',
     ]);
-    
+
     return nextSteps;
   }
 
@@ -261,15 +256,15 @@ class GamificationProvider extends ChangeNotifier {
       // Check for level up
       final currentLevel = _userProgress['level'] ?? 1;
       final nextLevelXP = _userProgress['nextLevelXP'] ?? 1000;
-      
+
       if (newCurrentXP >= nextLevelXP) {
         // Level up
         final newLevel = currentLevel + 1;
         final newNextLevelXP = nextLevelXP * 1.5; // Increase XP requirement
-        
+
         // Play level up sound
         await SoundService().playLevelUp();
-        
+
         await _firestore.collection('user_progress').doc(userId).update({
           'level': newLevel,
           'currentXP': newCurrentXP - nextLevelXP,
@@ -283,12 +278,18 @@ class GamificationProvider extends ChangeNotifier {
         _userProgress['totalXP'] = newTotalXP;
         _userProgress['nextLevelXP'] = newNextLevelXP.toInt();
 
+        // Send level up notification
+        await NotificationIntegration.levelUp(
+          userId: userId,
+          newLevel: newLevel,
+        );
+
         Logger.info('User leveled up to level $newLevel');
       } else {
         // Just add XP
         // Play XP gain sound
         await SoundService().playXpGain();
-        
+
         await _firestore.collection('user_progress').doc(userId).update({
           'currentXP': newCurrentXP,
           'totalXP': newTotalXP,
@@ -297,6 +298,38 @@ class GamificationProvider extends ChangeNotifier {
 
         _userProgress['currentXP'] = newCurrentXP;
         _userProgress['totalXP'] = newTotalXP;
+      }
+
+      // Send XP earned notification for significant XP
+      if (xp >= 50) {
+        await NotificationIntegration.xpEarned(
+          userId: userId,
+          amount: xp,
+          source: reason,
+        );
+      }
+
+      // Check for XP milestones
+      final milestones = [
+        100,
+        500,
+        1000,
+        2500,
+        5000,
+        10000,
+        25000,
+        50000,
+        100000
+      ];
+      for (final milestone in milestones) {
+        if (totalXP < milestone && newTotalXP >= milestone) {
+          await NotificationIntegration.xpMilestone(
+            userId: userId,
+            totalXp: newTotalXP,
+            milestone: milestone,
+          );
+          break;
+        }
       }
 
       // Log XP award
@@ -317,11 +350,29 @@ class GamificationProvider extends ChangeNotifier {
   // Update streak
   Future<void> updateStreak(String userId, int streak) async {
     try {
+      final previousStreak = _userProgress['streak'] ?? 0;
+
       // Play achievement sound for streak milestones
-      if (streak % 7 == 0 && streak > 0) { // Weekly milestones
+      if (streak % 7 == 0 && streak > 0) {
+        // Weekly milestones
         await SoundService().playAchievementUnlock();
+
+        // Send streak achievement notification
+        await NotificationIntegration.streakAchieved(
+          userId: userId,
+          streakDays: streak,
+          bonusXp: streak * 10, // 10 XP per day in streak
+        );
       }
-      
+
+      // Check if streak was lost
+      if (streak == 0 && previousStreak > 0) {
+        await NotificationIntegration.streakLost(
+          userId: userId,
+          previousStreak: previousStreak,
+        );
+      }
+
       await _firestore.collection('user_progress').doc(userId).update({
         'streak': streak,
         'lastStreakUpdate': FieldValue.serverTimestamp(),
@@ -346,7 +397,7 @@ class GamificationProvider extends ChangeNotifier {
       if (userPoints >= points) {
         // Play achievement sound for reward redemption
         await SoundService().playAchievementUnlock();
-        
+
         await _firestore.collection('rewards').doc(rewardId).update({
           'isRedeemed': true,
           'redeemedDate': FieldValue.serverTimestamp(),
@@ -389,7 +440,7 @@ class GamificationProvider extends ChangeNotifier {
       for (final doc in query.docs) {
         final data = doc.data();
         final date = (data['date'] as Timestamp).toDate();
-        
+
         if (lastDate == null) {
           currentStreak = 1;
           longestStreak = 1;
@@ -397,7 +448,8 @@ class GamificationProvider extends ChangeNotifier {
           final daysDifference = lastDate.difference(date).inDays;
           if (daysDifference == 1) {
             currentStreak++;
-            longestStreak = currentStreak > longestStreak ? currentStreak : longestStreak;
+            longestStreak =
+                currentStreak > longestStreak ? currentStreak : longestStreak;
           } else {
             currentStreak = 1;
           }
@@ -448,7 +500,8 @@ class GamificationProvider extends ChangeNotifier {
       final query = await _firestore
           .collection('flashcard_reviews')
           .where('userId', isEqualTo: _currentUserId)
-          .where('reviewedAt', isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
+          .where('reviewedAt',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(startOfDay))
           .where('reviewedAt', isLessThan: Timestamp.fromDate(endOfDay))
           .get();
 
@@ -467,7 +520,8 @@ class GamificationProvider extends ChangeNotifier {
       final query = await _firestore
           .collection('exams')
           .where('userId', isEqualTo: _currentUserId)
-          .where('completedAt', isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo))
+          .where('completedAt',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo))
           .get();
 
       return query.docs.length;

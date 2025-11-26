@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 import '../models/battle_invitation.dart';
 
 /// Battle invitation service
@@ -63,20 +64,13 @@ class BattleInvitationService {
             .doc(invitationId)
             .set(invitation.toMap());
 
-        // Send in-app notification
-        await _sendInAppNotification(
+        // Send notification using NotificationIntegration
+        await NotificationIntegration.battleInvite(
           recipientId: recipientId,
-          senderId: senderId,
-          senderName: senderName,
+          challengerName: senderName,
           battleId: battleId,
-          invitationId: invitationId,
-        );
-
-        // Send push notification (if enabled)
-        await _sendPushNotification(
-          recipientId: recipientId,
-          senderName: senderName,
-          battleSubject: battleData['subject'],
+          battleMode: battleData['mode'] ?? 'classic',
+          subject: battleData['subject'],
         );
 
         Logger.info('Invitation sent to $recipientId for battle $battleId');
@@ -121,14 +115,17 @@ class BattleInvitationService {
         'participants': FieldValue.arrayUnion([userId]),
       });
 
-      // Notify sender
-      await _sendInAppNotification(
-        recipientId: invitation.senderId,
-        senderId: userId,
-        senderName: 'Friend',
+      // Get current user's name
+      final currentUserDoc =
+          await _firestore.collection('users').doc(userId).get();
+      final currentUserName =
+          currentUserDoc.data()?['displayName'] ?? 'A friend';
+
+      // Notify sender that invitation was accepted
+      await NotificationIntegration.battleInviteAccepted(
+        challengerId: invitation.senderId,
+        opponentName: currentUserName,
         battleId: invitation.battleId,
-        invitationId: invitationId,
-        notificationType: 'invitation_accepted',
       );
 
       Logger.info('Invitation accepted: $invitationId');
@@ -145,6 +142,16 @@ class BattleInvitationService {
       final userId = _auth.currentUser?.uid;
       if (userId == null) return false;
 
+      // Get invitation details first
+      final invitationDoc = await _firestore
+          .collection('battle_invitations')
+          .doc(invitationId)
+          .get();
+
+      if (!invitationDoc.exists) return false;
+
+      final invitation = BattleInvitation.fromMap(invitationDoc.data()!);
+
       await _firestore
           .collection('battle_invitations')
           .doc(invitationId)
@@ -152,6 +159,19 @@ class BattleInvitationService {
         'status': InvitationStatus.declined.toString(),
         'respondedAt': FieldValue.serverTimestamp(),
       });
+
+      // Get current user's name
+      final currentUserDoc =
+          await _firestore.collection('users').doc(userId).get();
+      final currentUserName =
+          currentUserDoc.data()?['displayName'] ?? 'A friend';
+
+      // Notify sender that invitation was declined
+      await NotificationIntegration.battleInviteDeclined(
+        challengerId: invitation.senderId,
+        opponentName: currentUserName,
+        battleId: invitation.battleId,
+      );
 
       Logger.info('Invitation declined: $invitationId');
       return true;
@@ -268,80 +288,6 @@ class BattleInvitationService {
     } catch (e) {
       Logger.error('Error getting friends: $e');
       return [];
-    }
-  }
-
-  /// Send in-app notification
-  Future<void> _sendInAppNotification({
-    required String recipientId,
-    required String senderId,
-    required String senderName,
-    required String battleId,
-    required String invitationId,
-    String notificationType = 'battle_invitation',
-  }) async {
-    try {
-      await _firestore.collection('notifications').add({
-        'userId': recipientId,
-        'type': notificationType,
-        'title': notificationType == 'battle_invitation'
-            ? 'Battle Invitation'
-            : 'Invitation Accepted',
-        'body': notificationType == 'battle_invitation'
-            ? '$senderName invited you to a battle!'
-            : '$senderName accepted your battle invitation!',
-        'data': {
-          'senderId': senderId,
-          'battleId': battleId,
-          'invitationId': invitationId,
-        },
-        'read': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      Logger.info('In-app notification sent to $recipientId');
-    } catch (e) {
-      Logger.error('Error sending in-app notification: $e');
-    }
-  }
-
-  /// Send push notification (Firebase Cloud Messaging)
-  Future<void> _sendPushNotification({
-    required String recipientId,
-    required String senderName,
-    required String battleSubject,
-  }) async {
-    try {
-      // Get recipient's FCM token
-      final userDoc =
-          await _firestore.collection('users').doc(recipientId).get();
-      final fcmToken = userDoc.data()?['fcmToken'] as String?;
-
-      if (fcmToken == null || fcmToken.isEmpty) {
-        Logger.info('No FCM token for user: $recipientId');
-        return;
-      }
-
-      // Store push notification request in Firestore
-      // Cloud Function will handle actual FCM sending
-      await _firestore.collection('push_notifications').add({
-        'token': fcmToken,
-        'notification': {
-          'title': 'Battle Invitation',
-          'body': '$senderName invited you to a $battleSubject battle!',
-        },
-        'data': {
-          'type': 'battle_invitation',
-          'senderId': _auth.currentUser?.uid,
-          'recipientId': recipientId,
-        },
-        'createdAt': FieldValue.serverTimestamp(),
-        'processed': false,
-      });
-
-      Logger.info('Push notification queued for $recipientId');
-    } catch (e) {
-      Logger.error('Error sending push notification: $e');
     }
   }
 

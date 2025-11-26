@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import '../core/services/service_registry.dart';
+import '../utils/notification_integration.dart';
 
 /// Friend request status
 enum FriendRequestStatus {
@@ -111,6 +112,17 @@ class SocialService implements Disposable {
     );
 
     _friendRequests[requestId] = request;
+
+    // Get sender's name for notification
+    final senderProfile = _userProfiles[fromUserId];
+    final senderName = senderProfile?.username ?? 'Someone';
+
+    // Send friend request notification
+    await NotificationIntegration.friendRequest(
+      userId: toUserId,
+      fromUserName: senderName,
+      fromUserId: fromUserId,
+    );
 
     return requestId;
   }

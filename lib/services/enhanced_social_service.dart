@@ -7,6 +7,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import '../models/social_learning.dart';
 import '../utils/logger.dart';
+import '../utils/notification_integration.dart';
 
 /// Enhanced social service for virtual study rooms, collaborative features, and peer interactions
 class EnhancedSocialService extends ChangeNotifier {
@@ -505,8 +506,12 @@ class EnhancedSocialService extends ChangeNotifier {
       final userId = _auth.currentUser?.uid;
       if (userId == null) return;
 
+      // Get sender's name
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final senderName = userDoc.data()?['displayName'] ?? 'Someone';
+
       // Send message to Firestore
-      await _firestore.collection('buddy_messages').add({
+      final messageRef = await _firestore.collection('buddy_messages').add({
         'from': userId,
         'to': buddyId,
         'message': message,
@@ -514,16 +519,15 @@ class EnhancedSocialService extends ChangeNotifier {
         'read': false,
       });
 
-      // Send push notification to buddy
-      await _firestore.collection('notifications').add({
-        'userId': buddyId,
-        'type': 'message',
-        'title': 'New Message',
-        'body':
+      // Send push notification to buddy via NotificationIntegration
+      await NotificationIntegration.directMessage(
+        userId: buddyId,
+        senderName: senderName,
+        messageContent:
             message.length > 50 ? '${message.substring(0, 50)}...' : message,
-        'senderId': userId,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
+        chatId: buddyId,
+        messageId: messageRef.id,
+      );
     } catch (e) {
       Logger.error('Failed to send message to buddy: $e');
       rethrow;
@@ -535,6 +539,10 @@ class EnhancedSocialService extends ChangeNotifier {
       final userId = _auth.currentUser?.uid;
       if (userId == null) return;
 
+      // Get sender's name
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final senderName = userDoc.data()?['displayName'] ?? 'Someone';
+
       // Create study session request
       final sessionRef =
           await _firestore.collection('study_session_requests').add({
@@ -544,16 +552,12 @@ class EnhancedSocialService extends ChangeNotifier {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      // Send notification
-      await _firestore.collection('notifications').add({
-        'userId': buddyId,
-        'type': 'study_session_request',
-        'title': 'Study Session Request',
-        'body': 'Someone wants to study with you!',
-        'senderId': userId,
-        'sessionId': sessionRef.id,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
+      // Send notification via NotificationIntegration
+      await NotificationIntegration.studySessionStarting(
+        userId: buddyId,
+        subject: 'Study Session with $senderName',
+        sessionId: sessionRef.id,
+      );
     } catch (e) {
       Logger.error('Failed to request study session: $e');
       rethrow;

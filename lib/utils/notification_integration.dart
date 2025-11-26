@@ -616,6 +616,527 @@ class NotificationIntegration {
     );
   }
 
+  // ==================== BATTLES & TOURNAMENTS ====================
+
+  /// Notify user of battle invitation
+  static Future<void> battleInvite({
+    required String recipientId,
+    required String challengerName,
+    required String battleId,
+    required String battleMode,
+    String? subject,
+  }) async {
+    final subjectText = subject != null ? ' on $subject' : '';
+    await ServiceRegistry.sendNotification(
+      userId: recipientId,
+      title: '⚔️ Battle Challenge!',
+      body:
+          '$challengerName challenged you to a $battleMode battle$subjectText!',
+      type: NotificationType.battleInvite,
+      data: {'battleId': battleId, 'mode': battleMode},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify challenger that invite was accepted
+  static Future<void> battleInviteAccepted({
+    required String challengerId,
+    required String opponentName,
+    required String battleId,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: challengerId,
+      title: '✅ Challenge Accepted!',
+      body: '$opponentName accepted your battle challenge! Get ready!',
+      type: NotificationType.battleInviteAccepted,
+      data: {'battleId': battleId},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify challenger that invite was declined
+  static Future<void> battleInviteDeclined({
+    required String challengerId,
+    required String opponentName,
+    required String battleId,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: challengerId,
+      title: '❌ Challenge Declined',
+      body: '$opponentName declined your battle challenge.',
+      type: NotificationType.battleInviteDeclined,
+      data: {'battleId': battleId},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify both players that battle has started
+  static Future<void> battleStarted({
+    required String userId,
+    required String opponentName,
+    required String battleId,
+    required String battleMode,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🎮 Battle Started!',
+      body: 'Your $battleMode battle against $opponentName has begun!',
+      type: NotificationType.battleStarted,
+      data: {'battleId': battleId, 'mode': battleMode},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify battle ended
+  static Future<void> battleEnded({
+    required String userId,
+    required String battleId,
+    required int yourScore,
+    required int opponentScore,
+    required String opponentName,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🏁 Battle Complete!',
+      body: 'Final Score: You $yourScore - $opponentScore $opponentName',
+      type: NotificationType.battleEnded,
+      data: {'battleId': battleId},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify winner of battle
+  static Future<void> battleWon({
+    required String winnerId,
+    required String loserName,
+    required String battleId,
+    required int xpEarned,
+    required int lpEarned,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: winnerId,
+      title: '🏆 Victory!',
+      body: 'You defeated $loserName! +$xpEarned XP, +$lpEarned LP',
+      type: NotificationType.battleWon,
+      data: {
+        'battleId': battleId,
+        'xp': xpEarned.toString(),
+        'lp': lpEarned.toString()
+      },
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify loser of battle
+  static Future<void> battleLost({
+    required String loserId,
+    required String winnerName,
+    required String battleId,
+    required int xpEarned,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: loserId,
+      title: '💪 Good Fight!',
+      body: '$winnerName won, but you earned +$xpEarned XP for participating!',
+      type: NotificationType.battleLost,
+      data: {'battleId': battleId, 'xp': xpEarned.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify battle tied
+  static Future<void> battleTied({
+    required String userId,
+    required String opponentName,
+    required String battleId,
+    required int xpEarned,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🤝 It\'s a Tie!',
+      body: 'You and $opponentName tied! +$xpEarned XP each!',
+      type: NotificationType.battleTied,
+      data: {'battleId': battleId, 'xp': xpEarned.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify rematch request
+  static Future<void> battleRematchRequested({
+    required String recipientId,
+    required String challengerName,
+    required String battleId,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: recipientId,
+      title: '🔄 Rematch Request!',
+      body: '$challengerName wants a rematch! Accept the challenge?',
+      type: NotificationType.battleRematchRequested,
+      data: {'battleId': battleId},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify tournament created
+  static Future<void> tournamentCreated({
+    required String userId,
+    required String tournamentName,
+    required String tournamentId,
+    required DateTime startTime,
+    required int participantCount,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🏟️ Tournament Created!',
+      body:
+          '"$tournamentName" starts ${_formatDate(startTime)} with $participantCount players!',
+      type: NotificationType.tournamentCreated,
+      data: {'tournamentId': tournamentId},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify tournament starting soon
+  static Future<void> tournamentStarting({
+    required String userId,
+    required String tournamentName,
+    required String tournamentId,
+    required int minutesUntilStart,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '⏰ Tournament Starting Soon!',
+      body: '"$tournamentName" begins in $minutesUntilStart minutes!',
+      type: NotificationType.tournamentStarting,
+      data: {'tournamentId': tournamentId},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify round started
+  static Future<void> tournamentRoundStarted({
+    required String userId,
+    required String tournamentName,
+    required String tournamentId,
+    required int roundNumber,
+    required String opponentName,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🎯 Round $roundNumber Started!',
+      body: '"$tournamentName" - Your opponent is $opponentName!',
+      type: NotificationType.tournamentRoundStarted,
+      data: {'tournamentId': tournamentId, 'round': roundNumber.toString()},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify eliminated from tournament
+  static Future<void> tournamentEliminated({
+    required String userId,
+    required String tournamentName,
+    required String tournamentId,
+    required int placement,
+    required int xpEarned,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '💫 Tournament Over',
+      body: 'You placed #$placement in "$tournamentName"! +$xpEarned XP',
+      type: NotificationType.tournamentEliminated,
+      data: {'tournamentId': tournamentId, 'placement': placement.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify tournament won
+  static Future<void> tournamentWon({
+    required String userId,
+    required String tournamentName,
+    required String tournamentId,
+    required int xpEarned,
+    required int lpEarned,
+    String? trophyName,
+  }) async {
+    final trophy = trophyName != null ? ' Earned: $trophyName 🏆' : '';
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '👑 Tournament Champion!',
+      body: 'You won "$tournamentName"! +$xpEarned XP, +$lpEarned LP$trophy',
+      type: NotificationType.tournamentWon,
+      data: {'tournamentId': tournamentId, 'xp': xpEarned.toString()},
+      priority: NotificationPriority.critical,
+    );
+  }
+
+  // ==================== GAMIFICATION & XP ====================
+
+  /// Notify XP earned
+  static Future<void> xpEarned({
+    required String userId,
+    required int amount,
+    required String source,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '✨ XP Earned!',
+      body: '+$amount XP from $source',
+      type: NotificationType.xpEarned,
+      data: {'amount': amount.toString(), 'source': source},
+      priority: NotificationPriority.low,
+    );
+  }
+
+  /// Notify XP milestone reached
+  static Future<void> xpMilestone({
+    required String userId,
+    required int totalXp,
+    required int milestone,
+    String? reward,
+  }) async {
+    final rewardText = reward != null ? ' Reward: $reward' : '';
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🌟 XP Milestone!',
+      body: 'You\'ve reached $milestone XP!$rewardText',
+      type: NotificationType.xpMilestone,
+      data: {'totalXp': totalXp.toString(), 'milestone': milestone.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify streak achieved
+  static Future<void> streakAchieved({
+    required String userId,
+    required int streakDays,
+    required int bonusXp,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🔥 $streakDays Day Streak!',
+      body: 'Keep it going! +$bonusXp bonus XP!',
+      type: NotificationType.streakAchieved,
+      data: {'streak': streakDays.toString(), 'bonusXp': bonusXp.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify streak at risk
+  static Future<void> streakAtRisk({
+    required String userId,
+    required int currentStreak,
+    required int hoursRemaining,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '⚠️ Streak at Risk!',
+      body:
+          'Your $currentStreak day streak ends in $hoursRemaining hours! Study now!',
+      type: NotificationType.streakAtRisk,
+      data: {
+        'streak': currentStreak.toString(),
+        'hoursRemaining': hoursRemaining.toString()
+      },
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify streak lost
+  static Future<void> streakLost({
+    required String userId,
+    required int previousStreak,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '💔 Streak Lost',
+      body: 'Your $previousStreak day streak has ended. Start a new one today!',
+      type: NotificationType.streakLost,
+      data: {'previousStreak': previousStreak.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify daily reward available
+  static Future<void> dailyRewardAvailable({
+    required String userId,
+    required int dayNumber,
+    required String rewardPreview,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🎁 Daily Reward Ready!',
+      body: 'Day $dayNumber reward: $rewardPreview - Claim it now!',
+      type: NotificationType.dailyRewardAvailable,
+      data: {'day': dayNumber.toString()},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify daily reward claimed
+  static Future<void> dailyRewardClaimed({
+    required String userId,
+    required int dayNumber,
+    required String rewardDescription,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '✅ Reward Claimed!',
+      body: 'Day $dayNumber: $rewardDescription',
+      type: NotificationType.dailyRewardClaimed,
+      data: {'day': dayNumber.toString()},
+      priority: NotificationPriority.low,
+    );
+  }
+
+  /// Notify weekly challenge
+  static Future<void> weeklyChallenge({
+    required String userId,
+    required String challengeName,
+    required String challengeId,
+    required String reward,
+    required int daysRemaining,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '📅 Weekly Challenge!',
+      body: '"$challengeName" - Reward: $reward ($daysRemaining days left)',
+      type: NotificationType.weeklyChallenge,
+      data: {'challengeId': challengeId},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify weekly challenge complete
+  static Future<void> weeklyChallengeComplete({
+    required String userId,
+    required String challengeName,
+    required String challengeId,
+    required int xpEarned,
+    required int lpEarned,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🎊 Challenge Complete!',
+      body: '"$challengeName" done! +$xpEarned XP, +$lpEarned LP',
+      type: NotificationType.weeklyChallengeComplete,
+      data: {'challengeId': challengeId},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify quest assigned
+  static Future<void> questAssigned({
+    required String userId,
+    required String questName,
+    required String questId,
+    required String questDescription,
+    required int xpReward,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '📜 New Quest!',
+      body: '"$questName": $questDescription (+$xpReward XP)',
+      type: NotificationType.questAssigned,
+      data: {'questId': questId},
+      priority: NotificationPriority.normal,
+    );
+  }
+
+  /// Notify quest progress
+  static Future<void> questProgress({
+    required String userId,
+    required String questName,
+    required String questId,
+    required int currentProgress,
+    required int targetProgress,
+  }) async {
+    final percentage = ((currentProgress / targetProgress) * 100).round();
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '📊 Quest Progress!',
+      body: '"$questName": $currentProgress/$targetProgress ($percentage%)',
+      type: NotificationType.questProgress,
+      data: {'questId': questId, 'progress': currentProgress.toString()},
+      priority: NotificationPriority.low,
+    );
+  }
+
+  /// Notify quest completed
+  static Future<void> questCompleted({
+    required String userId,
+    required String questName,
+    required String questId,
+    required int xpEarned,
+    String? bonusReward,
+  }) async {
+    final bonus = bonusReward != null ? ' + $bonusReward' : '';
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '✅ Quest Complete!',
+      body: '"$questName" finished! +$xpEarned XP$bonus',
+      type: NotificationType.questCompleted,
+      data: {'questId': questId},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify badge earned
+  static Future<void> badgeEarned({
+    required String userId,
+    required String badgeName,
+    required String badgeId,
+    required String badgeDescription,
+    String? badgeRarity,
+  }) async {
+    final rarity = badgeRarity != null ? ' ($badgeRarity)' : '';
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🏅 Badge Earned!',
+      body: '$badgeName$rarity: $badgeDescription',
+      type: NotificationType.badgeEarned,
+      data: {'badgeId': badgeId},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify rank up
+  static Future<void> rankUp({
+    required String userId,
+    required String newRank,
+    required String previousRank,
+    required int newRankTier,
+    String? perks,
+  }) async {
+    final perksText = perks != null ? ' New perks: $perks' : '';
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '⬆️ Rank Up!',
+      body: '$previousRank → $newRank!$perksText',
+      type: NotificationType.rankUp,
+      data: {'rank': newRank, 'tier': newRankTier.toString()},
+      priority: NotificationPriority.high,
+    );
+  }
+
+  /// Notify season reward
+  static Future<void> seasonReward({
+    required String userId,
+    required String seasonName,
+    required int finalRank,
+    required String reward,
+    required int xpEarned,
+  }) async {
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '🏆 Season Rewards!',
+      body:
+          '$seasonName ended! Rank #$finalRank, Reward: $reward (+$xpEarned XP)',
+      type: NotificationType.seasonReward,
+      data: {'season': seasonName, 'rank': finalRank.toString()},
+      priority: NotificationPriority.critical,
+    );
+  }
+
   // ==================== HELPER METHODS ====================
 
   /// Format date for notifications
