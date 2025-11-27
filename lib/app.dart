@@ -19,6 +19,7 @@ import 'services/multilingual_service.dart';
 import 'services/offline_mode_service.dart';
 import 'services/mobile_first_service.dart';
 import 'services/user_session_service.dart';
+import 'services/background/background_service_manager.dart';
 import 'utils/logger.dart';
 
 // Commented out unused imports - uncomment as needed
@@ -192,6 +193,11 @@ class _AppInitializerState extends State<AppInitializer> {
     if (!mounted) return;
     final mobileFirstService = ServiceRegistry().get<MobileFirstService>();
     await mobileFirstService.initialize();
+
+    // Initialize Background Service Manager (all 13 background services)
+    if (!mounted) return;
+    Logger.info('🚀 Initializing Background Service Manager...');
+    await BackgroundServiceManager().initialize();
   }
 
   Future<void> _initializeProviders() async {
@@ -265,6 +271,8 @@ class _AppNavigatorState extends State<AppNavigator> {
         if (!authProvider.isAuthenticated) {
           // Reset initialization flag when user logs out
           _userProvidersInitialized = false;
+          // Clear user ID from background services on logout
+          BackgroundServiceManager().clearUserId();
           return const LoginScreen();
         }
 
@@ -319,6 +327,10 @@ class _AppNavigatorState extends State<AppNavigator> {
       // Initialize GamificationProvider with userId to set up event listeners
       final gamificationProvider = context.read<GamificationProvider>();
       gamificationProvider.loadUserProgress(userId);
+
+      // Set user ID in BackgroundServiceManager for personalized background tasks
+      BackgroundServiceManager().setUserId(userId);
+
       Logger.info('User providers initialized for user: $userId');
     } catch (e) {
       Logger.error('Failed to initialize user providers: $e');
