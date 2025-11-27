@@ -3,6 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:open_file/open_file.dart';
 import '../config/ai_config.dart';
+import '../config/environment_config.dart';
 import '../utils/logger.dart';
 import '../services/notification_service.dart';
 
@@ -168,11 +169,19 @@ class DocumentGenerationService {
       final filePath = '${directory.path}/$fileName';
 
       // Use CloudConvert API or similar service for DOCX generation
+      final apiKey = EnvironmentConfig.cloudConvertApiKey;
+      if (apiKey == null || apiKey.isEmpty) {
+        Logger.warning(
+            'CloudConvert API key not configured. Using fallback text document.');
+        return await _createSimpleTextDocument(
+            content, filePath.replaceAll('.docx', '.txt'));
+      }
+
       final response = await _dio.post(
         'https://api.cloudconvert.com/v2/convert',
         options: Options(
           headers: {
-            'Authorization': 'Bearer YOUR_CLOUDCONVERT_API_KEY',
+            'Authorization': 'Bearer $apiKey',
             'Content-Type': 'application/json',
           },
         ),

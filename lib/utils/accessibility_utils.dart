@@ -193,6 +193,12 @@ class LiveRegion extends StatefulWidget {
   final Widget child;
   final Assertiveness politeness;
 
+  /// Announce a message to screen readers
+  /// Usage: LiveRegion.announce('message')
+  static Future<void> announce(String message) async {
+    await SemanticsService.announce(message, TextDirection.ltr);
+  }
+
   @override
   State<LiveRegion> createState() => _LiveRegionState();
 }
@@ -204,12 +210,6 @@ class _LiveRegionState extends State<LiveRegion> {
       liveRegion: widget.politeness == Assertiveness.assertive,
       child: widget.child,
     );
-  }
-
-  /// Announce a message to screen readers
-  static Future<void> announce(String message,
-      {Assertiveness? politeness}) async {
-    await SemanticsService.announce(message, TextDirection.ltr);
   }
 }
 

@@ -7,8 +7,8 @@ import '../core/result/result.dart';
 /// Gemini Service for media generation using Google's Imagen 3 and Veo 3
 ///
 /// Features:
-/// - Image generation via Imagen 3 Fast
-/// - Video generation via Veo 2 (latest stable version)
+/// - Image generation via Imagen 3 (imagen-3.0-generate-002)
+/// - Video generation via Veo 3 (veo-3.0-generate-preview)
 /// - Multimodal chat and vision capabilities
 /// - Cost-effective media generation
 class GeminiService {
@@ -110,10 +110,10 @@ class GeminiService {
   }
 
   // =========================================================================
-  // VEO 2 - VIDEO GENERATION
+  // VEO 3 - VIDEO GENERATION
   // =========================================================================
 
-  /// Generate video using Veo 2 model (Google's latest video generation AI)
+  /// Generate video using Veo 3 model (Google's latest video generation AI)
   ///
   /// Note: Video generation can take 2-10 minutes. Consider:
   /// - Running in background with progress updates
@@ -137,7 +137,7 @@ class GeminiService {
     void Function(double progress)? onProgress,
   }) async {
     try {
-      debugPrint('🎬 Generating video with Veo 2: $prompt');
+      debugPrint('🎬 Generating video with Veo 3: $prompt');
       debugPrint('   Duration: ${durationSeconds}s, Quality: ${quality.name}');
 
       if (_apiKey.isEmpty || _apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
@@ -146,17 +146,17 @@ class GeminiService {
         );
       }
 
-      // Validate duration (Veo 2 supports up to 8 seconds in current release)
-      final validDuration = durationSeconds.clamp(2, 8);
+      // Validate duration (Veo 3 supports up to 16 seconds)
+      final validDuration = durationSeconds.clamp(2, 16);
       if (validDuration != durationSeconds) {
         debugPrint(
-            '⚠️ Duration clamped to $validDuration seconds (Veo 2 limit)');
+            '⚠️ Duration clamped to $validDuration seconds (Veo 3 limit)');
       }
 
       onProgress?.call(0.1);
 
-      // Use Google AI Studio REST API for Veo 2
-      // Note: Veo 2 API is in preview, endpoint may change
+      // Use Google AI Studio REST API for Veo 3
+      // Note: Veo 3 API is in preview, endpoint may change
       final response = await _dio.post(
         'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiVideoModel}:generateVideo',
         queryParameters: {'key': _apiKey},
@@ -187,7 +187,7 @@ class GeminiService {
         return Result.error(error);
       }
     } catch (e, stackTrace) {
-      debugPrint('❌ Veo 2 generation error: $e\n$stackTrace');
+      debugPrint('❌ Veo 3 generation error: $e\n$stackTrace');
       return Result.error('Video generation failed: ${e.toString()}');
     }
   }
@@ -381,7 +381,7 @@ class GeminiService {
         'video': AIConfig.costPerToken['gemini-veo-3'],
       },
       'limits': {
-        'maxVideoDuration': 8, // seconds
+        'maxVideoDuration': 16, // seconds (Veo 3)
         'maxImagesPerRequest': 4,
         'videoGenerationTime': '2-10 minutes',
       },

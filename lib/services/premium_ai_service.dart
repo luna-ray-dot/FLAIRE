@@ -378,13 +378,13 @@ class PremiumAIService {
     }
   }
 
-  // ==================== Imagen 2 (Google DeepMind) Image Generation ====================
+  // ==================== Imagen 3 (Google DeepMind) Image Generation ====================
   Future<String> generateImage(String prompt) async {
     try {
-      Logger.info('Generating image with Imagen 2 (Google DeepMind): $prompt');
+      Logger.info('Generating image with Imagen 3 (Google DeepMind): $prompt');
 
       final response = await _geminiDio.post(
-        '/v1beta/models/imagen-3.0-generate-001:predict',
+        '/v1beta/models/${AIConfig.geminiImageModel}:predict',
         queryParameters: {
           'key': AIConfig.geminiAPIKey,
         },
@@ -423,12 +423,12 @@ class PremiumAIService {
       final imageBytes = base64Decode(imageData);
 
       final filePath = await _saveImage(
-          imageBytes, 'imagen2_${DateTime.now().millisecondsSinceEpoch}');
+          imageBytes, 'imagen3_${DateTime.now().millisecondsSinceEpoch}');
 
-      Logger.info('Image generated successfully with Imagen 2: $filePath');
+      Logger.info('Image generated successfully with Imagen 3: $filePath');
       return filePath;
     } catch (e) {
-      Logger.error('Error generating image with Imagen 2: $e');
+      Logger.error('Error generating image with Imagen 3: $e');
       rethrow;
     }
   }

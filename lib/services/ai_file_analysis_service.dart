@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'package:dio/dio.dart';
 import 'package:http/http.dart' as http;
 import '../config/ai_config.dart';
+import '../config/environment_config.dart';
 import '../utils/logger.dart';
 import '../models/uploaded_file.dart';
 
@@ -139,11 +140,18 @@ class AIFileAnalysisService {
   Future<String> _extractPDFText(String pdfUrl) async {
     try {
       // Using a PDF extraction API (you can replace with your preferred service)
+      final apiKey = EnvironmentConfig.pdfCoApiKey;
+      if (apiKey == null || apiKey.isEmpty) {
+        Logger.warning(
+            'PDF.co API key not configured. PDF extraction disabled.');
+        return '';
+      }
+
       final response = await _dio.post(
         'https://api.pdf.co/v1/pdf/convert/to/text',
         options: Options(
           headers: {
-            'x-api-key': 'YOUR_PDF_CO_API_KEY', // Replace with your API key
+            'x-api-key': apiKey,
             'Content-Type': 'application/json',
           },
         ),
@@ -167,11 +175,18 @@ class AIFileAnalysisService {
   Future<String> _extractWordDocumentText(String docUrl) async {
     try {
       // Using CloudConvert or similar service
+      final apiKey = EnvironmentConfig.cloudConvertApiKey;
+      if (apiKey == null || apiKey.isEmpty) {
+        Logger.warning(
+            'CloudConvert API key not configured. DOCX extraction disabled.');
+        return '';
+      }
+
       final response = await _dio.post(
         'https://api.cloudconvert.com/v2/convert',
         options: Options(
           headers: {
-            'Authorization': 'Bearer YOUR_CLOUDCONVERT_API_KEY',
+            'Authorization': 'Bearer $apiKey',
             'Content-Type': 'application/json',
           },
         ),

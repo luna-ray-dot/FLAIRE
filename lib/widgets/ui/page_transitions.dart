@@ -77,8 +77,8 @@ class SlideUpPageRoute<T> extends PageRouteBuilder<T> {
     required this.page,
     super.settings,
     this.duration = const Duration(milliseconds: 350),
-    bool opaque = true,
-    Color? barrierColor,
+    super.opaque = true,
+    super.barrierColor,
   }) : super(
           pageBuilder: (_, __, ___) => page,
           transitionsBuilder: (context, animation, secondaryAnimation, child) {
@@ -98,8 +98,6 @@ class SlideUpPageRoute<T> extends PageRouteBuilder<T> {
           },
           transitionDuration: duration,
           reverseTransitionDuration: duration,
-          opaque: opaque,
-          barrierColor: barrierColor,
         );
 
   final Widget page;

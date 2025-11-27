@@ -1,11 +1,14 @@
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+
 class AIConfig {
   // ============================================================================
   // PRIMARY AI CORE: Claude Sonnet 4.5
   // ============================================================================
-  static const String claudeAPIKey = String.fromEnvironment(
-    'CLAUDE_API_KEY',
-    defaultValue: 'YOUR_CLAUDE_API_KEY_HERE',
-  );
+  static String get claudeAPIKey =>
+      const String.fromEnvironment('CLAUDE_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('CLAUDE_API_KEY')
+          : dotenv.env['CLAUDE_API_KEY'] ?? '';
+
   static const String claudeModel =
       'claude-sonnet-4-20250514'; // Latest Sonnet 4.5
   static const String claudeBaseUrl = 'https://api.anthropic.com/v1';
@@ -14,13 +17,15 @@ class AIConfig {
   // ============================================================================
   // MEDIA GENERATION: Gemini (Imagen 3 + Veo 3)
   // ============================================================================
-  static const String geminiAPIKey = String.fromEnvironment(
-    'GEMINI_API_KEY',
-    defaultValue: 'YOUR_GEMINI_API_KEY_HERE',
-  );
-  static const String geminiImageModel =
-      'imagen-3-fast-generate-001'; // Imagen 3
-  static const String geminiVideoModel = 'veo-2-generate-001'; // Veo 3 (latest)
+  static String get geminiAPIKey =>
+      const String.fromEnvironment('GEMINI_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('GEMINI_API_KEY')
+          : dotenv.env['GEMINI_API_KEY'] ?? '';
+
+  // Imagen 3 - Latest image generation model (Nov 2025)
+  static const String geminiImageModel = 'imagen-3.0-generate-002'; // Imagen 3
+  // Veo 3 - Latest video generation model (Nov 2025)
+  static const String geminiVideoModel = 'veo-3.0-generate-preview'; // Veo 3
   static const String geminiTextModel = 'gemini-2.0-flash-exp'; // Multimodal
   static const String geminiBaseUrl =
       'https://generativelanguage.googleapis.com';
@@ -28,10 +33,11 @@ class AIConfig {
   // ============================================================================
   // FALLBACK: OpenAI (ChatGPT)
   // ============================================================================
-  static const String openAIKey = String.fromEnvironment(
-    'OPENAI_API_KEY',
-    defaultValue: 'YOUR_OPENAI_API_KEY_HERE',
-  );
+  static String get openAIKey =>
+      const String.fromEnvironment('OPENAI_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('OPENAI_API_KEY')
+          : dotenv.env['OPENAI_API_KEY'] ?? '';
+
   static const String openAIModel = 'gpt-4-turbo-2024-04-09';
   static const String openAIBaseUrl = 'https://api.openai.com/v1';
 
@@ -39,28 +45,28 @@ class AIConfig {
   // DEPRECATED: HuggingFace (replaced by Gemini Veo 3)
   // ============================================================================
   @Deprecated('Use Gemini Veo 3 for video generation instead')
-  static const String huggingFaceKey = String.fromEnvironment(
-    'HUGGINGFACE_API_KEY',
-    defaultValue: 'YOUR_HUGGINGFACE_API_KEY_HERE',
-  );
+  static String get huggingFaceKey =>
+      const String.fromEnvironment('HUGGINGFACE_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('HUGGINGFACE_API_KEY')
+          : dotenv.env['HUGGINGFACE_API_KEY'] ?? '';
 
   // ============================================================================
   // OTHER GOOGLE SERVICES
   // ============================================================================
-  static const String youtubeAPIKey = String.fromEnvironment(
-    'YOUTUBE_API_KEY',
-    defaultValue: 'YOUR_YOUTUBE_API_KEY_HERE',
-  );
+  static String get youtubeAPIKey =>
+      const String.fromEnvironment('YOUTUBE_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('YOUTUBE_API_KEY')
+          : dotenv.env['YOUTUBE_API_KEY'] ?? '';
 
-  static const String gmailAPIKey = String.fromEnvironment(
-    'GMAIL_API_KEY',
-    defaultValue: 'YOUR_GMAIL_API_KEY_HERE',
-  );
+  static String get gmailAPIKey =>
+      const String.fromEnvironment('GMAIL_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('GMAIL_API_KEY')
+          : dotenv.env['GMAIL_API_KEY'] ?? '';
 
-  static const String mapsAPIKey = String.fromEnvironment(
-    'MAPS_API_KEY',
-    defaultValue: 'YOUR_MAPS_API_KEY_HERE',
-  );
+  static String get mapsAPIKey =>
+      const String.fromEnvironment('MAPS_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('MAPS_API_KEY')
+          : dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
 
   // ============================================================================
   // API ENDPOINTS

@@ -460,6 +460,16 @@ class CachedWidget extends StatefulWidget {
   final Object cacheKey;
   final WidgetBuilder builder;
 
+  /// Clear the widget cache
+  /// Usage: CachedWidget.clearCache() or CachedWidget.clearCache(specificKey)
+  static void clearCache([Object? key]) {
+    if (key != null) {
+      _CachedWidgetState._cache.remove(key);
+    } else {
+      _CachedWidgetState._cache.clear();
+    }
+  }
+
   @override
   State<CachedWidget> createState() => _CachedWidgetState();
 }
@@ -473,14 +483,6 @@ class _CachedWidgetState extends State<CachedWidget> {
       widget.cacheKey,
       () => widget.builder(context),
     );
-  }
-
-  static void clearCache([Object? key]) {
-    if (key != null) {
-      _cache.remove(key);
-    } else {
-      _cache.clear();
-    }
   }
 }
 
