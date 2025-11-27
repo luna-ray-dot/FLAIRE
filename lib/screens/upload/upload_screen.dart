@@ -1,4 +1,5 @@
 // ignore_for_file: duplicate_import
+import 'dart:io';
 import 'dart:typed_data';
 // removed unnecessary dart:ui import
 import 'package:flutter/material.dart';
@@ -6,10 +7,13 @@ import 'package:flutter_animate/flutter_animate.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
 import '../../services/chatgpt_service.dart';
 import '../../services/document_service.dart';
+import '../../services/integration_service.dart';
+import '../../core/services/service_registry.dart';
 import '../../config/environment_config.dart';
 import '../../utils/logger.dart';
 import '../../widgets/animations/animated_button.dart';
@@ -30,6 +34,13 @@ class _UploadScreenState extends State<UploadScreen> {
   bool _isProcessing = false;
   late DocumentService _documentService;
   List<String> _availableSubjects = [];
+
+  // Unified Pipeline settings
+  bool _enableUnifiedPipeline = true; // Use unified pipeline by default
+  DateTime? _examDate;
+  int _studyHoursPerDay = 2;
+  String _pipelineProgress = '';
+  double _pipelineProgressValue = 0.0;
 
   @override
   void initState() {
@@ -412,97 +423,32 @@ class _UploadScreenState extends State<UploadScreen> {
   Future<void> _processFiles() async {
     if (_uploadedFiles.isEmpty) return;
 
+    // If unified pipeline is enabled, prompt for exam date first
+    if (_enableUnifiedPipeline && _examDate == null) {
+      await _showExamDateDialog();
+      if (_examDate == null) {
+        // User cancelled, fall back to simple processing
+        _enableUnifiedPipeline = false;
+      }
+    }
+
     setState(() => _isProcessing = true);
 
     try {
-      // Show processing dialog
-      showDialog(
-        context: context,
-        barrierDismissible: false,
-        builder: (context) => Center(
-          child: Card(
-            child: Padding(
-              padding: const EdgeInsets.all(32),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.upload_file,
-                    size: 48,
-                    color: Colors.blue,
-                  )
-                      .animate(onPlay: (c) => c.repeat())
-                      .rotate(duration: 1000.ms),
-                  const SizedBox(height: 24),
-                  Text(
-                    'Processing your files...',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-                  const LinearProgressIndicator(),
-                  const SizedBox(height: 16),
-                  Text(
-                    'Creating flashcards and study materials',
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      );
-
       final authProvider = Provider.of<AuthProvider>(context, listen: false);
       final studyProvider = Provider.of<StudyProvider>(context, listen: false);
 
       if (authProvider.user == null) return;
 
-      int processedFiles = 0;
-      int totalFlashcards = 0;
+      // Show processing dialog with progress
+      _showPipelineProgressDialog();
 
-      // Process each uploaded file
-      for (final file in _uploadedFiles) {
-        final subjectName = _fileSubjects[file.name] ?? 'General';
-
-        // Create or get subject
-        final subject =
-            await _createOrGetSubject(subjectName, authProvider.user!.id);
-
-        // Process document
-        final result = await _documentService.uploadAndProcessDocument(
-          userId: authProvider.user!.id,
-          fileName: file.name,
-          fileBytes: Uint8List.fromList(file.bytes),
-          subjectName: subjectName,
-          subjectId: subject['id'],
-        );
-
-        processedFiles++;
-
-        if (result['success']) {
-          totalFlashcards += (result['flashcardCount'] as num?)?.toInt() ?? 0;
-          Logger.info(
-              'Successfully processed ${file.name}: ${result['flashcardCount']} flashcards');
-        } else {
-          Logger.error('Error processing ${file.name}: ${result['error']}');
-          if (mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content:
-                    Text('Error processing ${file.name}: ${result['error']}'),
-                backgroundColor: Theme.of(context).colorScheme.error,
-              ),
-            );
-          }
-        }
+      if (_enableUnifiedPipeline && _examDate != null) {
+        // === UNIFIED PIPELINE: Full automation ===
+        await _processWithUnifiedPipeline(authProvider.user!.id);
+      } else {
+        // === LEGACY: Simple flashcard generation only ===
+        await _processWithSimpleMode(authProvider.user!.id);
       }
 
       // Update study provider with new subjects
@@ -512,19 +458,11 @@ class _UploadScreenState extends State<UploadScreen> {
         Navigator.of(context).pop(); // Close processing dialog
         setState(() => _isProcessing = false);
 
-        // Show success message
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-                'Successfully processed $processedFiles files and created $totalFlashcards flashcards!'),
-            duration: const Duration(seconds: 3),
-          ),
-        );
-
         // Clear uploaded files
         setState(() {
           _uploadedFiles.clear();
           _fileSubjects.clear();
+          _examDate = null;
         });
       }
     } catch (e) {
@@ -540,6 +478,285 @@ class _UploadScreenState extends State<UploadScreen> {
         );
       }
     }
+  }
+
+  /// Show dialog to select exam date for unified pipeline
+  Future<void> _showExamDateDialog() async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => _ExamDateDialog(
+        initialStudyHours: _studyHoursPerDay,
+      ),
+    );
+
+    if (result != null) {
+      setState(() {
+        _examDate = result['examDate'] as DateTime?;
+        _studyHoursPerDay = result['studyHours'] as int? ?? 2;
+      });
+    }
+  }
+
+  /// Show pipeline progress dialog
+  void _showPipelineProgressDialog() {
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          return Center(
+            child: Card(
+              child: Padding(
+                padding: const EdgeInsets.all(32),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      _enableUnifiedPipeline
+                          ? Icons.auto_awesome
+                          : Icons.upload_file,
+                      size: 48,
+                      color: Colors.blue,
+                    )
+                        .animate(onPlay: (c) => c.repeat())
+                        .rotate(duration: 1000.ms),
+                    const SizedBox(height: 24),
+                    Text(
+                      _enableUnifiedPipeline
+                          ? 'Setting up your study plan...'
+                          : 'Processing your files...',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(height: 16),
+                    LinearProgressIndicator(
+                      value: _pipelineProgressValue > 0
+                          ? _pipelineProgressValue
+                          : null,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      _pipelineProgress.isNotEmpty
+                          ? _pipelineProgress
+                          : (_enableUnifiedPipeline
+                              ? 'Creating course, timetable & flashcards'
+                              : 'Creating flashcards and study materials'),
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.7),
+                          ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  /// Process with unified pipeline (full automation)
+  Future<void> _processWithUnifiedPipeline(String userId) async {
+    try {
+      final integrationService = ServiceRegistry().get<IntegrationService>();
+      final pipelineService = integrationService.pipelineService;
+
+      for (final file in _uploadedFiles) {
+        final subjectName = _fileSubjects[file.name] ?? 'General';
+
+        // Create temp file from bytes
+        final tempDir = await getTemporaryDirectory();
+        final tempFile = File('${tempDir.path}/${file.name}');
+        await tempFile.writeAsBytes(file.bytes);
+
+        // Update progress
+        setState(() {
+          _pipelineProgress = 'Processing ${file.name}...';
+          _pipelineProgressValue = 0.1;
+        });
+
+        // Run unified pipeline
+        final result = await pipelineService.processDocumentToStudy(
+          userId: userId,
+          documentFile: tempFile,
+          examDate: _examDate!,
+          examSubject: subjectName,
+          studyHoursPerDay: _studyHoursPerDay,
+          onProgress: (progress, stage) {
+            if (mounted) {
+              setState(() {
+                _pipelineProgressValue = progress;
+                _pipelineProgress = stage;
+              });
+            }
+          },
+        );
+
+        // Clean up temp file
+        if (await tempFile.exists()) {
+          await tempFile.delete();
+        }
+
+        if (result.success) {
+          Logger.info('Pipeline completed for ${file.name}');
+          Logger.info('  - Course: ${result.courseName}');
+          Logger.info('  - Lessons: ${result.lessonsCreated}');
+          Logger.info('  - Flashcards: ${result.flashcardsGenerated}');
+
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  '✅ ${file.name}: Created ${result.lessonsCreated} lessons with ${result.flashcardsGenerated} flashcards!',
+                ),
+                backgroundColor: Colors.green,
+                duration: const Duration(seconds: 4),
+              ),
+            );
+          }
+        } else {
+          Logger.error('Pipeline failed for ${file.name}: ${result.error}');
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text('Error processing ${file.name}: ${result.error}'),
+                backgroundColor: Theme.of(context).colorScheme.error,
+              ),
+            );
+          }
+        }
+      }
+
+      // Show final success dialog
+      if (mounted) {
+        _showPipelineSuccessDialog();
+      }
+    } catch (e) {
+      Logger.error('Error in unified pipeline: $e');
+      rethrow;
+    }
+  }
+
+  /// Process with simple mode (flashcard generation only)
+  Future<void> _processWithSimpleMode(String userId) async {
+    int processedFiles = 0;
+    int totalFlashcards = 0;
+
+    for (final file in _uploadedFiles) {
+      final subjectName = _fileSubjects[file.name] ?? 'General';
+
+      // Create or get subject
+      final subject = await _createOrGetSubject(subjectName, userId);
+
+      // Process document
+      final result = await _documentService.uploadAndProcessDocument(
+        userId: userId,
+        fileName: file.name,
+        fileBytes: Uint8List.fromList(file.bytes),
+        subjectName: subjectName,
+        subjectId: subject['id'],
+      );
+
+      processedFiles++;
+
+      if (result['success']) {
+        totalFlashcards += (result['flashcardCount'] as num?)?.toInt() ?? 0;
+        Logger.info(
+            'Successfully processed ${file.name}: ${result['flashcardCount']} flashcards');
+      } else {
+        Logger.error('Error processing ${file.name}: ${result['error']}');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content:
+                  Text('Error processing ${file.name}: ${result['error']}'),
+              backgroundColor: Theme.of(context).colorScheme.error,
+            ),
+          );
+        }
+      }
+    }
+
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+              'Successfully processed $processedFiles files and created $totalFlashcards flashcards!'),
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    }
+  }
+
+  /// Show success dialog after pipeline completion
+  void _showPipelineSuccessDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: const Icon(Icons.check_circle, color: Colors.green, size: 64),
+        title: const Text('Study Plan Ready! 🎉'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text(
+              'Your documents have been processed and your personalized study plan is ready!',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            Card(
+              color: Colors.blue.withValues(alpha: 0.1),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  children: [
+                    _buildSuccessRow(Icons.book, 'Course created'),
+                    _buildSuccessRow(
+                        Icons.calendar_today, 'Timetable generated'),
+                    _buildSuccessRow(Icons.quiz, 'Flashcards ready'),
+                    _buildSuccessRow(
+                        Icons.notifications_active, 'Daily reminders set'),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: const Text('Later'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.of(context).pop();
+              Navigator.of(context).pushReplacementNamed('/timetable');
+            },
+            icon: const Icon(Icons.play_arrow),
+            label: const Text('View Timetable'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuccessRow(IconData icon, String text) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Icon(icon, color: Colors.green, size: 20),
+          const SizedBox(width: 8),
+          Text(text, style: const TextStyle(fontWeight: FontWeight.w500)),
+          const Spacer(),
+          const Icon(Icons.check, color: Colors.green, size: 16),
+        ],
+      ),
+    );
   }
 
   Future<Map<String, dynamic>> _createOrGetSubject(
@@ -614,4 +831,186 @@ class UploadedFile {
   final int size;
   final String extension;
   final List<int> bytes;
+}
+
+/// Dialog to select exam date and study hours for unified pipeline
+class _ExamDateDialog extends StatefulWidget {
+  const _ExamDateDialog({
+    required this.initialStudyHours,
+  });
+
+  final int initialStudyHours;
+
+  @override
+  State<_ExamDateDialog> createState() => _ExamDateDialogState();
+}
+
+class _ExamDateDialogState extends State<_ExamDateDialog> {
+  DateTime? _selectedDate;
+  late int _studyHours;
+
+  @override
+  void initState() {
+    super.initState();
+    _studyHours = widget.initialStudyHours;
+    // Default to 2 weeks from now
+    _selectedDate = DateTime.now().add(const Duration(days: 14));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(Icons.auto_awesome, color: Theme.of(context).primaryColor),
+          const SizedBox(width: 8),
+          const Text('Create Study Plan'),
+        ],
+      ),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Set up your personalized study schedule with AI-generated timetable and flashcards.',
+              style: TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 24),
+
+            // Exam Date Selection
+            Text(
+              'When is your exam?',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            InkWell(
+              onTap: _selectDate,
+              child: Container(
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.grey.shade300),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(Icons.calendar_today, color: Colors.blue),
+                    const SizedBox(width: 12),
+                    Text(
+                      _selectedDate != null
+                          ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
+                          : 'Select exam date',
+                      style: Theme.of(context).textTheme.bodyLarge,
+                    ),
+                    const Spacer(),
+                    const Icon(Icons.arrow_drop_down),
+                  ],
+                ),
+              ),
+            ),
+
+            const SizedBox(height: 24),
+
+            // Study Hours Selection
+            Text(
+              'Daily study time',
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w600,
+                  ),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Slider(
+                    value: _studyHours.toDouble(),
+                    min: 1,
+                    max: 8,
+                    divisions: 7,
+                    label: '$_studyHours hours',
+                    onChanged: (value) {
+                      setState(() => _studyHours = value.round());
+                    },
+                  ),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '$_studyHours hrs/day',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: Colors.blue,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 16),
+
+            // Info card
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.lightbulb_outline,
+                      color: Colors.amber, size: 20),
+                  const SizedBox(width: 8),
+                  const Expanded(
+                    child: Text(
+                      'AI will create daily lessons based on your schedule and adapt as you learn.',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(null),
+          child: const Text('Skip (Basic Mode)'),
+        ),
+        ElevatedButton.icon(
+          onPressed: _selectedDate != null
+              ? () => Navigator.of(context).pop({
+                    'examDate': _selectedDate,
+                    'studyHours': _studyHours,
+                  })
+              : null,
+          icon: const Icon(Icons.auto_awesome),
+          label: const Text('Create Plan'),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _selectDate() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate:
+          _selectedDate ?? DateTime.now().add(const Duration(days: 14)),
+      firstDate: DateTime.now().add(const Duration(days: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      helpText: 'Select your exam date',
+    );
+
+    if (date != null) {
+      setState(() => _selectedDate = date);
+    }
+  }
 }

@@ -4,6 +4,7 @@ import 'universal_question_flashcard.dart';
 import '../../services/sound_service.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
+import '../../core/events/app_event_bus.dart';
 
 /// Controller to imperatively control a UniversalFlashcardDeck instance.
 class UniversalFlashcardDeckController {
@@ -213,12 +214,31 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
     // Play appropriate sound and haptic feedback based on answer correctness
     final currentQuestion = widget.questions[questionIndex];
     final correctAnswer = currentQuestion['correctAnswer'] ?? '';
+    final isCorrect = answer == correctAnswer;
 
-    if (answer == correctAnswer) {
+    if (isCorrect) {
       await SoundService().playCorrectAnswer();
     } else {
       await SoundService().playIncorrectAnswer();
     }
+
+    // Emit FlashcardReviewedEvent for cross-feature communication
+    final flashcardId = currentQuestion['id']?.toString() ??
+        'card_${questionIndex}_${DateTime.now().millisecondsSinceEpoch}';
+    final responseTime =
+        widget.timePerQuestion != null && _timeRemaining != null
+            ? widget.timePerQuestion! - _timeRemaining!
+            : null;
+
+    AppEventBus.instance.emit(FlashcardReviewedEvent(
+      userId: '', // Will be populated by event listener from auth context
+      flashcardId: flashcardId,
+      rating: isCorrect ? 'correct' : 'incorrect',
+      wasCorrect: isCorrect,
+      subject: widget.subject ?? 'unknown',
+      topic: widget.topic ?? 'unknown',
+      responseTime: responseTime,
+    ));
 
     widget.onAnswerSubmitted(answer, questionIndex);
 

@@ -10,6 +10,7 @@ import 'core/providers/optimized_providers.dart';
 import 'providers/auth_provider.dart';
 import 'providers/theme_provider.dart';
 import 'providers/language_provider.dart';
+import 'providers/gamification_provider.dart';
 import 'l10n/app_localizations.dart';
 import 'services/performance_service.dart';
 import 'services/sound_service.dart';
@@ -18,6 +19,7 @@ import 'services/multilingual_service.dart';
 import 'services/offline_mode_service.dart';
 import 'services/mobile_first_service.dart';
 import 'services/user_session_service.dart';
+import 'utils/logger.dart';
 
 // Commented out unused imports - uncomment as needed
 // import 'providers/gradient_theme_provider.dart';
@@ -237,8 +239,15 @@ class _AppInitializerState extends State<AppInitializer> {
 }
 
 /// App Navigator - Handles navigation based on auth state and session
-class AppNavigator extends StatelessWidget {
+class AppNavigator extends StatefulWidget {
   const AppNavigator({super.key});
+
+  @override
+  State<AppNavigator> createState() => _AppNavigatorState();
+}
+
+class _AppNavigatorState extends State<AppNavigator> {
+  bool _userProvidersInitialized = false;
 
   @override
   Widget build(BuildContext context) {
@@ -254,7 +263,15 @@ class AppNavigator extends StatelessWidget {
 
         // Show login screen if not authenticated
         if (!authProvider.isAuthenticated) {
+          // Reset initialization flag when user logs out
+          _userProvidersInitialized = false;
           return const LoginScreen();
+        }
+
+        // Initialize user-dependent providers once authenticated
+        if (!_userProvidersInitialized && authProvider.user != null) {
+          _initializeUserProviders(context, authProvider.user!.id);
+          _userProvidersInitialized = true;
         }
 
         // 🔐 SECURITY: Check email verification status
@@ -294,6 +311,18 @@ class AppNavigator extends StatelessWidget {
         );
       },
     );
+  }
+
+  /// Initialize providers that depend on the user ID
+  void _initializeUserProviders(BuildContext context, String userId) {
+    try {
+      // Initialize GamificationProvider with userId to set up event listeners
+      final gamificationProvider = context.read<GamificationProvider>();
+      gamificationProvider.loadUserProgress(userId);
+      Logger.info('User providers initialized for user: $userId');
+    } catch (e) {
+      Logger.error('Failed to initialize user providers: $e');
+    }
   }
 
   /// Check if user needs onboarding

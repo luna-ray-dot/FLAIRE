@@ -25,6 +25,7 @@ import '../../models/flashcard.dart' as srs_model;
 import '../marketplace/publish_screen.dart';
 import '../../services/flashcard_queue_service.dart';
 import '../../widgets/study/lesson_progress_widgets.dart';
+import '../../utils/logger.dart';
 
 /// Flashcard Session Screen for studying with flashcards
 class FlashcardSessionScreen extends StatefulWidget {
@@ -106,7 +107,29 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     // Initialize lesson progress tracking
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _initializeLessonProgress();
+      // Load flashcards for this session
+      _loadFlashcardsForSession();
     });
+  }
+
+  /// Load flashcards for the current study session
+  Future<void> _loadFlashcardsForSession() async {
+    final authProvider = context.read<AuthProvider>();
+    final studyProvider = context.read<StudyProvider>();
+
+    final userId = authProvider.user?.id;
+    if (userId == null) {
+      Logger.warning('Cannot load flashcards: no user logged in');
+      return;
+    }
+
+    // Get subject ID from the subject name (need to look it up)
+    // For now, use sessionId as a fallback - the session should have subject info
+    await studyProvider.loadFlashcardsForSession(
+      userId: userId,
+      subjectId: widget.sessionId, // Session ID contains subject context
+      topic: widget.topic,
+    );
   }
 
   @override

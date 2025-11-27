@@ -36,9 +36,116 @@ class StudyProvider extends ChangeNotifier {
   // Getters
   List<Map<String, dynamic>> get recentSessions => _recentSessions;
   List<Subject> get subjects => List.unmodifiable(_subjects);
-  List<Flashcard> get currentFlashcards => _currentFlashcards;
+  List<Flashcard> get currentFlashcards =>
+      List.unmodifiable(_currentFlashcards);
   bool get isLoading => _isLoading;
   String? get error => _error;
+
+  /// Load flashcards for a study session
+  ///
+  /// This populates [currentFlashcards] which is used by the flashcard deck widgets.
+  /// Fetches flashcards from Firestore based on subject/topic or session ID.
+  Future<void> loadFlashcardsForSession({
+    required String userId,
+    required String subjectId,
+    String? topic,
+    String? sessionId,
+    int limit = 50,
+  }) async {
+    _setLoading(true);
+    _currentFlashcards.clear();
+
+    try {
+      Query query = FirebaseFirestore.instance
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('subjectId', isEqualTo: subjectId);
+
+      // If topic specified, filter by topic
+      if (topic != null && topic.isNotEmpty) {
+        query = query.where('topic', isEqualTo: topic);
+      }
+
+      // Order by next review date for SRS-based ordering
+      query = query.orderBy('nextReviewDate').limit(limit);
+
+      final snapshot = await query.get();
+
+      _currentFlashcards.addAll(
+        snapshot.docs
+            .map((doc) => Flashcard.fromMap({
+                  'id': doc.id,
+                  ...doc.data() as Map<String, dynamic>,
+                }))
+            .toList(),
+      );
+
+      _error = null;
+
+      Logger.info(
+        'Loaded ${_currentFlashcards.length} flashcards for session',
+        'userId: $userId, subjectId: $subjectId, topic: $topic',
+      );
+    } catch (e) {
+      _error = 'Failed to load flashcards: $e';
+      Logger.error('Failed to load flashcards', null, e);
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Load due-for-review flashcards into currentFlashcards
+  ///
+  /// Populates [currentFlashcards] with cards that are due for review based on SRS.
+  Future<void> loadRevisionFlashcards({
+    required String userId,
+    String? subjectId,
+    int limit = 50,
+  }) async {
+    _setLoading(true);
+    _currentFlashcards.clear();
+
+    try {
+      Query query = FirebaseFirestore.instance
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('nextReviewDate',
+              isLessThanOrEqualTo: Timestamp.fromDate(DateTime.now()));
+
+      if (subjectId != null && subjectId.isNotEmpty) {
+        query = query.where('subjectId', isEqualTo: subjectId);
+      }
+
+      final snapshot = await query.limit(limit).get();
+
+      _currentFlashcards.addAll(
+        snapshot.docs
+            .map((doc) => Flashcard.fromMap({
+                  'id': doc.id,
+                  ...doc.data() as Map<String, dynamic>,
+                }))
+            .toList(),
+      );
+
+      _error = null;
+
+      Logger.info(
+        'Loaded ${_currentFlashcards.length} revision flashcards',
+        'userId: $userId, subjectId: $subjectId',
+      );
+    } catch (e) {
+      _error = 'Failed to load revision flashcards: $e';
+      Logger.error('Failed to load revision flashcards', null, e);
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Clear current flashcards (call when leaving a session)
+  void clearCurrentFlashcards() {
+    _currentFlashcards.clear();
+    notifyListeners();
+  }
 
   /// Load recent study sessions
   Future<void> loadRecentSessions({String? userId}) async {

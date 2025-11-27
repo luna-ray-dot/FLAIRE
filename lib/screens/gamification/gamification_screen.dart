@@ -19,13 +19,14 @@ class GamificationScreen extends StatefulWidget {
 class _GamificationScreenState extends State<GamificationScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
-  final GamificationProvider _gamificationProvider = GamificationProvider();
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 5, vsync: this);
-    _loadGamificationData();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadGamificationData();
+    });
   }
 
   @override
@@ -36,8 +37,10 @@ class _GamificationScreenState extends State<GamificationScreen>
 
   Future<void> _loadGamificationData() async {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final gamificationProvider =
+        Provider.of<GamificationProvider>(context, listen: false);
     if (authProvider.user != null) {
-      await _gamificationProvider.loadUserProgress(authProvider.user!.id);
+      await gamificationProvider.loadUserProgress(authProvider.user!.id);
     }
   }
 

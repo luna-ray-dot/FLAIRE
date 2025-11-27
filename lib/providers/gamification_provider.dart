@@ -1,11 +1,16 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/sound_service.dart';
 import '../utils/logger.dart';
 import '../utils/notification_integration.dart';
+import '../core/events/app_event_bus.dart';
 
 class GamificationProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+
+  // Event subscriptions
+  final List<StreamSubscription> _eventSubscriptions = [];
 
   bool _isLoading = false;
   String? _error;
@@ -20,9 +25,143 @@ class GamificationProvider extends ChangeNotifier {
   List<Map<String, dynamic>> get achievements => _achievements;
   List<Map<String, dynamic>> get rewards => _rewards;
 
-  /// Set current user ID
+  /// Set current user ID and initialize event listeners
   set currentUserId(String userId) {
     _currentUserId = userId;
+    _setupEventListeners();
+  }
+
+  /// Setup event listeners for cross-feature communication
+  void _setupEventListeners() {
+    // Cancel existing subscriptions
+    for (final sub in _eventSubscriptions) {
+      sub.cancel();
+    }
+    _eventSubscriptions.clear();
+
+    // Listen for flashcard reviews - award XP
+    _eventSubscriptions.add(
+      AppEventBus.instance.on<FlashcardReviewedEvent>().listen((event) {
+        _handleFlashcardReviewed(event);
+      }),
+    );
+
+    // Listen for study session completions - award XP and check achievements
+    _eventSubscriptions.add(
+      AppEventBus.instance.on<StudySessionCompletedEvent>().listen((event) {
+        _handleStudySessionCompleted(event);
+      }),
+    );
+
+    // Listen for exam completions - award XP based on score
+    _eventSubscriptions.add(
+      AppEventBus.instance.on<ExamCompletedEvent>().listen((event) {
+        _handleExamCompleted(event);
+      }),
+    );
+
+    Logger.info('Gamification event listeners initialized');
+  }
+
+  /// Handle flashcard reviewed event - award XP
+  void _handleFlashcardReviewed(FlashcardReviewedEvent event) async {
+    if (_currentUserId == null) return;
+
+    // Award XP based on correctness
+    final xpAwarded =
+        event.wasCorrect ? 10 : 2; // 10 XP for correct, 2 XP for attempt
+
+    await awardXP(_currentUserId!, xpAwarded,
+        event.wasCorrect ? 'Correct answer' : 'Flashcard attempt');
+
+    // Increment flashcardsReviewed stat
+    await _incrementStat('flashcardsReviewed');
+
+    // Emit XPAwardedEvent for other listeners
+    AppEventBus.instance.emit(XPAwardedEvent(
+      userId: _currentUserId!,
+      amount: xpAwarded,
+      reason: 'flashcard_review',
+      sourceEventType: 'flashcard',
+    ));
+
+    Logger.debug('Awarded $xpAwarded XP for flashcard review');
+  }
+
+  /// Handle study session completed - award XP
+  void _handleStudySessionCompleted(StudySessionCompletedEvent event) async {
+    if (_currentUserId == null || event.userId != _currentUserId) return;
+
+    // Award XP based on duration and accuracy
+    final baseXP = 25;
+    final durationMinutes = event.duration.inMinutes;
+    final durationBonus =
+        (durationMinutes / 10).floor() * 5; // 5 XP per 10 minutes
+    final accuracyBonus =
+        (event.accuracy * 0.2).round(); // Up to 20 XP for 100% accuracy
+    final totalXP = baseXP + durationBonus + accuracyBonus;
+
+    await awardXP(_currentUserId!, totalXP, 'Study session completed');
+
+    // Increment studySessions stat
+    await _incrementStat('studySessions');
+
+    // Emit XPAwardedEvent
+    AppEventBus.instance.emit(XPAwardedEvent(
+      userId: _currentUserId!,
+      amount: totalXP,
+      reason: 'study_session_completed',
+      sourceEventType: 'study',
+    ));
+
+    Logger.info('Study session completed: awarded $totalXP XP');
+  }
+
+  /// Handle exam completed - award XP based on score
+  void _handleExamCompleted(ExamCompletedEvent event) async {
+    if (_currentUserId == null || event.userId != _currentUserId) return;
+
+    // Award XP based on score
+    final baseXP = 50;
+    final scoreBonus = (event.score * 50).round(); // Up to 50 XP for 100% score
+    final totalXP = baseXP + scoreBonus;
+
+    await awardXP(_currentUserId!, totalXP, 'Exam completed');
+
+    // Increment examsTaken stat
+    await _incrementStat('examsTaken');
+
+    Logger.info('Exam completed: awarded $totalXP XP');
+  }
+
+  /// Increment a user stat
+  Future<void> _incrementStat(String statName) async {
+    if (_currentUserId == null) return;
+
+    try {
+      await _firestore.collection('user_progress').doc(_currentUserId).update({
+        statName: FieldValue.increment(1),
+      });
+
+      // Update local cache
+      if (_userProgress['stats'] != null) {
+        _userProgress['stats'][statName] =
+            (_userProgress['stats'][statName] ?? 0) + 1;
+        notifyListeners();
+      }
+    } catch (e) {
+      Logger.error('Failed to increment stat $statName: $e');
+    }
+  }
+
+  @override
+  void dispose() {
+    // Cancel all event subscriptions
+    for (final sub in _eventSubscriptions) {
+      sub.cancel();
+    }
+    _eventSubscriptions.clear();
+    super.dispose();
   }
 
   // Load user progress
@@ -30,6 +169,9 @@ class GamificationProvider extends ChangeNotifier {
     try {
       _setLoading(true);
       _clearError();
+
+      // Set the current user ID and initialize event listeners
+      currentUserId = userId;
 
       // Load user progress
       await _loadUserProgress(userId);

@@ -50,25 +50,56 @@ class TimetableStudyService {
       }
 
       final timetableData = timetableSnapshot.docs.first.data();
-      final weeklySchedule =
-          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+      final timetableId = timetableSnapshot.docs.first.id;
 
       // Find today's lessons
       final todaysLessons = <Map<String, dynamic>>[];
 
-      for (final week in weeklySchedule) {
-        final weekMap = week as Map<String, dynamic>;
-        final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+      // Support BOTH data structures:
+      // 1. weeklySchedule[].lessons[] - from generateTimetableFromDocuments
+      // 2. dailyLessons[] - from generateTimetableFromExams
 
-        for (final lesson in lessons) {
-          final lessonMap = lesson as Map<String, dynamic>;
-          final lessonDate = lessonMap['date'] as String?;
+      final weeklySchedule =
+          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
 
-          if (lessonDate == todayStr) {
-            todaysLessons.add({
-              ...lessonMap,
-              'timetableId': timetableSnapshot.docs.first.id,
-            });
+      // Check weeklySchedule structure first
+      if (weeklySchedule.isNotEmpty) {
+        for (final week in weeklySchedule) {
+          final weekMap = week as Map<String, dynamic>;
+          final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+
+          for (final lesson in lessons) {
+            final lessonMap = lesson as Map<String, dynamic>;
+            final lessonDate = lessonMap['date'] as String?;
+
+            if (lessonDate == todayStr) {
+              todaysLessons.add({
+                ...lessonMap,
+                'timetableId': timetableId,
+              });
+            }
+          }
+        }
+      }
+
+      // Also check dailyLessons structure (from AITimetableService.generateTimetableFromExams)
+      if (dailyLessons.isNotEmpty) {
+        for (final day in dailyLessons) {
+          final dayMap = day as Map<String, dynamic>;
+          final dayDate = dayMap['date'] as String?;
+
+          if (dayDate == todayStr) {
+            final lessons = dayMap['lessons'] as List<dynamic>? ?? [];
+            for (final lesson in lessons) {
+              final lessonMap = lesson as Map<String, dynamic>;
+              todaysLessons.add({
+                ...lessonMap,
+                'timetableId': timetableId,
+                'date': dayDate, // Ensure date is included
+              });
+            }
           }
         }
       }
@@ -408,11 +439,19 @@ class TimetableStudyService {
       }
 
       final timetableData = timetableDoc.data()!;
+
+      // Support BOTH data structures:
+      // 1. weeklySchedule[].lessons[] - from generateTimetableFromDocuments
+      // 2. dailyLessons[] - from generateTimetableFromExams
       final weeklySchedule =
           timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
 
       // Find and update the specific lesson
       bool lessonFound = false;
+
+      // Search in weeklySchedule structure first
       for (var i = 0; i < weeklySchedule.length; i++) {
         final week = weeklySchedule[i] as Map<String, dynamic>;
         final lessons = List<Map<String, dynamic>>.from(
@@ -421,7 +460,8 @@ class TimetableStudyService {
                 []);
 
         for (var j = 0; j < lessons.length; j++) {
-          if (lessons[j]['lessonId'] == lessonId) {
+          if (lessons[j]['lessonId'] == lessonId ||
+              lessons[j]['id'] == lessonId) {
             lessons[j]['completed'] = true;
             lessons[j]['completedAt'] = Timestamp.now();
             lessons[j]['studyTimeMinutes'] = studyTimeMinutes;
@@ -435,15 +475,58 @@ class TimetableStudyService {
         if (lessonFound) break;
       }
 
-      if (!lessonFound) {
-        throw Exception('Lesson $lessonId not found in timetable');
+      // Also search in dailyLessons structure if not found
+      if (!lessonFound && dailyLessons.isNotEmpty) {
+        final dailyLessonsList = List<Map<String, dynamic>>.from(
+          dailyLessons.map((d) => Map<String, dynamic>.from(d as Map)),
+        );
+
+        for (var i = 0; i < dailyLessonsList.length; i++) {
+          final day = dailyLessonsList[i];
+          final lessons = List<Map<String, dynamic>>.from(
+            (day['lessons'] as List<dynamic>?)
+                    ?.map((l) => Map<String, dynamic>.from(l as Map)) ??
+                [],
+          );
+
+          for (var j = 0; j < lessons.length; j++) {
+            if (lessons[j]['id'] == lessonId ||
+                lessons[j]['lessonId'] == lessonId) {
+              lessons[j]['completed'] = true;
+              lessons[j]['completedAt'] = Timestamp.now();
+              lessons[j]['studyTimeMinutes'] = studyTimeMinutes;
+              lessons[j]['comprehensionScore'] = comprehensionScore;
+              day['lessons'] = lessons;
+              dailyLessonsList[i] = day;
+              lessonFound = true;
+              break;
+            }
+          }
+          if (lessonFound) break;
+        }
+
+        if (lessonFound) {
+          // Update the dailyLessons in Firestore
+          await timetableDoc.reference.update({
+            'dailyLessons': dailyLessonsList,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          });
+        }
       }
 
-      // Update timetable with modified schedule
-      await timetableDoc.reference.update({
-        'weeklySchedule': weeklySchedule,
-        'lastUpdated': FieldValue.serverTimestamp(),
-      });
+      if (!lessonFound) {
+        Logger.warning(
+            'Lesson $lessonId not found in timetable - may have been removed');
+        return; // Don't throw, just log and return
+      }
+
+      // Update timetable with modified weeklySchedule if that's where we found it
+      if (weeklySchedule.isNotEmpty && lessonFound) {
+        await timetableDoc.reference.update({
+          'weeklySchedule': weeklySchedule,
+          'lastUpdated': FieldValue.serverTimestamp(),
+        });
+      }
 
       // Check flashcard performance for this lesson
       final flashcardsSnapshot = await _firestore
@@ -597,17 +680,42 @@ class TimetableStudyService {
       if (!timetableDoc.exists) return;
 
       final timetableData = timetableDoc.data()!;
+
+      // Support BOTH data structures
       final weeklySchedule =
           timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
 
       int totalLessons = 0;
       int completedLessons = 0;
       double totalComprehension = 0.0;
       int lessonsWithScores = 0;
 
+      // Count from weeklySchedule structure
       for (final week in weeklySchedule) {
         final weekMap = week as Map<String, dynamic>;
         final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+
+        for (final lesson in lessons) {
+          final lessonMap = lesson as Map<String, dynamic>;
+          totalLessons++;
+
+          if (lessonMap['completed'] == true) {
+            completedLessons++;
+            final score = (lessonMap['comprehensionScore'] as num?)?.toDouble();
+            if (score != null) {
+              totalComprehension += score;
+              lessonsWithScores++;
+            }
+          }
+        }
+      }
+
+      // Also count from dailyLessons structure
+      for (final day in dailyLessons) {
+        final dayMap = day as Map<String, dynamic>;
+        final lessons = dayMap['lessons'] as List<dynamic>? ?? [];
 
         for (final lesson in lessons) {
           final lessonMap = lesson as Map<String, dynamic>;
@@ -684,9 +792,14 @@ class TimetableStudyService {
 
       for (final timetableDoc in timetableSnapshot.docs) {
         final timetableData = timetableDoc.data();
+
+        // Support BOTH data structures
         final weeklySchedule =
             timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+        final dailyLessons =
+            timetableData['dailyLessons'] as List<dynamic>? ?? [];
 
+        // Process weeklySchedule structure
         for (final week in weeklySchedule) {
           final weekMap = week as Map<String, dynamic>;
           final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
@@ -717,6 +830,45 @@ class TimetableStudyService {
                     'subject': lessonMap['subject'],
                     'comprehensionScore': score,
                     'lessonId': lessonMap['lessonId'],
+                  });
+                }
+              }
+            }
+          }
+        }
+
+        // Process dailyLessons structure
+        for (final day in dailyLessons) {
+          final dayMap = day as Map<String, dynamic>;
+          final dayDate = dayMap['date'] as String?;
+          final lessons = dayMap['lessons'] as List<dynamic>? ?? [];
+
+          for (final lesson in lessons) {
+            final lessonMap = lesson as Map<String, dynamic>;
+            final lessonDate = lessonMap['date'] as String? ?? dayDate;
+
+            totalLessons++;
+
+            // Check if lesson should be completed by now
+            if (lessonDate != null && lessonDate.compareTo(todayStr) < 0) {
+              shouldBeCompleted++;
+            }
+
+            if (lessonMap['completed'] == true) {
+              completedLessons++;
+              final score =
+                  (lessonMap['comprehensionScore'] as num?)?.toDouble();
+              if (score != null) {
+                totalComprehension += score;
+                lessonsWithScores++;
+
+                // Track weak topics (comprehension < 3.5 out of 5)
+                if (score < 3.5) {
+                  weakTopics.add({
+                    'topic': lessonMap['topicTitle'] ?? lessonMap['topic'],
+                    'subject': lessonMap['subject'],
+                    'comprehensionScore': score,
+                    'lessonId': lessonMap['id'] ?? lessonMap['lessonId'],
                   });
                 }
               }
