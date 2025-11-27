@@ -3,7 +3,6 @@ import '../../theme/app_theme.dart';
 
 /// Upcoming exams list widget
 class UpcomingExamsList extends StatelessWidget {
-
   const UpcomingExamsList({
     super.key,
     required this.exams,
@@ -35,7 +34,8 @@ class UpcomingExamsList extends StatelessWidget {
     final duration = exam['duration'] as int? ?? 60;
     final questionCount = exam['questionCount'] as int? ?? 0;
     final difficulty = exam['difficulty'] as String? ?? 'medium';
-    
+    final isProctored = exam['proctored'] == true;
+
     return InkWell(
       onTap: () => onExamTap(exam),
       borderRadius: BorderRadius.circular(AppTheme.radiusL),
@@ -52,12 +52,16 @@ class UpcomingExamsList extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    color: isProctored
+                        ? AppTheme.warningColor.withValues(alpha: 0.1)
+                        : AppTheme.primaryColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(AppTheme.radiusM),
                   ),
-                  child: const Icon(
-                    Icons.quiz,
-                    color: AppTheme.primaryColor,
+                  child: Icon(
+                    isProctored ? Icons.videocam : Icons.quiz,
+                    color: isProctored
+                        ? AppTheme.warningColor
+                        : AppTheme.primaryColor,
                     size: 24,
                   ),
                 ),
@@ -66,11 +70,55 @@ class UpcomingExamsList extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        title,
-                        style: AppTheme.headline6,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              title,
+                              style: AppTheme.headline6,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          if (isProctored) ...[
+                            const SizedBox(width: AppTheme.spacingS),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTheme.spacingS,
+                                vertical: 2,
+                              ),
+                              decoration: BoxDecoration(
+                                color: AppTheme.warningColor
+                                    .withValues(alpha: 0.1),
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.radiusS),
+                                border: Border.all(
+                                  color: AppTheme.warningColor
+                                      .withValues(alpha: 0.3),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.shield,
+                                    size: 12,
+                                    color: AppTheme.warningColor,
+                                  ),
+                                  const SizedBox(width: 2),
+                                  Text(
+                                    'PROCTORED',
+                                    style: AppTheme.labelSmall.copyWith(
+                                      color: AppTheme.warningColor,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 9,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
                       const SizedBox(height: AppTheme.spacingXS),
                       Text(
@@ -88,7 +136,8 @@ class UpcomingExamsList extends StatelessWidget {
                     vertical: AppTheme.spacingS,
                   ),
                   decoration: BoxDecoration(
-                    color: _getDifficultyColor(difficulty).withValues(alpha: 0.1),
+                    color:
+                        _getDifficultyColor(difficulty).withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(AppTheme.radiusL),
                   ),
                   child: Text(
@@ -101,9 +150,9 @@ class UpcomingExamsList extends StatelessWidget {
                 ),
               ],
             ),
-            
+
             const SizedBox(height: AppTheme.spacingL),
-            
+
             // Date and Time
             Container(
               padding: const EdgeInsets.all(AppTheme.spacingM),
@@ -129,9 +178,9 @@ class UpcomingExamsList extends StatelessWidget {
                 ],
               ),
             ),
-            
+
             const SizedBox(height: AppTheme.spacingL),
-            
+
             // Exam Details
             Row(
               children: [
@@ -152,9 +201,9 @@ class UpcomingExamsList extends StatelessWidget {
                 ),
               ],
             ),
-            
+
             const SizedBox(height: AppTheme.spacingL),
-            
+
             // Start Button
             SizedBox(
               width: double.infinity,
@@ -163,7 +212,8 @@ class UpcomingExamsList extends StatelessWidget {
                 style: ElevatedButton.styleFrom(
                   backgroundColor: AppTheme.primaryColor,
                   foregroundColor: Colors.white,
-                  padding: const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
+                  padding:
+                      const EdgeInsets.symmetric(vertical: AppTheme.spacingM),
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppTheme.radiusM),
                   ),

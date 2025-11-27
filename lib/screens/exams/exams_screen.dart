@@ -16,6 +16,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
+import '../../models/exam.dart';
 
 /// Exams Screen for taking practice exams
 class ExamsScreen extends StatefulWidget {
@@ -233,14 +234,26 @@ class _ExamsScreenState extends State<ExamsScreen>
         return UpcomingExamsList(
           exams: examProvider.upcomingExams,
           onExamTap: (exam) {
-            AppRouter.pushNamed(
-              context,
-              AppRouter.examTakingRoute,
-              arguments: {
-                'examId': exam['id'],
-                'examTitle': exam['title'],
-              },
-            );
+            // Check if exam is proctored - route to appropriate screen
+            final isProctored = exam['proctored'] == true;
+            if (isProctored) {
+              // Convert map to Exam object for ProctoredExamScreen
+              final examObj = Exam.fromMap(exam);
+              AppRouter.pushNamed(
+                context,
+                AppRouter.proctoredExamRoute,
+                arguments: {'exam': examObj},
+              );
+            } else {
+              AppRouter.pushNamed(
+                context,
+                AppRouter.examTakingRoute,
+                arguments: {
+                  'examId': exam['id'],
+                  'examTitle': exam['title'],
+                },
+              );
+            }
           },
         );
       },
