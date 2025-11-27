@@ -14,13 +14,17 @@
 /// - Real-time status updates
 /// - Rollback on failures
 /// - Analytics and reporting
+/// - AUTO-GENERATED DIAGRAMS for visual learning
 library;
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 import 'dart:io';
 import 'dart:async';
 import '../services/document_extraction_service.dart';
 import '../services/ai/claude_service.dart';
+import '../services/gemini_service.dart';
+import '../services/diagram_type_service.dart';
 import '../models/pipeline_progress.dart';
 import '../services/smart_timetable_generator_service.dart';
 import '../services/daily_flashcard_scheduler_service.dart';
@@ -154,9 +158,11 @@ class ContentToFlashcardPipelineService {
   ContentToFlashcardPipelineService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseStorage _storage = FirebaseStorage.instance;
   final DocumentExtractionService _documentExtraction =
       DocumentExtractionService();
   final ClaudeService _claude = ClaudeService();
+  final GeminiService _gemini = GeminiService();
   final SmartTimetableGeneratorService _timetableGenerator =
       SmartTimetableGeneratorService();
   final DailyFlashcardSchedulerService _scheduler =
@@ -489,19 +495,45 @@ class ContentToFlashcardPipelineService {
           final topic = topicData as Map<String, dynamic>;
           final topicTitle = topic['title'] as String;
           final keyPoints = topic['keyPoints'] as List<dynamic>? ?? [];
+          final subtopics = topic['subtopics'] as List<dynamic>? ?? [];
 
-          // Generate 3-5 flashcards per topic using Claude
+          // DYNAMIC FLASHCARD COUNT - Minimum 40, scales with complexity
+          // No longer using static count of 5!
           final topicFlashcards = await _claude.generateFlashcardsFromTopic(
             topic: topicTitle,
             keyPoints: List<String>.from(keyPoints),
             context: chapterTitle,
-            count: 5,
+            // count is now calculated dynamically based on:
+            // - Number of key points (8-10 cards per point)
+            // - Number of subtopics (10 cards per subtopic)
+            // - Topic complexity
+            // Minimum: 40 flashcards per topic
+            subtopics: List<String>.from(subtopics),
+            subtopicCount: subtopics.length,
           );
 
-          // Save flashcards to Firestore with NEW CONCEPT-TEST structure
+          // Save flashcards to Firestore with NEW CONCEPT-TEST structure + DIAGRAMS
           for (final flashcardData in topicFlashcards) {
             final flashcardRef =
                 _firestore.collection(_flashcardsCollection).doc();
+
+            // Generate diagram if this flashcard needs one
+            String? diagramUrl;
+            final needsDiagram = flashcardData['needsDiagram'] == true;
+            final diagramPrompt = flashcardData['diagramPrompt'] as String?;
+            final conceptName =
+                flashcardData['concept'] as String? ?? topicTitle;
+
+            if (needsDiagram &&
+                diagramPrompt != null &&
+                diagramPrompt.isNotEmpty) {
+              // Generate diagram asynchronously and save URL
+              diagramUrl = await _generateAndSaveDiagram(
+                prompt: diagramPrompt,
+                concept: conceptName,
+                userId: userId,
+              );
+            }
 
             await flashcardRef.set({
               'userId': userId,
@@ -523,6 +555,15 @@ class ContentToFlashcardPipelineService {
               'front': '', // Not used for concept_test type
               'back': '', // Not used for concept_test type
               'explanation': flashcardData['explanation'] ?? '',
+
+              // DIAGRAM FIELDS - Auto-generated educational visuals
+              'needsDiagram': needsDiagram,
+              'diagramPrompt': diagramPrompt,
+              'diagramType': flashcardData['diagramType'],
+              'diagramUrl': diagramUrl, // Generated diagram URL or null
+              'diagramStatus': diagramUrl != null
+                  ? 'completed'
+                  : (needsDiagram ? 'pending' : 'not_needed'),
 
               // Metadata
               'difficulty': flashcardData['difficulty'] ?? 'medium',
@@ -864,6 +905,98 @@ class ContentToFlashcardPipelineService {
         stackTrace,
       );
       rethrow;
+    }
+  }
+
+  /// Generate diagram using GeminiService and save to Firebase Storage
+  /// Returns the download URL of the generated diagram
+  Future<String?> _generateAndSaveDiagram({
+    required String prompt,
+    required String concept,
+    required String userId,
+  }) async {
+    try {
+      Logger.info('🎨 Generating diagram for concept: $concept');
+
+      // Use DiagramTypeService to determine the best diagram type
+      final diagramTypeService = DiagramTypeService();
+      final diagramType = diagramTypeService.detectDiagramType(concept);
+
+      // Build enhanced prompt for diagram generation
+      final enhancedPrompt = '''
+Create a clear, educational diagram for the following concept:
+
+Concept: $concept
+Diagram Type: $diagramType
+
+Requirements:
+$prompt
+
+Style Guidelines:
+- Clean, professional educational diagram
+- Clear labels and annotations
+- High contrast colors for readability
+- Minimalist design without clutter
+- Suitable for studying and memorization
+''';
+
+      // Generate image using GeminiService (Imagen 3)
+      final result = await _gemini.generateImage(
+        prompt: enhancedPrompt,
+      );
+
+      if (result.isError ||
+          result.data == null ||
+          result.data!.images.isEmpty) {
+        Logger.warning('⚠️ No image generated for concept: $concept');
+        return null;
+      }
+
+      final imageBytes = result.data!.images.first.bytes;
+
+      if (imageBytes.isEmpty) {
+        Logger.warning('⚠️ Empty image data for concept: $concept');
+        return null;
+      }
+
+      // Generate unique filename
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final sanitizedConcept = concept
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9]'), '_')
+          .substring(0, concept.length.clamp(0, 30));
+      final filename =
+          'flashcard_diagrams/$userId/${sanitizedConcept}_$timestamp.png';
+
+      // Upload to Firebase Storage
+      final storageRef = _storage.ref().child(filename);
+      final uploadTask = await storageRef.putData(
+        imageBytes,
+        SettableMetadata(
+          contentType: 'image/png',
+          customMetadata: {
+            'concept': concept,
+            'userId': userId,
+            'generatedAt': DateTime.now().toIso8601String(),
+            'diagramType': diagramType,
+          },
+        ),
+      );
+
+      // Get download URL
+      final downloadUrl = await uploadTask.ref.getDownloadURL();
+      Logger.info('✅ Diagram saved to: $downloadUrl');
+
+      return downloadUrl;
+    } catch (e, stackTrace) {
+      Logger.error(
+        '❌ Failed to generate diagram for concept: $concept',
+        'prompt: $prompt',
+        e,
+        stackTrace,
+      );
+      // Return null on failure - flashcard can still work without diagram
+      return null;
     }
   }
 

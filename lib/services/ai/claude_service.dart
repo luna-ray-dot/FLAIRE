@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../../config/ai_config.dart';
 import '../../utils/error_handler.dart';
+import '../../utils/logger.dart';
 
 /// Claude Sonnet 4.5 Service - Primary AI Core for FLAIRE
 ///
@@ -974,25 +975,112 @@ Return ONLY valid JSON (no markdown):
     }
   }
 
-  /// Generate flashcards from a topic
+  /// Calculate dynamic flashcard count based on topic complexity
+  ///
+  /// Ensures comprehensive coverage with minimum 40 flashcards per topic
+  /// Scales based on:
+  /// - Number of key points (more points = more cards)
+  /// - Content length (longer content = more cards)
+  /// - Topic complexity indicators (subtopics, nested concepts)
+  int calculateDynamicFlashcardCount({
+    required String topic,
+    required List<String> keyPoints,
+    String? additionalContent,
+    int? subtopicCount,
+  }) {
+    // Base minimum: 40 flashcards per topic
+    const int minimumFlashcards = 40;
+
+    // Calculate based on key points (8-10 flashcards per key point)
+    final keyPointCards = keyPoints.length * 9;
+
+    // Calculate based on content length
+    int contentLengthCards = 0;
+    if (additionalContent != null) {
+      final wordCount = additionalContent.split(RegExp(r'\s+')).length;
+      // 1 flashcard per 25 words of content
+      contentLengthCards = (wordCount / 25).ceil();
+    }
+
+    // Calculate based on topic name complexity
+    int topicComplexityCards = 0;
+    final topicWords = topic.split(RegExp(r'\s+')).length;
+    if (topicWords > 3) {
+      topicComplexityCards =
+          (topicWords - 3) * 5; // 5 extra cards per extra word
+    }
+
+    // Calculate based on subtopics
+    int subtopicCards = 0;
+    if (subtopicCount != null && subtopicCount > 0) {
+      subtopicCards = subtopicCount * 10; // 10 cards per subtopic
+    }
+
+    // Total calculated cards
+    final calculatedCards = keyPointCards +
+        contentLengthCards +
+        topicComplexityCards +
+        subtopicCards;
+
+    // Return the maximum of minimum and calculated
+    final result = calculatedCards > minimumFlashcards
+        ? calculatedCards
+        : minimumFlashcards;
+
+    // Cap at 150 to prevent overwhelming batches (will generate in chunks)
+    return result > 150 ? 150 : result;
+  }
+
+  /// Generate flashcards from a topic with DYNAMIC COUNT
   ///
   /// Creates educational flashcards for a specific topic with key points
+  /// Minimum 40 flashcards per topic, scales based on content complexity
   Future<List<Map<String, dynamic>>> generateFlashcardsFromTopic({
     required String topic,
     required List<String> keyPoints,
     String? context,
-    int count = 5,
+    int? count, // Now optional - will be calculated if not provided
     String difficulty = 'medium',
+    String? additionalContent,
+    int? subtopicCount,
+    List<String>? subtopics,
   }) async {
     try {
+      // Calculate dynamic count if not explicitly provided
+      final flashcardCount = count ??
+          calculateDynamicFlashcardCount(
+            topic: topic,
+            keyPoints: keyPoints,
+            additionalContent: additionalContent,
+            subtopicCount: subtopicCount ?? subtopics?.length,
+          );
+
+      Logger.info('Generating $flashcardCount flashcards for topic: $topic');
+
+      // For large counts, generate in batches to ensure quality
+      if (flashcardCount > 25) {
+        return await _generateFlashcardsInBatches(
+          topic: topic,
+          keyPoints: keyPoints,
+          context: context,
+          totalCount: flashcardCount,
+          difficulty: difficulty,
+          subtopics: subtopics,
+        );
+      }
+
       final keyPointsFormatted = keyPoints
           .asMap()
           .entries
           .map((e) => '${e.key + 1}. ${e.value}')
           .join('\n');
 
+      final subtopicsFormatted = subtopics != null && subtopics.isNotEmpty
+          ? '\n\nSubtopics to cover thoroughly:\n${subtopics.map((s) => '• $s').join('\n')}'
+          : '';
+
       final prompt = """
-Create $count educational flashcards using the LEARN-THEN-TEST format for the topic: "$topic"
+Create EXACTLY $flashcardCount educational flashcards using the LEARN-THEN-TEST format for the topic: "$topic"
 
 ${context != null ? 'Context: $context\n' : ''}
 
@@ -1004,6 +1092,7 @@ Difficulty Level: $difficulty
 CRITICAL FORMAT REQUIREMENTS:
 - FRONT = Concept notes for READING and LEARNING (3-4 sentences minimum)
 - BACK = Practical example + Test question with 4 multiple choice options
+- DIAGRAM = Generate a detailed image prompt for concepts that benefit from visual explanation
 
 Create flashcards that:
 1. Have substantial conceptNotes for learning (not just definitions)
@@ -1011,6 +1100,7 @@ Create flashcards that:
 3. Test APPLICATION and understanding, not just memorization
 4. Have 4 plausible multiple choice options
 5. Provide detailed explanations
+6. Include diagramPrompt for concepts that need visual aids (diagrams, charts, illustrations)
 
 Return ONLY valid JSON array (no markdown, no code blocks):
 [
@@ -1027,9 +1117,19 @@ Return ONLY valid JSON array (no markdown, no code blocks):
     ],
     "correctAnswer": 1,
     "explanation": "Detailed explanation of why option B is correct and why the other options are incorrect. Should reinforce the concept and help learning.",
-    "difficulty": "$difficulty"
+    "difficulty": "$difficulty",
+    "needsDiagram": true,
+    "diagramPrompt": "A clear, educational diagram showing [specific visual description]. The diagram should illustrate [key concept] with labeled parts showing [components]. Use a clean, professional style suitable for studying. Include arrows and annotations to show relationships.",
+    "diagramType": "flowchart|mindmap|labeled_diagram|comparison_chart|process_diagram|anatomy_diagram|timeline|cycle_diagram|hierarchy_chart|venn_diagram"
   }
 ]
+
+DIAGRAM RULES:
+1. Set needsDiagram=true for concepts that BENEFIT from visual explanation (processes, structures, relationships, comparisons)
+2. Set needsDiagram=false for abstract concepts, definitions, or purely textual concepts
+3. diagramPrompt must be DETAILED and SPECIFIC - describe exactly what should be shown
+4. diagramType should match the concept (e.g., "flowchart" for processes, "labeled_diagram" for anatomy)
+5. At least 30% of flashcards should have diagrams for visual learning
 
 IMPORTANT RULES:
 1. conceptNotes MUST be substantial (minimum 3-4 sentences)
@@ -1038,18 +1138,23 @@ IMPORTANT RULES:
 4. All 4 options MUST be plausible to make students think
 5. correctAnswer is the zero-based index (0, 1, 2, or 3)
 6. explanation MUST explain why the correct answer is right AND why others are wrong
+7. COVER EVERY ASPECT of the topic - no knowledge gaps allowed
+8. Include flashcards for: definitions, applications, comparisons, cause-effect, edge cases
+$subtopicsFormatted
 
-Create exactly $count flashcards.
+Create EXACTLY $flashcardCount unique flashcards covering ALL aspects of this topic.
 """;
 
       final response = await chat(
         prompt,
         temperature: 0.7, // Balanced creativity for educational content
-        maxTokens: 8192, // Increased for longer content
+        maxTokens: 16384, // Increased for more flashcards
       );
 
       final flashcards = json.decode(response) as List<dynamic>;
 
+      Logger.info(
+          'Successfully generated ${flashcards.length} flashcards for: $topic');
       return flashcards.cast<Map<String, dynamic>>();
     } catch (e, stackTrace) {
       ErrorHandler.handleError(e, stackTrace);
@@ -1058,18 +1163,224 @@ Create exactly $count flashcards.
     }
   }
 
-  /// Generate flashcards from raw content/notes
+  /// Generate flashcards in batches for large counts
+  ///
+  /// Splits large requests into smaller batches for better quality
+  Future<List<Map<String, dynamic>>> _generateFlashcardsInBatches({
+    required String topic,
+    required List<String> keyPoints,
+    String? context,
+    required int totalCount,
+    required String difficulty,
+    List<String>? subtopics,
+  }) async {
+    final allFlashcards = <Map<String, dynamic>>[];
+    const batchSize = 20; // Generate 20 flashcards at a time for quality
+
+    int remaining = totalCount;
+    int batchNumber = 1;
+    final totalBatches = (totalCount / batchSize).ceil();
+
+    // Distribute key points across batches
+    final keyPointsPerBatch = (keyPoints.length / totalBatches).ceil();
+
+    while (remaining > 0) {
+      final currentBatchSize = remaining > batchSize ? batchSize : remaining;
+
+      // Get subset of key points for this batch
+      final startKeyPoint = ((batchNumber - 1) * keyPointsPerBatch)
+          .clamp(0, keyPoints.length - 1);
+      final endKeyPoint =
+          (startKeyPoint + keyPointsPerBatch).clamp(0, keyPoints.length);
+      final batchKeyPoints = keyPoints.sublist(startKeyPoint, endKeyPoint);
+
+      // Add focus areas for comprehensive coverage
+      final focusAreas = _getFocusAreaForBatch(batchNumber, totalBatches);
+
+      Logger.info('Generating batch $batchNumber/$totalBatches '
+          '($currentBatchSize flashcards) for: $topic');
+
+      final batchPrompt = _buildBatchPrompt(
+        topic: topic,
+        keyPoints: batchKeyPoints.isNotEmpty ? batchKeyPoints : keyPoints,
+        context: context,
+        count: currentBatchSize,
+        difficulty: difficulty,
+        batchNumber: batchNumber,
+        totalBatches: totalBatches,
+        focusArea: focusAreas,
+        subtopics: subtopics,
+        existingConcepts:
+            allFlashcards.map((f) => f['concept'] as String? ?? '').toList(),
+      );
+
+      try {
+        final response = await chat(
+          batchPrompt,
+          temperature: 0.75, // Slightly higher for variety
+          maxTokens: 12000,
+        );
+
+        final batchFlashcards = json.decode(response) as List<dynamic>;
+        allFlashcards.addAll(batchFlashcards.cast<Map<String, dynamic>>());
+
+        Logger.info(
+            'Batch $batchNumber complete: ${batchFlashcards.length} flashcards');
+      } catch (e) {
+        Logger.error('Error in batch $batchNumber: $e');
+        // Continue with remaining batches even if one fails
+      }
+
+      remaining -= currentBatchSize;
+      batchNumber++;
+
+      // Small delay between batches to avoid rate limiting
+      if (remaining > 0) {
+        await Future.delayed(const Duration(milliseconds: 500));
+      }
+    }
+
+    Logger.info(
+        'Total flashcards generated for $topic: ${allFlashcards.length}');
+    return allFlashcards;
+  }
+
+  /// Get focus area for a specific batch to ensure comprehensive coverage
+  String _getFocusAreaForBatch(int batchNumber, int totalBatches) {
+    final focusAreas = [
+      'Core definitions, terminology, and fundamental concepts',
+      'Real-world applications and practical use cases',
+      'Comparisons, contrasts, and relationships between concepts',
+      'Cause and effect, consequences, and implications',
+      'Edge cases, exceptions, and common misconceptions',
+      'Problem-solving approaches and methodologies',
+      'Historical context and evolution of concepts',
+      'Integration with other topics and interdisciplinary connections',
+    ];
+
+    final index = (batchNumber - 1) % focusAreas.length;
+    return focusAreas[index];
+  }
+
+  /// Build prompt for a specific batch
+  String _buildBatchPrompt({
+    required String topic,
+    required List<String> keyPoints,
+    String? context,
+    required int count,
+    required String difficulty,
+    required int batchNumber,
+    required int totalBatches,
+    required String focusArea,
+    List<String>? subtopics,
+    List<String>? existingConcepts,
+  }) {
+    final keyPointsFormatted = keyPoints
+        .asMap()
+        .entries
+        .map((e) => '${e.key + 1}. ${e.value}')
+        .join('\n');
+
+    final subtopicsFormatted = subtopics != null && subtopics.isNotEmpty
+        ? '\n\nSubtopics to incorporate:\n${subtopics.map((s) => '• $s').join('\n')}'
+        : '';
+
+    final existingConceptsNote = existingConcepts != null &&
+            existingConcepts.isNotEmpty
+        ? '\n\nALREADY COVERED (DO NOT DUPLICATE):\n${existingConcepts.take(20).map((c) => '• $c').join('\n')}'
+        : '';
+
+    return """
+BATCH $batchNumber of $totalBatches - Create EXACTLY $count NEW educational flashcards for: "$topic"
+
+FOCUS AREA FOR THIS BATCH: $focusArea
+
+${context != null ? 'Context: $context\n' : ''}
+
+Key Points to Cover:
+$keyPointsFormatted
+$subtopicsFormatted
+$existingConceptsNote
+
+REQUIREMENTS:
+1. Each flashcard MUST be UNIQUE - no duplicate concepts
+2. Focus specifically on: $focusArea
+3. Ensure COMPREHENSIVE coverage - user should understand EVERY aspect
+4. Difficulty level: $difficulty
+5. Include diagram prompts for concepts that benefit from visual explanation
+
+FLASHCARD FORMAT (LEARN-THEN-TEST WITH DIAGRAMS):
+- conceptNotes: 3-4 detailed sentences explaining the concept
+- example: Real-world application (2-3 sentences)
+- question: Application-based multiple choice
+- options: 4 plausible choices
+- correctAnswer: 0-based index
+- explanation: Why correct answer is right and others wrong
+- needsDiagram: true/false - whether this concept benefits from a visual
+- diagramPrompt: Detailed description for generating an educational diagram
+- diagramType: Type of diagram (flowchart, mindmap, labeled_diagram, etc.)
+
+Return ONLY valid JSON array:
+[
+  {
+    "concept": "Unique concept title",
+    "conceptNotes": "Comprehensive explanation (3-4 sentences minimum)",
+    "example": "Practical real-world example",
+    "question": "Application question testing understanding",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correctAnswer": 0,
+    "explanation": "Detailed explanation",
+    "difficulty": "$difficulty",
+    "needsDiagram": true,
+    "diagramPrompt": "A clear educational diagram showing [specific concept]. Include labeled parts, arrows showing relationships, and annotations explaining key elements.",
+    "diagramType": "labeled_diagram"
+  }
+]
+
+DIAGRAM GUIDELINES:
+- At least 30% of flashcards should have needsDiagram=true
+- diagramPrompt must be SPECIFIC and DETAILED
+- Choose appropriate diagramType: flowchart, mindmap, labeled_diagram, comparison_chart, process_diagram, timeline, cycle_diagram, hierarchy_chart, venn_diagram
+
+Generate EXACTLY $count flashcards focused on: $focusArea
+""";
+  }
+
+  /// Generate flashcards from raw content/notes with DYNAMIC COUNT
   ///
   /// Analyzes content and creates flashcards automatically
+  /// Minimum 40 flashcards, scales based on content length
   Future<List<Map<String, dynamic>>> generateFlashcardsFromContent({
     required String content,
     required String title,
-    int count = 10,
+    int? count, // Now optional - will be calculated if not provided
     String difficulty = 'medium',
   }) async {
     try {
+      // Calculate dynamic count based on content length
+      final wordCount = content.split(RegExp(r'\s+')).length;
+      final dynamicCount = count ?? _calculateContentBasedCount(wordCount);
+
+      Logger.info(
+          'Generating $dynamicCount flashcards for content: $title ($wordCount words)');
+
+      // For large counts, generate in batches
+      if (dynamicCount > 25) {
+        // Extract key points from content for batch generation
+        final extractedKeyPoints =
+            await _extractKeyPointsFromContent(content, title);
+        return await _generateFlashcardsInBatches(
+          topic: title,
+          keyPoints: extractedKeyPoints,
+          context: 'From uploaded content',
+          totalCount: dynamicCount,
+          difficulty: difficulty,
+          subtopics: null,
+        );
+      }
+
       final prompt = '''
-Analyze the following educational content and create $count flashcards using the LEARN-THEN-TEST format:
+Analyze the following educational content and create EXACTLY $dynamicCount flashcards using the LEARN-THEN-TEST format:
 
 Title: $title
 
@@ -1258,6 +1569,69 @@ Make the variation creative but educationally sound.
         'explanation':
             'True mastery means being able to explain and apply the concept in various situations.',
       };
+    }
+  }
+
+  // ============================================================================
+  // HELPER METHODS FOR DYNAMIC FLASHCARD GENERATION
+  // ============================================================================
+
+  /// Calculate flashcard count based on content word count
+  ///
+  /// Minimum 40 flashcards, scales up with content length
+  int _calculateContentBasedCount(int wordCount) {
+    const int minimumFlashcards = 40;
+
+    // Base calculation: 1 flashcard per 20 words
+    final calculatedCount = (wordCount / 20).ceil();
+
+    // Ensure minimum of 40
+    final result = calculatedCount > minimumFlashcards
+        ? calculatedCount
+        : minimumFlashcards;
+
+    // Cap at 150 for practical batch processing
+    return result > 150 ? 150 : result;
+  }
+
+  /// Extract key points from content for batch processing
+  Future<List<String>> _extractKeyPointsFromContent(
+    String content,
+    String title,
+  ) async {
+    try {
+      final prompt = '''
+Extract the KEY LEARNING POINTS from this content. Return 10-20 essential concepts that students must understand.
+
+Title: $title
+
+Content (first 5000 chars):
+${content.length > 5000 ? content.substring(0, 5000) : content}
+
+Return ONLY a JSON array of strings - each string is a key concept:
+["Key concept 1", "Key concept 2", "Key concept 3", ...]
+
+Extract 10-20 essential points covering all main topics.
+''';
+
+      final response = await chat(
+        prompt,
+        temperature: 0.3, // Low temperature for factual extraction
+        maxTokens: 2000,
+      );
+
+      final keyPoints = json.decode(response) as List<dynamic>;
+      return keyPoints.cast<String>();
+    } catch (e) {
+      Logger.error('Error extracting key points: $e');
+      // Fallback: create generic key points
+      return [
+        'Core definitions and terminology',
+        'Fundamental principles',
+        'Key relationships and connections',
+        'Practical applications',
+        'Common misconceptions to avoid',
+      ];
     }
   }
 

@@ -298,6 +298,9 @@ class ExamFeedbackService {
   }
 
   /// Generate additional flashcards for weak topics
+  ///
+  /// ENHANCED: Now generates minimum 40 flashcards per weak topic
+  /// Scales based on severity - more flashcards for more critical topics
   Future<void> _generateWeakTopicFlashcards({
     required String userId,
     required List<String> weakTopics,
@@ -307,35 +310,53 @@ class ExamFeedbackService {
   }) async {
     try {
       Logger.info(
-          'Generating additional flashcards for ${weakTopics.length} weak topics');
+          'Generating comprehensive flashcards for ${weakTopics.length} weak topics');
 
       for (final topic in weakTopics) {
         final performance = topicPerformance[topic]!;
         final severity = performance['severity'] as String;
+        final successRate = performance['successRate'] as double;
 
-        // Determine number of flashcards based on severity
+        // ENHANCED: Minimum 40 flashcards, scales with severity
+        // More severe gaps = more flashcards to ensure mastery
         int flashcardCount;
         if (severity == 'critical') {
-          flashcardCount = 10; // Critical: 10 flashcards
+          // Critical (<50%): Maximum coverage - 80 flashcards
+          flashcardCount = 80;
         } else if (severity == 'high') {
-          flashcardCount = 7; // High: 7 flashcards
+          // High (50-69%): Extensive coverage - 60 flashcards
+          flashcardCount = 60;
         } else {
-          flashcardCount = 5; // Medium: 5 flashcards
+          // Medium (70-84%): Standard coverage - 40 flashcards (minimum)
+          flashcardCount = 40;
         }
 
-        // Generate flashcards using Claude
+        Logger.info(
+            'Generating $flashcardCount flashcards for weak topic: $topic (${(successRate * 100).toStringAsFixed(1)}% success rate)');
+
+        // Generate flashcards using Claude with comprehensive key points
+        // Dynamic count will be calculated based on these points
         final flashcards = await _claudeService.generateFlashcardsFromTopic(
           topic: topic,
           keyPoints: [
-            'Review fundamental concepts',
-            'Practice problem-solving',
-            'Identify common mistakes',
-            'Apply concepts to new situations',
+            'Core definitions and fundamental terminology',
+            'Underlying principles and theoretical foundations',
+            'Step-by-step problem-solving approaches',
+            'Common mistakes and how to avoid them',
+            'Real-world applications and practical examples',
+            'Connections to related concepts',
+            'Edge cases and exceptions',
+            'Practice problems with varying difficulty',
+            'Memory aids and mnemonics',
+            'Quick review summaries',
           ],
           context:
-              'Exam review - Focus on areas where student scored ${performance['percentage']}%',
-          count: flashcardCount,
-          difficulty: 'medium', // Focus on comprehension, not memorization
+              'EXAM REMEDIATION - Student scored ${performance['percentage']}% on this topic. '
+              'Generate comprehensive flashcards to fill ALL knowledge gaps.',
+          count: flashcardCount, // Now using dynamic count
+          difficulty: severity == 'critical'
+              ? 'easy'
+              : 'medium', // Start easier for struggling topics
         );
 
         // Save flashcards to Firestore

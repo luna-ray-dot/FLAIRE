@@ -581,12 +581,20 @@ Respond with ONLY the JSON object.''';
         return;
       }
 
-      // Generate flashcards using Claude
-      Logger.info('Auto-generating flashcards for lesson: $topic...');
+      // Calculate dynamic flashcard count based on lesson content length
+      final wordCount = lessonContent.split(RegExp(r'\s+')).length;
+      // Minimum 40 flashcards, 1 card per 15 words for lessons
+      final dynamicCount = (wordCount / 15).ceil();
+      final flashcardCount =
+          dynamicCount < 40 ? 40 : (dynamicCount > 100 ? 100 : dynamicCount);
+
+      // Generate flashcards using Claude with DYNAMIC COUNT
+      Logger.info(
+          'Auto-generating $flashcardCount flashcards for lesson: $topic ($wordCount words)...');
       final flashcards = await _claudeService.generateFlashcardsFromContent(
         content: lessonContent,
         title: topic,
-        count: 5, // Generate 5 flashcards per lesson
+        // count is now dynamic - minimum 40, scales with content
         difficulty: difficulty,
       );
 
@@ -597,7 +605,7 @@ Respond with ONLY the JSON object.''';
 
       // Save flashcards to Firestore with proper linking
       final batch = _firestore.batch();
-      int flashcardCount = 0;
+      int savedFlashcardCount = 0;
 
       for (final flashcard in flashcards) {
         final flashcardRef = _firestore
@@ -648,14 +656,14 @@ Respond with ONLY the JSON object.''';
           'userId': userId,
         });
 
-        flashcardCount++;
+        savedFlashcardCount++;
       }
 
       // Commit all flashcards in a single batch
       await batch.commit();
 
       Logger.info(
-          'Successfully auto-generated $flashcardCount flashcards for lesson: $topic');
+          'Successfully auto-generated $savedFlashcardCount flashcards for lesson: $topic');
     } catch (e, stackTrace) {
       Logger.error('Error auto-generating flashcards for lesson: $e');
       Logger.error('Stack trace: $stackTrace');
