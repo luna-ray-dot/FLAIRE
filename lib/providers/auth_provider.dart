@@ -1,14 +1,22 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
 
+/// Authentication provider for managing user authentication state
+///
+/// Enterprise-grade provider with proper resource management.
+/// Stream subscriptions are tracked and properly disposed.
 class AuthProvider extends ChangeNotifier {
   AuthProvider() {
     _init();
   }
   final AuthService _authService = AuthService();
+
+  // Stream subscription tracking for proper cleanup
+  StreamSubscription<fb_auth.User?>? _authStateSubscription;
 
   User? _user;
   bool _isLoading = true;
@@ -45,21 +53,31 @@ class AuthProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
 
-      // Listen to auth state changes for future updates
-      _authService.authStateChanges.listen((firebaseUser) async {
-        if (firebaseUser != null) {
-          // Check email verification status
-          await firebaseUser.reload(); // Refresh user data
-          _isEmailVerified = firebaseUser.emailVerified;
+      // Cancel existing subscription before creating new one
+      await _authStateSubscription?.cancel();
 
-          final result = await _authService.getUserData(firebaseUser.uid);
-          _user = result.isSuccess ? result.data : null;
-        } else {
-          _user = null;
-          _isEmailVerified = false;
-        }
-        notifyListeners();
-      });
+      // Listen to auth state changes for future updates
+      _authStateSubscription = _authService.authStateChanges.listen(
+        (firebaseUser) async {
+          if (firebaseUser != null) {
+            // Check email verification status
+            await firebaseUser.reload(); // Refresh user data
+            _isEmailVerified = firebaseUser.emailVerified;
+
+            final result = await _authService.getUserData(firebaseUser.uid);
+            _user = result.isSuccess ? result.data : null;
+          } else {
+            _user = null;
+            _isEmailVerified = false;
+          }
+          notifyListeners();
+        },
+        onError: (error) {
+          // Handle stream errors gracefully
+          _isLoading = false;
+          notifyListeners();
+        },
+      );
     } catch (e) {
       _isLoading = false;
       notifyListeners();
@@ -498,5 +516,16 @@ class AuthProvider extends ChangeNotifier {
     } finally {
       await signOut();
     }
+  }
+
+  /// Dispose of all resources
+  ///
+  /// IMPORTANT: This method MUST be called when the provider is no longer
+  /// needed to prevent memory leaks from active stream subscriptions.
+  @override
+  void dispose() {
+    _authStateSubscription?.cancel();
+    _authStateSubscription = null;
+    super.dispose();
   }
 }

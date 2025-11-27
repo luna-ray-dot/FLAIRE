@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -11,6 +12,10 @@ import '../services/chatgpt_service_v2.dart';
 import '../utils/logger.dart';
 import '../utils/error_messages.dart';
 
+/// AI Tutor provider for managing chat interactions
+///
+/// Enterprise-grade provider with proper resource management.
+/// Stream subscriptions are tracked and properly disposed.
 class AITutorProvider extends ChangeNotifier {
   AITutorProvider({required ChatGPTServiceV2 chatGPTService})
       : _chatGPTService = chatGPTService {
@@ -20,6 +25,9 @@ class AITutorProvider extends ChangeNotifier {
   final ChatGPTServiceV2 _chatGPTService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+
+  // Stream subscription tracking for proper cleanup
+  StreamSubscription<User?>? _authStateSubscription;
 
   List<ChatMessage> _messages = [];
   final List<ChatConversation> _conversations = [];
@@ -79,19 +87,27 @@ class AITutorProvider extends ChangeNotifier {
       Logger.warning('AITutorProvider: No user logged in');
     }
 
-    // Listen for auth state changes
-    _auth.authStateChanges().listen((User? user) {
-      if (user != null) {
-        _currentUserId = user.uid;
-        Logger.info('AITutorProvider: User changed - ${user.uid}');
-        notifyListeners();
-      } else {
-        _currentUserId = null;
-        _messages = [];
-        Logger.info('AITutorProvider: User logged out');
-        notifyListeners();
-      }
-    });
+    // Cancel existing subscription before creating new one
+    _authStateSubscription?.cancel();
+
+    // Listen for auth state changes with proper subscription tracking
+    _authStateSubscription = _auth.authStateChanges().listen(
+      (User? user) {
+        if (user != null) {
+          _currentUserId = user.uid;
+          Logger.info('AITutorProvider: User changed - ${user.uid}');
+          notifyListeners();
+        } else {
+          _currentUserId = null;
+          _messages = [];
+          Logger.info('AITutorProvider: User logged out');
+          notifyListeners();
+        }
+      },
+      onError: (error) {
+        Logger.error('AITutorProvider: Auth state error - $error');
+      },
+    );
   }
 
   Future<void> _loadSettings() async {
@@ -873,4 +889,16 @@ Be detailed and helpful for a student trying to learn from this image.''';
 
   /// Get selected AI model (for streaming)
   String? get selectedModel => _aiModel;
+
+  /// Dispose of all resources
+  ///
+  /// IMPORTANT: This method MUST be called when the provider is no longer
+  /// needed to prevent memory leaks from active stream subscriptions.
+  @override
+  void dispose() {
+    _authStateSubscription?.cancel();
+    _authStateSubscription = null;
+    Logger.debug('AITutorProvider: Disposed resources');
+    super.dispose();
+  }
 }

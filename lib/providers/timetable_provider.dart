@@ -1,21 +1,35 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/integration_service.dart';
 import '../core/result/result.dart';
+import '../core/events/app_event_bus.dart';
 import '../utils/logger.dart';
 
 /// Timetable provider for managing study schedules with adaptive learning
+///
+/// Enterprise-grade provider that listens to the AppEventBus for
+/// [StudySessionCompletedEvent] and [ExamCompletedEvent] to automatically
+/// track completion of scheduled timetable events.
 class TimetableProvider extends ChangeNotifier {
   TimetableProvider({required IntegrationService integrationService})
       : _integrationService = integrationService,
-        _firestore = FirebaseFirestore.instance;
+        _firestore = FirebaseFirestore.instance {
+    // Initialize event bus subscriptions
+    _initializeEventListeners();
+  }
+
   final IntegrationService _integrationService;
   final FirebaseFirestore _firestore;
+
+  // Event bus subscriptions
+  final List<StreamSubscription<dynamic>> _eventSubscriptions = [];
 
   Map<String, dynamic>? _timetable;
   List<Map<String, dynamic>> _upcomingSessions = [];
   bool _isLoading = false;
   String? _error;
+  String? _currentUserId;
 
   // Adaptive scheduling state
   final List<Map<String, dynamic>> _completionHistory = [];
@@ -27,6 +41,202 @@ class TimetableProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String? get error => _error;
   List<Map<String, dynamic>> get completionHistory => _completionHistory;
+  String? get currentUserId => _currentUserId;
+
+  /// Set the current user ID for event tracking
+  void setUserId(String userId) {
+    _currentUserId = userId;
+    Logger.debug('📅 TimetableProvider: User ID set to $userId');
+  }
+
+  /// Initialize event bus listeners for cross-feature integration
+  void _initializeEventListeners() {
+    // Listen for study session completions
+    _eventSubscriptions.add(
+      AppEventBus.instance.on<StudySessionCompletedEvent>().listen(
+            _handleStudySessionCompleted,
+          ),
+    );
+
+    // Listen for exam completions
+    _eventSubscriptions.add(
+      AppEventBus.instance.on<ExamCompletedEvent>().listen(
+            _handleExamCompleted,
+          ),
+    );
+
+    Logger.debug('📅 TimetableProvider: Event listeners initialized');
+  }
+
+  /// Handle study session completion events
+  Future<void> _handleStudySessionCompleted(
+    StudySessionCompletedEvent event,
+  ) async {
+    Logger.info(
+        '📅 TimetableProvider received study completion: ${event.sessionId}');
+
+    // Find matching timetable event
+    final matchingEvent = _findMatchingTimetableEvent(
+      subject: event.subject,
+      topic: event.topic,
+      eventType: 'study',
+      timetableEventId: event.timetableEventId,
+    );
+
+    if (matchingEvent != null) {
+      // Track completion with adaptive scheduling
+      await trackEventCompletion(
+        userId: event.userId,
+        eventId: matchingEvent['id'] ?? event.sessionId,
+        eventTitle:
+            matchingEvent['title'] ?? '${event.subject}: ${event.topic}',
+        scheduledTime:
+            _parseDateTime(matchingEvent['startTime']) ?? event.timestamp,
+        completedAt: event.timestamp,
+        actualDuration: event.duration,
+        subject: event.subject,
+        performanceScore: event.masteryScore ?? (event.accuracy / 100),
+      );
+
+      // Mark the event as completed in local state
+      _markEventCompleted(matchingEvent['id'] ?? event.sessionId);
+
+      Logger.info(
+          '✅ Timetable event marked complete: ${matchingEvent['title']}');
+    } else if (event.timetableEventId != null) {
+      // Direct ID match - track even without local event
+      await trackEventCompletion(
+        userId: event.userId,
+        eventId: event.timetableEventId!,
+        eventTitle: '${event.subject}: ${event.topic}',
+        scheduledTime: event.timestamp,
+        completedAt: event.timestamp,
+        actualDuration: event.duration,
+        subject: event.subject,
+        performanceScore: event.masteryScore ?? (event.accuracy / 100),
+      );
+
+      Logger.info('✅ Timetable event tracked by ID: ${event.timetableEventId}');
+    } else {
+      Logger.debug('ℹ️ No matching timetable event found for study session');
+    }
+  }
+
+  /// Handle exam completion events
+  Future<void> _handleExamCompleted(ExamCompletedEvent event) async {
+    Logger.info(
+        '📅 TimetableProvider received exam completion: ${event.examId}');
+
+    // Find matching timetable event
+    final matchingEvent = _findMatchingTimetableEvent(
+      subject: event.subject,
+      topic: event.examTitle,
+      eventType: 'exam',
+      timetableEventId: event.timetableEventId,
+    );
+
+    if (matchingEvent != null || event.timetableEventId != null) {
+      await trackEventCompletion(
+        userId: event.userId,
+        eventId: matchingEvent?['id'] ?? event.timetableEventId ?? event.examId,
+        eventTitle: matchingEvent?['title'] ?? event.examTitle,
+        scheduledTime:
+            _parseDateTime(matchingEvent?['startTime']) ?? event.timestamp,
+        completedAt: event.timestamp,
+        actualDuration: event.duration,
+        subject: event.subject,
+        performanceScore: event.percentage / 100,
+      );
+
+      if (matchingEvent != null) {
+        _markEventCompleted(matchingEvent['id']);
+      }
+
+      Logger.info('✅ Exam timetable event marked complete: ${event.examTitle}');
+    }
+  }
+
+  /// Find a matching timetable event based on subject/topic/time
+  Map<String, dynamic>? _findMatchingTimetableEvent({
+    required String subject,
+    required String topic,
+    required String eventType,
+    String? timetableEventId,
+  }) {
+    // First try direct ID match
+    if (timetableEventId != null) {
+      final directMatch = _upcomingSessions.firstWhere(
+        (e) => e['id'] == timetableEventId,
+        orElse: () => <String, dynamic>{},
+      );
+      if (directMatch.isNotEmpty) return directMatch;
+    }
+
+    // Then try subject/topic match for today's events
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final todayEnd = todayStart.add(const Duration(days: 1));
+
+    for (final event in _upcomingSessions) {
+      final eventTime = _parseDateTime(event['startTime']);
+      if (eventTime == null) continue;
+
+      // Check if event is today
+      if (eventTime.isBefore(todayStart) || eventTime.isAfter(todayEnd)) {
+        continue;
+      }
+
+      // Check if already completed
+      if (event['completed'] == true) continue;
+
+      // Match by subject and topic (case-insensitive)
+      final eventSubject = (event['subject'] ?? '').toString().toLowerCase();
+      final eventTopic =
+          (event['topic'] ?? event['title'] ?? '').toString().toLowerCase();
+      final eventEventType = (event['type'] ?? '').toString().toLowerCase();
+
+      if ((eventSubject.contains(subject.toLowerCase()) ||
+              subject.toLowerCase().contains(eventSubject)) &&
+          (eventTopic.contains(topic.toLowerCase()) ||
+              topic.toLowerCase().contains(eventTopic))) {
+        return event;
+      }
+
+      // Also match by event type if subject matches
+      if (eventEventType == eventType.toLowerCase() &&
+          eventSubject.contains(subject.toLowerCase())) {
+        return event;
+      }
+    }
+
+    return null;
+  }
+
+  /// Mark an event as completed in local state
+  void _markEventCompleted(String eventId) {
+    final index = _upcomingSessions.indexWhere((e) => e['id'] == eventId);
+    if (index != -1) {
+      _upcomingSessions[index]['completed'] = true;
+      _upcomingSessions[index]['completedAt'] =
+          DateTime.now().toIso8601String();
+      notifyListeners();
+    }
+  }
+
+  /// Parse datetime from various formats
+  DateTime? _parseDateTime(dynamic value) {
+    if (value == null) return null;
+    if (value is DateTime) return value;
+    if (value is Timestamp) return value.toDate();
+    if (value is String) {
+      try {
+        return DateTime.parse(value);
+      } catch (_) {
+        return null;
+      }
+    }
+    return null;
+  }
 
   /// Load timetable
   Future<void> loadTimetable() async {
@@ -510,5 +720,22 @@ class TimetableProvider extends ChangeNotifier {
       Logger.error('Error rejecting adaptation: $e');
       return Result.error('Failed to reject adaptation: $e');
     }
+  }
+
+  /// Dispose of event bus subscriptions
+  ///
+  /// IMPORTANT: Must be called when the provider is no longer needed
+  /// to prevent memory leaks from event bus subscriptions.
+  @override
+  void dispose() {
+    Logger.debug(
+        '📅 TimetableProvider: Disposing ${_eventSubscriptions.length} subscriptions');
+
+    for (final subscription in _eventSubscriptions) {
+      subscription.cancel();
+    }
+    _eventSubscriptions.clear();
+
+    super.dispose();
   }
 }

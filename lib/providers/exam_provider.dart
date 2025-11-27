@@ -4,8 +4,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/exam.dart';
 import '../services/integration_service.dart';
 import '../core/result/result.dart';
+import '../core/events/app_event_bus.dart';
+import '../utils/logger.dart';
 
 /// Exam provider for managing exams and exam sessions
+///
+/// Enterprise-grade provider with event bus integration for cross-feature
+/// communication with Timetable, Gamification, and Analytics systems.
 class ExamProvider extends ChangeNotifier {
   ExamProvider({required IntegrationService integrationService})
       : _integrationService = integrationService;
@@ -19,6 +24,9 @@ class ExamProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   String? _currentUserId;
+
+  // Session tracking for event emission
+  final Map<String, _ExamTrackingData> _activeExamData = {};
 
   // Getters
   List<Map<String, dynamic>> get upcomingExams => _upcomingExams;
@@ -69,8 +77,12 @@ class ExamProvider extends ChangeNotifier {
   }
 
   /// Start an exam
+  ///
+  /// Tracks exam start time for duration calculation and emits
+  /// [ExamStartedEvent] for cross-feature coordination.
   Future<Result<Map<String, dynamic>>> startExam({
     required String examId,
+    String? timetableEventId,
   }) async {
     _setLoading(true);
     try {
@@ -78,6 +90,34 @@ class ExamProvider extends ChangeNotifier {
       if (result.isSuccess) {
         _currentExam = result.data;
         _error = null;
+
+        final examTitle = result.data?['title'] as String? ?? 'Exam';
+        final subject = result.data?['subject'] as String? ?? '';
+
+        // Track exam data for completion event
+        _activeExamData[examId] = _ExamTrackingData(
+          userId: _currentUserId ?? '',
+          examTitle: examTitle,
+          subject: subject,
+          startTime: DateTime.now(),
+          timetableEventId: timetableEventId,
+        );
+
+        // Emit exam started event
+        ExamStartedEvent(
+          userId: _currentUserId ?? '',
+          examId: examId,
+          examTitle: examTitle,
+          subject: subject,
+          timetableEventId: timetableEventId,
+          metadata: {
+            'questionCount': (result.data?['questions'] as List?)?.length ?? 0,
+            'durationMinutes': result.data?['durationMinutes'] ?? 60,
+          },
+        ).emit();
+
+        Logger.debug('📝 Exam started: $examId ($examTitle)');
+
         return Result.success(result.data ?? {});
       } else {
         _error = result.errorMessage;
@@ -92,6 +132,10 @@ class ExamProvider extends ChangeNotifier {
   }
 
   /// Submit exam answers
+  ///
+  /// Emits [ExamCompletedEvent] for timetable integration and
+  /// gamification tracking. The event bus allows TimetableProvider to
+  /// automatically mark the corresponding timetable event as complete.
   Future<Result<Map<String, dynamic>>> submitExamAnswers({
     required String examId,
     required List<Map<String, dynamic>> answers,
@@ -103,6 +147,48 @@ class ExamProvider extends ChangeNotifier {
         answers: {'answers': answers},
       );
       if (result.isSuccess) {
+        // Get tracking data
+        final trackingData = _activeExamData.remove(examId);
+        final duration = trackingData?.startTime != null
+            ? DateTime.now().difference(trackingData!.startTime)
+            : Duration.zero;
+
+        // Calculate metrics
+        final totalQuestions = answers.length;
+        final correctAnswers = answers
+            .where((a) => a['isCorrect'] == true || a['isFullyCorrect'] == true)
+            .length;
+        final totalPoints = answers.fold<double>(
+            0.0,
+            (sum, a) =>
+                sum + ((a['pointsPossible'] as num?)?.toDouble() ?? 1.0));
+        final earnedPoints = answers.fold<double>(0.0,
+            (sum, a) => sum + ((a['pointsEarned'] as num?)?.toDouble() ?? 0.0));
+        final score =
+            totalPoints > 0 ? (earnedPoints / totalPoints) * 100 : 0.0;
+
+        // Emit completion event for cross-feature coordination
+        ExamCompletedEvent(
+          userId: trackingData?.userId ?? _currentUserId ?? '',
+          examId: examId,
+          examTitle: trackingData?.examTitle ?? 'Exam',
+          subject: trackingData?.subject ?? '',
+          score: score,
+          totalQuestions: totalQuestions,
+          correctAnswers: correctAnswers,
+          duration: duration,
+          timetableEventId: trackingData?.timetableEventId,
+          passed: score >= 50, // Default pass threshold
+          metadata: {
+            'earnedPoints': earnedPoints,
+            'totalPoints': totalPoints,
+            'completedAt': DateTime.now().toIso8601String(),
+          },
+        ).emit();
+
+        Logger.info('✅ Exam completed: $examId '
+            '(${correctAnswers}/${totalQuestions} correct, ${score.toStringAsFixed(0)}%)');
+
         _currentExam = null;
         // Refresh exam history
         await loadExamHistory();
@@ -240,6 +326,8 @@ class ExamProvider extends ChangeNotifier {
   }
 
   /// Submit exam
+  ///
+  /// Alternative submission method that also emits completion event.
   Future<void> submitExam(
     String examId,
     Map<String, dynamic> answers, {
@@ -247,6 +335,12 @@ class ExamProvider extends ChangeNotifier {
   }) async {
     _setLoading(true);
     try {
+      // Get tracking data
+      final trackingData = _activeExamData.remove(examId);
+      final duration = trackingData?.startTime != null
+          ? DateTime.now().difference(trackingData!.startTime)
+          : Duration.zero;
+
       // Create exam submission document in Firestore
       final submissionRef = _firestore.collection('exam_submissions').doc();
       final submissionData = {
@@ -276,6 +370,32 @@ class ExamProvider extends ChangeNotifier {
         exam['submittedAt'] = DateTime.now().toIso8601String();
         exam['answers'] = answers;
         _examHistory.insert(0, exam);
+
+        // Emit completion event
+        final answersList = answers['answers'] as List? ?? [];
+        final correctCount = answersList
+            .where((a) => a is Map && (a['isCorrect'] == true))
+            .length;
+
+        ExamCompletedEvent(
+          userId: _currentUserId ?? '',
+          examId: examId,
+          examTitle: trackingData?.examTitle ?? exam['title'] ?? 'Exam',
+          subject: trackingData?.subject ?? exam['subject'] ?? '',
+          score: answersList.isNotEmpty
+              ? (correctCount / answersList.length) * 100
+              : 0.0,
+          totalQuestions: answersList.length,
+          correctAnswers: correctCount,
+          duration: duration,
+          timetableEventId: trackingData?.timetableEventId,
+          passed: answersList.isNotEmpty
+              ? (correctCount / answersList.length) >= 0.5
+              : false,
+        ).emit();
+
+        Logger.info('✅ Exam submitted via submitExam: $examId');
+
         notifyListeners();
       }
     } catch (e) {
@@ -284,4 +404,26 @@ class ExamProvider extends ChangeNotifier {
       _setLoading(false);
     }
   }
+}
+
+// ============================================================================
+// INTERNAL HELPER CLASSES
+// ============================================================================
+
+/// Internal class for tracking active exam data
+/// Used to calculate duration and emit proper completion events
+class _ExamTrackingData {
+  _ExamTrackingData({
+    required this.userId,
+    required this.examTitle,
+    required this.subject,
+    required this.startTime,
+    this.timetableEventId,
+  });
+
+  final String userId;
+  final String examTitle;
+  final String subject;
+  final DateTime startTime;
+  final String? timetableEventId;
 }

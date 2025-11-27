@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -7,12 +8,20 @@ import '../models/group_message.dart';
 import '../models/group.dart';
 import '../utils/logger.dart';
 
+/// Group chat provider for managing group messaging
+///
+/// Enterprise-grade provider with proper resource management.
+/// Stream subscriptions are tracked and properly disposed.
 class GroupChatProvider extends ChangeNotifier {
   GroupChatProvider({required GroupChatService groupChatService})
       : _groupChatService = groupChatService,
         _advancedGroupService = AdvancedGroupService();
   final GroupChatService _groupChatService;
   final AdvancedGroupService _advancedGroupService;
+
+  // Stream subscription tracking for proper cleanup
+  StreamSubscription<List<GroupMessage>>? _messageSubscription;
+  String? _currentGroupId;
 
   List<GroupMessage> _messages = [];
   List<GroupMessage> _pinnedMessages = [];
@@ -27,6 +36,7 @@ class GroupChatProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   List<Group> get userGroups => _userGroups;
   List<Group> get publicGroups => _publicGroups;
+  String? get currentGroupId => _currentGroupId;
 
   set userId(String userId) {
     _currentUserId = userId;
@@ -50,16 +60,31 @@ class GroupChatProvider extends ChangeNotifier {
   }
 
   // Load messages for a group
+  ///
+  /// IMPORTANT: This method properly manages stream subscriptions.
+  /// The previous subscription is cancelled before creating a new one
+  /// to prevent memory leaks.
   Future<void> loadMessages(String groupId) async {
     try {
       _isLoading = true;
       notifyListeners();
 
-      // Listen to messages stream
-      _groupChatService.listenToGroupMessages(groupId).listen((messages) {
-        _messages = messages;
-        notifyListeners();
-      });
+      // Cancel existing subscription if switching groups or reloading
+      await _cancelMessageSubscription();
+
+      _currentGroupId = groupId;
+
+      // Listen to messages stream with proper subscription tracking
+      _messageSubscription =
+          _groupChatService.listenToGroupMessages(groupId).listen(
+        (messages) {
+          _messages = messages;
+          notifyListeners();
+        },
+        onError: (error) {
+          Logger.error('Message stream error: $error');
+        },
+      );
 
       // Load pinned messages
       _pinnedMessages = await _groupChatService.getPinnedMessages(groupId);
@@ -71,6 +96,24 @@ class GroupChatProvider extends ChangeNotifier {
       _isLoading = false;
       notifyListeners();
     }
+  }
+
+  /// Cancel the current message subscription
+  Future<void> _cancelMessageSubscription() async {
+    if (_messageSubscription != null) {
+      await _messageSubscription!.cancel();
+      _messageSubscription = null;
+      Logger.debug('📨 GroupChatProvider: Message subscription cancelled');
+    }
+  }
+
+  /// Leave the current group chat and cleanup subscription
+  Future<void> leaveCurrentGroupChat() async {
+    await _cancelMessageSubscription();
+    _currentGroupId = null;
+    _messages.clear();
+    _pinnedMessages.clear();
+    notifyListeners();
   }
 
   // Send a message
@@ -662,5 +705,20 @@ class GroupChatProvider extends ChangeNotifier {
       default:
         return MessageType.file;
     }
+  }
+
+  /// Dispose of all resources
+  ///
+  /// IMPORTANT: This method MUST be called when the provider is no longer
+  /// needed to prevent memory leaks from active stream subscriptions.
+  @override
+  void dispose() {
+    Logger.debug('📨 GroupChatProvider: Disposing resources');
+
+    // Cancel message subscription synchronously before dispose
+    _messageSubscription?.cancel();
+    _messageSubscription = null;
+
+    super.dispose();
   }
 }

@@ -8,13 +8,21 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/subject.dart';
 import '../models/flashcard.dart' as srs;
 import '../config/app_config.dart';
+import '../core/events/app_event_bus.dart';
+import '../utils/logger.dart';
 
 /// Study provider for managing study sessions and flashcards
+///
+/// Enterprise-grade provider with event bus integration for cross-feature
+/// communication with Timetable, Gamification, and Analytics systems.
 class StudyProvider extends ChangeNotifier {
   StudyProvider({required IntegrationService integrationService})
       : _integrationService = integrationService;
   final IntegrationService _integrationService;
   final EnhancedCacheService _cache = EnhancedCacheService.instance;
+
+  // Session tracking for event emission
+  final Map<String, _SessionTrackingData> _activeSessionData = {};
 
   List<Map<String, dynamic>> _recentSessions = [];
   final List<Subject> _subjects = [];
@@ -70,10 +78,16 @@ class StudyProvider extends ChangeNotifier {
   }
 
   /// Start a new study session
+  ///
+  /// Tracks session start time for duration calculation and emits
+  /// [StudySessionStartedEvent] for cross-feature coordination.
   Future<Result<Map<String, dynamic>>> startStudySession({
     required String userId,
     required String subjectId,
     required String type,
+    String? timetableEventId,
+    String? subject,
+    String? topic,
   }) async {
     _setLoading(true);
     try {
@@ -84,6 +98,36 @@ class StudyProvider extends ChangeNotifier {
       );
       if (result.isSuccess) {
         _error = null;
+
+        final sessionId = result.data?['sessionId'] as String? ??
+            result.data?['id'] as String? ??
+            '';
+
+        // Track session data for completion event
+        if (sessionId.isNotEmpty) {
+          _activeSessionData[sessionId] = _SessionTrackingData(
+            userId: userId,
+            subject: subject ?? subjectId,
+            topic: topic ?? type,
+            startTime: DateTime.now(),
+            timetableEventId: timetableEventId,
+          );
+
+          // Emit session started event
+          StudySessionStartedEvent(
+            userId: userId,
+            sessionId: sessionId,
+            subject: subject ?? subjectId,
+            topic: topic ?? type,
+            metadata: {
+              'timetableEventId': timetableEventId,
+              'type': type,
+            },
+          ).emit();
+
+          Logger.debug('📚 Study session started: $sessionId');
+        }
+
         return Result.success(result.data ?? {});
       } else {
         _error = result.errorMessage;
@@ -115,10 +159,16 @@ class StudyProvider extends ChangeNotifier {
   }
 
   /// Complete study session
+  ///
+  /// Emits [StudySessionCompletedEvent] for timetable integration and
+  /// gamification tracking. The event bus allows TimetableProvider to
+  /// automatically mark the corresponding timetable event as complete.
   Future<Result<Map<String, dynamic>>> completeStudySession({
     required String sessionId,
     required Map<String, String> ratings,
     String? userId,
+    int? cardsStudied,
+    int? correctAnswers,
   }) async {
     _setLoading(true);
     try {
@@ -130,6 +180,39 @@ class StudyProvider extends ChangeNotifier {
         // Invalidate cache on session completion
         final cacheKey = 'recent_sessions_${userId ?? 'default'}';
         _cache.remove(cacheKey);
+
+        // Calculate session metrics
+        final trackingData = _activeSessionData.remove(sessionId);
+        final effectiveUserId = userId ?? trackingData?.userId ?? '';
+        final duration = trackingData?.startTime != null
+            ? DateTime.now().difference(trackingData!.startTime)
+            : Duration.zero;
+
+        // Get metrics from result or parameters
+        final totalCards = cardsStudied ?? ratings.length;
+        final correct = correctAnswers ??
+            ratings.values.where((r) => r == 'correct' || r == 'easy').length;
+        final masteryScore = result.data?['masteryScore'] as double?;
+
+        // Emit completion event for cross-feature coordination
+        StudySessionCompletedEvent(
+          userId: effectiveUserId,
+          sessionId: sessionId,
+          subject: trackingData?.subject ?? '',
+          topic: trackingData?.topic ?? '',
+          cardsStudied: totalCards,
+          correctAnswers: correct,
+          duration: duration,
+          masteryScore: masteryScore,
+          timetableEventId: trackingData?.timetableEventId,
+          metadata: {
+            'ratings': ratings,
+            'completedAt': DateTime.now().toIso8601String(),
+          },
+        ).emit();
+
+        Logger.info('✅ Study session completed: $sessionId '
+            '(${totalCards} cards, ${(correct / (totalCards > 0 ? totalCards : 1) * 100).toStringAsFixed(0)}% correct)');
 
         // Refresh recent sessions
         await loadRecentSessions(userId: userId);
@@ -370,4 +453,26 @@ class StudyProvider extends ChangeNotifier {
       _setLoading(false);
     }
   }
+}
+
+// ============================================================================
+// INTERNAL HELPER CLASSES
+// ============================================================================
+
+/// Internal class for tracking active session data
+/// Used to calculate duration and emit proper completion events
+class _SessionTrackingData {
+  _SessionTrackingData({
+    required this.userId,
+    required this.subject,
+    required this.topic,
+    required this.startTime,
+    this.timetableEventId,
+  });
+
+  final String userId;
+  final String subject;
+  final String topic;
+  final DateTime startTime;
+  final String? timetableEventId;
 }
