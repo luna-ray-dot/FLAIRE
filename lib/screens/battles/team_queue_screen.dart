@@ -5,6 +5,7 @@ import '../../services/team_service.dart';
 import '../../services/team_matchmaking_service.dart';
 import '../../utils/logger.dart';
 import '../battle/team_battle_screen.dart';
+import '../../navigation/app_router.dart';
 
 /// Screen displayed while team is waiting in matchmaking queue
 class TeamQueueScreen extends StatefulWidget {
@@ -407,26 +408,44 @@ class _TeamQueueScreenState extends State<TeamQueueScreen>
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: Row(
         children: [
-          CircleAvatar(
-            radius: 20,
-            backgroundColor: const Color(0xFF9C27B0),
-            backgroundImage: member.avatarUrl != null
-                ? NetworkImage(member.avatarUrl!)
-                : null,
-            child: member.avatarUrl == null
-                ? Text(
-                    member.username[0].toUpperCase(),
-                    style: const TextStyle(color: Colors.white),
-                  )
-                : null,
+          GestureDetector(
+            onTap: () {
+              Navigator.pushNamed(
+                context,
+                AppRouter.userProfileRoute,
+                arguments: {'userId': member.userId},
+              );
+            },
+            child: CircleAvatar(
+              radius: 20,
+              backgroundColor: const Color(0xFF9C27B0),
+              backgroundImage: member.avatarUrl != null
+                  ? NetworkImage(member.avatarUrl!)
+                  : null,
+              child: member.avatarUrl == null
+                  ? Text(
+                      member.username[0].toUpperCase(),
+                      style: const TextStyle(color: Colors.white),
+                    )
+                  : null,
+            ),
           ),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(
-              member.username,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 16,
+            child: GestureDetector(
+              onTap: () {
+                Navigator.pushNamed(
+                  context,
+                  AppRouter.userProfileRoute,
+                  arguments: {'userId': member.userId},
+                );
+              },
+              child: Text(
+                member.username,
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                ),
               ),
             ),
           ),

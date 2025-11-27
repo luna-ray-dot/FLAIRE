@@ -7,6 +7,7 @@ import '../../services/team_chat_service.dart';
 import '../../services/team_matchmaking_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/logger.dart';
+import '../../navigation/app_router.dart';
 import '../battles/team_queue_screen.dart';
 
 /// Team Lobby Screen
@@ -855,15 +856,24 @@ class _TeamLobbyScreenState extends State<TeamLobbyScreen>
             ),
             child: Row(
               children: [
-                // Avatar
-                CircleAvatar(
-                  radius: 28,
-                  backgroundColor:
-                      isMemberCaptain ? Colors.amber : Colors.blue[300],
-                  child: Icon(
-                    isMemberCaptain ? Icons.star : Icons.person,
-                    color: Colors.white,
-                    size: 28,
+                // Avatar - Tappable for profile navigation
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pushNamed(
+                      context,
+                      AppRouter.userProfileRoute,
+                      arguments: {'userId': member.userId},
+                    );
+                  },
+                  child: CircleAvatar(
+                    radius: 28,
+                    backgroundColor:
+                        isMemberCaptain ? Colors.amber : Colors.blue[300],
+                    child: Icon(
+                      isMemberCaptain ? Icons.star : Icons.person,
+                      color: Colors.white,
+                      size: 28,
+                    ),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -875,11 +885,20 @@ class _TeamLobbyScreenState extends State<TeamLobbyScreen>
                     children: [
                       Row(
                         children: [
-                          Text(
-                            member.username,
-                            style: const TextStyle(
-                              fontSize: 16,
-                              fontWeight: FontWeight.bold,
+                          GestureDetector(
+                            onTap: () {
+                              Navigator.pushNamed(
+                                context,
+                                AppRouter.userProfileRoute,
+                                arguments: {'userId': member.userId},
+                              );
+                            },
+                            child: Text(
+                              member.username,
+                              style: const TextStyle(
+                                fontSize: 16,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ),
                           if (isCurrentUser) ...[
@@ -1050,15 +1069,24 @@ class _TeamLobbyScreenState extends State<TeamLobbyScreen>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          CircleAvatar(
-            radius: 16,
-            backgroundColor: Colors.blue[300],
-            child: Text(
-              message.username[0].toUpperCase(),
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
+          GestureDetector(
+            onTap: () {
+              Navigator.pushNamed(
+                context,
+                AppRouter.userProfileRoute,
+                arguments: {'userId': message.userId},
+              );
+            },
+            child: CircleAvatar(
+              radius: 16,
+              backgroundColor: Colors.blue[300],
+              child: Text(
+                message.username[0].toUpperCase(),
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
               ),
             ),
           ),
@@ -1069,11 +1097,20 @@ class _TeamLobbyScreenState extends State<TeamLobbyScreen>
               children: [
                 Row(
                   children: [
-                    Text(
-                      message.username,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.pushNamed(
+                          context,
+                          AppRouter.userProfileRoute,
+                          arguments: {'userId': message.userId},
+                        );
+                      },
+                      child: Text(
+                        message.username,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
                       ),
                     ),
                     const SizedBox(width: 8),

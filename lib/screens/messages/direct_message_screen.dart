@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/logger.dart';
+import '../../navigation/app_router.dart';
 
 /// Direct Message Screen
 /// One-on-one chat between two users
@@ -140,23 +141,41 @@ class _DirectMessageScreenState extends State<DirectMessageScreen> {
       appBar: AppBar(
         title: Row(
           children: [
-            CircleAvatar(
-              radius: 18,
-              backgroundColor: Colors.blue,
-              backgroundImage: widget.otherUserPhoto != null
-                  ? NetworkImage(widget.otherUserPhoto!)
-                  : null,
-              child: widget.otherUserPhoto == null
-                  ? Text(
-                      widget.otherUserName.substring(0, 1).toUpperCase(),
-                      style: const TextStyle(color: Colors.white),
-                    )
-                  : null,
+            GestureDetector(
+              onTap: () {
+                Navigator.pushNamed(
+                  context,
+                  AppRouter.userProfileRoute,
+                  arguments: {'userId': widget.otherUserId},
+                );
+              },
+              child: CircleAvatar(
+                radius: 18,
+                backgroundColor: Colors.blue,
+                backgroundImage: widget.otherUserPhoto != null
+                    ? NetworkImage(widget.otherUserPhoto!)
+                    : null,
+                child: widget.otherUserPhoto == null
+                    ? Text(
+                        widget.otherUserName.substring(0, 1).toUpperCase(),
+                        style: const TextStyle(color: Colors.white),
+                      )
+                    : null,
+              ),
             ),
             const SizedBox(width: 12),
-            Text(
-              widget.otherUserName,
-              style: ResponsiveTypography.title2(context),
+            GestureDetector(
+              onTap: () {
+                Navigator.pushNamed(
+                  context,
+                  AppRouter.userProfileRoute,
+                  arguments: {'userId': widget.otherUserId},
+                );
+              },
+              child: Text(
+                widget.otherUserName,
+                style: ResponsiveTypography.title2(context),
+              ),
             ),
           ],
         ),
@@ -238,21 +257,30 @@ class _DirectMessageScreenState extends State<DirectMessageScreen> {
                     isMe ? MainAxisAlignment.end : MainAxisAlignment.start,
                 children: [
                   if (!isMe) ...[
-                    CircleAvatar(
-                      radius: 16,
-                      backgroundColor: Colors.blue,
-                      backgroundImage: widget.otherUserPhoto != null
-                          ? NetworkImage(widget.otherUserPhoto!)
-                          : null,
-                      child: widget.otherUserPhoto == null
-                          ? Text(
-                              widget.otherUserName
-                                  .substring(0, 1)
-                                  .toUpperCase(),
-                              style: const TextStyle(
-                                  color: Colors.white, fontSize: 12),
-                            )
-                          : null,
+                    GestureDetector(
+                      onTap: () {
+                        Navigator.pushNamed(
+                          context,
+                          AppRouter.userProfileRoute,
+                          arguments: {'userId': widget.otherUserId},
+                        );
+                      },
+                      child: CircleAvatar(
+                        radius: 16,
+                        backgroundColor: Colors.blue,
+                        backgroundImage: widget.otherUserPhoto != null
+                            ? NetworkImage(widget.otherUserPhoto!)
+                            : null,
+                        child: widget.otherUserPhoto == null
+                            ? Text(
+                                widget.otherUserName
+                                    .substring(0, 1)
+                                    .toUpperCase(),
+                                style: const TextStyle(
+                                    color: Colors.white, fontSize: 12),
+                              )
+                            : null,
+                      ),
                     ),
                     const SizedBox(width: 8),
                   ],

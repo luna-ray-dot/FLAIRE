@@ -17,6 +17,7 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/battles/content_approval_widget.dart';
 import '../../config/responsive_typography.dart';
+import '../../navigation/app_router.dart';
 
 class WaitingRoomScreen extends StatefulWidget {
   const WaitingRoomScreen({
@@ -328,23 +329,32 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
         children: [
           Row(
             children: [
-              // Avatar
-              CircleAvatar(
-                radius: 24,
-                backgroundImage: participant.avatarUrl != null
-                    ? CachedNetworkImageProvider(participant.avatarUrl!)
-                    : null,
-                child: participant.avatarUrl == null
-                    ? Text(
-                        participant.username.isNotEmpty
-                            ? participant.username[0].toUpperCase()
-                            : '?',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: Colors.deepPurple,
-                        ),
-                      )
-                    : null,
+              // Avatar - Tappable for profile navigation
+              GestureDetector(
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.userProfileRoute,
+                    arguments: {'userId': participant.userId},
+                  );
+                },
+                child: CircleAvatar(
+                  radius: 24,
+                  backgroundImage: participant.avatarUrl != null
+                      ? CachedNetworkImageProvider(participant.avatarUrl!)
+                      : null,
+                  child: participant.avatarUrl == null
+                      ? Text(
+                          participant.username.isNotEmpty
+                              ? participant.username[0].toUpperCase()
+                              : '?',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Colors.deepPurple,
+                          ),
+                        )
+                      : null,
+                ),
               ),
 
               const SizedBox(width: 12),
@@ -356,11 +366,20 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
                   children: [
                     Row(
                       children: [
-                        Text(
-                          participant.username,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 16,
+                        GestureDetector(
+                          onTap: () {
+                            Navigator.pushNamed(
+                              context,
+                              AppRouter.userProfileRoute,
+                              arguments: {'userId': participant.userId},
+                            );
+                          },
+                          child: Text(
+                            participant.username,
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
                           ),
                         ),
                         if (isCreator) ...[

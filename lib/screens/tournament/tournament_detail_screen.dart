@@ -6,6 +6,7 @@ import '../../services/tournament_service.dart';
 import 'tournament_bracket_screen.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../navigation/app_router.dart';
 
 class TournamentDetailScreen extends StatefulWidget {
   const TournamentDetailScreen({
@@ -308,10 +309,19 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
       ),
       child: Row(
         children: [
-          CircleAvatar(
-            child: Text(
-              participant.username.substring(0, 1).toUpperCase(),
-              style: const TextStyle(color: Colors.white),
+          GestureDetector(
+            onTap: () {
+              Navigator.pushNamed(
+                context,
+                AppRouter.userProfileRoute,
+                arguments: {'userId': participant.userId},
+              );
+            },
+            child: CircleAvatar(
+              child: Text(
+                participant.username.substring(0, 1).toUpperCase(),
+                style: const TextStyle(color: Colors.white),
+              ),
             ),
           ),
           const SizedBox(width: 12),
@@ -319,11 +329,20 @@ class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  participant.username,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    fontWeight: FontWeight.w500,
+                GestureDetector(
+                  onTap: () {
+                    Navigator.pushNamed(
+                      context,
+                      AppRouter.userProfileRoute,
+                      arguments: {'userId': participant.userId},
+                    );
+                  },
+                  child: Text(
+                    participant.username,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
                 Text(

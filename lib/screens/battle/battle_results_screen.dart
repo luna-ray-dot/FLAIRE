@@ -12,6 +12,7 @@ import '../../config/responsive_typography.dart';
 import '../../utils/theme_helper.dart';
 import '../battle_statistics_screen.dart';
 import '../battle_replay_screen.dart';
+import '../../navigation/app_router.dart';
 
 class BattleResultsScreen extends StatefulWidget {
   const BattleResultsScreen({
@@ -286,18 +287,29 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
       bool isWinner) {
     return Row(
       children: [
-        CircleAvatar(
-          radius: 25,
-          backgroundColor:
-              isCurrentUser ? AppTheme.primaryColor : context.textSecondary,
-          child: Text(
-            (player?.username.isNotEmpty == true)
-                ? player!.username[0].toUpperCase()
-                : '?',
-            style: TextStyle(
-              color: context.onPrimaryColor,
-              fontWeight: FontWeight.bold,
-              fontSize: 18,
+        GestureDetector(
+          onTap: player?.userId != null
+              ? () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.userProfileRoute,
+                    arguments: {'userId': player!.userId},
+                  );
+                }
+              : null,
+          child: CircleAvatar(
+            radius: 25,
+            backgroundColor:
+                isCurrentUser ? AppTheme.primaryColor : context.textSecondary,
+            child: Text(
+              (player?.username.isNotEmpty == true)
+                  ? player!.username[0].toUpperCase()
+                  : '?',
+              style: TextStyle(
+                color: context.onPrimaryColor,
+                fontWeight: FontWeight.bold,
+                fontSize: 18,
+              ),
             ),
           ),
         ),
@@ -308,11 +320,22 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
             children: [
               Row(
                 children: [
-                  Text(
-                    player?.username ?? 'Unknown Player',
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
+                  GestureDetector(
+                    onTap: player?.userId != null
+                        ? () {
+                            Navigator.pushNamed(
+                              context,
+                              AppRouter.userProfileRoute,
+                              arguments: {'userId': player!.userId},
+                            );
+                          }
+                        : null,
+                    child: Text(
+                      player?.username ?? 'Unknown Player',
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
                   ),
                   if (isCurrentUser) ...[
                     const SizedBox(width: 8),
