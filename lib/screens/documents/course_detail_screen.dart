@@ -8,6 +8,7 @@ import '../../widgets/documents/chapter_list_widget.dart';
 import '../../widgets/documents/course_info_widget.dart';
 import '../../widgets/documents/course_actions_widget.dart';
 import '../../config/responsive_typography.dart';
+import '../../models/exam.dart';
 
 /// Course Detail Screen
 class CourseDetailScreen extends StatefulWidget {
@@ -204,13 +205,29 @@ class _CourseDetailScreenState extends State<CourseDetailScreen> {
   }
 
   void _takeExam(dynamic course) {
+    // ALL exams are proctored - create Exam object and route to proctored screen
+    final examData = {
+      'id': course.id,
+      'userId': '',
+      'title': '${course.title} Exam',
+      'subject': course.title,
+      'totalPoints': 100,
+      'timeLimit': 60,
+      'questions': <Map<String, dynamic>>[],
+      'topics': <String>[],
+      'difficultyDistribution': <String, int>{},
+      'instructions': 'Complete all questions within the time limit.',
+      'passingScore': 70,
+      'status': 'active',
+      'createdAt': DateTime.now().toIso8601String(),
+      'updatedAt': DateTime.now().toIso8601String(),
+      'proctored': true,
+    };
+    final examObj = Exam.fromMap(examData);
     AppRouter.pushNamed(
       context,
-      AppRouter.examTakingRoute,
-      arguments: {
-        'examId': course.id,
-        'examTitle': '${course.title} Exam',
-      },
+      AppRouter.proctoredExamRoute,
+      arguments: {'exam': examObj},
     );
   }
 

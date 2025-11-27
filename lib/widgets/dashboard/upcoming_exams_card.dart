@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/exam_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
+import '../../models/exam.dart';
 
 /// Upcoming exams card for dashboard
 class UpcomingExamsCard extends StatelessWidget {
@@ -67,13 +68,12 @@ class UpcomingExamsCard extends StatelessWidget {
                       (exam) => _ExamItem(
                         exam: exam,
                         onTap: () {
+                          // ALL exams are proctored - route to proctored screen
+                          final examObj = Exam.fromMap(exam);
                           AppRouter.pushNamed(
                             context,
-                            AppRouter.examTakingRoute,
-                            arguments: {
-                              'examId': exam['id'],
-                              'examTitle': exam['title'],
-                            },
+                            AppRouter.proctoredExamRoute,
+                            arguments: {'exam': examObj},
                           );
                         },
                       ),

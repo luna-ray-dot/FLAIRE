@@ -16,8 +16,12 @@ class ExamResultsScreen extends StatefulWidget {
   const ExamResultsScreen({
     super.key,
     required this.examId,
+    this.proctoringReport,
+    this.showProctoringReport = false,
   });
   final String examId;
+  final Map<String, dynamic>? proctoringReport;
+  final bool showProctoringReport;
 
   @override
   State<ExamResultsScreen> createState() => _ExamResultsScreenState();
@@ -36,7 +40,9 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    // 4 tabs if proctoring report is available, otherwise 3
+    final tabCount = widget.showProctoringReport ? 4 : 3;
+    _tabController = TabController(length: tabCount, vsync: this);
     _loadExamResults();
   }
 
@@ -218,10 +224,11 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
           labelColor: Colors.white,
           unselectedLabelColor: Colors.white70,
           indicatorColor: Colors.white,
-          tabs: const [
-            Tab(text: 'Overview'),
-            Tab(text: 'Questions'),
-            Tab(text: 'Analytics'),
+          tabs: [
+            const Tab(text: 'Overview'),
+            const Tab(text: 'Questions'),
+            const Tab(text: 'Analytics'),
+            if (widget.showProctoringReport) const Tab(text: 'Proctoring'),
           ],
         ),
       ),
@@ -231,6 +238,7 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
           _buildOverviewTab(),
           _buildQuestionsTab(),
           _buildAnalyticsTab(),
+          if (widget.showProctoringReport) _buildProctoringTab(),
         ],
       ),
       bottomNavigationBar: _buildActionButtons(),
@@ -854,5 +862,292 @@ class _ExamResultsScreenState extends State<ExamResultsScreen>
         backgroundColor: AppTheme.successColor,
       ),
     );
+  }
+
+  /// Build the proctoring report tab showing violations and penalties
+  Widget _buildProctoringTab() {
+    final report = widget.proctoringReport;
+    if (report == null) {
+      return const Center(child: Text('No proctoring data available'));
+    }
+
+    final totalViolations = report['totalViolations'] as int? ?? 0;
+    final noFaceDetections = report['noFaceDetections'] as int? ?? 0;
+    final multipleFaceDetections =
+        report['multipleFaceDetections'] as int? ?? 0;
+    final lookingAwayDetections = report['lookingAwayDetections'] as int? ?? 0;
+    final appLeaveCount = report['appLeaveCount'] as int? ?? 0;
+    final totalSecondsAway = report['totalSecondsAway'] as int? ?? 0;
+    final suspiciousActivities = report['suspiciousActivities'] as List? ?? [];
+
+    // Calculate penalty percentage
+    double penaltyPercent = 0.0;
+    penaltyPercent += noFaceDetections * 0.5; // 0.5% per no face
+    penaltyPercent += multipleFaceDetections * 2.0; // 2% per multiple face
+    penaltyPercent += lookingAwayDetections * 1.0; // 1% per looking away
+    penaltyPercent += appLeaveCount * 10.0; // 10% per app leave
+    penaltyPercent = penaltyPercent.clamp(0.0, 30.0); // Max 30%
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppTheme.spacingL),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Proctoring Summary Card
+          GlassCard(
+            child: Padding(
+              padding: const EdgeInsets.all(AppTheme.spacingL),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Icon(
+                        totalViolations == 0
+                            ? Icons.verified_user
+                            : Icons.warning_amber,
+                        color: totalViolations == 0
+                            ? AppTheme.successColor
+                            : AppTheme.warningColor,
+                        size: 32,
+                      ),
+                      const SizedBox(width: AppTheme.spacingM),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Proctoring Report',
+                              style: ResponsiveTypography.headline2(context),
+                            ),
+                            Text(
+                              totalViolations == 0
+                                  ? 'No violations detected - Great job!'
+                                  : '$totalViolations violation${totalViolations == 1 ? '' : 's'} detected',
+                              style: TextStyle(
+                                color: totalViolations == 0
+                                    ? AppTheme.successColor
+                                    : AppTheme.warningColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (penaltyPercent > 0) ...[
+                    const SizedBox(height: AppTheme.spacingL),
+                    Container(
+                      padding: const EdgeInsets.all(AppTheme.spacingM),
+                      decoration: BoxDecoration(
+                        color: AppTheme.errorColor.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                        border: Border.all(
+                            color: AppTheme.errorColor.withValues(alpha: 0.3)),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.remove_circle,
+                              color: AppTheme.errorColor),
+                          const SizedBox(width: AppTheme.spacingS),
+                          Text(
+                            'Score Penalty: -${penaltyPercent.toStringAsFixed(1)}%',
+                            style: const TextStyle(
+                              color: AppTheme.errorColor,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: AppTheme.spacingL),
+
+          // Violation Breakdown
+          Text(
+            'Violation Breakdown',
+            style: ResponsiveTypography.headline3(context),
+          ),
+          const SizedBox(height: AppTheme.spacingM),
+
+          _buildViolationItem(
+            'No Face Detected',
+            noFaceDetections,
+            Icons.face_retouching_off,
+            '0.5% penalty each',
+            AppTheme.warningColor,
+          ),
+          _buildViolationItem(
+            'Multiple Faces',
+            multipleFaceDetections,
+            Icons.group,
+            '2% penalty each',
+            AppTheme.errorColor,
+          ),
+          _buildViolationItem(
+            'Looking Away',
+            lookingAwayDetections,
+            Icons.visibility_off,
+            '1% penalty each',
+            Colors.orange,
+          ),
+          _buildViolationItem(
+            'Left Application',
+            appLeaveCount,
+            Icons.exit_to_app,
+            '10% penalty each',
+            AppTheme.errorColor,
+          ),
+
+          if (appLeaveCount > 0) ...[
+            const SizedBox(height: AppTheme.spacingS),
+            Padding(
+              padding: const EdgeInsets.only(left: 48),
+              child: Text(
+                'Total time away: ${totalSecondsAway}s',
+                style: const TextStyle(color: AppTheme.textSecondary),
+              ),
+            ),
+          ],
+
+          if (suspiciousActivities.isNotEmpty) ...[
+            const SizedBox(height: AppTheme.spacingXL),
+            Text(
+              'Activity Log',
+              style: ResponsiveTypography.headline3(context),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            ...suspiciousActivities.take(10).map((activity) {
+              final activityMap = activity as Map<String, dynamic>;
+              return Padding(
+                padding: const EdgeInsets.only(bottom: AppTheme.spacingS),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: _getSeverityColor(
+                            activityMap['severity'] as String? ?? 'medium'),
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: AppTheme.spacingS),
+                    Expanded(
+                      child: Text(
+                        activityMap['activity'] as String? ??
+                            'Unknown activity',
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+            if (suspiciousActivities.length > 10)
+              Padding(
+                padding: const EdgeInsets.only(top: AppTheme.spacingS),
+                child: Text(
+                  '... and ${suspiciousActivities.length - 10} more activities',
+                  style: const TextStyle(
+                    color: AppTheme.textSecondary,
+                    fontStyle: FontStyle.italic,
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildViolationItem(
+    String label,
+    int count,
+    IconData icon,
+    String penalty,
+    Color color,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppTheme.spacingM),
+      child: Row(
+        children: [
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: count > 0
+                  ? color.withValues(alpha: 0.1)
+                  : Colors.grey.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              icon,
+              color: count > 0 ? color : Colors.grey,
+              size: 20,
+            ),
+          ),
+          const SizedBox(width: AppTheme.spacingM),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w600,
+                    color: count > 0 ? color : Colors.grey,
+                  ),
+                ),
+                Text(
+                  penalty,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: AppTheme.textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            decoration: BoxDecoration(
+              color: count > 0
+                  ? color.withValues(alpha: 0.1)
+                  : Colors.grey.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              count.toString(),
+              style: TextStyle(
+                fontWeight: FontWeight.bold,
+                color: count > 0 ? color : Colors.grey,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Color _getSeverityColor(String severity) {
+    switch (severity.toLowerCase()) {
+      case 'low':
+        return Colors.yellow;
+      case 'medium':
+        return Colors.orange;
+      case 'high':
+        return AppTheme.errorColor;
+      case 'critical':
+      case 'app_leave':
+        return Colors.red.shade900;
+      default:
+        return Colors.orange;
+    }
   }
 }

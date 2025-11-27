@@ -234,26 +234,14 @@ class _ExamsScreenState extends State<ExamsScreen>
         return UpcomingExamsList(
           exams: examProvider.upcomingExams,
           onExamTap: (exam) {
-            // Check if exam is proctored - route to appropriate screen
-            final isProctored = exam['proctored'] == true;
-            if (isProctored) {
-              // Convert map to Exam object for ProctoredExamScreen
-              final examObj = Exam.fromMap(exam);
-              AppRouter.pushNamed(
-                context,
-                AppRouter.proctoredExamRoute,
-                arguments: {'exam': examObj},
-              );
-            } else {
-              AppRouter.pushNamed(
-                context,
-                AppRouter.examTakingRoute,
-                arguments: {
-                  'examId': exam['id'],
-                  'examTitle': exam['title'],
-                },
-              );
-            }
+            // ALL exams are proctored - always route to ProctoredExamScreen
+            // Convert map to Exam object for ProctoredExamScreen
+            final examObj = Exam.fromMap(exam);
+            AppRouter.pushNamed(
+              context,
+              AppRouter.proctoredExamRoute,
+              arguments: {'exam': examObj},
+            );
           },
         );
       },
@@ -434,13 +422,12 @@ class _ExamsScreenState extends State<ExamsScreen>
 
     if (result.isSuccess && mounted) {
       final examData = result.data!;
+      // ALL exams are proctored - convert to Exam object and use proctored route
+      final examObj = Exam.fromMap(examData);
       AppRouter.pushNamed(
         context,
-        AppRouter.examTakingRoute,
-        arguments: {
-          'examId': examData['id'] ?? 'practice_exam',
-          'examTitle': examData['examTitle'] ?? 'Practice Exam',
-        },
+        AppRouter.proctoredExamRoute,
+        arguments: {'exam': examObj},
       );
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -459,13 +446,30 @@ class _ExamsScreenState extends State<ExamsScreen>
     final result = await examProvider.startExam(examId: courseId);
 
     if (result.isSuccess && mounted) {
+      // ALL exams are proctored - need to get full exam data and use proctored route
+      // The startExam result should contain exam data
+      final examData = result.data ??
+          {
+            'id': courseId,
+            'title': courseTitle,
+            'userId': '',
+            'subject': courseTitle,
+            'totalPoints': 100,
+            'timeLimit': 60,
+            'questions': [],
+            'topics': [],
+            'difficultyDistribution': {},
+            'instructions': '',
+            'passingScore': 70,
+            'status': 'active',
+            'createdAt': DateTime.now().toIso8601String(),
+            'updatedAt': DateTime.now().toIso8601String(),
+          };
+      final examObj = Exam.fromMap(examData);
       AppRouter.pushNamed(
         context,
-        AppRouter.examTakingRoute,
-        arguments: {
-          'examId': courseId,
-          'examTitle': courseTitle,
-        },
+        AppRouter.proctoredExamRoute,
+        arguments: {'exam': examObj},
       );
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(

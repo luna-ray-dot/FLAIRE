@@ -19,6 +19,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import '../navigation/app_router.dart';
 import '../utils/logger.dart';
+import '../models/exam.dart';
 
 /// Deep link types
 enum DeepLinkType {
@@ -286,15 +287,31 @@ class DeepLinkHandler {
     final examId = params['examId'] as String?;
 
     if (examId != null) {
+      // ALL exams are proctored - create Exam object and route to proctored screen
+      final examData = {
+        'id': examId,
+        'userId': '',
+        'title': params['examTitle'] ?? 'Exam',
+        'subject': params['subject'] ?? '',
+        'totalPoints': 100,
+        'timeLimit': 60,
+        'questions': <Map<String, dynamic>>[],
+        'topics': <String>[],
+        'difficultyDistribution': <String, int>{},
+        'instructions': '',
+        'passingScore': 70,
+        'status': 'active',
+        'createdAt': DateTime.now().toIso8601String(),
+        'updatedAt': DateTime.now().toIso8601String(),
+        'proctored': true,
+      };
+      final examObj = Exam.fromMap(examData);
       await AppRouter.pushNamed(
         context,
-        AppRouter.examTakingRoute,
-        arguments: {
-          'examId': examId,
-          'examTitle': params['examTitle'] ?? 'Exam',
-        },
+        AppRouter.proctoredExamRoute,
+        arguments: {'exam': examObj},
       );
-      Logger.info('Navigated to exam: $examId');
+      Logger.info('Navigated to proctored exam: $examId');
     } else {
       await AppRouter.pushNamed(context, AppRouter.examsRoute);
     }

@@ -39,7 +39,7 @@ class Exam {
     this.courseId,
     this.examType,
     this.chaptersIncluded,
-    this.proctored = false,
+    this.proctored = true, // ALL exams are proctored by default
   });
 
   /// Create from Firestore document
@@ -84,7 +84,7 @@ class Exam {
       chaptersIncluded: data['chaptersIncluded'] != null
           ? List<int>.from(data['chaptersIncluded'])
           : null,
-      proctored: data['proctored'] ?? false,
+      proctored: data['proctored'] ?? true, // ALL exams proctored by default
     );
   }
   factory Exam.fromMap(Map<String, dynamic> data) {
@@ -139,7 +139,7 @@ class Exam {
       chaptersIncluded: data['chaptersIncluded'] != null
           ? List<int>.from(data['chaptersIncluded'])
           : null,
-      proctored: data['proctored'] ?? false,
+      proctored: data['proctored'] ?? true, // ALL exams proctored by default
     );
   }
   final String id;

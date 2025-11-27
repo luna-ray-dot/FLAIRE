@@ -12,6 +12,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../utils/logger.dart';
 import '../../services/grading_service.dart' as grading;
+import '../../navigation/app_router.dart';
 
 class ProctoredExamScreen extends StatefulWidget {
   const ProctoredExamScreen({
@@ -367,8 +368,25 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
   }
 
   void _showExamResults() {
-    // This would show exam results
-    // Implementation depends on your results screen
+    // Navigate to exam results screen with proctoring report
+    AppRouter.pushReplacementNamed(
+      context,
+      AppRouter.examResultsRoute,
+      arguments: {
+        'examId': widget.exam.id,
+        'examTitle': widget.exam.title,
+        'proctoringReport': {
+          'totalViolations': _suspiciousActivities.length,
+          'noFaceDetections': _noFaceDetectedCount,
+          'multipleFaceDetections': _multipleFacesCount,
+          'lookingAwayDetections': _lookingAwayCount,
+          'appLeaveCount': _appLeaveCount,
+          'totalSecondsAway': _totalSecondsAwayFromApp,
+          'suspiciousActivities': _suspiciousActivities,
+        },
+        'showProctoringReport': true,
+      },
+    );
   }
 
   /// Show warning when user returns after leaving app

@@ -34,7 +34,8 @@ class UpcomingExamsList extends StatelessWidget {
     final duration = exam['duration'] as int? ?? 60;
     final questionCount = exam['questionCount'] as int? ?? 0;
     final difficulty = exam['difficulty'] as String? ?? 'medium';
-    final isProctored = exam['proctored'] == true;
+    // ALL exams are proctored - always show proctored indicator
+    const isProctored = true;
 
     return InkWell(
       onTap: () => onExamTap(exam),
@@ -52,16 +53,13 @@ class UpcomingExamsList extends StatelessWidget {
                   width: 48,
                   height: 48,
                   decoration: BoxDecoration(
-                    color: isProctored
-                        ? AppTheme.warningColor.withValues(alpha: 0.1)
-                        : AppTheme.primaryColor.withValues(alpha: 0.1),
+                    // ALL exams are proctored - use warning color
+                    color: AppTheme.warningColor.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(AppTheme.radiusM),
                   ),
-                  child: Icon(
-                    isProctored ? Icons.videocam : Icons.quiz,
-                    color: isProctored
-                        ? AppTheme.warningColor
-                        : AppTheme.primaryColor,
+                  child: const Icon(
+                    Icons.videocam, // Camera icon for proctored
+                    color: AppTheme.warningColor,
                     size: 24,
                   ),
                 ),
@@ -80,6 +78,7 @@ class UpcomingExamsList extends StatelessWidget {
                               overflow: TextOverflow.ellipsis,
                             ),
                           ),
+                          // ALL exams are proctored - always show badge
                           if (isProctored) ...[
                             const SizedBox(width: AppTheme.spacingS),
                             Container(
@@ -100,7 +99,7 @@ class UpcomingExamsList extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
+                                  const Icon(
                                     Icons.shield,
                                     size: 12,
                                     color: AppTheme.warningColor,

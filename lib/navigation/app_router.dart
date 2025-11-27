@@ -581,6 +581,9 @@ class AppRouter {
         return MaterialPageRoute(
           builder: (_) => ExamResultsScreen(
             examId: args?['examId'] ?? '',
+            proctoringReport:
+                args?['proctoringReport'] as Map<String, dynamic>?,
+            showProctoringReport: args?['showProctoringReport'] ?? false,
           ),
           settings: settings,
         );
