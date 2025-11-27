@@ -186,7 +186,17 @@ lib/
 | Gamification Provider | `lib/providers/gamification_provider.dart` |
 | Gamification Model | `lib/models/gamification.dart` |
 
-### 🛒 MARKETPLACE SYSTEM
+### � TIMETABLE SYSTEM
+| Feature | Primary Files |
+|---------|--------------|
+| Timetable Screen | `lib/screens/timetable/timetable_screen.dart` |
+| AI Generation | `lib/screens/timetable/ai_timetable_generation_screen.dart` |
+| Calendar Integration | `lib/screens/timetable/calendar_integration_screen.dart` |
+| Timetable Provider | `lib/providers/timetable_provider.dart` |
+| AI Timetable Service | `lib/services/ai_timetable_service.dart` |
+| Integration Service | `lib/services/integration_service.dart` |
+
+### �🛒 MARKETPLACE SYSTEM
 | Feature | Primary Files |
 |---------|--------------|
 | Marketplace Home | `lib/screens/marketplace/marketplace_home_screen.dart` |
@@ -548,6 +558,389 @@ easy:  easeFactor + 0.15 (max 2.5)
 // Interval calculation
 interval = previous_interval × easeFactor
 ```
+
+---
+
+# 📅 PHASE 2.6: TIMETABLE SYSTEM DEEP DIVE
+
+## Timetable Overview
+
+**Primary File**: `lib/screens/timetable/timetable_screen.dart` (700+ lines)
+
+The Timetable system is a comprehensive scheduling solution that combines:
+- **Manual event creation** for classes, exams, breaks
+- **AI-powered timetable generation** using Claude Sonnet 4.5
+- **Adaptive scheduling** that learns from user behavior
+- **Week and List views** for different perspectives
+
+---
+
+## Timetable Screen Structure
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                      TIMETABLE SCREEN                           │
+├─────────────────────────────────────────────────────────────────┤
+│  AppBar: "Timetable"                                            │
+│  Actions: [🤖 AI Generate] [➕ Add Event]                        │
+│  Tabs: [Week View] [List View]                                  │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  WEEK VIEW TAB:                                                 │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │  < Week 1 >                                             │   │
+│  ├─────────────────────────────────────────────────────────┤   │
+│  │      Mon   Tue   Wed   Thu   Fri   Sat   Sun           │   │
+│  │ 8:00  ░░░   ░░░   ░░░   ░░░   ░░░   ░░░   ░░░         │   │
+│  │ 9:00  📚   ░░░   📚   ░░░   📚   ░░░   ░░░            │   │
+│  │10:00  ░░░   📝   ░░░   📝   ░░░   ░░░   ░░░           │   │
+│  │11:00  ░░░   ░░░   ░░░   ░░░   📝   ░░░   ░░░          │   │
+│  │12:00  ☕   ☕   ☕   ☕   ☕   ░░░   ░░░               │   │
+│  │ ...                                                     │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+│  LIST VIEW TAB:                                                 │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │  🟣 Physics Study Session                               │   │
+│  │     No description                                      │   │
+│  │     🕐 09:00 - 10:30  📍 Library                        │   │
+│  │     [STUDY]                                             │   │
+│  ├─────────────────────────────────────────────────────────┤   │
+│  │  🔴 Math Exam                                           │   │
+│  │     Final examination                                   │   │
+│  │     🕐 14:00 - 16:00  📍 Hall A                         │   │
+│  │     [EXAM]                                              │   │
+│  ├─────────────────────────────────────────────────────────┤   │
+│  │  🟢 Lunch Break                                         │   │
+│  │     Rest and recharge                                   │   │
+│  │     🕐 12:00 - 13:00  📍 Cafeteria                      │   │
+│  │     [BREAK]                                             │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Event Types & Color Coding
+
+| Type | Color | Icon | Usage |
+|------|-------|------|-------|
+| **study** | Primary (Purple) | 📚 | Study sessions, flashcard review |
+| **exam** | Error (Red) | 📝 | Tests, quizzes, exams |
+| **break** | Success (Green) | ☕ | Rest periods, lunch |
+| **meeting** | Warning (Orange) | 👥 | Study groups, tutoring |
+| **assignment** | Secondary | 📋 | Homework due dates |
+| **other** | Grey | 📌 | Miscellaneous events |
+
+---
+
+## Event Data Structure
+
+```dart
+// Event map structure
+{
+  'id': 'event_123456789',
+  'title': 'Physics Study Session',
+  'description': 'Review electromagnetic waves',
+  'type': 'study',                    // study|exam|break|meeting|assignment|other
+  'startTime': DateTime(2024, 11, 27, 9, 0),
+  'endTime': DateTime(2024, 11, 27, 10, 30),
+  'location': 'Library',
+  'day': 'Mon',                       // For week view mapping
+  'hour': 9,                          // Hour slot (8-19)
+  'isRecurring': true,
+  'recurrenceType': 'weekly',         // none|daily|weekly|monthly
+  'createdAt': DateTime.now(),
+  'updatedAt': DateTime.now(),
+  
+  // AI Adaptation fields
+  'wasAdapted': false,                // AI modified this event
+  'isAdapted': false,
+  'adaptationReason': 'Moved to optimal study time',
+  'adaptedFromHour': 14,              // Original hour
+  'adaptedToHour': 9,                 // New hour
+  'originalStartTime': '...',         // For revert
+  'originalEndTime': '...',
+  'adaptationAccepted': false,
+  'adaptationRejected': false,
+}
+```
+
+---
+
+## AI Timetable Generation
+
+**File**: `lib/screens/timetable/ai_timetable_generation_screen.dart`
+
+### Two Generation Modes:
+
+### 1. Exam-Based Generation
+```
+┌─────────────────────────────────────────────────────────────────┐
+│          FROM EXAMS TAB                                         │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  📋 SELECT EXAMS:                                               │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ ☑️ Physics Final - Dec 15                               │   │
+│  │ ☑️ Math Midterm - Dec 10                                │   │
+│  │ ☑️ Biology Quiz - Dec 5                                 │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+│  ⏰ DAILY STUDY HOURS:                                          │
+│  ════════════════════●═══════════ 4 hours                      │
+│  (1 hour)                                (12 hours)            │
+│                                                                 │
+│  📅 START DATE:                                                 │
+│  November 27, 2024                      [Change Date]          │
+│                                                                 │
+│           [🤖 Generate AI Timetable]                           │
+│                                                                 │
+│  ℹ️ How it works:                                              │
+│  1. Claude analyzes your exam schedule                         │
+│  2. Fetches your uploaded study materials                      │
+│  3. Generates personalized daily lesson plans                  │
+│  4. Creates complete study timetable                           │
+│  5. Adapts to your available study time                        │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+### 2. Document-Based Generation
+```
+┌─────────────────────────────────────────────────────────────────┐
+│          FROM DOCUMENTS TAB                                     │
+├─────────────────────────────────────────────────────────────────┤
+│                                                                 │
+│  📄 SELECT DOCUMENTS:                                           │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ ☑️ Physics_Textbook.pdf - 12 chapters                   │   │
+│  │ ☑️ Math_Notes.pdf - 8 chapters                          │   │
+│  │ ☐ Biology_Lab_Manual.pdf - 5 chapters                   │   │
+│  └─────────────────────────────────────────────────────────┘   │
+│                                                                 │
+│  ⏰ WEEKLY STUDY HOURS:                                         │
+│  ════════════●═══════════════════ 15 hours/week                │
+│  (5 hours)                              (40 hours)             │
+│                                                                 │
+│  📅 STUDY DURATION:                                             │
+│  ═════════●══════════════════════ 4 weeks                      │
+│  (1 week)                               (12 weeks)             │
+│                                                                 │
+│           [🤖 Generate Study Plan]                             │
+│                                                                 │
+│  💡 What you get:                                              │
+│  • AI-extracted chapter/topic structure                        │
+│  • Weekly lessons with learning goals                          │
+│  • Detailed content for each lesson                            │
+│  • Key points and practical examples                           │
+│  • Educational images (AI-generated)                           │
+│  • Assessment questions (MC, fill-in, short answer)            │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## AI Generation Flow
+
+```
+User selects exams/documents
+              │
+              ▼
+┌──────────────────────────┐
+│ AITimetableService       │
+│ .generateTimetableFrom   │
+│  Exams() / Documents()   │
+└──────────────────────────┘
+              │
+              ▼
+┌──────────────────────────┐
+│ Claude Sonnet 4.5        │
+│ Analyzes:                │
+│ - Exam dates & subjects  │
+│ - Document structure     │
+│ - Available hours/day    │
+│ - Learning objectives    │
+└──────────────────────────┘
+              │
+              ▼
+┌──────────────────────────┐
+│ Generates:               │
+│ - Daily lesson plans     │
+│ - Topics per day         │
+│ - Time allocations       │
+│ - Learning objectives    │
+│ - Practice questions     │
+└──────────────────────────┘
+              │
+              ▼
+┌──────────────────────────┐
+│ Save to Firestore        │
+│ timetable_events/{userId}│
+└──────────────────────────┘
+              │
+              ▼
+┌──────────────────────────┐
+│ Optional: Create         │
+│ flashcard deck from      │
+│ lessons for Marketplace  │
+└──────────────────────────┘
+```
+
+---
+
+## Adaptive Scheduling System
+
+The timetable learns from your behavior and optimizes automatically!
+
+### How Adaptation Works:
+
+```
+1. TRACK COMPLETIONS
+   ┌─────────────────────────────────────┐
+   │ User completes scheduled events     │
+   │ System records:                     │
+   │ - Was on time? (±15 min tolerance)  │
+   │ - Actual duration vs planned        │
+   │ - Performance score (if applicable) │
+   │ - Day of week & hour of day         │
+   └─────────────────────────────────────┘
+              │
+              ▼ (After 10+ completions)
+              
+2. ANALYZE PATTERNS
+   ┌─────────────────────────────────────┐
+   │ _analyzeCompletionPatterns()        │
+   │                                     │
+   │ Calculates:                         │
+   │ • Hourly success rate per time slot │
+   │ • Daily success rate per weekday    │
+   │ • Subject performance averages      │
+   │ • Problematic slots (<60% success)  │
+   │ • Optimal slots (≥80% success)      │
+   └─────────────────────────────────────┘
+              │
+              ▼
+              
+3. ADAPT SCHEDULE
+   ┌─────────────────────────────────────┐
+   │ Move events from problematic        │
+   │ time slots to optimal ones          │
+   │                                     │
+   │ Example:                            │
+   │ User often misses 2PM sessions      │
+   │ but completes 9AM sessions          │
+   │ → Move 2PM → 9AM automatically      │
+   └─────────────────────────────────────┘
+              │
+              ▼
+              
+4. USER CONFIRMATION
+   ┌─────────────────────────────────────┐
+   │ Show "AI adjusted this session"     │
+   │                                     │
+   │ [✓ Keep]  [✗ Revert]               │
+   │                                     │
+   │ User choice feeds back into AI      │
+   │ learning for future adaptations     │
+   └─────────────────────────────────────┘
+```
+
+### Adaptation UI in Event Cards:
+
+```
+┌─────────────────────────────────────────────────────────────────┐
+│  🟣 Physics Study Session              [STUDY] [🔄 Adapted]     │
+│     Review electromagnetic waves                                │
+│     🕐 09:00 - 10:30  📍 Library                                │
+│  ┌─────────────────────────────────────────────────────────┐   │
+│  │ ℹ️ AI adjusted this session based on your study patterns │   │
+│  │                                                         │   │
+│  │              [✓ Keep]    [✗ Revert]                    │   │
+│  └─────────────────────────────────────────────────────────┘   │
+└─────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## Add Event Dialog
+
+```dart
+// Event fields
+- Title (required)
+- Description (optional)
+- Event Type: [study|exam|break|meeting|assignment|other]
+- Date: Date picker
+- Start Time: Time picker
+- End Time: Time picker (auto-adjusts if before start)
+- Location (optional)
+- Recurring: [checkbox]
+  └─ Recurrence: [none|daily|weekly|monthly]
+```
+
+---
+
+## Firebase Structure
+
+```
+Firestore
+├── timetable_events/
+│   └── {userId}/
+│       └── events/
+│           └── {eventId}: {
+│               title, description, type, startTime, endTime,
+│               location, isRecurring, recurrenceType,
+│               wasAdapted, adaptationReason, ...
+│           }
+│
+├── timetable_completions/
+│   └── {userId}/
+│       └── completions/
+│           └── {completionId}: {
+│               eventId, scheduledTime, completedAt,
+│               wasOnTime, actualDuration, subject,
+│               performanceScore, dayOfWeek, hourOfDay
+│           }
+│
+└── timetable_adaptations/
+    └── {userId}: {
+        lastAdaptation, patterns, totalCompletions
+    }
+    └── history/
+        └── {historyId}: {
+            eventId, action (accepted|rejected),
+            adaptedFromHour, adaptedToHour, timestamp
+        }
+```
+
+---
+
+## Integration Points
+
+| Feature | Integration |
+|---------|-------------|
+| **Exams** | Pulls upcoming exams for AI scheduling |
+| **Documents** | Uses document structure for lesson planning |
+| **Study Sessions** | Creates study events from AI tutor |
+| **Flashcards** | Can generate flashcard decks from lessons |
+| **Marketplace** | Option to publish AI timetables as study decks |
+| **Notifications** | Reminders for upcoming events |
+| **Analytics** | Tracks study time and completion patterns |
+
+---
+
+## Key Methods
+
+| Method | Purpose |
+|--------|---------|
+| `loadTimetable()` | Fetch events from Firestore |
+| `addEvent(event)` | Add new event |
+| `updateEvent(event)` | Update existing event |
+| `getEventsForDayAndHour(day, hour)` | Week view cell data |
+| `trackEventCompletion(...)` | Record completion for adaptation |
+| `_adaptSchedule(userId)` | Run adaptation algorithm |
+| `_analyzeCompletionPatterns(...)` | Calculate success rates |
+| `acceptAdaptation(...)` | User confirms AI suggestion |
+| `rejectAdaptation(...)` | User reverts to original |
 
 ---
 
