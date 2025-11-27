@@ -184,11 +184,20 @@ class FlashcardSession {
   }
 }
 
-/// Individual flashcard model
+/// Individual flashcard model - CONCEPT-TEST FORMAT (Learn-Then-Test)
+///
+/// PRIMARY FORMAT: Concept-Test Flashcard
+/// - FRONT: Study material (conceptNotes) - User reads and learns
+/// - BACK: Question with multiple choice options - User answers, system grades
+///
+/// The old question/answer format is maintained for backward compatibility
+/// but conceptNotes, options, and correctAnswerIndex are the primary fields.
 class Flashcard {
   Flashcard({
     required this.id,
+    // DEPRECATED: Use conceptNotes for study material
     required this.question,
+    // DEPRECATED: Use options[correctAnswerIndex] for answer
     required this.answer,
     required this.type,
     required this.difficulty,
@@ -206,15 +215,21 @@ class Flashcard {
     this.diagramMimeType,
     this.diagramPrompt,
     this.diagramGenerated,
+    // CONCEPT-TEST FIELDS (Primary)
+    this.concept,
+    this.conceptNotes,
+    this.example,
+    this.options,
+    this.correctAnswerIndex,
   });
 
   /// Create from map
   factory Flashcard.fromMap(Map<String, dynamic> map) {
     return Flashcard(
       id: map['id'] ?? '',
-      question: map['question'] ?? '',
+      question: map['question'] ?? map['conceptNotes'] ?? '',
       answer: map['answer'] ?? '',
-      type: map['type'] ?? 'definition',
+      type: map['type'] ?? 'concept_test',
       difficulty: map['difficulty'] ?? 'medium',
       isReview: map['isReview'] ?? false,
       originalCardId: map['originalCardId'],
@@ -231,12 +246,22 @@ class Flashcard {
       diagramMimeType: map['diagramMimeType'],
       diagramPrompt: map['diagramPrompt'],
       diagramGenerated: map['diagramGenerated'],
+      // CONCEPT-TEST FIELDS
+      concept: map['concept'],
+      conceptNotes: map['conceptNotes'],
+      example: map['example'],
+      options:
+          map['options'] != null ? List<String>.from(map['options']) : null,
+      correctAnswerIndex: map['correctAnswerIndex'] ?? map['correctAnswer'],
     );
   }
   final String id;
+  // DEPRECATED: Use conceptNotes instead
   final String question;
+  // DEPRECATED: Use options[correctAnswerIndex] instead
   final String answer;
-  final String type; // 'definition', 'concept', 'example', 'problem', 'review'
+  final String
+      type; // 'concept_test' (default), 'definition', 'concept', 'example', 'problem', 'review'
   final String difficulty; // 'easy', 'medium', 'hard'
   final bool isReview;
   final String? originalCardId;
@@ -252,6 +277,55 @@ class Flashcard {
   final String? diagramMimeType; // e.g., 'image/png'
   final String? diagramPrompt; // Original prompt used to generate diagram
   final bool? diagramGenerated; // Whether diagram was successfully generated
+  // CONCEPT-TEST FIELDS (Primary)
+  final String? concept; // Concept title/name
+  final String? conceptNotes; // Study material (shown on front)
+  final String? example; // Practical example
+  final List<String>? options; // Multiple choice options (4 options)
+  final int? correctAnswerIndex; // Index of correct option (0-3)
+
+  // ============================================================================
+  // HELPER GETTERS FOR UNIFIED ACCESS
+  // ============================================================================
+
+  /// Get the display content for the FRONT of the card (study material)
+  /// Alias: displayContent
+  String get displayFront =>
+      conceptNotes?.isNotEmpty == true ? conceptNotes! : question;
+
+  /// Alias for displayFront - used in widgets for LEARNING PHASE
+  String get displayContent => displayFront;
+
+  /// Get the display content for the BACK of the card (question/test)
+  String get displayQuestion =>
+      question.isNotEmpty ? question : (concept ?? '');
+
+  /// Alias for displayQuestion - used in widgets for TESTING PHASE
+  String get testContent => displayQuestion;
+
+  /// Get the title/header for the card
+  String get displayTitle => concept?.isNotEmpty == true ? concept! : '';
+
+  /// Check if this is a concept-test flashcard
+  bool get isConceptTest =>
+      type == 'concept_test' && conceptNotes != null && options != null;
+
+  /// Get all options for multiple choice
+  List<String> get displayOptions =>
+      options ?? [answer, 'Option B', 'Option C', 'Option D'];
+
+  /// Get the correct answer text
+  String get correctAnswerText {
+    if (options != null &&
+        correctAnswerIndex != null &&
+        correctAnswerIndex! < options!.length) {
+      return options![correctAnswerIndex!];
+    }
+    return answer;
+  }
+
+  /// Check if selected answer is correct
+  bool checkAnswer(int selectedIndex) => selectedIndex == correctAnswerIndex;
 
   /// Convert to map
   Map<String, dynamic> toMap() {
@@ -275,6 +349,12 @@ class Flashcard {
       'diagramMimeType': diagramMimeType,
       'diagramPrompt': diagramPrompt,
       'diagramGenerated': diagramGenerated,
+      // CONCEPT-TEST FIELDS
+      'concept': concept,
+      'conceptNotes': conceptNotes,
+      'example': example,
+      'options': options,
+      'correctAnswerIndex': correctAnswerIndex,
     };
   }
 
@@ -299,6 +379,12 @@ class Flashcard {
     String? diagramMimeType,
     String? diagramPrompt,
     bool? diagramGenerated,
+    // CONCEPT-TEST FIELDS
+    String? concept,
+    String? conceptNotes,
+    String? example,
+    List<String>? options,
+    int? correctAnswerIndex,
   }) {
     return Flashcard(
       id: id ?? this.id,
@@ -320,6 +406,12 @@ class Flashcard {
       diagramMimeType: diagramMimeType ?? this.diagramMimeType,
       diagramPrompt: diagramPrompt ?? this.diagramPrompt,
       diagramGenerated: diagramGenerated ?? this.diagramGenerated,
+      // CONCEPT-TEST FIELDS
+      concept: concept ?? this.concept,
+      conceptNotes: conceptNotes ?? this.conceptNotes,
+      example: example ?? this.example,
+      options: options ?? this.options,
+      correctAnswerIndex: correctAnswerIndex ?? this.correctAnswerIndex,
     );
   }
 

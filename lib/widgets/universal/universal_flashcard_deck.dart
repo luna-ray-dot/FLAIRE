@@ -347,6 +347,18 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
     final hint = question['hint'] ?? question['clue'];
     final difficulty = question['difficulty'] ?? 'medium';
 
+    // Concept-test fields (LEARN-THEN-TEST model)
+    final concept = question['concept'] ?? question['title'];
+    final conceptNotes =
+        question['conceptNotes'] ?? question['front'] ?? question['notes'];
+    final example = question['example'] ?? question['practicalExample'];
+    final correctAnswerIndex = question['correctAnswerIndex'];
+
+    // Determine if this is a concept-test flashcard
+    final isConceptTest = question['isConceptTest'] == true ||
+        question['type'] == 'concept_test' ||
+        conceptNotes != null;
+
     // Ensure options is a list of strings
     List<String> optionStrings = [];
     if (options is List) {
@@ -386,6 +398,12 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
       'timesReused': question['timesReused'],
       'isVariation': question['isVariation'],
       'variationNumber': question['variationNumber'],
+      // Concept-test fields (LEARN-THEN-TEST model)
+      'isConceptTest': isConceptTest,
+      'concept': concept?.toString(),
+      'conceptNotes': conceptNotes?.toString(),
+      'example': example?.toString(),
+      'correctAnswerIndex': correctAnswerIndex,
     };
   }
 
@@ -439,6 +457,14 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
                 timesReused: currentQuestionData['timesReused'] as int?,
                 isVariation: currentQuestionData['isVariation'] as bool?,
                 variationNumber: currentQuestionData['variationNumber'] as int?,
+                // Concept-test fields (LEARN-THEN-TEST model)
+                isConceptTest:
+                    currentQuestionData['isConceptTest'] as bool? ?? false,
+                concept: currentQuestionData['concept'] as String?,
+                conceptNotes: currentQuestionData['conceptNotes'] as String?,
+                example: currentQuestionData['example'] as String?,
+                correctAnswerIndex:
+                    currentQuestionData['correctAnswerIndex'] as int?,
               ),
             ),
           ),

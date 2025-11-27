@@ -6,6 +6,14 @@ import 'package:flutter_highlight/flutter_highlight.dart';
 import 'package:flutter_highlight/themes/vs2015.dart'; // VS Code dark theme
 import '../study/lesson_progress_widgets.dart';
 
+/// Universal Question Flashcard - CONCEPT-TEST FORMAT (Learn-Then-Test)
+///
+/// PRIMARY FORMAT: Concept-Test Flashcard
+/// - FRONT: Study material (conceptNotes) - User reads and learns
+/// - BACK: Question with multiple choice options - User answers
+///
+/// The widget supports both traditional question/answer format
+/// and the new concept-test format based on the isConceptTest flag.
 class UniversalQuestionFlashcard extends StatefulWidget {
   const UniversalQuestionFlashcard({
     super.key,
@@ -48,6 +56,12 @@ class UniversalQuestionFlashcard extends StatefulWidget {
     this.timesReused,
     this.isVariation,
     this.variationNumber,
+    // CONCEPT-TEST FIELDS (Primary)
+    this.isConceptTest = true, // Default to concept-test format
+    this.concept,
+    this.conceptNotes,
+    this.example,
+    this.correctAnswerIndex,
   });
   final String question;
   final List<String> options;
@@ -95,6 +109,13 @@ class UniversalQuestionFlashcard extends StatefulWidget {
   final int? timesReused;
   final bool? isVariation;
   final int? variationNumber;
+
+  // CONCEPT-TEST FIELDS (Primary) - Learn-Then-Test format
+  final bool isConceptTest; // Whether to use concept-test format
+  final String? concept; // Concept title (shown on front header)
+  final String? conceptNotes; // Study material (shown on front body)
+  final String? example; // Practical example
+  final int? correctAnswerIndex; // Index of correct option (0-3)
 
   @override
   State<UniversalQuestionFlashcard> createState() =>
@@ -372,6 +393,13 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   }
 
   Widget _buildQuestionContent() {
+    // For concept-test format, show LEARNING content on front
+    if (widget.isConceptTest &&
+        widget.conceptNotes != null &&
+        widget.conceptNotes!.isNotEmpty) {
+      return _buildConceptTestFront();
+    }
+    // Default: show question on front (traditional format)
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
@@ -387,6 +415,204 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           const SizedBox(height: 20),
           if (widget.hint != null && widget.hint!.isNotEmpty)
             _buildHintButton(),
+        ],
+      ),
+    );
+  }
+
+  /// Build FRONT for concept-test format (LEARNING PHASE)
+  /// Shows: Concept title, study material (conceptNotes), example
+  Widget _buildConceptTestFront() {
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header - LEARNING PHASE indicator
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.blue.shade700,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.school, color: Colors.white, size: 18),
+                    SizedBox(width: 8),
+                    Text(
+                      'LEARNING PHASE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  '${widget.questionNumber}/${widget.totalQuestions}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 14,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          // Concept Title
+          if (widget.concept != null && widget.concept!.isNotEmpty)
+            Row(
+              children: [
+                Icon(Icons.lightbulb_outline,
+                    color: Colors.orange.shade300, size: 28),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    widget.concept!,
+                    style: const TextStyle(
+                      fontSize: 22,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          if (widget.concept != null && widget.concept!.isNotEmpty)
+            const Divider(color: Colors.white30, thickness: 1, height: 24),
+
+          // Study Material (conceptNotes)
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Show diagram if available
+                  if (widget.diagramData != null &&
+                      widget.diagramData!.isNotEmpty) ...[
+                    _buildDiagramDisplay(),
+                    const SizedBox(height: 16),
+                  ],
+                  // Concept Notes
+                  Text(
+                    widget.conceptNotes!,
+                    style: const TextStyle(
+                      fontSize: 16,
+                      height: 1.6,
+                      color: Colors.white,
+                    ),
+                  ),
+                  // Example (if available)
+                  if (widget.example != null && widget.example!.isNotEmpty) ...[
+                    const SizedBox(height: 20),
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: Colors.green.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: Colors.green.withValues(alpha: 0.5)),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.article,
+                                  color: Colors.greenAccent, size: 18),
+                              SizedBox(width: 8),
+                              Text(
+                                'EXAMPLE',
+                                style: TextStyle(
+                                  color: Colors.greenAccent,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 12,
+                                  letterSpacing: 1.2,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            widget.example!,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              height: 1.5,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          // Instructions + Flip button
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: const Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.white70, size: 20),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Read and understand the concept, then flip to test your knowledge.',
+                    style: TextStyle(fontSize: 13, color: Colors.white70),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 12),
+
+          // Flip to Test button
+          if (widget.allowFlip)
+            Center(
+              child: ElevatedButton.icon(
+                onPressed: widget.onFlip,
+                icon: const Icon(Icons.flip, size: 20),
+                label: const Text(
+                  'Ready to Test? Flip Card',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                ),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: Colors.green.shade600,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 32, vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(25),
+                  ),
+                  elevation: 4,
+                ),
+              ),
+            ),
         ],
       ),
     );
@@ -674,6 +900,13 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
   }
 
   Widget _buildAnswerContent() {
+    // For concept-test format, show TESTING content on back
+    if (widget.isConceptTest &&
+        widget.conceptNotes != null &&
+        widget.conceptNotes!.isNotEmpty) {
+      return _buildConceptTestBack();
+    }
+    // Default: show explanation on back (traditional format)
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
@@ -713,6 +946,259 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
           const SizedBox(height: 20),
           if (widget.correctAnswer != null) _buildCorrectAnswerHighlight(),
         ],
+      ),
+    );
+  }
+
+  /// Build BACK for concept-test format (TESTING PHASE)
+  /// Shows: Question text, multiple choice options, submit button
+  Widget _buildConceptTestBack() {
+    return Padding(
+      padding: const EdgeInsets.all(24.0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header - TESTING PHASE indicator
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                decoration: BoxDecoration(
+                  color: Colors.green.shade700,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.quiz, color: Colors.white, size: 18),
+                    SizedBox(width: 8),
+                    Text(
+                      'TESTING PHASE',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Text(
+                  widget.difficulty.toUpperCase(),
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 12,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 20),
+
+          // Question text
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Row(
+                  children: [
+                    Icon(Icons.help_outline, color: Colors.amber, size: 20),
+                    SizedBox(width: 8),
+                    Text(
+                      'QUESTION',
+                      style: TextStyle(
+                        color: Colors.amber,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                        letterSpacing: 1.2,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  widget.question,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.w500,
+                    height: 1.4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // Multiple choice options
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                children: [
+                  for (int i = 0; i < widget.options.length; i++)
+                    _buildConceptTestOption(i, widget.options[i]),
+                ],
+              ),
+            ),
+          ),
+
+          // Show explanation after answering
+          if (widget.isAnswered &&
+              widget.explanation != null &&
+              widget.explanation!.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.blue.withValues(alpha: 0.5)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.lightbulb, color: Colors.blue, size: 18),
+                      SizedBox(width: 8),
+                      Text(
+                        'EXPLANATION',
+                        style: TextStyle(
+                          color: Colors.blue,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    widget.explanation!,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      color: Colors.white,
+                      height: 1.4,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// Build individual option for concept-test format
+  Widget _buildConceptTestOption(int index, String option) {
+    final isSelected = widget.selectedAnswer == option;
+    final isCorrect =
+        widget.correctAnswerIndex == index || widget.correctAnswer == option;
+    final showResult = widget.isAnswered && widget.showCorrectAnswer;
+
+    Color backgroundColor;
+    Color borderColor;
+    IconData? trailingIcon;
+
+    if (showResult) {
+      if (isCorrect) {
+        backgroundColor = Colors.green.withValues(alpha: 0.3);
+        borderColor = Colors.green;
+        trailingIcon = Icons.check_circle;
+      } else if (isSelected) {
+        backgroundColor = Colors.red.withValues(alpha: 0.3);
+        borderColor = Colors.red;
+        trailingIcon = Icons.cancel;
+      } else {
+        backgroundColor = Colors.white.withValues(alpha: 0.05);
+        borderColor = Colors.white.withValues(alpha: 0.2);
+      }
+    } else {
+      backgroundColor = isSelected
+          ? Colors.white.withValues(alpha: 0.2)
+          : Colors.white.withValues(alpha: 0.05);
+      borderColor =
+          isSelected ? Colors.white : Colors.white.withValues(alpha: 0.2);
+    }
+
+    final optionLetter = String.fromCharCode(65 + index); // A, B, C, D
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap:
+              widget.isAnswered ? null : () => widget.onAnswerSelected(option),
+          borderRadius: BorderRadius.circular(12),
+          child: Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: backgroundColor,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: borderColor, width: 2),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: isSelected
+                        ? Colors.white.withValues(alpha: 0.3)
+                        : Colors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Center(
+                    child: Text(
+                      optionLetter,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    option,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      height: 1.3,
+                    ),
+                  ),
+                ),
+                if (trailingIcon != null)
+                  Icon(
+                    trailingIcon,
+                    color: isCorrect ? Colors.green : Colors.red,
+                    size: 24,
+                  ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

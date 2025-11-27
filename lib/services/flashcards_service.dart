@@ -3,13 +3,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
 import '../core/services/service_registry.dart';
 
-/// Flashcard data model
+/// Flashcard data model - Concept Test Format (LEARN-THEN-TEST)
 class Flashcard {
   final String id;
   final String deckId;
-  final String front;
-  final String back;
+  final String front; // Legacy: will be mapped to conceptNotes
+  final String back; // Legacy: will be mapped to question
   final Map<String, dynamic>? metadata;
+
+  // Concept-Test Format Fields (LEARN-THEN-TEST model)
+  final String? concept; // Concept title/name
+  final String? conceptNotes; // Study material (displayed on FRONT)
+  final String? example; // Practical application example
+  final String? question; // Question text (displayed on BACK)
+  final List<String>? options; // MCQ options (A, B, C, D)
+  final int? correctAnswerIndex; // Index of correct option (0-3)
+  final String? explanation; // Why the answer is correct
+  final String type; // 'concept_test' (default) or 'basic'
 
   // SM-2 Algorithm properties
   double easeFactor;
@@ -24,12 +34,42 @@ class Flashcard {
     required this.front,
     required this.back,
     this.metadata,
+    // Concept-test fields
+    this.concept,
+    this.conceptNotes,
+    this.example,
+    this.question,
+    this.options,
+    this.correctAnswerIndex,
+    this.explanation,
+    this.type = 'concept_test',
+    // SM-2 fields
     this.easeFactor = 2.5,
     this.repetitions = 0,
     this.interval = 0,
     this.nextReview,
     this.lastReviewed,
   });
+
+  /// Check if this is a concept-test flashcard
+  bool get isConceptTest => type == 'concept_test' || conceptNotes != null;
+
+  /// Get display content for FRONT of card (LEARNING PHASE)
+  String get displayContent => conceptNotes ?? front;
+
+  /// Get test content for BACK of card (TESTING PHASE)
+  String get testContent => question ?? back;
+
+  /// Get correct answer text
+  String? get correctAnswer {
+    if (options != null &&
+        correctAnswerIndex != null &&
+        correctAnswerIndex! >= 0 &&
+        correctAnswerIndex! < options!.length) {
+      return options![correctAnswerIndex!];
+    }
+    return null;
+  }
 
   // Serialization for offline storage
   Map<String, dynamic> toJson() => {
@@ -38,6 +78,16 @@ class Flashcard {
         'front': front,
         'back': back,
         'metadata': metadata,
+        // Concept-test fields
+        'concept': concept,
+        'conceptNotes': conceptNotes,
+        'example': example,
+        'question': question,
+        'options': options,
+        'correctAnswerIndex': correctAnswerIndex,
+        'explanation': explanation,
+        'type': type,
+        // SM-2 fields
         'easeFactor': easeFactor,
         'repetitions': repetitions,
         'interval': interval,
@@ -48,9 +98,21 @@ class Flashcard {
   factory Flashcard.fromJson(Map<String, dynamic> json) => Flashcard(
         id: json['id'] as String,
         deckId: json['deckId'] as String,
-        front: json['front'] as String,
-        back: json['back'] as String,
+        front:
+            json['front'] as String? ?? json['conceptNotes'] as String? ?? '',
+        back: json['back'] as String? ?? json['question'] as String? ?? '',
         metadata: json['metadata'] as Map<String, dynamic>?,
+        // Concept-test fields
+        concept: json['concept'] as String?,
+        conceptNotes:
+            json['conceptNotes'] as String? ?? json['front'] as String?,
+        example: json['example'] as String?,
+        question: json['question'] as String? ?? json['back'] as String?,
+        options: (json['options'] as List<dynamic>?)?.cast<String>(),
+        correctAnswerIndex: json['correctAnswerIndex'] as int?,
+        explanation: json['explanation'] as String?,
+        type: json['type'] as String? ?? 'concept_test',
+        // SM-2 fields
         easeFactor: (json['easeFactor'] as num?)?.toDouble() ?? 2.5,
         repetitions: json['repetitions'] as int? ?? 0,
         interval: json['interval'] as int? ?? 0,
@@ -143,14 +205,22 @@ class FlashcardsService implements Disposable {
     return deckId;
   }
 
-  /// Add a flashcard to a deck
+  /// Add a flashcard to a deck (Concept-Test Format)
   Future<String> addCard({
     required String deckId,
     required String front,
     required String back,
     Map<String, dynamic>? metadata,
+    // Concept-test fields (LEARN-THEN-TEST model)
+    String? concept,
+    String? conceptNotes,
+    String? example,
+    String? question,
+    List<String>? options,
+    int? correctAnswerIndex,
+    String? explanation,
   }) async {
-    debugPrint('FlashcardsService: Adding card to deck: $deckId');
+    debugPrint('FlashcardsService: Adding concept-test card to deck: $deckId');
 
     if (!_decks.containsKey(deckId)) {
       throw Exception('Deck not found: $deckId');
@@ -163,6 +233,15 @@ class FlashcardsService implements Disposable {
       front: front,
       back: back,
       metadata: metadata,
+      // Use provided concept-test fields or derive from front/back
+      concept: concept,
+      conceptNotes: conceptNotes ?? front, // Map front to conceptNotes
+      example: example,
+      question: question ?? back, // Map back to question
+      options: options,
+      correctAnswerIndex: correctAnswerIndex,
+      explanation: explanation,
+      type: 'concept_test',
       nextReview: DateTime.now(), // Available for immediate review
     );
 
@@ -174,6 +253,7 @@ class FlashcardsService implements Disposable {
   }
 
   /// Get next card for review using SM-2 spaced repetition algorithm
+  /// Returns card in Concept-Test Format (LEARN-THEN-TEST)
   Future<Map<String, dynamic>?> getNextCard(String deckId) async {
     debugPrint('FlashcardsService: Getting next card from deck: $deckId');
 
@@ -199,24 +279,40 @@ class FlashcardsService implements Disposable {
       if (sortedCards.isEmpty) return null;
 
       final nextCard = sortedCards.first;
-      return {
-        'id': nextCard.id,
-        'front': nextCard.front,
-        'back': nextCard.back,
-        'metadata': nextCard.metadata,
-        'nextReviewIn': nextCard.nextReview!.difference(now).inMinutes,
-      };
+      return _cardToConceptTestMap(nextCard,
+          nextReviewIn: nextCard.nextReview!.difference(now).inMinutes);
     }
 
-    // Return the first due card
+    // Return the first due card in concept-test format
     final card = dueCards.first;
+    return _cardToConceptTestMap(card);
+  }
+
+  /// Convert a Flashcard to concept-test map format
+  Map<String, dynamic> _cardToConceptTestMap(Flashcard card,
+      {int? nextReviewIn}) {
     return {
       'id': card.id,
+      // Legacy fields (for backward compatibility)
       'front': card.front,
       'back': card.back,
       'metadata': card.metadata,
+      // Concept-Test Format Fields (LEARN-THEN-TEST)
+      'isConceptTest': card.isConceptTest,
+      'type': card.type,
+      'concept': card.concept,
+      'conceptNotes': card.displayContent, // FRONT: Study material
+      'example': card.example,
+      'question': card.testContent, // BACK: Test question
+      'options': card.options,
+      'correctAnswerIndex': card.correctAnswerIndex,
+      'correctAnswer': card.correctAnswer,
+      'explanation': card.explanation,
+      // SM-2 Algorithm fields
       'repetitions': card.repetitions,
       'easeFactor': card.easeFactor,
+      'interval': card.interval,
+      if (nextReviewIn != null) 'nextReviewIn': nextReviewIn,
     };
   }
 

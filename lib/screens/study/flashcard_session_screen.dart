@@ -229,19 +229,27 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                                 .map(
                                   (flashcard) => {
                                     'id': flashcard.id,
-                                    'question': flashcard.question,
-                                    'options': [
-                                      flashcard.answer,
-                                      'Show Answer',
-                                      'Skip',
-                                      'Mark as Known',
-                                    ],
-                                    'correctAnswer': flashcard.answer,
+                                    // CONCEPT-TEST FORMAT: conceptNotes shown on front, question on back
+                                    'question': flashcard.displayQuestion,
+                                    'conceptNotes': flashcard.conceptNotes ??
+                                        flashcard.displayFront,
+                                    'concept': flashcard.concept ??
+                                        flashcard.displayTitle,
+                                    'example': flashcard.example,
+                                    // Multiple choice options
+                                    'options': flashcard.displayOptions,
+                                    'correctAnswerIndex':
+                                        flashcard.correctAnswerIndex ?? 0,
+                                    'correctAnswer':
+                                        flashcard.correctAnswerText,
                                     'explanation': flashcard.explanation,
                                     'hint': (flashcard.hints.isNotEmpty
                                         ? flashcard.hints.first
                                         : null),
                                     'difficulty': flashcard.difficulty,
+                                    // Card type
+                                    'type': flashcard.type,
+                                    'isConceptTest': flashcard.isConceptTest,
                                     // DIAGRAM FIELDS - Imagen 3 generated images
                                     'diagramData': flashcard.diagramData,
                                     'diagramMimeType':

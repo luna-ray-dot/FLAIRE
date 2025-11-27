@@ -18,6 +18,22 @@ int cardRatingToQuality(CardRating rating) {
   }
 }
 
+/// Flashcard Model - CONCEPT-TEST FORMAT (Learn-Then-Test)
+///
+/// PRIMARY FORMAT: Concept-Test Flashcard
+/// - FRONT: Study material (concept + conceptNotes) - User reads and learns
+/// - BACK: Question with multiple choice options - User answers, system grades
+///
+/// The old 'basic' format (front/back) is deprecated but maintained for backward
+/// compatibility. All new flashcards should use the concept-test format.
+///
+/// Key Fields:
+/// - concept: The topic/title being taught
+/// - conceptNotes: Detailed study material (shown on front)
+/// - question: Test question (shown on back)
+/// - options: Multiple choice answers
+/// - correctAnswer: Index of correct option (0-3)
+/// - explanation: Why the answer is correct
 class Flashcard {
   Flashcard({
     required this.id,
@@ -25,8 +41,9 @@ class Flashcard {
     required this.subjectId,
     required this.documentId,
     required this.deckId,
-    required this.front,
-    required this.back,
+    // DEPRECATED: Use concept/conceptNotes instead
+    this.front = '',
+    this.back = '',
     this.hint,
     required this.topic,
     required this.tags,
@@ -42,8 +59,8 @@ class Flashcard {
     required this.correctReviews,
     required this.consecutiveCorrect,
     this.lastReviewedAt,
-    // NEW FIELDS for concept-test flashcards
-    this.type = 'basic',
+    // PRIMARY FIELDS for concept-test flashcards (LEARN-THEN-TEST model)
+    this.type = 'concept_test', // Default to concept_test now
     this.concept,
     this.conceptNotes,
     this.example,
@@ -98,8 +115,8 @@ class Flashcard {
       lastReviewedAt: data['lastReviewedAt'] != null
           ? (data['lastReviewedAt'] as Timestamp).toDate()
           : null,
-      // NEW FIELDS
-      type: data['type'] ?? 'basic',
+      // PRIMARY CONCEPT-TEST FIELDS
+      type: data['type'] ?? 'concept_test', // Default to concept_test
       concept: data['concept'],
       conceptNotes: data['conceptNotes'],
       example: data['example'],
@@ -161,8 +178,8 @@ class Flashcard {
           : data['lastReviewedAt'] is String
               ? DateTime.parse(data['lastReviewedAt'])
               : null,
-      // NEW FIELDS
-      type: data['type'] ?? 'basic',
+      // PRIMARY CONCEPT-TEST FIELDS
+      type: data['type'] ?? 'concept_test', // Default to concept_test
       concept: data['concept'],
       conceptNotes: data['conceptNotes'],
       example: data['example'],
@@ -186,6 +203,8 @@ class Flashcard {
   final String subjectId;
   final String documentId;
   final String deckId;
+
+  // DEPRECATED: Use displayFront/displayBack getters or concept/conceptNotes
   final String front;
   final String back;
   final String? hint;
@@ -206,13 +225,13 @@ class Flashcard {
   final int consecutiveCorrect;
   final DateTime? lastReviewedAt;
 
-  // NEW FIELDS for concept-test flashcards (LEARN-THEN-TEST model)
-  final String type; // 'basic' or 'concept_test'
-  final String? concept; // Concept name/title
-  final String? conceptNotes; // Detailed explanation for learning
+  // PRIMARY FIELDS for concept-test flashcards (LEARN-THEN-TEST model)
+  final String type; // 'concept_test' (default) or 'basic' (deprecated)
+  final String? concept; // Concept name/title (shown on front header)
+  final String? conceptNotes; // Detailed study material (shown on front)
   final String? example; // Practical example
-  final String? question; // Test question
-  final List<String>? options; // Multiple choice options
+  final String? question; // Test question (shown on back)
+  final List<String>? options; // Multiple choice options (4 options)
   final int? correctAnswer; // Index of correct option (0-3)
   final String? explanation; // Explanation of why the answer is correct
   final int attempts; // Total answer attempts
@@ -224,6 +243,54 @@ class Flashcard {
   final String? diagramMimeType; // e.g., 'image/png'
   final String? diagramPrompt; // Original prompt used to generate diagram
   final bool? diagramGenerated; // Whether diagram was successfully generated
+
+  // ============================================================================
+  // HELPER GETTERS FOR UNIFIED ACCESS
+  // ============================================================================
+
+  /// Get the display content for the FRONT of the card
+  /// For concept-test: returns conceptNotes (study material)
+  /// For basic (legacy): returns front
+  String get displayFront => conceptNotes?.isNotEmpty == true
+      ? conceptNotes!
+      : (front.isNotEmpty ? front : concept ?? '');
+
+  /// Alias for displayFront - used in widgets for LEARNING PHASE
+  String get displayContent => displayFront;
+
+  /// Get the display content for the BACK of the card
+  /// For concept-test: returns question
+  /// For basic (legacy): returns back
+  String get displayBack => question?.isNotEmpty == true ? question! : back;
+
+  /// Alias for displayBack - used in widgets for TESTING PHASE
+  String get testContent => displayBack;
+
+  /// Get the title/header for the card
+  /// For concept-test: returns concept
+  /// For basic (legacy): returns topic
+  String get displayTitle => concept?.isNotEmpty == true ? concept! : topic;
+
+  /// Check if this is a concept-test flashcard
+  bool get isConceptTest =>
+      type == 'concept_test' &&
+      conceptNotes != null &&
+      question != null &&
+      options != null;
+
+  /// Get answer text (for display after answering)
+  String get answerText {
+    if (isConceptTest && options != null && correctAnswer != null) {
+      return options![correctAnswer!];
+    }
+    return back;
+  }
+
+  /// Get all options for multiple choice (returns empty list if not concept-test)
+  List<String> get displayOptions => options ?? [];
+
+  /// Check if answer is correct (for concept-test cards)
+  bool isAnswerCorrect(int selectedIndex) => selectedIndex == correctAnswer;
 
   Map<String, dynamic> toFirestore() {
     return {

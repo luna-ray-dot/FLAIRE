@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/flashcard.dart';
+import '../../core/events/app_event_bus.dart';
 
 /// Concept-Test Flashcard Widget for LEARN-THEN-TEST model
 ///
@@ -88,6 +90,27 @@ class _ConceptTestFlashcardState extends State<ConceptTestFlashcard>
 
     // Record answer in Firestore
     await _recordAnswer(isCorrect);
+
+    // 📢 Emit FlashcardReviewedEvent for cross-feature coordination
+    final userId = FirebaseAuth.instance.currentUser?.uid ?? '';
+    FlashcardReviewedEvent(
+      userId: userId,
+      flashcardId: widget.flashcard.id,
+      subject: widget.flashcard.subjectId,
+      topic: widget.flashcard.topic.isNotEmpty
+          ? widget.flashcard.topic
+          : (widget.flashcard.concept ?? 'Unknown'),
+      // Map correct/incorrect to rating string
+      rating: isCorrect ? 'correct' : 'incorrect',
+      wasCorrect: isCorrect,
+      responseTime: null, // Not tracked for concept-test cards
+      metadata: {
+        'type': 'concept_test',
+        'concept': widget.flashcard.concept,
+        'selectedAnswer': _selectedAnswer,
+        'correctAnswer': widget.flashcard.correctAnswer,
+      },
+    ).emit();
 
     // Callback to parent
     if (isCorrect) {

@@ -6,6 +6,9 @@ import '../../services/tts_service.dart';
 import 'flashcard_audio_controls.dart';
 
 /// Enhanced Flashcard widget with flip animation and TTS support
+/// CONCEPT-TEST FORMAT (Learn-Then-Test):
+/// - FRONT (LEARNING PHASE): Study material with TTS for accessibility
+/// - BACK (TESTING PHASE): Question with multiple choice options
 class FlashcardWidgetWithAudio extends StatefulWidget {
   const FlashcardWidgetWithAudio({
     super.key,
@@ -13,12 +16,14 @@ class FlashcardWidgetWithAudio extends StatefulWidget {
     required this.showAnswer,
     required this.flipAnimation,
     required this.onTap,
+    this.onOptionSelected,
   });
 
   final Flashcard flashcard;
   final bool showAnswer;
   final Animation<double> flipAnimation;
   final VoidCallback onTap;
+  final void Function(int optionIndex)? onOptionSelected;
 
   @override
   State<FlashcardWidgetWithAudio> createState() =>
@@ -62,9 +67,11 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
 
     // Auto-play when card flips (if setting enabled)
     if (widget.showAnswer != oldWidget.showAnswer && _tts.autoPlayOnFlip) {
+      // For concept-test: Read study material on front, question on back
       final text = widget.showAnswer
-          ? widget.flashcard.answer
-          : widget.flashcard.question;
+          ? widget.flashcard.testContent // TESTING PHASE: Read question
+          : widget
+              .flashcard.displayContent; // LEARNING PHASE: Read study material
       _tts.speak(text);
     }
   }
@@ -125,14 +132,18 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
 
   @override
   Widget build(BuildContext context) {
-    final currentText =
-        widget.showAnswer ? widget.flashcard.answer : widget.flashcard.question;
+    // For concept-test: show study material on front, question on back
+    final currentText = widget.showAnswer
+        ? widget.flashcard.testContent
+        : widget.flashcard.displayContent;
 
     return Semantics(
       label: widget.showAnswer
-          ? 'Flashcard answer: ${widget.flashcard.answer}'
-          : 'Flashcard question: ${widget.flashcard.question}',
-      hint: 'Tap to ${widget.showAnswer ? 'show question' : 'show answer'}',
+          ? 'Testing phase: ${widget.flashcard.testContent}'
+          : 'Learning phase: ${widget.flashcard.displayContent}',
+      hint: widget.showAnswer
+          ? 'Select an answer option'
+          : 'Tap to start the test',
       button: true,
       child: GestureDetector(
         onTap: _handleCardTap,
@@ -145,28 +156,24 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
 
             return Stack(
               children: [
-                // Front of card (Question)
+                // Front of card (LEARNING PHASE - Study Material)
                 Transform(
                   alignment: Alignment.center,
                   transform: Matrix4.identity()
                     ..setEntry(3, 2, 0.001)
                     ..rotateY(frontRotation * 3.14159),
-                  child: _buildCardSide(
-                    content: widget.flashcard.question,
-                    isQuestion: true,
+                  child: _buildLearningPhase(
                     isVisible: isShowingFront,
                   ),
                 ),
 
-                // Back of card (Answer)
+                // Back of card (TESTING PHASE - Question & Options)
                 Transform(
                   alignment: Alignment.center,
                   transform: Matrix4.identity()
                     ..setEntry(3, 2, 0.001)
                     ..rotateY(backRotation * 3.14159),
-                  child: _buildCardSide(
-                    content: widget.flashcard.answer,
-                    isQuestion: false,
+                  child: _buildTestingPhase(
                     isVisible: !isShowingFront,
                   ),
                 ),
@@ -186,28 +193,32 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
     );
   }
 
-  Widget _buildCardSide({
-    required String content,
-    required bool isQuestion,
-    required bool isVisible,
-  }) {
+  /// Build FRONT of card - LEARNING PHASE with study material and TTS
+  Widget _buildLearningPhase({required bool isVisible}) {
     final textKey = GlobalKey();
 
     return Container(
       width: double.infinity,
-      height: 300,
+      height: 400,
       decoration: BoxDecoration(
-        color: isQuestion ? AppTheme.surfaceColor : AppTheme.primaryColor,
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppTheme.surfaceColor,
+            AppTheme.surfaceColor.withOpacity(0.95),
+          ],
+        ),
         borderRadius: BorderRadius.circular(AppTheme.radiusXL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: AppTheme.primaryColor.withOpacity(0.1),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
         ],
         border: Border.all(
-          color: isQuestion ? AppTheme.borderColor : AppTheme.primaryColor,
+          color: AppTheme.primaryColor.withOpacity(0.3),
           width: 2,
         ),
       ),
@@ -215,38 +226,27 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
           ? Padding(
               padding: const EdgeInsets.all(AppTheme.spacingL),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // Card Type Indicator
+                  // Phase Indicator
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppTheme.spacingM,
                       vertical: AppTheme.spacingS,
                     ),
                     decoration: BoxDecoration(
-                      color: isQuestion
-                          ? AppTheme.primaryColor.withOpacity(0.1)
-                          : Colors.white.withOpacity(0.2),
+                      color: Colors.blue.withOpacity(0.1),
                       borderRadius: BorderRadius.circular(AppTheme.radiusL),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Icon(
-                          isQuestion
-                              ? Icons.help_outline
-                              : Icons.lightbulb_outline,
-                          size: 16,
-                          color:
-                              isQuestion ? AppTheme.primaryColor : Colors.white,
-                        ),
+                        const Icon(Icons.school, size: 16, color: Colors.blue),
                         const SizedBox(width: AppTheme.spacingS),
                         Text(
-                          isQuestion ? 'QUESTION' : 'ANSWER',
+                          '📚 LEARNING PHASE',
                           style: AppTheme.labelSmall.copyWith(
-                            color: isQuestion
-                                ? AppTheme.primaryColor
-                                : Colors.white,
+                            color: Colors.blue,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -254,58 +254,283 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                     ),
                   ),
 
-                  const SizedBox(height: AppTheme.spacingL),
+                  const SizedBox(height: AppTheme.spacingM),
 
-                  // Content with tap-to-read and highlighting
+                  // Concept Title
+                  if (widget.flashcard.concept != null &&
+                      widget.flashcard.concept!.isNotEmpty) ...[
+                    Text(
+                      widget.flashcard.concept!,
+                      style: AppTheme.headline5.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.primaryColor,
+                      ),
+                    ),
+                    const SizedBox(height: AppTheme.spacingS),
+                    Divider(color: AppTheme.borderColor.withOpacity(0.3)),
+                    const SizedBox(height: AppTheme.spacingS),
+                  ],
+
+                  // Study Material with tap-to-read
                   Expanded(
-                    child: Center(
+                    child: SingleChildScrollView(
                       child: GestureDetector(
-                        onTapDown: (details) =>
-                            _handleTextTap(details, content, textKey),
+                        onTapDown: (details) => _handleTextTap(
+                            details, widget.flashcard.displayContent, textKey),
                         child: _buildHighlightedText(
                           key: textKey,
-                          text: content,
-                          isQuestion: isQuestion,
+                          text: widget.flashcard.displayContent,
+                          isQuestion: true,
                         ),
                       ),
                     ),
                   ),
 
-                  // Difficulty Badge
+                  // Example (if available)
+                  if (widget.flashcard.example != null &&
+                      widget.flashcard.example!.isNotEmpty) ...[
+                    const SizedBox(height: AppTheme.spacingM),
+                    Container(
+                      padding: const EdgeInsets.all(AppTheme.spacingM),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                        border: Border.all(
+                          color: Colors.amber.withOpacity(0.3),
+                        ),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Icon(Icons.lightbulb,
+                              color: Colors.amber, size: 20),
+                          const SizedBox(width: AppTheme.spacingS),
+                          Expanded(
+                            child: Text(
+                              widget.flashcard.example!,
+                              style: AppTheme.bodyMedium.copyWith(
+                                fontStyle: FontStyle.italic,
+                                color: AppTheme.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+
+                  const SizedBox(height: AppTheme.spacingM),
+
+                  // Ready to test indicator
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTheme.spacingL,
+                        vertical: AppTheme.spacingS,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppTheme.primaryColor.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.touch_app,
+                              size: 16, color: AppTheme.primaryColor),
+                          const SizedBox(width: AppTheme.spacingS),
+                          Text(
+                            'Ready? Tap to Test →',
+                            style: AppTheme.bodySmall.copyWith(
+                              color: AppTheme.primaryColor,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          : const SizedBox.shrink(),
+    );
+  }
+
+  /// Build BACK of card - TESTING PHASE with question and options
+  Widget _buildTestingPhase({required bool isVisible}) {
+    final textKey = GlobalKey();
+
+    return Container(
+      width: double.infinity,
+      height: 400,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppTheme.primaryColor,
+            AppTheme.primaryColor.withOpacity(0.85),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primaryColor.withOpacity(0.3),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: isVisible
+          ? Padding(
+              padding: const EdgeInsets.all(AppTheme.spacingL),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Phase Indicator
                   Container(
                     padding: const EdgeInsets.symmetric(
                       horizontal: AppTheme.spacingM,
                       vertical: AppTheme.spacingS,
                     ),
                     decoration: BoxDecoration(
-                      color: _getDifficultyColor(widget.flashcard.difficulty)
-                          .withOpacity(
-                        isQuestion ? 0.1 : 0.2,
-                      ),
+                      color: Colors.white.withOpacity(0.2),
                       borderRadius: BorderRadius.circular(AppTheme.radiusL),
                     ),
-                    child: Text(
-                      widget.flashcard.difficulty.toUpperCase(),
-                      style: AppTheme.labelSmall.copyWith(
-                        color: isQuestion
-                            ? _getDifficultyColor(widget.flashcard.difficulty)
-                            : Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        const Icon(Icons.quiz, size: 16, color: Colors.white),
+                        const SizedBox(width: AppTheme.spacingS),
+                        Text(
+                          '🎯 TESTING PHASE',
+                          style: AppTheme.labelSmall.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
 
-                  if (isQuestion) ...[
-                    const SizedBox(height: AppTheme.spacingM),
-                    Text(
-                      'Tap to reveal answer • Tap text to read from there',
-                      style: AppTheme.bodySmall.copyWith(
-                        color: AppTheme.textTertiary,
-                        fontStyle: FontStyle.italic,
-                      ),
-                      textAlign: TextAlign.center,
+                  const SizedBox(height: AppTheme.spacingM),
+
+                  // Question Text with TTS
+                  GestureDetector(
+                    onTapDown: (details) => _handleTextTap(
+                        details, widget.flashcard.testContent, textKey),
+                    child: _buildHighlightedText(
+                      key: textKey,
+                      text: widget.flashcard.testContent,
+                      isQuestion: false,
                     ),
-                  ],
+                  ),
+
+                  const SizedBox(height: AppTheme.spacingL),
+
+                  // Multiple Choice Options
+                  if (widget.flashcard.options != null &&
+                      widget.flashcard.options!.isNotEmpty)
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: widget.flashcard.options!.length,
+                        itemBuilder: (context, index) {
+                          final option = widget.flashcard.options![index];
+                          final optionLetter = String.fromCharCode(65 + index);
+
+                          return Padding(
+                            padding: const EdgeInsets.only(
+                                bottom: AppTheme.spacingS),
+                            child: Material(
+                              color: Colors.transparent,
+                              child: InkWell(
+                                onTap: () =>
+                                    widget.onOptionSelected?.call(index),
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.radiusM),
+                                child: Container(
+                                  padding:
+                                      const EdgeInsets.all(AppTheme.spacingM),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withOpacity(0.15),
+                                    borderRadius:
+                                        BorderRadius.circular(AppTheme.radiusM),
+                                    border: Border.all(
+                                      color: Colors.white.withOpacity(0.3),
+                                    ),
+                                  ),
+                                  child: Row(
+                                    children: [
+                                      Container(
+                                        width: 32,
+                                        height: 32,
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withOpacity(0.2),
+                                          shape: BoxShape.circle,
+                                        ),
+                                        child: Center(
+                                          child: Text(
+                                            optionLetter,
+                                            style: AppTheme.labelLarge.copyWith(
+                                              color: Colors.white,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: AppTheme.spacingM),
+                                      Expanded(
+                                        child: Text(
+                                          option,
+                                          style: AppTheme.bodyMedium.copyWith(
+                                            color: Colors.white,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                    )
+                  else
+                    // Fallback for legacy cards
+                    Expanded(
+                      child: Center(
+                        child: Text(
+                          widget.flashcard.answer,
+                          style: AppTheme.headline6.copyWith(
+                            color: Colors.white,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ),
+
+                  // Difficulty Badge
+                  Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppTheme.spacingM,
+                        vertical: AppTheme.spacingS,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _getDifficultyColor(widget.flashcard.difficulty)
+                            .withOpacity(0.3),
+                        borderRadius: BorderRadius.circular(AppTheme.radiusL),
+                      ),
+                      child: Text(
+                        widget.flashcard.difficulty.toUpperCase(),
+                        style: AppTheme.labelSmall.copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
                 ],
               ),
             )
