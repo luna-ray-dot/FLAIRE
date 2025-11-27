@@ -87,8 +87,17 @@ class OptimizedProviders {
       // Theme & UI
       ChangeNotifierProvider(create: (_) => ThemeProvider()),
       ChangeNotifierProvider(create: (_) => LanguageProvider()),
-      ChangeNotifierProvider(
+      // GradientThemeProvider syncs dark mode with ThemeProvider via ProxyProvider
+      ChangeNotifierProxyProvider<ThemeProvider, GradientThemeProvider>(
         create: (_) => GradientThemeProvider()..initializeTimeBasedGradients(),
+        update: (_, themeProvider, gradientProvider) {
+          // Sync dark mode state from ThemeProvider
+          final isDark = themeProvider.themeMode == ThemeMode.dark ||
+              (themeProvider.themeMode == ThemeMode.system &&
+                  themeProvider.isDarkMode);
+          gradientProvider?.setDarkMode(isDark);
+          return gradientProvider ?? GradientThemeProvider();
+        },
       ),
 
       // Core Services (Non-lazy for immediate access)
