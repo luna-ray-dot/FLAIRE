@@ -88,11 +88,12 @@ class CEATQuickAccessCard extends StatelessWidget {
                 ),
                 const SizedBox(width: 12),
                 Expanded(
+                  // Emotion tracking runs as background service
                   child: _buildQuickButton(
                     context,
-                    'Emotions',
-                    Icons.sentiment_satisfied_alt,
-                    AppRouter.emotionTrackingRoute,
+                    'Memory Graph',
+                    Icons.psychology,
+                    AppRouter.memoryGraphRoute,
                   ),
                 ),
               ],
@@ -103,18 +104,18 @@ class CEATQuickAccessCard extends StatelessWidget {
                 Expanded(
                   child: _buildQuickButton(
                     context,
-                    'CEAT Analytics',
-                    Icons.analytics,
-                    AppRouter.ceatDashboardRoute,
+                    'Learning Paths',
+                    Icons.route,
+                    AppRouter.personalizedLearningPathsRoute,
                   ),
                 ),
                 const SizedBox(width: 12),
                 Expanded(
                   child: _buildQuickButton(
                     context,
-                    'Emotions',
-                    Icons.sentiment_satisfied_alt,
-                    AppRouter.emotionTrackingRoute,
+                    'Analytics',
+                    Icons.analytics,
+                    AppRouter.analyticsRoute,
                   ),
                 ),
               ],

@@ -410,21 +410,7 @@ class _CEATDashboardScreenState extends State<CEATDashboardScreen>
         Row(
           children: [
             Expanded(
-              child: _buildQuickAccessCard(
-                title: 'Emotion Tracking',
-                subtitle: 'Monitor emotions',
-                icon: Icons.sentiment_satisfied_alt,
-                gradient: [Colors.purple.shade400, Colors.purple.shade700],
-                onTap: () {
-                  Navigator.pushNamed(
-                    context,
-                    AppRouter.emotionTrackingRoute,
-                  );
-                },
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
+              // Emotion Tracking runs as background service - replaced with Memory Graph
               child: _buildQuickAccessCard(
                 title: 'Memory Graph',
                 subtitle: 'Spaced repetition',
@@ -434,6 +420,21 @@ class _CEATDashboardScreenState extends State<CEATDashboardScreen>
                   Navigator.pushNamed(
                     context,
                     AppRouter.memoryGraphRoute,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildQuickAccessCard(
+                title: 'Learning Paths',
+                subtitle: 'Your journey',
+                icon: Icons.route,
+                gradient: [Colors.purple.shade400, Colors.purple.shade700],
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.personalizedLearningPathsRoute,
                   );
                 },
               ),

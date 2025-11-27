@@ -280,12 +280,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           subtitle: 'Multi-language support and learning',
                           onTap: _openLanguageSettings,
                         ),
-                        SettingsTileWidget(
-                          icon: Icons.offline_bolt,
-                          title: 'Offline Management',
-                          subtitle: 'Manage offline data and sync',
-                          onTap: _openOfflineManagement,
-                        ),
+                        // Offline Management - runs automatically in background
                       ],
                     ),
 
@@ -320,12 +315,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                           onTap: () => Navigator.pushNamed(
                               context, AppRouter.adaptiveDifficultyRoute),
                         ),
-                        SettingsTileWidget(
-                          icon: Icons.schedule,
-                          title: 'Smart Study Scheduling',
-                          subtitle: 'AI-optimized study plans',
-                          onTap: _openSmartStudyScheduling,
-                        ),
+                        // Smart Study Scheduling - runs automatically in background
                         SettingsTileWidget(
                           icon: Icons.route,
                           title: 'Learning Paths',
@@ -598,17 +588,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     AppRouter.pushNamed(context, AppRouter.languageSettingsRoute);
   }
 
-  void _openOfflineManagement() {
-    AppRouter.pushNamed(context, AppRouter.offlineManagementRoute);
-  }
+  // _openOfflineManagement removed - runs automatically in background
 
   void _openSkillTrees() {
     AppRouter.pushNamed(context, AppRouter.skillTreesRoute);
   }
 
-  void _openSmartStudyScheduling() {
-    AppRouter.pushNamed(context, AppRouter.smartStudySchedulingRoute);
-  }
+  // _openSmartStudyScheduling removed - runs automatically in background
 
   void _openPersonalizedLearningPaths() {
     AppRouter.pushNamed(context, AppRouter.personalizedLearningPathsRoute);

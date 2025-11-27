@@ -541,27 +541,7 @@ class _AICoachHubScreenState extends State<AICoachHubScreen>
           crossAxisSpacing: 12,
           childAspectRatio: 1.5,
           children: [
-            _buildQuickActionCard(
-              icon: Icons.lightbulb_outline,
-              title: 'Suggestions',
-              subtitle: 'Get study tips',
-              color: Colors.amber,
-              onTap: () {
-                AppRouter.pushNamed(
-                    context, AppRouter.contextualStudySuggestionsRoute);
-              },
-            ),
-            _buildQuickActionCard(
-              icon: Icons.priority_high,
-              title: 'Interventions',
-              subtitle: 'Priority alerts',
-              color: Colors.red,
-              badge: _activeInterventions.length.toString(),
-              onTap: () {
-                AppRouter.pushNamed(
-                    context, AppRouter.predictiveInterventionsRoute);
-              },
-            ),
+            // Contextual Study Suggestions moved to background service - shows via dashboard cards
             _buildQuickActionCard(
               icon: Icons.analytics_outlined,
               title: 'Analytics',
@@ -579,6 +559,25 @@ class _AICoachHubScreenState extends State<AICoachHubScreen>
               onTap: () {
                 AppRouter.pushNamed(
                     context, AppRouter.advancedReportsGenerationRoute);
+              },
+            ),
+            _buildQuickActionCard(
+              icon: Icons.route,
+              title: 'Learning Paths',
+              subtitle: 'Your journey',
+              color: Colors.purple,
+              onTap: () {
+                AppRouter.pushNamed(
+                    context, AppRouter.personalizedLearningPathsRoute);
+              },
+            ),
+            _buildQuickActionCard(
+              icon: Icons.schedule,
+              title: 'AI Scheduler',
+              subtitle: 'Time management',
+              color: Colors.teal,
+              onTap: () {
+                AppRouter.pushNamed(context, AppRouter.aiSchedulerRoute);
               },
             ),
           ],
@@ -669,32 +668,29 @@ class _AICoachHubScreenState extends State<AICoachHubScreen>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            const Text(
-              'Priority Alerts',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-            TextButton(
-              onPressed: () {
-                AppRouter.pushNamed(
-                    context, AppRouter.predictiveInterventionsRoute);
-              },
-              child: const Text(
-                'View All',
-                style: TextStyle(color: Colors.white70),
-              ),
-            ),
-          ],
+        const Text(
+          'Priority Alerts',
+          style: TextStyle(
+            fontSize: 20,
+            fontWeight: FontWeight.bold,
+            color: Colors.white,
+          ),
         ),
         const SizedBox(height: 8),
-        ...topInterventions
-            .map((intervention) => _buildInterventionCard(intervention)),
+        if (topInterventions.isEmpty)
+          Card(
+            margin: const EdgeInsets.only(bottom: 8),
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Text(
+                'No priority alerts - you\'re on track! 🎉',
+                style: TextStyle(color: Colors.grey[600]),
+              ),
+            ),
+          )
+        else
+          ...topInterventions
+              .map((intervention) => _buildInterventionCard(intervention)),
       ],
     );
   }
@@ -712,7 +708,16 @@ class _AICoachHubScreenState extends State<AICoachHubScreen>
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       child: InkWell(
         onTap: () {
-          AppRouter.pushNamed(context, AppRouter.predictiveInterventionsRoute);
+          // Interventions handled by background service - show details in snackbar
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(intervention.description),
+              action: SnackBarAction(
+                label: 'Dismiss',
+                onPressed: () {},
+              ),
+            ),
+          );
         },
         borderRadius: BorderRadius.circular(12),
         child: Padding(
@@ -804,13 +809,7 @@ class _AICoachHubScreenState extends State<AICoachHubScreen>
           ),
         ),
         const SizedBox(height: 12),
-        _buildFeatureCard(
-          icon: Icons.calendar_today,
-          title: 'Smart Scheduling',
-          subtitle: 'AI-optimized study schedule',
-          color: Colors.purple,
-          route: AppRouter.smartStudySchedulingRoute,
-        ),
+        // Smart Scheduling runs as background service - no dedicated screen
         _buildFeatureCard(
           icon: Icons.route,
           title: 'Learning Paths',
@@ -824,6 +823,13 @@ class _AICoachHubScreenState extends State<AICoachHubScreen>
           subtitle: 'Intelligent time management',
           color: Colors.teal,
           route: AppRouter.aiSchedulerRoute,
+        ),
+        _buildFeatureCard(
+          icon: Icons.auto_awesome,
+          title: 'Memory Graph',
+          subtitle: 'Visualize your retention',
+          color: Colors.purple,
+          route: AppRouter.memoryGraphRoute,
         ),
       ],
     );

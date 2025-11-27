@@ -40,18 +40,14 @@ class _AllFeaturesMenuScreenState extends State<AllFeaturesMenuScreen> {
           'AI coaching center'),
       FeatureItem('AI Voice Chat', Icons.mic, AppRouter.liveVoiceChatRoute,
           'Voice interaction with AI'),
-      FeatureItem('Smart Study Scheduling', Icons.schedule_send,
-          AppRouter.smartStudySchedulingRoute, 'AI-powered schedule'),
+      // Smart Study Scheduling - runs automatically in background
       FeatureItem('Learning Paths', Icons.timeline,
           AppRouter.personalizedLearningPathsRoute, 'Personalized AI paths'),
-      FeatureItem('AI Schedule Optimizer', Icons.auto_graph,
-          AppRouter.aiScheduleOptimizerRoute, 'Optimize your time'),
+      // AI Schedule Optimizer - runs automatically in background
       FeatureItem('AI Scheduler', Icons.calendar_month,
           AppRouter.aiSchedulerRoute, 'AI scheduling assistant'),
-      FeatureItem('Predictive Interventions', Icons.warning_amber,
-          AppRouter.predictiveInterventionsRoute, 'AI early warnings'),
-      FeatureItem('Study Suggestions', Icons.lightbulb,
-          AppRouter.contextualStudySuggestionsRoute, 'Contextual AI tips'),
+      // Predictive Interventions - runs as background notifications
+      // Study Suggestions - runs as background notifications
       FeatureItem('AI Recommendations', Icons.recommend, '/dashboard',
           'AI study recommendations'),
       FeatureItem('Image Analysis', Icons.image_search,
@@ -115,8 +111,7 @@ class _AllFeaturesMenuScreenState extends State<AllFeaturesMenuScreen> {
     'Analytics': [
       FeatureItem('CEAT Dashboard', Icons.dashboard,
           AppRouter.ceatDashboardRoute, 'Adaptive learning hub'),
-      FeatureItem('Emotion Tracking', Icons.sentiment_satisfied,
-          AppRouter.emotionTrackingRoute, 'Track your emotions'),
+      // Emotion Tracking - runs passively in background during study sessions
       FeatureItem('Analytics Dashboard', Icons.analytics,
           AppRouter.analyticsDashboardRoute, 'Full analytics suite'),
       FeatureItem('Performance Metrics', Icons.speed,
@@ -173,12 +168,10 @@ class _AllFeaturesMenuScreenState extends State<AllFeaturesMenuScreen> {
     'Offline': [
       FeatureItem('Offline Mode', Icons.cloud_off, AppRouter.offlineRoute,
           'Study offline'),
-      FeatureItem('Offline Management', Icons.sync,
-          AppRouter.offlineManagementRoute, 'Manage offline content'),
+      // Offline Management - runs automatically in background
       FeatureItem('Offline Study', Icons.book_online, '/offline/study',
           'Offline study mode'),
-      FeatureItem(
-          'Sync Management', Icons.sync_alt, '/offline/sync', 'Sync settings'),
+      // Sync Management - runs automatically in background
     ],
     'Settings': [
       FeatureItem(
@@ -201,10 +194,8 @@ class _AllFeaturesMenuScreenState extends State<AllFeaturesMenuScreen> {
           AppRouter.notificationsRoute, 'Notification settings'),
       FeatureItem('Language', Icons.language, AppRouter.languageSettingsRoute,
           'Language preferences'),
-      FeatureItem('Data Management', Icons.storage,
-          AppRouter.dataManagementRoute, 'Manage app data'),
-      FeatureItem('Data Export', Icons.file_download, AppRouter.dataExportRoute,
-          'Export your data'),
+      // Data Management - automatic background service
+      // Data Export - moved to account settings action button
       FeatureItem('Study Goals', Icons.flag, AppRouter.studyGoalsRoute,
           'Set your goals'),
       FeatureItem('Study Preferences', Icons.tune,
