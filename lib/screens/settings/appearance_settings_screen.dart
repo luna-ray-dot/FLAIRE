@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../providers/theme_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animations/animated_card.dart';
@@ -95,14 +96,22 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
 
   void _loadUserPreferences() {
     final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final themeProvider = Provider.of<ThemeProvider>(context, listen: false);
     final user = authProvider.user;
 
+    // Load theme from ThemeProvider (source of truth)
+    _selectedTheme = themeProvider.themeModeString;
+
     if (user != null) {
-      setState(() {
-        final themePref = (user.preferences['theme'] as String?);
-        _selectedTheme = themePref ?? 'system';
-      });
+      // Load other preferences from user preferences
+      final colorSchemePref = user.preferences['colorScheme'] as String?;
+      if (colorSchemePref != null) _selectedColorScheme = colorSchemePref;
+
+      final fontSizePref = user.preferences['fontSize'] as String?;
+      if (fontSizePref != null) _selectedFontSize = fontSizePref;
     }
+
+    setState(() {});
   }
 
   @override
@@ -230,6 +239,8 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
   }
 
   Widget _buildThemeSection(BuildContext context) {
+    final themeProvider = context.watch<ThemeProvider>();
+
     return GlassCard(
       padding: const EdgeInsets.all(20),
       child: Column(
@@ -255,12 +266,25 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
             spacing: 8,
             runSpacing: 8,
             children: _themes.map((theme) {
-              final isSelected = _selectedTheme == theme;
+              final isSelected = themeProvider.themeModeString == theme;
               return FilterChip(
                 label: Text(theme.toUpperCase(),
                     style: const TextStyle(color: Colors.white)),
                 selected: isSelected,
                 onSelected: (selected) {
+                  // Apply theme immediately via ThemeProvider
+                  ThemeMode mode;
+                  switch (theme) {
+                    case 'dark':
+                      mode = ThemeMode.dark;
+                      break;
+                    case 'light':
+                      mode = ThemeMode.light;
+                      break;
+                    default:
+                      mode = ThemeMode.system;
+                  }
+                  themeProvider.setThemeMode(mode);
                   setState(() {
                     _selectedTheme = theme;
                   });
@@ -271,6 +295,32 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
                 side: BorderSide(color: Colors.white.withValues(alpha: 0.3)),
               );
             }).toList(),
+          ),
+          const SizedBox(height: 12),
+          // Current theme indicator
+          Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  themeProvider.isDarkMode ? Icons.dark_mode : Icons.light_mode,
+                  color: Colors.white,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Current: ${themeProvider.themeModeDisplayName}',
+                  style: glassTextStyle(
+                    ResponsiveTypography.body2(context),
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
       ),
