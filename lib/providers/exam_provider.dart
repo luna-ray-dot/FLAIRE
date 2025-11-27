@@ -160,10 +160,12 @@ class ExamProvider extends ChangeNotifier {
             .length;
         final totalPoints = answers.fold<double>(
             0.0,
-            (sum, a) =>
-                sum + ((a['pointsPossible'] as num?)?.toDouble() ?? 1.0));
-        final earnedPoints = answers.fold<double>(0.0,
-            (sum, a) => sum + ((a['pointsEarned'] as num?)?.toDouble() ?? 0.0));
+            (total, a) =>
+                total + ((a['pointsPossible'] as num?)?.toDouble() ?? 1.0));
+        final earnedPoints = answers.fold<double>(
+            0.0,
+            (total, a) =>
+                total + ((a['pointsEarned'] as num?)?.toDouble() ?? 0.0));
         final score =
             totalPoints > 0 ? (earnedPoints / totalPoints) * 100 : 0.0;
 
@@ -187,7 +189,7 @@ class ExamProvider extends ChangeNotifier {
         ).emit();
 
         Logger.info('✅ Exam completed: $examId '
-            '(${correctAnswers}/${totalQuestions} correct, ${score.toStringAsFixed(0)}%)');
+            '($correctAnswers/$totalQuestions correct, ${score.toStringAsFixed(0)}%)');
 
         _currentExam = null;
         // Refresh exam history

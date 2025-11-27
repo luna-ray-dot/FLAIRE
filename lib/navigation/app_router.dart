@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../models/gamification.dart';
 import '../models/ai_models.dart';
 import '../models/podcast/podcast.dart';
@@ -150,6 +151,11 @@ import '../models/journal_entry.dart';
 import '../models/marketplace/marketplace_item.dart';
 
 /// Main app router for navigation management
+///
+/// Enterprise-grade router with:
+/// - Authentication guards for protected routes
+/// - Public routes accessible without login
+/// - Type-safe argument passing
 class AppRouter {
   static const String initialRoute = '/';
   static const String loginRoute = '/login';
@@ -212,6 +218,36 @@ class AppRouter {
       '/groups/starred'; // 🚀 WhatsApp Parity
   static const String notificationsRoute = '/notifications';
   static const String offlineRoute = '/offline';
+
+  // ============================================================================
+  // ROUTE GUARD CONFIGURATION
+  // ============================================================================
+
+  /// Routes that don't require authentication
+  static const Set<String> publicRoutes = {
+    loginRoute,
+    signupRoute,
+    phoneAuthRoute,
+    otpVerificationRoute,
+    forgotPasswordRoute,
+    emailVerificationRoute,
+    onboardingRoute,
+    splashRoute,
+    privacyPolicyRoute,
+    termsOfServiceRoute,
+  };
+
+  /// Check if user is authenticated
+  static bool get isAuthenticated => FirebaseAuth.instance.currentUser != null;
+
+  /// Get current user ID (null if not authenticated)
+  static String? get currentUserId => FirebaseAuth.instance.currentUser?.uid;
+
+  /// Check if a route requires authentication
+  static bool requiresAuth(String routeName) {
+    return !publicRoutes.contains(routeName);
+  }
+
   static const String socialRoute = '/social';
   static const String studyRoomsRoute = '/study-rooms';
   static const String voiceNotesRoute = '/voice-notes';
@@ -354,13 +390,33 @@ class AppRouter {
       '/settings/visual-content';
 
   /// Generate routes for the app
+  ///
+  /// Automatically applies authentication guards to protected routes.
+  /// Public routes (login, signup, etc.) are accessible without authentication.
   static Route<dynamic> generateRoute(RouteSettings settings) {
+    // Check auth guard for protected routes
+    if (requiresAuth(settings.name ?? '') && !isAuthenticated) {
+      // Redirect to login for protected routes when not authenticated
+      return MaterialPageRoute(
+        builder: (_) => const LoginScreen(),
+        settings: const RouteSettings(name: loginRoute),
+      );
+    }
+
     switch (settings.name) {
       case initialRoute:
-        return MaterialPageRoute(
-          builder: (_) => const DashboardScreen(),
-          settings: settings,
-        );
+        // Initial route redirects based on auth state
+        if (isAuthenticated) {
+          return MaterialPageRoute(
+            builder: (_) => const DashboardScreen(),
+            settings: settings,
+          );
+        } else {
+          return MaterialPageRoute(
+            builder: (_) => const LoginScreen(),
+            settings: const RouteSettings(name: loginRoute),
+          );
+        }
 
       case loginRoute:
         return MaterialPageRoute(

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:camera/camera.dart';
 import 'package:provider/provider.dart';
@@ -893,6 +894,11 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
                                   fontWeight: FontWeight.w500,
                                 ),
                           ),
+                          // DIAGRAM DISPLAY - Imagen 3 generated diagrams
+                          if (question.hasDiagram) ...[
+                            const SizedBox(height: 16),
+                            _buildDiagramDisplay(question),
+                          ],
                           if (question.topic.isNotEmpty) ...[
                             const SizedBox(height: 16),
                             Container(
@@ -1115,5 +1121,41 @@ class _ProctoredExamScreenState extends State<ProctoredExamScreen>
         ],
       ),
     );
+  }
+
+  /// Build diagram display widget for Imagen 3 generated images
+  Widget _buildDiagramDisplay(ExamQuestion question) {
+    try {
+      if (question.diagramData == null || question.diagramData!.isEmpty) {
+        return const SizedBox.shrink();
+      }
+
+      final imageBytes = base64Decode(question.diagramData!);
+      return Container(
+        constraints: const BoxConstraints(
+          maxHeight: 250,
+          maxWidth: double.infinity,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.memory(
+            imageBytes,
+            fit: BoxFit.contain,
+            semanticLabel: question.diagramPrompt ??
+                'Educational diagram for exam question',
+          ),
+        ),
+      );
+    } catch (e) {
+      Logger.error('Error displaying diagram: $e');
+      return const SizedBox.shrink();
+    }
   }
 }

@@ -1,15 +1,243 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
+import '../models/flashcard.dart';
+
+/// Result of SM-2 algorithm calculation
+class SM2Result {
+  final double easeFactor;
+  final int interval;
+  final int repetitions;
+  final DateTime nextReviewDate;
+  final bool isWeakSpot;
+
+  const SM2Result({
+    required this.easeFactor,
+    required this.interval,
+    required this.repetitions,
+    required this.nextReviewDate,
+    required this.isWeakSpot,
+  });
+
+  Map<String, dynamic> toMap() => {
+        'easeFactor': easeFactor,
+        'interval': interval,
+        'repetitions': repetitions,
+        'nextReviewDate': nextReviewDate.toIso8601String(),
+        'isWeakSpot': isWeakSpot,
+      };
+}
 
 /// Spaced Repetition Service using SM-2 Algorithm
 ///
-/// Tracks student performance and schedules review sessions
-/// based on the SuperMemo SM-2 algorithm
+/// Enterprise-grade service that provides unified spaced repetition logic for:
+/// - Lessons (course content)
+/// - Flashcards (individual cards)
+///
+/// Uses the SuperMemo SM-2 algorithm with enhancements for
+/// CardRating-based input (again, hard, good, easy)
 class SpacedRepetitionService {
   final FirebaseFirestore _firestore;
 
   SpacedRepetitionService({FirebaseFirestore? firestore})
       : _firestore = firestore ?? FirebaseFirestore.instance;
+
+  // ============================================================================
+  // CORE SM-2 ALGORITHM
+  // ============================================================================
+
+  /// Convert CardRating to SM-2 quality score (0-5)
+  static int cardRatingToQuality(CardRating rating) {
+    switch (rating) {
+      case CardRating.again:
+        return 0; // Complete blackout, wrong response
+      case CardRating.hard:
+        return 2; // Correct with serious difficulty
+      case CardRating.good:
+        return 4; // Correct with hesitation
+      case CardRating.easy:
+        return 5; // Perfect response
+    }
+  }
+
+  /// Convert quality score (0-5) to approximate CardRating
+  static CardRating qualityToCardRating(int quality) {
+    if (quality <= 1) return CardRating.again;
+    if (quality == 2) return CardRating.hard;
+    if (quality <= 4) return CardRating.good;
+    return CardRating.easy;
+  }
+
+  /// Calculate SM-2 parameters for next review
+  ///
+  /// This is the core algorithm used by both lessons and flashcards
+  SM2Result calculateSM2({
+    required int quality, // 0-5
+    required double easeFactor,
+    required int interval, // days
+    required int repetitions,
+  }) {
+    double newEaseFactor = easeFactor;
+    int newInterval;
+    int newRepetitions;
+
+    if (quality >= 3) {
+      // Correct response - progress forward
+      if (repetitions == 0) {
+        newInterval = 1; // First correct: 1 day
+      } else if (repetitions == 1) {
+        newInterval = 6; // Second correct: 6 days
+      } else {
+        // Subsequent: interval * easeFactor
+        newInterval = (interval * easeFactor).round();
+      }
+      newRepetitions = repetitions + 1;
+    } else {
+      // Incorrect response - reset to beginning
+      newInterval = 1;
+      newRepetitions = 0;
+    }
+
+    // Update ease factor using SM-2 formula
+    // EF' = EF + (0.1 - (5-q) * (0.08 + (5-q) * 0.02))
+    newEaseFactor =
+        easeFactor + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+
+    // Ensure ease factor never goes below 1.3
+    if (newEaseFactor < 1.3) {
+      newEaseFactor = 1.3;
+    }
+
+    // Cap ease factor at 2.5 for stability
+    if (newEaseFactor > 2.5) {
+      newEaseFactor = 2.5;
+    }
+
+    final nextReviewDate = DateTime.now().add(Duration(days: newInterval));
+
+    return SM2Result(
+      easeFactor: newEaseFactor,
+      interval: newInterval,
+      repetitions: newRepetitions,
+      nextReviewDate: nextReviewDate,
+      isWeakSpot: quality < 3,
+    );
+  }
+
+  /// Calculate SM-2 with CardRating input (convenience method)
+  SM2Result calculateSM2FromRating({
+    required CardRating rating,
+    required double easeFactor,
+    required int interval,
+    required int repetitions,
+  }) {
+    return calculateSM2(
+      quality: cardRatingToQuality(rating),
+      easeFactor: easeFactor,
+      interval: interval,
+      repetitions: repetitions,
+    );
+  }
+
+  // ============================================================================
+  // FLASHCARD OPERATIONS
+  // ============================================================================
+
+  /// Update flashcard with rating and persist to Firebase
+  ///
+  /// Returns the updated Flashcard with new SM-2 values
+  Future<Flashcard> updateFlashcardWithRating({
+    required Flashcard card,
+    required CardRating rating,
+  }) async {
+    final result = calculateSM2FromRating(
+      rating: rating,
+      easeFactor: card.easeFactor,
+      interval: card.interval,
+      repetitions: card.repetition,
+    );
+
+    // Calculate updated statistics
+    final isCorrect = rating == CardRating.good || rating == CardRating.easy;
+    final newTotalReviews = card.totalReviews + 1;
+    final newCorrectReviews = card.correctReviews + (isCorrect ? 1 : 0);
+    final newConsecutiveCorrect = isCorrect ? card.consecutiveCorrect + 1 : 0;
+
+    // Create updated flashcard
+    final updatedCard = card.copyWith(
+      easeFactor: result.easeFactor,
+      interval: result.interval,
+      repetition: result.repetitions,
+      nextReviewDate: result.nextReviewDate,
+      lastReviewedAt: DateTime.now(),
+      lastRating: rating,
+      reviewCount: card.reviewCount + 1,
+      totalReviews: newTotalReviews,
+      correctReviews: newCorrectReviews,
+      consecutiveCorrect: newConsecutiveCorrect,
+    );
+
+    // Persist to Firebase
+    try {
+      await _firestore
+          .collection('users')
+          .doc(card.userId)
+          .collection('flashcards')
+          .doc(card.id)
+          .update(updatedCard.toFirestore());
+
+      Logger.info(
+          'Updated flashcard ${card.id}: next review ${result.nextReviewDate}');
+    } catch (e) {
+      Logger.error('Error persisting flashcard update: $e');
+      // Return updated card anyway for local state
+    }
+
+    return updatedCard;
+  }
+
+  /// Get flashcards due for review
+  Future<List<Flashcard>> getFlashcardsDueForReview(String userId) async {
+    try {
+      final now = DateTime.now();
+
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('flashcards')
+          .where('nextReviewDate', isLessThanOrEqualTo: Timestamp.fromDate(now))
+          .orderBy('nextReviewDate')
+          .limit(50)
+          .get();
+
+      return snapshot.docs.map((doc) => Flashcard.fromFirestore(doc)).toList();
+    } catch (e) {
+      Logger.error('Error getting flashcards due for review: $e');
+      return [];
+    }
+  }
+
+  /// Get flashcard weak spots (cards user struggles with)
+  Future<List<Flashcard>> getFlashcardWeakSpots(String userId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('flashcards')
+          .where('easeFactor', isLessThan: 1.8) // Struggling cards
+          .orderBy('easeFactor')
+          .limit(20)
+          .get();
+
+      return snapshot.docs.map((doc) => Flashcard.fromFirestore(doc)).toList();
+    } catch (e) {
+      Logger.error('Error getting flashcard weak spots: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // LESSON OPERATIONS (Original API - maintained for backwards compatibility)
+  // ============================================================================
 
   /// Update spaced repetition data after a study session
   ///

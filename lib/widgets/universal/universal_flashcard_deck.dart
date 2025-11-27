@@ -378,6 +378,14 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
       'explanation': explanation?.toString(),
       'hint': hint?.toString(),
       'difficulty': difficulty.toString(),
+      // Pass through diagram data (Imagen 3 generated)
+      'diagramData': question['diagramData']?.toString(),
+      'diagramMimeType': question['diagramMimeType']?.toString(),
+      'diagramPrompt': question['diagramPrompt']?.toString(),
+      // Pass through recycling metadata
+      'timesReused': question['timesReused'],
+      'isVariation': question['isVariation'],
+      'variationNumber': question['variationNumber'],
     };
   }
 
@@ -422,6 +430,11 @@ class _UniversalFlashcardDeckState extends State<UniversalFlashcardDeck>
                 isFlipped: isFlipped,
                 mode: widget.mode,
                 allowFlip: widget.allowFlip,
+                // Diagram data (Imagen 3 generated illustrations)
+                diagramData: currentQuestionData['diagramData'] as String?,
+                diagramMimeType:
+                    currentQuestionData['diagramMimeType'] as String?,
+                diagramPrompt: currentQuestionData['diagramPrompt'] as String?,
                 // Recycling metadata
                 timesReused: currentQuestionData['timesReused'] as int?,
                 isVariation: currentQuestionData['isVariation'] as bool?,

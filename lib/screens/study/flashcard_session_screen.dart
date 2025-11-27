@@ -242,6 +242,11 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                                         ? flashcard.hints.first
                                         : null),
                                     'difficulty': flashcard.difficulty,
+                                    // DIAGRAM FIELDS - Imagen 3 generated images
+                                    'diagramData': flashcard.diagramData,
+                                    'diagramMimeType':
+                                        flashcard.diagramMimeType,
+                                    'diagramPrompt': flashcard.diagramPrompt,
                                     // Recycling metadata (if available)
                                     'timesReused':
                                         0, // Would come from Firestore

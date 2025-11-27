@@ -19,6 +19,7 @@ import 'spaced_repetition_service.dart';
 import 'study_scheduler_service.dart';
 import 'review_prefetch_service.dart';
 import 'ai/claude_service.dart';
+import 'ai/cached_claude_service.dart';
 // Sprint 10.6: UI Polish, Offline, Performance
 import 'haptic_feedback_service.dart';
 import 'offline_conflict_resolver.dart';
@@ -48,6 +49,7 @@ class ServiceRegistry {
   late final UserPreferencesService userPreferencesService;
   late final GeminiService geminiService;
   late final ClaudeService claudeService;
+  late final CachedClaudeService cachedClaudeService;
   late final DiagramTypeService diagramTypeService;
   late final ProgressiveLoadingService progressiveLoadingService;
   late final DiagramQualityService diagramQualityService;
@@ -93,6 +95,7 @@ class ServiceRegistry {
 
     geminiService = GeminiService();
     claudeService = ClaudeService();
+    cachedClaudeService = CachedClaudeService(claudeService: claudeService);
     diagramTypeService = DiagramTypeService();
     progressiveLoadingService = ProgressiveLoadingService();
     await progressiveLoadingService.initialize();
@@ -181,6 +184,7 @@ class ServiceRegistry {
     learningProfileService.dispose();
     studySchedulerService.dispose();
     reviewPrefetchService.dispose();
+    cachedClaudeService.dispose();
     // Sprint 10.6 services disposal
     offlineConflictResolver.dispose();
     memoryOptimizer.dispose();

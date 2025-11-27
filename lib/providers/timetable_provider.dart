@@ -2,6 +2,11 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/integration_service.dart';
+import '../services/ai_timetable_service.dart';
+import '../services/ai/claude_service.dart';
+import '../services/document_service.dart';
+import '../services/chatgpt_service.dart';
+import '../config/environment_config.dart';
 import '../core/result/result.dart';
 import '../core/events/app_event_bus.dart';
 import '../utils/logger.dart';
@@ -17,10 +22,15 @@ class TimetableProvider extends ChangeNotifier {
         _firestore = FirebaseFirestore.instance {
     // Initialize event bus subscriptions
     _initializeEventListeners();
+    // Initialize AI timetable service for adaptive scheduling
+    _initializeAITimetableService();
   }
 
   final IntegrationService _integrationService;
   final FirebaseFirestore _firestore;
+
+  // AI Timetable Service for adaptive scheduling
+  late final AITimetableService _aiTimetableService;
 
   // Event bus subscriptions
   final List<StreamSubscription<dynamic>> _eventSubscriptions = [];
@@ -30,6 +40,14 @@ class TimetableProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _error;
   String? _currentUserId;
+
+  // Adaptation state
+  Map<String, dynamic>? _adaptationRecommendations;
+  DateTime? _lastAdaptationCheck;
+  bool _isAdapting = false;
+  int _flashcardReviewsSinceLastAdaptation = 0;
+  static const int _flashcardAdaptationThreshold =
+      5; // Adapt after 5 flashcard reviews
 
   // Adaptive scheduling state
   final List<Map<String, dynamic>> _completionHistory = [];
@@ -42,6 +60,21 @@ class TimetableProvider extends ChangeNotifier {
   String? get error => _error;
   List<Map<String, dynamic>> get completionHistory => _completionHistory;
   String? get currentUserId => _currentUserId;
+  Map<String, dynamic>? get adaptationRecommendations =>
+      _adaptationRecommendations;
+  bool get isAdapting => _isAdapting;
+  DateTime? get lastAdaptationCheck => _lastAdaptationCheck;
+
+  /// Initialize AI Timetable Service
+  void _initializeAITimetableService() {
+    _aiTimetableService = AITimetableService(
+      claudeService: ClaudeService(),
+      documentService: DocumentService(
+        chatGPTService: ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey),
+      ),
+    );
+    Logger.debug('📅 TimetableProvider: AI Timetable Service initialized');
+  }
 
   /// Set the current user ID for event tracking
   void setUserId(String userId) {
@@ -62,6 +95,13 @@ class TimetableProvider extends ChangeNotifier {
     _eventSubscriptions.add(
       AppEventBus.instance.on<ExamCompletedEvent>().listen(
             _handleExamCompleted,
+          ),
+    );
+
+    // Listen for deck imports from marketplace
+    _eventSubscriptions.add(
+      AppEventBus.instance.on<DeckImportedEvent>().listen(
+            _handleDeckImported,
           ),
     );
 
@@ -120,6 +160,15 @@ class TimetableProvider extends ChangeNotifier {
     } else {
       Logger.debug('ℹ️ No matching timetable event found for study session');
     }
+
+    // GAP #1 FIX: Track flashcard review and trigger AI adaptation if threshold met
+    await onFlashcardReviewCompleted(
+      userId: event.userId,
+      subject: event.subject,
+      topic: event.topic,
+      accuracy: event.accuracy,
+      cardsReviewed: event.cardsStudied,
+    );
   }
 
   /// Handle exam completion events
@@ -154,6 +203,56 @@ class TimetableProvider extends ChangeNotifier {
 
       Logger.info('✅ Exam timetable event marked complete: ${event.examTitle}');
     }
+  }
+
+  /// Handle deck imported events from marketplace
+  Future<void> _handleDeckImported(DeckImportedEvent event) async {
+    Logger.info(
+        '📅 TimetableProvider received deck import: ${event.importedDeckId}');
+
+    // Only suggest study session if user has timetable enabled
+    if (_currentUserId == null || _currentUserId != event.userId) {
+      Logger.debug('ℹ️ Deck import event not for current user');
+      return;
+    }
+
+    // Extract deck details from metadata
+    final title = event.metadata['title'] as String? ?? 'Imported Deck';
+    final subject = event.metadata['subject'] as String? ?? 'General';
+    final cardCount = event.cardCount;
+
+    // Suggest a study session based on deck size
+    // Small decks: 15min, Medium: 30min, Large: 45min+
+    int suggestedDuration;
+    if (cardCount <= 10) {
+      suggestedDuration = 15;
+    } else if (cardCount <= 25) {
+      suggestedDuration = 30;
+    } else {
+      suggestedDuration = 45;
+    }
+
+    // Create suggested study event
+    final suggestedEvent = {
+      'id': 'suggested_${event.importedDeckId}',
+      'title': 'Review: $title',
+      'description':
+          'Review your newly acquired flashcard deck ($cardCount cards)',
+      'subject': subject,
+      'eventType': 'flashcard_review',
+      'duration': suggestedDuration,
+      'deckId': event.importedDeckId,
+      'source': 'marketplace_import',
+      'isSuggested': true,
+      'suggestedAt': DateTime.now().toIso8601String(),
+    };
+
+    // Add to upcoming sessions for user to consider
+    _upcomingSessions.insert(0, suggestedEvent);
+    notifyListeners();
+
+    Logger.info(
+        '✅ Suggested ${suggestedDuration}min study session for imported deck: $title');
   }
 
   /// Find a matching timetable event based on subject/topic/time
@@ -246,6 +345,12 @@ class TimetableProvider extends ChangeNotifier {
       if (result.isSuccess) {
         _timetable = result.data?.isNotEmpty ?? false ? result.data![0] : null;
         _error = null;
+
+        // GAP #5 FIX: Trigger periodic adaptation check on timetable load
+        await checkAndTriggerPeriodicAdaptation();
+
+        // Load adaptation recommendations for UI display
+        await loadAdaptationRecommendations();
       } else {
         _error = result.errorMessage;
       }
@@ -264,6 +369,9 @@ class TimetableProvider extends ChangeNotifier {
       if (result.isSuccess) {
         _upcomingSessions = result.data ?? [];
         _error = null;
+
+        // GAP #5 FIX: Also check adaptation on sessions load
+        await checkAndTriggerPeriodicAdaptation();
       } else {
         _error = result.errorMessage;
       }
@@ -720,6 +828,231 @@ class TimetableProvider extends ChangeNotifier {
       Logger.error('Error rejecting adaptation: $e');
       return Result.error('Failed to reject adaptation: $e');
     }
+  }
+
+  // ============================================================
+  // GAP #1 FIX: AI Adaptation Trigger Methods
+  // ============================================================
+
+  /// Trigger AI-based timetable adaptation based on flashcard performance
+  ///
+  /// This method bridges the gap between flashcard reviews and timetable adjustments.
+  /// Called after flashcard sessions complete or periodically.
+  Future<Result<Map<String, dynamic>>> triggerAIAdaptation() async {
+    if (_currentUserId == null) {
+      return Result.error('User ID not set');
+    }
+
+    if (_isAdapting) {
+      Logger.info('📅 Adaptation already in progress, skipping...');
+      return Result.error('Adaptation already in progress');
+    }
+
+    try {
+      _isAdapting = true;
+      notifyListeners();
+
+      Logger.info(
+          '📅 Triggering AI timetable adaptation for user: $_currentUserId');
+
+      // Get the current active timetable ID
+      final timetableId = await _getActiveTimetableId(_currentUserId!);
+
+      if (timetableId == null) {
+        Logger.info('📅 No active timetable found, skipping adaptation');
+        _isAdapting = false;
+        notifyListeners();
+        return Result.error('No active timetable');
+      }
+
+      // Call AITimetableService to adapt based on performance
+      final result = await _aiTimetableService.adaptTimetableBasedOnPerformance(
+        userId: _currentUserId!,
+        timetableId: timetableId,
+      );
+
+      // Update local state
+      _lastAdaptationCheck = DateTime.now();
+      _flashcardReviewsSinceLastAdaptation = 0;
+
+      // Store adaptation recommendations for UI display
+      if (result['success'] == true && result['adjustments'] != null) {
+        _adaptationRecommendations = result;
+
+        // Mark adapted events in upcoming sessions
+        final adjustments = result['adjustments'] as List<dynamic>;
+        for (final adjustment in adjustments) {
+          _markEventAsAdapted(adjustment);
+        }
+      }
+
+      Logger.info('📅 AI adaptation complete: ${result['message']}');
+
+      _isAdapting = false;
+      notifyListeners();
+
+      return Result.success(result);
+    } catch (e) {
+      Logger.error('📅 Error during AI adaptation: $e');
+      _isAdapting = false;
+      notifyListeners();
+      return Result.error('AI adaptation failed: $e');
+    }
+  }
+
+  /// Get the active timetable ID for the user
+  Future<String?> _getActiveTimetableId(String userId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .orderBy('createdAt', descending: true)
+          .limit(1)
+          .get();
+
+      if (snapshot.docs.isNotEmpty) {
+        return snapshot.docs.first.id;
+      }
+
+      // Fallback: get the most recent timetable
+      final fallbackSnapshot = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .orderBy('createdAt', descending: true)
+          .limit(1)
+          .get();
+
+      return fallbackSnapshot.docs.isNotEmpty
+          ? fallbackSnapshot.docs.first.id
+          : null;
+    } catch (e) {
+      Logger.error('Error getting active timetable ID: $e');
+      return null;
+    }
+  }
+
+  /// Mark an event as adapted in local state
+  void _markEventAsAdapted(Map<String, dynamic> adjustment) {
+    final topic = adjustment['topic'] as String?;
+    if (topic == null) return;
+
+    for (var i = 0; i < _upcomingSessions.length; i++) {
+      final event = _upcomingSessions[i];
+      final eventTopic =
+          event['topicTitle'] ?? event['topic'] ?? event['title'];
+
+      if (eventTopic?.toString().contains(topic) == true) {
+        _upcomingSessions[i] = {
+          ...event,
+          'isAdapted': true,
+          'wasAdapted': true,
+          'adaptationReason': adjustment['reason'],
+          'adaptationAction': adjustment['action'],
+          'originalStartTime': event['startTime'],
+          'originalEndTime': event['endTime'],
+        };
+        break;
+      }
+    }
+  }
+
+  /// Track flashcard review completion and trigger adaptation if threshold met
+  ///
+  /// Called from StudyProvider after flashcard sessions complete
+  Future<void> onFlashcardReviewCompleted({
+    required String userId,
+    required String subject,
+    required String topic,
+    required double accuracy,
+    required int cardsReviewed,
+  }) async {
+    _flashcardReviewsSinceLastAdaptation++;
+
+    Logger.info(
+        '📅 Flashcard review tracked: $_flashcardReviewsSinceLastAdaptation/$_flashcardAdaptationThreshold');
+
+    // Check if we should trigger AI adaptation
+    if (_flashcardReviewsSinceLastAdaptation >= _flashcardAdaptationThreshold) {
+      Logger.info(
+          '📅 Flashcard threshold reached, triggering AI adaptation...');
+      await triggerAIAdaptation();
+    }
+  }
+
+  // ============================================================
+  // GAP #5 FIX: Periodic Adaptation Check
+  // ============================================================
+
+  /// Check if adaptation is needed on timetable load
+  ///
+  /// Called when loading timetable or refreshing schedule
+  Future<void> checkAndTriggerPeriodicAdaptation() async {
+    if (_currentUserId == null) return;
+
+    // Check if enough time has passed since last adaptation (24 hours)
+    if (_lastAdaptationCheck != null) {
+      final hoursSinceLastCheck =
+          DateTime.now().difference(_lastAdaptationCheck!).inHours;
+      if (hoursSinceLastCheck < 24) {
+        Logger.debug(
+            '📅 Skipping periodic adaptation - last check was $hoursSinceLastCheck hours ago');
+        return;
+      }
+    }
+
+    // Check if there are enough completions to warrant adaptation
+    final completionCount = await _getRecentCompletionCount(_currentUserId!);
+    if (completionCount >= 5) {
+      Logger.info(
+          '📅 Periodic adaptation check triggered ($completionCount recent completions)');
+      await triggerAIAdaptation();
+    }
+  }
+
+  /// Get count of recent completions (last 7 days)
+  Future<int> _getRecentCompletionCount(String userId) async {
+    try {
+      final sevenDaysAgo = DateTime.now().subtract(const Duration(days: 7));
+
+      final snapshot = await _firestore
+          .collection('timetable_completions')
+          .doc(userId)
+          .collection('completions')
+          .where('timestamp', isGreaterThan: Timestamp.fromDate(sevenDaysAgo))
+          .get();
+
+      return snapshot.docs.length;
+    } catch (e) {
+      Logger.error('Error getting recent completion count: $e');
+      return 0;
+    }
+  }
+
+  /// Load adaptation recommendations from Firestore
+  Future<void> loadAdaptationRecommendations() async {
+    if (_currentUserId == null) return;
+
+    try {
+      final recommendations =
+          await getAdaptationRecommendations(_currentUserId!);
+      _adaptationRecommendations = recommendations;
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error loading adaptation recommendations: $e');
+    }
+  }
+
+  /// Get events that have been adapted and need user confirmation
+  List<Map<String, dynamic>> getAdaptedEventsNeedingConfirmation() {
+    return _upcomingSessions
+        .where((event) =>
+            (event['isAdapted'] == true || event['wasAdapted'] == true) &&
+            event['adaptationAccepted'] != true &&
+            event['adaptationRejected'] != true)
+        .toList();
   }
 
   /// Dispose of event bus subscriptions

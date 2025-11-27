@@ -222,7 +222,7 @@ class TimetableEventCompletedEvent extends AppEvent {
     required this.userId,
     required this.eventId,
     required this.eventTitle,
-    required this.eventType,
+    required this.timetableEventCategory,
     required this.scheduledTime,
     required this.completedAt,
     required this.actualDuration,
@@ -233,7 +233,7 @@ class TimetableEventCompletedEvent extends AppEvent {
   final String userId;
   final String eventId;
   final String eventTitle;
-  final String eventType; // 'study', 'exam', 'review', 'break'
+  final String timetableEventCategory; // 'study', 'exam', 'review', 'break'
   final DateTime scheduledTime;
   final DateTime completedAt;
   final Duration actualDuration;
@@ -248,7 +248,7 @@ class TimetableEventCompletedEvent extends AppEvent {
         'userId': userId,
         'eventId': eventId,
         'eventTitle': eventTitle,
-        'eventType': eventType,
+        'timetableEventCategory': timetableEventCategory,
         'scheduledTime': scheduledTime.toIso8601String(),
         'completedAt': completedAt.toIso8601String(),
         'actualDuration': actualDuration.inMinutes,

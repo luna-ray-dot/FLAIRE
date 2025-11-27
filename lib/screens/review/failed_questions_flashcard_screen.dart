@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -288,6 +289,9 @@ class _FailedQuestionsFlashcardScreenState
     final correctAnswer = questionData['correctAnswer'] as String;
     final feedback = questionData['feedback'] as String;
     final submittedAt = questionData['submittedAt'] as Timestamp?;
+    // DIAGRAM FIELDS - Imagen 3 generated diagrams
+    final diagramData = questionData['diagramData'] as String?;
+    final diagramPrompt = questionData['diagramPrompt'] as String?;
 
     return Padding(
       padding: const EdgeInsets.all(16),
@@ -313,6 +317,11 @@ class _FailedQuestionsFlashcardScreenState
               ),
             ),
             const SizedBox(height: 12),
+            // DIAGRAM DISPLAY - Show diagram if available
+            if (diagramData != null && diagramData.isNotEmpty) ...[
+              _buildDiagramDisplay(diagramData, diagramPrompt),
+              const SizedBox(height: 16),
+            ],
             Text(
               question,
               style: const TextStyle(
@@ -458,6 +467,37 @@ class _FailedQuestionsFlashcardScreenState
         ],
       ),
     );
+  }
+
+  // DIAGRAM DISPLAY - Imagen 3 generated educational diagrams
+  Widget _buildDiagramDisplay(String diagramData, String? diagramPrompt) {
+    try {
+      final imageBytes = base64Decode(diagramData);
+      return Container(
+        constraints: const BoxConstraints(
+          maxHeight: 150,
+          maxWidth: double.infinity,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white24, width: 1),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.memory(
+            imageBytes,
+            fit: BoxFit.contain,
+            semanticLabel: diagramPrompt ?? 'Educational diagram for review',
+            errorBuilder: (context, error, stackTrace) {
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Error decoding diagram: $e');
+      return const SizedBox.shrink();
+    }
   }
 
   Widget _buildNavigationControls() {

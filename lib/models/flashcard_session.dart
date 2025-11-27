@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Flashcard session model for tracking study sessions
 class FlashcardSession {
-
   FlashcardSession({
     required this.id,
     required this.userId,
@@ -34,13 +33,17 @@ class FlashcardSession {
       subject: data['subject'] ?? '',
       topic: data['topic'] ?? '',
       flashcards: (data['flashcards'] as List<dynamic>?)
-          ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
-          .toList() ?? [],
+              ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
+              .toList() ??
+          [],
       reviewCards: (data['reviewCards'] as List<dynamic>?)
-          ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
-          .toList() ?? [],
+              ?.map((f) => Flashcard.fromMap(f as Map<String, dynamic>))
+              .toList() ??
+          [],
       startTime: (data['startTime'] as Timestamp).toDate(),
-      endTime: data['endTime'] != null ? (data['endTime'] as Timestamp).toDate() : null,
+      endTime: data['endTime'] != null
+          ? (data['endTime'] as Timestamp).toDate()
+          : null,
       totalCards: data['totalCards'] ?? 0,
       correctAnswers: data['correctAnswers'] ?? 0,
       incorrectAnswers: data['incorrectAnswers'] ?? 0,
@@ -147,7 +150,7 @@ class FlashcardSession {
   bool meetsSuccessCriteria() {
     final minCorrect = successCriteria['minCorrectAnswers'] ?? 0;
     final targetAccuracy = successCriteria['targetAccuracy'] ?? 0.0;
-    
+
     return correctAnswers >= minCorrect && accuracy >= targetAccuracy;
   }
 
@@ -177,16 +180,12 @@ class FlashcardSession {
 
   @override
   int get hashCode {
-    return id.hashCode ^
-        userId.hashCode ^
-        subject.hashCode ^
-        topic.hashCode;
+    return id.hashCode ^ userId.hashCode ^ subject.hashCode ^ topic.hashCode;
   }
 }
 
 /// Individual flashcard model
 class Flashcard {
-
   Flashcard({
     required this.id,
     required this.question,
@@ -202,6 +201,11 @@ class Flashcard {
     this.isCorrect,
     this.timeSpent,
     this.answeredAt,
+    // DIAGRAM FIELDS
+    this.diagramData,
+    this.diagramMimeType,
+    this.diagramPrompt,
+    this.diagramGenerated,
   });
 
   /// Create from map
@@ -220,7 +224,13 @@ class Flashcard {
       userAnswer: map['userAnswer'],
       isCorrect: map['isCorrect'],
       timeSpent: map['timeSpent'],
-      answeredAt: map['answeredAt'] != null ? DateTime.parse(map['answeredAt']) : null,
+      answeredAt:
+          map['answeredAt'] != null ? DateTime.parse(map['answeredAt']) : null,
+      // DIAGRAM FIELDS
+      diagramData: map['diagramData'],
+      diagramMimeType: map['diagramMimeType'],
+      diagramPrompt: map['diagramPrompt'],
+      diagramGenerated: map['diagramGenerated'],
     );
   }
   final String id;
@@ -237,6 +247,11 @@ class Flashcard {
   final bool? isCorrect;
   final int? timeSpent; // in seconds
   final DateTime? answeredAt;
+  // DIAGRAM FIELDS - Imagen 3 generated diagrams
+  final String? diagramData; // Base64 encoded image data
+  final String? diagramMimeType; // e.g., 'image/png'
+  final String? diagramPrompt; // Original prompt used to generate diagram
+  final bool? diagramGenerated; // Whether diagram was successfully generated
 
   /// Convert to map
   Map<String, dynamic> toMap() {
@@ -255,6 +270,11 @@ class Flashcard {
       'isCorrect': isCorrect,
       'timeSpent': timeSpent,
       'answeredAt': answeredAt?.toIso8601String(),
+      // DIAGRAM FIELDS
+      'diagramData': diagramData,
+      'diagramMimeType': diagramMimeType,
+      'diagramPrompt': diagramPrompt,
+      'diagramGenerated': diagramGenerated,
     };
   }
 
@@ -274,6 +294,11 @@ class Flashcard {
     bool? isCorrect,
     int? timeSpent,
     DateTime? answeredAt,
+    // DIAGRAM FIELDS
+    String? diagramData,
+    String? diagramMimeType,
+    String? diagramPrompt,
+    bool? diagramGenerated,
   }) {
     return Flashcard(
       id: id ?? this.id,
@@ -290,6 +315,11 @@ class Flashcard {
       isCorrect: isCorrect ?? this.isCorrect,
       timeSpent: timeSpent ?? this.timeSpent,
       answeredAt: answeredAt ?? this.answeredAt,
+      // DIAGRAM FIELDS
+      diagramData: diagramData ?? this.diagramData,
+      diagramMimeType: diagramMimeType ?? this.diagramMimeType,
+      diagramPrompt: diagramPrompt ?? this.diagramPrompt,
+      diagramGenerated: diagramGenerated ?? this.diagramGenerated,
     );
   }
 
@@ -309,8 +339,6 @@ class Flashcard {
 
   @override
   int get hashCode {
-    return id.hashCode ^
-        question.hashCode ^
-        answer.hashCode;
+    return id.hashCode ^ question.hashCode ^ answer.hashCode;
   }
 }

@@ -4,6 +4,31 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../config/environment.dart';
 
+/// Result wrapper for AI operations with fallback support
+class AIResult<T> {
+  final T? data;
+  final AppError? error;
+  final bool usedFallback;
+  final String? fallbackReason;
+
+  AIResult.success(this.data)
+      : error = null,
+        usedFallback = false,
+        fallbackReason = null;
+
+  AIResult.fallback(this.data, this.fallbackReason)
+      : error = null,
+        usedFallback = true;
+
+  AIResult.failure(this.error)
+      : data = null,
+        usedFallback = false,
+        fallbackReason = null;
+
+  bool get isSuccess => data != null && error == null;
+  bool get isFailure => error != null;
+}
+
 class AppError {
   AppError({
     required this.code,
@@ -58,12 +83,14 @@ class ErrorHandler {
     );
   }
 
-  static AppError _handleFirebaseAuthError(firebase_auth.FirebaseAuthException error) {
+  static AppError _handleFirebaseAuthError(
+      firebase_auth.FirebaseAuthException error) {
     switch (error.code) {
       case 'weak-password':
         return AppError(
           code: 'WEAK_PASSWORD',
-          message: 'The password provided is too weak. Please choose a stronger password.',
+          message:
+              'The password provided is too weak. Please choose a stronger password.',
         );
       case 'email-already-in-use':
         return AppError(
@@ -123,7 +150,8 @@ class ErrorHandler {
       case 'unavailable':
         return AppError(
           code: 'SERVICE_UNAVAILABLE',
-          message: 'Service is temporarily unavailable. Please try again later.',
+          message:
+              'Service is temporarily unavailable. Please try again later.',
         );
       case 'deadline-exceeded':
         return AppError(
@@ -322,21 +350,256 @@ class ErrorHandler {
   }
 
   static bool isNetworkError(AppError error) {
-    return error.code == 'NETWORK_ERROR' || 
-           error.code == 'TIMEOUT' ||
-           error.code == 'SERVICE_UNAVAILABLE';
+    return error.code == 'NETWORK_ERROR' ||
+        error.code == 'TIMEOUT' ||
+        error.code == 'SERVICE_UNAVAILABLE';
   }
 
   static bool isAuthError(AppError error) {
-    return error.code.startsWith('AUTH_') || 
-           error.code == 'UNAUTHENTICATED' ||
-           error.code == 'UNAUTHORIZED';
+    return error.code.startsWith('AUTH_') ||
+        error.code == 'UNAUTHENTICATED' ||
+        error.code == 'UNAUTHORIZED';
   }
 
   static bool isRetryableError(AppError error) {
-    return isNetworkError(error) || 
-           error.code == 'TIMEOUT' ||
-           error.code == 'SERVICE_UNAVAILABLE' ||
-           error.code == 'INTERNAL_ERROR';
+    return isNetworkError(error) ||
+        error.code == 'TIMEOUT' ||
+        error.code == 'SERVICE_UNAVAILABLE' ||
+        error.code == 'INTERNAL_ERROR';
+  }
+
+  // ============================================================
+  // AI-SPECIFIC ERROR HANDLING (Enterprise Standardization)
+  // ============================================================
+
+  /// Handle AI API errors with specific categorization
+  static AppError handleAIError(dynamic error, [StackTrace? stackTrace]) {
+    if (Environment.enableDebugLogging) {
+      print('AI Error: $error');
+      print('StackTrace: $stackTrace');
+    }
+
+    final errorString = error.toString().toLowerCase();
+
+    // Rate limiting / quota errors
+    if (errorString.contains('rate limit') ||
+        errorString.contains('429') ||
+        errorString.contains('quota exceeded') ||
+        errorString.contains('too many requests')) {
+      return AppError(
+        code: 'AI_RATE_LIMITED',
+        message:
+            'AI service is temporarily busy. Please wait a moment and try again.',
+        details: error.toString(),
+        stackTrace: stackTrace,
+      );
+    }
+
+    // API key / authentication errors
+    if (errorString.contains('401') ||
+        errorString.contains('403') ||
+        errorString.contains('unauthorized') ||
+        errorString.contains('invalid api key') ||
+        errorString.contains('authentication')) {
+      return AppError(
+        code: 'AI_AUTH_ERROR',
+        message: 'AI service authentication failed. Please contact support.',
+        details: error.toString(),
+        stackTrace: stackTrace,
+      );
+    }
+
+    // Content policy / safety errors
+    if (errorString.contains('content policy') ||
+        errorString.contains('safety') ||
+        errorString.contains('blocked') ||
+        errorString.contains('harmful')) {
+      return AppError(
+        code: 'AI_CONTENT_BLOCKED',
+        message:
+            'Content was blocked by AI safety filters. Please rephrase your request.',
+        details: error.toString(),
+        stackTrace: stackTrace,
+      );
+    }
+
+    // Token limit errors
+    if (errorString.contains('token') ||
+        errorString.contains('context length') ||
+        errorString.contains('too long')) {
+      return AppError(
+        code: 'AI_TOKEN_LIMIT',
+        message: 'Request was too long. Please try with shorter content.',
+        details: error.toString(),
+        stackTrace: stackTrace,
+      );
+    }
+
+    // Model availability errors
+    if (errorString.contains('model') ||
+        errorString.contains('unavailable') ||
+        errorString.contains('503') ||
+        errorString.contains('overloaded')) {
+      return AppError(
+        code: 'AI_MODEL_UNAVAILABLE',
+        message: 'AI model is temporarily unavailable. Trying alternative...',
+        details: error.toString(),
+        stackTrace: stackTrace,
+      );
+    }
+
+    // Network / timeout errors
+    if (errorString.contains('timeout') ||
+        errorString.contains('socket') ||
+        errorString.contains('network') ||
+        errorString.contains('connection')) {
+      return AppError(
+        code: 'AI_NETWORK_ERROR',
+        message:
+            'Network error connecting to AI service. Please check your connection.',
+        details: error.toString(),
+        stackTrace: stackTrace,
+      );
+    }
+
+    // Malformed response errors
+    if (errorString.contains('json') ||
+        errorString.contains('parse') ||
+        errorString.contains('format')) {
+      return AppError(
+        code: 'AI_PARSE_ERROR',
+        message: 'AI response was malformed. Trying again...',
+        details: error.toString(),
+        stackTrace: stackTrace,
+      );
+    }
+
+    // Default AI error
+    return AppError(
+      code: 'AI_ERROR',
+      message: 'AI service encountered an error. Please try again.',
+      details: error.toString(),
+      stackTrace: stackTrace,
+    );
+  }
+
+  /// Check if AI error is retryable
+  static bool isAIRetryable(AppError error) {
+    const retryableCodes = {
+      'AI_RATE_LIMITED',
+      'AI_MODEL_UNAVAILABLE',
+      'AI_NETWORK_ERROR',
+      'AI_PARSE_ERROR',
+      'NETWORK_ERROR',
+      'TIMEOUT',
+    };
+    return retryableCodes.contains(error.code);
+  }
+
+  /// Check if AI error should trigger fallback to alternative provider
+  static bool shouldUseFallbackProvider(AppError error) {
+    const fallbackCodes = {
+      'AI_RATE_LIMITED',
+      'AI_MODEL_UNAVAILABLE',
+      'AI_AUTH_ERROR',
+      'AI_TOKEN_LIMIT',
+    };
+    return fallbackCodes.contains(error.code);
+  }
+
+  /// Calculate retry delay with exponential backoff
+  static Duration getRetryDelay(int attemptNumber,
+      {Duration baseDelay = const Duration(seconds: 1)}) {
+    // Exponential backoff: 1s, 2s, 4s, 8s, max 30s
+    final multiplier = (1 << attemptNumber).clamp(1, 30);
+    return baseDelay * multiplier;
+  }
+
+  /// Execute with retry logic (enterprise pattern)
+  static Future<AIResult<T>> executeWithRetry<T>({
+    required Future<T> Function() operation,
+    required T Function() fallback,
+    int maxRetries = 3,
+    Duration baseDelay = const Duration(seconds: 1),
+    String operationName = 'AI operation',
+  }) async {
+    AppError? lastError;
+
+    for (int attempt = 0; attempt <= maxRetries; attempt++) {
+      try {
+        final result = await operation();
+        return AIResult.success(result);
+      } catch (e, stackTrace) {
+        lastError = handleAIError(e, stackTrace);
+
+        if (Environment.enableDebugLogging) {
+          print(
+              '$operationName attempt ${attempt + 1} failed: ${lastError.code}');
+        }
+
+        // Don't retry non-retryable errors
+        if (!isAIRetryable(lastError)) {
+          break;
+        }
+
+        // Don't wait after last attempt
+        if (attempt < maxRetries) {
+          final delay = getRetryDelay(attempt, baseDelay: baseDelay);
+          await Future.delayed(delay);
+        }
+      }
+    }
+
+    // All retries exhausted, use fallback
+    try {
+      final fallbackResult = fallback();
+      return AIResult.fallback(
+        fallbackResult,
+        'Used fallback after ${maxRetries + 1} attempts. Last error: ${lastError?.code ?? "unknown"}',
+      );
+    } catch (e) {
+      return AIResult.failure(lastError ?? handleAIError(e));
+    }
+  }
+
+  /// Execute with fallback provider (enterprise pattern)
+  static Future<AIResult<T>> executeWithFallback<T>({
+    required Future<T> Function() primary,
+    required Future<T> Function() fallback,
+    String primaryName = 'Primary AI',
+    String fallbackName = 'Fallback AI',
+  }) async {
+    try {
+      final result = await primary();
+      return AIResult.success(result);
+    } catch (e, stackTrace) {
+      final primaryError = handleAIError(e, stackTrace);
+
+      if (Environment.enableDebugLogging) {
+        print(
+            '$primaryName failed with ${primaryError.code}, trying $fallbackName...');
+      }
+
+      // Try fallback if primary fails
+      if (shouldUseFallbackProvider(primaryError)) {
+        try {
+          final fallbackResult = await fallback();
+          return AIResult.fallback(
+            fallbackResult,
+            '$primaryName failed (${primaryError.code}), used $fallbackName',
+          );
+        } catch (fallbackError, fallbackStack) {
+          final fallbackAppError = handleAIError(fallbackError, fallbackStack);
+          return AIResult.failure(AppError(
+            code: 'AI_ALL_PROVIDERS_FAILED',
+            message: 'All AI providers failed. Please try again later.',
+            details:
+                'Primary: ${primaryError.code}, Fallback: ${fallbackAppError.code}',
+          ));
+        }
+      }
+
+      return AIResult.failure(primaryError);
+    }
   }
 }

@@ -8,6 +8,7 @@ import '../../models/flashcard.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/notification_integration.dart';
+import '../../core/events/app_event_bus.dart';
 import 'lp_economy_service.dart';
 import 'safety_service.dart';
 
@@ -709,6 +710,20 @@ class MarketplaceService {
       await batch.commit();
 
       Logger.info('Deck imported to user collection: ${userDeckRef.id}');
+
+      // 🔔 Emit event for cross-feature integration (Timetable, Study tracking)
+      AppEventBus.instance.emit(DeckImportedEvent(
+        userId: userId,
+        deckId: deck.id,
+        importedDeckId: userDeckRef.id,
+        cardCount: deck.cardCount ?? cardsSnapshot.docs.length,
+        metadata: {
+          'title': deck.title,
+          'subject': deck.subject,
+          'isPurchased': true,
+          'sellerId': deck.creatorId,
+        },
+      ));
     } catch (e) {
       Logger.error('Error importing deck: $e');
     }

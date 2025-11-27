@@ -293,6 +293,9 @@ class _TimetableScreenState extends State<TimetableScreen>
 
   Widget _buildListView(TimetableProvider provider) {
     final events = provider.upcomingEvents;
+    final adaptedEventsNeedingConfirmation =
+        provider.getAdaptedEventsNeedingConfirmation();
+    final hasRecommendations = provider.adaptationRecommendations != null;
 
     if (events.isEmpty) {
       return _buildEmptyState();
@@ -302,12 +305,48 @@ class _TimetableScreenState extends State<TimetableScreen>
       onRefresh: () => provider.loadTimetable(),
       child: ListView.builder(
         padding: const EdgeInsets.all(16),
-        itemCount: events.length,
+        // Add extra items for: recommendations panel + adapted events needing confirmation
+        itemCount: events.length +
+            (hasRecommendations ? 1 : 0) +
+            adaptedEventsNeedingConfirmation.length,
         itemBuilder: (context, index) {
-          final event = events[index];
+          // GAP #3 FIX: Show Adaptation Recommendations Panel at top
+          if (hasRecommendations && index == 0) {
+            return AdaptationRecommendationsPanel(
+              recommendations: provider.adaptationRecommendations!,
+              onDismiss: () {
+                // Could add dismiss logic here
+              },
+            ).animate().fadeIn().slideY(begin: -0.2);
+          }
+
+          // Adjust index for recommendations panel
+          final adjustedIndex = hasRecommendations ? index - 1 : index;
+
+          // GAP #2 FIX: Show Adaptation Confirmation Cards for events needing confirmation
+          if (adjustedIndex < adaptedEventsNeedingConfirmation.length) {
+            final adaptedEvent =
+                adaptedEventsNeedingConfirmation[adjustedIndex];
+            return AdaptationConfirmationCard(
+              event: adaptedEvent,
+              onAccept: () => _acceptAdaptation(adaptedEvent),
+              onReject: () => _rejectAdaptation(adaptedEvent),
+            )
+                .animate()
+                .fadeIn(delay: Duration(milliseconds: adjustedIndex * 100));
+          }
+
+          // Regular event cards
+          final eventIndex =
+              adjustedIndex - adaptedEventsNeedingConfirmation.length;
+          if (eventIndex < 0 || eventIndex >= events.length) {
+            return const SizedBox.shrink();
+          }
+
+          final event = events[eventIndex];
           return AnimatedCard(
-            child: _buildEventCard(event, index),
-          ).animate().fadeIn(delay: Duration(milliseconds: index * 100));
+            child: _buildEventCard(event, eventIndex),
+          ).animate().fadeIn(delay: Duration(milliseconds: eventIndex * 100));
         },
       ),
     );
@@ -379,6 +418,15 @@ class _TimetableScreenState extends State<TimetableScreen>
                       ],
                     ),
                   ),
+                  // GAP #4 FIX: Add AdaptationBadge next to event type badge
+                  if (event['wasAdapted'] == true ||
+                      event['isAdapted'] == true) ...[
+                    const SizedBox(width: 8),
+                    AdaptationBadge(
+                      isAdapted: true,
+                      reason: event['adaptationReason'],
+                    ),
+                  ],
                   Container(
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),

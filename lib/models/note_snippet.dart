@@ -15,6 +15,11 @@ class NoteSnippet {
   final List<String> tags;
   final String? source; // 'manual', 'study_session', 'ai_generated'
   final int relevanceScore; // 0-100, calculated based on weak spot correlation
+  // DIAGRAM FIELDS - Imagen 3 generated educational diagrams
+  final String? diagramData; // Base64 encoded image data
+  final String? diagramMimeType; // 'image/png' or 'image/jpeg'
+  final String? diagramPrompt; // Prompt used to generate the diagram
+  final bool diagramGenerated; // Whether diagram has been generated
 
   NoteSnippet({
     required this.id,
@@ -28,6 +33,10 @@ class NoteSnippet {
     this.tags = const [],
     this.source,
     this.relevanceScore = 50,
+    this.diagramData,
+    this.diagramMimeType,
+    this.diagramPrompt,
+    this.diagramGenerated = false,
   });
 
   /// Create from Firestore document
@@ -45,6 +54,10 @@ class NoteSnippet {
       tags: List<String>.from(data['tags'] ?? []),
       source: data['source'],
       relevanceScore: (data['relevanceScore'] as num?)?.toInt() ?? 50,
+      diagramData: data['diagramData'] as String?,
+      diagramMimeType: data['diagramMimeType'] as String?,
+      diagramPrompt: data['diagramPrompt'] as String?,
+      diagramGenerated: data['diagramGenerated'] as bool? ?? false,
     );
   }
 
@@ -61,6 +74,10 @@ class NoteSnippet {
       'tags': tags,
       'source': source,
       'relevanceScore': relevanceScore,
+      'diagramData': diagramData,
+      'diagramMimeType': diagramMimeType,
+      'diagramPrompt': diagramPrompt,
+      'diagramGenerated': diagramGenerated,
     };
   }
 
@@ -99,6 +116,10 @@ class NoteSnippet {
     List<String>? tags,
     String? source,
     int? relevanceScore,
+    String? diagramData,
+    String? diagramMimeType,
+    String? diagramPrompt,
+    bool? diagramGenerated,
   }) {
     return NoteSnippet(
       id: id ?? this.id,
@@ -112,6 +133,10 @@ class NoteSnippet {
       tags: tags ?? this.tags,
       source: source ?? this.source,
       relevanceScore: relevanceScore ?? this.relevanceScore,
+      diagramData: diagramData ?? this.diagramData,
+      diagramMimeType: diagramMimeType ?? this.diagramMimeType,
+      diagramPrompt: diagramPrompt ?? this.diagramPrompt,
+      diagramGenerated: diagramGenerated ?? this.diagramGenerated,
     );
   }
 }

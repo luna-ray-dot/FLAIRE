@@ -2,6 +2,22 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 enum CardRating { again, hard, good, easy }
 
+/// Convert CardRating to SM-2 quality score (0-5)
+/// This is the authoritative mapping used across the codebase.
+/// See also: SpacedRepetitionService.cardRatingToQuality()
+int cardRatingToQuality(CardRating rating) {
+  switch (rating) {
+    case CardRating.again:
+      return 0; // Complete blackout, wrong response
+    case CardRating.hard:
+      return 2; // Correct with serious difficulty
+    case CardRating.good:
+      return 4; // Correct with hesitation
+    case CardRating.easy:
+      return 5; // Perfect response
+  }
+}
+
 class Flashcard {
   Flashcard({
     required this.id,
@@ -38,6 +54,11 @@ class Flashcard {
     this.attempts = 0,
     this.correctAttempts = 0,
     this.lastResult,
+    // DIAGRAM FIELDS
+    this.diagramData,
+    this.diagramMimeType,
+    this.diagramPrompt,
+    this.diagramGenerated,
   });
 
   factory Flashcard.fromFirestore(DocumentSnapshot doc) {
@@ -90,6 +111,11 @@ class Flashcard {
       attempts: data['attempts'] ?? 0,
       correctAttempts: data['correctAttempts'] ?? 0,
       lastResult: data['lastResult'],
+      // DIAGRAM FIELDS
+      diagramData: data['diagramData'],
+      diagramMimeType: data['diagramMimeType'],
+      diagramPrompt: data['diagramPrompt'],
+      diagramGenerated: data['diagramGenerated'],
     );
   }
 
@@ -148,6 +174,11 @@ class Flashcard {
       attempts: data['attempts'] ?? 0,
       correctAttempts: data['correctAttempts'] ?? 0,
       lastResult: data['lastResult'],
+      // DIAGRAM FIELDS
+      diagramData: data['diagramData'],
+      diagramMimeType: data['diagramMimeType'],
+      diagramPrompt: data['diagramPrompt'],
+      diagramGenerated: data['diagramGenerated'],
     );
   }
   final String id;
@@ -188,6 +219,12 @@ class Flashcard {
   final int correctAttempts; // Number of correct attempts
   final bool? lastResult; // Last answer result (true=correct, false=incorrect)
 
+  // DIAGRAM FIELDS - Imagen 3 generated diagrams
+  final String? diagramData; // Base64 encoded image data
+  final String? diagramMimeType; // e.g., 'image/png'
+  final String? diagramPrompt; // Original prompt used to generate diagram
+  final bool? diagramGenerated; // Whether diagram was successfully generated
+
   Map<String, dynamic> toFirestore() {
     return {
       'userId': userId,
@@ -224,6 +261,11 @@ class Flashcard {
       'attempts': attempts,
       'correctAttempts': correctAttempts,
       'lastResult': lastResult,
+      // DIAGRAM FIELDS
+      'diagramData': diagramData,
+      'diagramMimeType': diagramMimeType,
+      'diagramPrompt': diagramPrompt,
+      'diagramGenerated': diagramGenerated,
     };
   }
 
@@ -262,6 +304,11 @@ class Flashcard {
     int? attempts,
     int? correctAttempts,
     bool? lastResult,
+    // DIAGRAM FIELDS
+    String? diagramData,
+    String? diagramMimeType,
+    String? diagramPrompt,
+    bool? diagramGenerated,
   }) {
     return Flashcard(
       id: id ?? this.id,
@@ -298,52 +345,105 @@ class Flashcard {
       attempts: attempts ?? this.attempts,
       correctAttempts: correctAttempts ?? this.correctAttempts,
       lastResult: lastResult ?? this.lastResult,
+      // DIAGRAM FIELDS
+      diagramData: diagramData ?? this.diagramData,
+      diagramMimeType: diagramMimeType ?? this.diagramMimeType,
+      diagramPrompt: diagramPrompt ?? this.diagramPrompt,
+      diagramGenerated: diagramGenerated ?? this.diagramGenerated,
     );
   }
 
-  // Calculate next review date based on rating using SM-2 algorithm
+  /// Calculate next review date based on rating using SM-2 algorithm
+  ///
+  /// This uses the unified SM-2 algorithm with the following quality mappings:
+  /// - again: quality 0 (complete failure, reset interval)
+  /// - hard: quality 2 (correct with difficulty)
+  /// - good: quality 4 (correct with hesitation)
+  /// - easy: quality 5 (perfect response)
+  ///
+  /// The SM-2 formula updates easeFactor as:
+  /// EF' = EF + (0.1 - (5-q) * (0.08 + (5-q) * 0.02))
+  ///
+  /// Interval progression:
+  /// - First correct: 1 day
+  /// - Second correct: 6 days
+  /// - Subsequent: interval * easeFactor
+  /// - On failure: reset to 1 day
   Flashcard updateWithRating(CardRating rating) {
-    DateTime newNextReviewDate;
-    double newEaseFactor = easeFactor;
-    final int newReviewCount = reviewCount + 1;
+    final int quality = cardRatingToQuality(rating);
 
-    switch (rating) {
-      case CardRating.again:
-        newNextReviewDate = DateTime.now().add(const Duration(minutes: 1));
-        newEaseFactor = (easeFactor - 0.2).clamp(1.3, 2.5);
-        break;
-      case CardRating.hard:
-        newNextReviewDate = DateTime.now().add(const Duration(minutes: 10));
-        newEaseFactor = (easeFactor - 0.15).clamp(1.3, 2.5);
-        break;
-      case CardRating.good:
-        if (reviewCount == 0) {
-          newNextReviewDate = DateTime.now().add(const Duration(days: 1));
-        } else if (reviewCount == 1) {
-          newNextReviewDate = DateTime.now().add(const Duration(days: 6));
-        } else {
-          final int days = (easeFactor * (reviewCount - 1)).round();
-          newNextReviewDate = DateTime.now().add(Duration(days: days));
-        }
-        break;
-      case CardRating.easy:
-        if (reviewCount == 0) {
-          newNextReviewDate = DateTime.now().add(const Duration(days: 4));
-        } else if (reviewCount == 1) {
-          newNextReviewDate = DateTime.now().add(const Duration(days: 6));
-        } else {
-          final int days = (easeFactor * (reviewCount - 1) * 1.3).round();
-          newNextReviewDate = DateTime.now().add(Duration(days: days));
-        }
-        newEaseFactor = (easeFactor + 0.15).clamp(1.3, 2.5);
-        break;
+    // Calculate new SM-2 parameters
+    double newEaseFactor = easeFactor;
+    int newInterval;
+    int newRepetition;
+
+    if (quality >= 3) {
+      // Correct response - progress forward
+      if (repetition == 0) {
+        newInterval = 1; // First correct: 1 day
+      } else if (repetition == 1) {
+        newInterval = 6; // Second correct: 6 days
+      } else {
+        // Subsequent: interval * easeFactor
+        newInterval = (interval * easeFactor).round();
+      }
+      newRepetition = repetition + 1;
+    } else {
+      // Incorrect response - reset
+      newInterval = 1;
+      newRepetition = 0;
     }
+
+    // Update ease factor using SM-2 formula
+    newEaseFactor =
+        easeFactor + (0.1 - (5 - quality) * (0.08 + (5 - quality) * 0.02));
+
+    // Clamp ease factor between 1.3 and 2.5
+    newEaseFactor = newEaseFactor.clamp(1.3, 2.5);
+
+    // Calculate next review date
+    final newNextReviewDate = DateTime.now().add(Duration(days: newInterval));
+
+    // Calculate updated statistics
+    final isCorrect = rating == CardRating.good || rating == CardRating.easy;
+    final newTotalReviews = totalReviews + 1;
+    final newCorrectReviews = correctReviews + (isCorrect ? 1 : 0);
+    final newConsecutiveCorrect = isCorrect ? consecutiveCorrect + 1 : 0;
 
     return copyWith(
       nextReviewDate: newNextReviewDate,
       easeFactor: newEaseFactor,
-      reviewCount: newReviewCount,
+      interval: newInterval,
+      repetition: newRepetition,
+      reviewCount: reviewCount + 1,
+      totalReviews: newTotalReviews,
+      correctReviews: newCorrectReviews,
+      consecutiveCorrect: newConsecutiveCorrect,
       lastRating: rating,
+      lastReviewedAt: DateTime.now(),
     );
   }
+
+  /// Calculate mastery level for this flashcard (0.0 - 1.0)
+  ///
+  /// Based on repetitions, ease factor, and review accuracy
+  double get mastery {
+    // Repetition contributes 40% (caps at 10 successful reps)
+    final repetitionScore = (repetition / 10).clamp(0.0, 0.4);
+
+    // Ease factor contributes 30% (higher EF = better mastery)
+    final easeScore = ((easeFactor - 1.3) / 1.2).clamp(0.0, 0.3);
+
+    // Accuracy contributes 30%
+    final accuracy = totalReviews > 0 ? correctReviews / totalReviews : 0.0;
+    final accuracyScore = accuracy * 0.3;
+
+    return (repetitionScore + easeScore + accuracyScore).clamp(0.0, 1.0);
+  }
+
+  /// Check if this card is a weak spot (struggling card)
+  bool get isWeakSpot => easeFactor < 1.8 || consecutiveCorrect == 0;
+
+  /// Check if this card is due for review
+  bool get isDueForReview => DateTime.now().isAfter(nextReviewDate);
 }

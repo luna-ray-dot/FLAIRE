@@ -381,6 +381,14 @@ class ExamQuestion {
     this.allowPartialCredit,
     this.partialCreditRubric,
     this.pointsEarned,
+    // DIAGRAM FIELDS - Imagen 3 generated diagrams
+    this.diagramData,
+    this.diagramMimeType,
+    this.diagramPrompt,
+    this.diagramGenerated,
+    // DOCUMENT REFERENCE - for diagram-based questions
+    this.documentReference,
+    this.documentPageNumber,
   });
 
   /// Create from map
@@ -434,6 +442,14 @@ class ExamQuestion {
           ? Map<String, int>.from(map['partialCreditRubric'])
           : null,
       pointsEarned: map['pointsEarned']?.toDouble(),
+      // DIAGRAM FIELDS
+      diagramData: map['diagramData'],
+      diagramMimeType: map['diagramMimeType'],
+      diagramPrompt: map['diagramPrompt'],
+      diagramGenerated: map['diagramGenerated'],
+      // DOCUMENT REFERENCE
+      documentReference: map['documentReference'],
+      documentPageNumber: map['documentPageNumber'],
     );
   }
   final String id;
@@ -482,6 +498,22 @@ class ExamQuestion {
       partialCreditRubric; // Points breakdown: {'criterion1': 2, 'criterion2': 3}
   final double? pointsEarned; // Actual points earned (can be fractional)
 
+  // DIAGRAM FIELDS - Imagen 3 generated diagrams
+  final String? diagramData; // Base64 encoded image data
+  final String? diagramMimeType; // e.g., 'image/png'
+  final String? diagramPrompt; // Original prompt used to generate diagram
+  final bool? diagramGenerated; // Whether diagram was successfully generated
+  // DOCUMENT REFERENCE - for diagram-based questions
+  final String? documentReference; // Reference to source document
+  final int? documentPageNumber; // Page number in source document
+
+  /// Check if this question has a diagram
+  bool get hasDiagram => diagramData != null && diagramData!.isNotEmpty;
+
+  /// Check if this question references a document
+  bool get hasDocumentReference =>
+      documentReference != null && documentReference!.isNotEmpty;
+
   /// Convert to map
   Map<String, dynamic> toMap() {
     return {
@@ -523,6 +555,14 @@ class ExamQuestion {
       if (partialCreditRubric != null)
         'partialCreditRubric': partialCreditRubric,
       if (pointsEarned != null) 'pointsEarned': pointsEarned,
+      // DIAGRAM FIELDS
+      if (diagramData != null) 'diagramData': diagramData,
+      if (diagramMimeType != null) 'diagramMimeType': diagramMimeType,
+      if (diagramPrompt != null) 'diagramPrompt': diagramPrompt,
+      if (diagramGenerated != null) 'diagramGenerated': diagramGenerated,
+      // DOCUMENT REFERENCE
+      if (documentReference != null) 'documentReference': documentReference,
+      if (documentPageNumber != null) 'documentPageNumber': documentPageNumber,
     };
   }
 
@@ -564,6 +604,14 @@ class ExamQuestion {
     bool? allowPartialCredit,
     Map<String, int>? partialCreditRubric,
     double? pointsEarned,
+    // DIAGRAM FIELDS
+    String? diagramData,
+    String? diagramMimeType,
+    String? diagramPrompt,
+    bool? diagramGenerated,
+    // DOCUMENT REFERENCE
+    String? documentReference,
+    int? documentPageNumber,
   }) {
     return ExamQuestion(
       id: id ?? this.id,
@@ -602,6 +650,14 @@ class ExamQuestion {
       allowPartialCredit: allowPartialCredit ?? this.allowPartialCredit,
       partialCreditRubric: partialCreditRubric ?? this.partialCreditRubric,
       pointsEarned: pointsEarned ?? this.pointsEarned,
+      // DIAGRAM FIELDS
+      diagramData: diagramData ?? this.diagramData,
+      diagramMimeType: diagramMimeType ?? this.diagramMimeType,
+      diagramPrompt: diagramPrompt ?? this.diagramPrompt,
+      diagramGenerated: diagramGenerated ?? this.diagramGenerated,
+      // DOCUMENT REFERENCE
+      documentReference: documentReference ?? this.documentReference,
+      documentPageNumber: documentPageNumber ?? this.documentPageNumber,
     );
   }
 

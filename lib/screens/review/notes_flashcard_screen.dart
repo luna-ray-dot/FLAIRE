@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -355,6 +356,11 @@ class _NotesFlashcardScreenState extends State<NotesFlashcardScreen> {
                 ),
               ),
             const SizedBox(height: 16),
+            // DIAGRAM DISPLAY - Imagen 3 generated educational diagrams
+            if (note.diagramData != null && note.diagramData!.isNotEmpty) ...[
+              _buildDiagramDisplay(note.diagramData!, note.diagramPrompt),
+              const SizedBox(height: 16),
+            ],
             Text(
               note.preview,
               style: const TextStyle(
@@ -423,6 +429,37 @@ class _NotesFlashcardScreenState extends State<NotesFlashcardScreen> {
         ],
       ),
     );
+  }
+
+  // DIAGRAM DISPLAY - Imagen 3 generated educational diagrams
+  Widget _buildDiagramDisplay(String diagramData, String? diagramPrompt) {
+    try {
+      final imageBytes = base64Decode(diagramData);
+      return Container(
+        constraints: const BoxConstraints(
+          maxHeight: 150,
+          maxWidth: double.infinity,
+        ),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(color: Colors.white24, width: 1),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(12),
+          child: Image.memory(
+            imageBytes,
+            fit: BoxFit.contain,
+            semanticLabel: diagramPrompt ?? 'Educational diagram for notes',
+            errorBuilder: (context, error, stackTrace) {
+              return const SizedBox.shrink();
+            },
+          ),
+        ),
+      );
+    } catch (e) {
+      debugPrint('Error decoding diagram: $e');
+      return const SizedBox.shrink();
+    }
   }
 
   Widget _buildNavigationControls() {

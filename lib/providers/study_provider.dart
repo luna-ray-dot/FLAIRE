@@ -212,7 +212,7 @@ class StudyProvider extends ChangeNotifier {
         ).emit();
 
         Logger.info('✅ Study session completed: $sessionId '
-            '(${totalCards} cards, ${(correct / (totalCards > 0 ? totalCards : 1) * 100).toStringAsFixed(0)}% correct)');
+            '($totalCards cards, ${(correct / (totalCards > 0 ? totalCards : 1) * 100).toStringAsFixed(0)}% correct)');
 
         // Refresh recent sessions
         await loadRecentSessions(userId: userId);
