@@ -296,6 +296,33 @@ class LearningPath {
     };
   }
 
+  /// Create LearningPath from a Map (for local/JSON data)
+  factory LearningPath.fromMap(Map<String, dynamic> data) {
+    return LearningPath(
+      id: data['id'] ?? '',
+      userId: data['userId'] ?? '',
+      subject: data['subject'] ?? data['title'] ?? '',
+      currentLevel: data['currentLevel'] ?? data['difficulty'] ?? 'beginner',
+      modules: data['modules'] != null
+          ? (data['modules'] as List<dynamic>)
+              .map((m) => LearningModule.fromMap(m as Map<String, dynamic>))
+              .toList()
+          : <LearningModule>[],
+      metadata: data['metadata'] as Map<String, dynamic>? ?? {},
+      createdAt: data['createdAt'] is DateTime
+          ? data['createdAt']
+          : DateTime.tryParse(data['createdAt']?.toString() ?? '') ??
+              DateTime.now(),
+      updatedAt: data['updatedAt'] is DateTime
+          ? data['updatedAt']
+          : DateTime.tryParse(data['updatedAt']?.toString() ?? '') ??
+              DateTime.now(),
+    );
+  }
+
+  /// Get title (alias for subject for backward compatibility)
+  String get title => subject;
+
   static List<LearningModule> _parseModulesFromAI(String aiResponse) {
     final modules = <LearningModule>[];
     final lines = aiResponse.split('\n');

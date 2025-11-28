@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../utils/logger.dart';
 
 /// Comprehensive performance optimization service

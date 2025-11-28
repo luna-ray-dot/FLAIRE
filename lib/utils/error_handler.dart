@@ -1,8 +1,188 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../config/environment.dart';
+
+// ============================================================================
+// GLOBAL ERROR HANDLER (Compatibility class for app initialization)
+// ============================================================================
+
+/// Global error handler for Flutter zone errors
+/// Wraps runZonedGuarded for centralized error handling
+class GlobalErrorHandler {
+  /// Singleton pattern for compatibility with instance-based usage
+  static final GlobalErrorHandler _instance = GlobalErrorHandler._internal();
+  factory GlobalErrorHandler() => _instance;
+  GlobalErrorHandler._internal();
+
+  /// Run the app within an error-protected zone
+  static T runZonedGuarded<T>(T Function() body) {
+    late T result;
+    runZonedGuardedImpl(
+      () {
+        result = body();
+      },
+      (error, stackTrace) {
+        _handleErrorInternal(error, stackTrace);
+      },
+    );
+    return result;
+  }
+
+  /// Run the app with async support within an error-protected zone
+  static Future<void> runZonedGuardedAsync(Future<void> Function() body) async {
+    await runZonedGuardedImpl(
+      () async {
+        await body();
+      },
+      (error, stackTrace) {
+        _handleErrorInternal(error, stackTrace);
+      },
+    );
+  }
+
+  static void _handleErrorInternal(Object error, StackTrace? stackTrace,
+      {String? context,
+      bool fatal = false,
+      String? service,
+      String? model,
+      String? authMethod,
+      String? operation,
+      String? fileName,
+      Map<String, dynamic>? additionalData}) {
+    if (Environment.enableDebugLogging) {
+      print(
+          'GlobalErrorHandler caught error${context != null ? ' in $context' : ''}: $error');
+      if (stackTrace != null) print('Stack trace: $stackTrace');
+      if (fatal) print('FATAL ERROR');
+      if (service != null) print('Service: $service');
+      if (model != null) print('Model: $model');
+    }
+    // Log to crashlytics or other error tracking service in production
+  }
+
+  /// Instance method for error handling - supports both positional and named arguments
+  /// Called as: GlobalErrorHandler().handleError(error, context: '...', fatal: true)
+  void handleError(
+    Object error, {
+    String? context,
+    bool fatal = false,
+    Map<String, dynamic>? additionalData,
+    String? service,
+    String? model,
+    String? authMethod,
+    String? operation,
+    String? fileName,
+  }) {
+    _handleErrorInternal(error, StackTrace.current,
+        context: context,
+        fatal: fatal,
+        additionalData: additionalData,
+        service: service,
+        model: model,
+        authMethod: authMethod,
+        operation: operation,
+        fileName: fileName);
+  }
+
+  /// Static method for error handling with explicit stackTrace
+  static void handleErrorStatic(Object error, StackTrace stackTrace,
+      {String? context, bool fatal = false}) {
+    _handleErrorInternal(error, stackTrace, context: context, fatal: fatal);
+  }
+
+  /// Handle AI-specific errors
+  void handleAIError(Object error,
+      {String? context, String? service, String? model}) {
+    _handleErrorInternal(error, StackTrace.current,
+        context: context ?? 'AI operation', service: service, model: model);
+  }
+
+  /// Handle auth-specific errors
+  void handleAuthError(Object error, {String? context, String? authMethod}) {
+    _handleErrorInternal(error, StackTrace.current,
+        context: context ?? 'Auth operation', authMethod: authMethod);
+  }
+
+  /// Handle file-specific errors
+  void handleFileError(Object error,
+      {String? context, String? operation, String? fileName, int? fileSize}) {
+    _handleErrorInternal(error, StackTrace.current,
+        context: context ?? 'File operation',
+        operation: operation,
+        fileName: fileName);
+  }
+
+  /// Handle network-specific errors
+  void handleNetworkError(Object error,
+      {String? context, String? endpoint, String? method, int? statusCode}) {
+    _handleErrorInternal(error, StackTrace.current,
+        context: context ?? 'Network operation',
+        additionalData: {
+          if (endpoint != null) 'endpoint': endpoint,
+          if (method != null) 'method': method,
+          if (statusCode != null) 'statusCode': statusCode,
+        });
+  }
+
+  /// Log info message
+  void logInfo(String message,
+      {String? context, Map<String, dynamic>? additionalData}) {
+    if (Environment.enableDebugLogging) {
+      final extra = additionalData != null ? ' $additionalData' : '';
+      print('INFO${context != null ? ' [$context]' : ''}: $message$extra');
+    }
+  }
+
+  /// Log warning message
+  void logWarning(String message,
+      {String? context, Map<String, dynamic>? additionalData}) {
+    if (Environment.enableDebugLogging) {
+      final extra = additionalData != null ? ' $additionalData' : '';
+      print('WARNING${context != null ? ' [$context]' : ''}: $message$extra');
+    }
+  }
+
+  /// Set user context for error reporting
+  void setUserContext(
+      {String? userId, String? email, Map<String, dynamic>? userData}) {
+    // Store user context for error reporting (would integrate with Crashlytics/Sentry)
+    if (Environment.enableDebugLogging && userId != null) {
+      print('Setting user context: $userId');
+    }
+  }
+
+  /// Initialize the global error handler (called at app startup)
+  static void initialize() {
+    FlutterError.onError = (FlutterErrorDetails details) {
+      if (Environment.enableDebugLogging) {
+        FlutterError.dumpErrorToConsole(details);
+      }
+      _handleErrorInternal(
+          details.exception, details.stack ?? StackTrace.current,
+          context: 'FlutterError');
+    };
+  }
+}
+
+/// Helper function to run code in a guarded zone
+R runZonedGuardedImpl<R>(
+    R Function() body, void Function(Object, StackTrace) onError) {
+  late R result;
+  runZonedGuarded(
+    () {
+      result = body();
+    },
+    onError,
+  );
+  return result;
+}
+
+// ============================================================================
+// AI RESULT AND ERROR HANDLING
+// ============================================================================
 
 /// Result wrapper for AI operations with fallback support
 class AIResult<T> {
@@ -49,6 +229,31 @@ class AppError {
 }
 
 class ErrorHandler {
+  /// Show an error dialog/snackbar to the user
+  static void show({
+    required BuildContext context,
+    required dynamic error,
+    VoidCallback? onRetry,
+    String? title,
+  }) {
+    final appError = handleError(error);
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(appError.message),
+        backgroundColor: Colors.red.shade700,
+        action: onRetry != null
+            ? SnackBarAction(
+                label: 'Retry',
+                textColor: Colors.white,
+                onPressed: onRetry,
+              )
+            : null,
+        duration: const Duration(seconds: 4),
+      ),
+    );
+  }
+
   static AppError handleError(dynamic error, [StackTrace? stackTrace]) {
     if (Environment.enableDebugLogging) {
       print('Error: $error');

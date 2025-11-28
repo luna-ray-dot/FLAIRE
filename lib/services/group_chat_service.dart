@@ -4,7 +4,7 @@ import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../models/group.dart';
-import '../models/group_message.dart';
+import '../models/groups/group_message.dart';
 import '../utils/logger.dart';
 import '../utils/notification_integration.dart';
 
@@ -1565,7 +1565,8 @@ class GroupChatService {
         }
 
         // Get sender name (cached)
-        String senderName = message.senderName ?? 'Unknown';
+        String senderName =
+            message.senderName.isNotEmpty ? message.senderName : 'Unknown';
         if (message.senderId != 'system' &&
             !userNames.containsKey(message.senderId)) {
           try {
@@ -1873,13 +1874,26 @@ class GroupChatService {
           messagePreview = '📎 Sent a file';
           break;
         case MessageType.voice:
+        case MessageType.audio:
           messagePreview = '🎤 Sent a voice message';
           break;
         case MessageType.video:
           messagePreview = '🎬 Sent a video';
           break;
         case MessageType.flashcard:
-          messagePreview = '� Shared a flashcard';
+          messagePreview = '📚 Shared a flashcard';
+          break;
+        case MessageType.document:
+          messagePreview = '📄 Sent a document';
+          break;
+        case MessageType.code:
+          messagePreview = '💻 Shared code';
+          break;
+        case MessageType.poll:
+          messagePreview = '📊 Created a poll';
+          break;
+        case MessageType.event:
+          messagePreview = '📅 Shared an event';
           break;
         case MessageType.system:
           return; // Don't notify for system messages

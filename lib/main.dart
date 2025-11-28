@@ -10,9 +10,9 @@ import 'app.dart';
 import 'config/environment_config.dart';
 import 'config/env_validator.dart';
 import 'config/firebase_config.dart';
-import 'core/error/error_handler.dart';
+import 'utils/error_handler.dart';
 import 'core/cache/enhanced_cache_service.dart';
-import 'services/notification_service.dart';
+import 'services/notifications/notification_service.dart';
 import 'services/offline_service.dart';
 import 'services/analytics_service.dart';
 import 'services/error_tracking_service.dart';
@@ -35,7 +35,7 @@ Future<void> main() async {
 
     try {
       // Initialize global error handler
-      GlobalErrorHandler().initialize();
+      GlobalErrorHandler.initialize();
 
       // 🔍 Validate environment configuration (PRODUCTION UPGRADE)
       final isProduction = EnvironmentConfig.isDevelopment == false;
@@ -104,14 +104,13 @@ Future<void> main() async {
       Logger.info('✅ Streaming integration service initialized');
 
       // Initialize core services
-      final notificationService = NotificationService();
       final offlineService = OfflineService();
       final analyticsService = AnalyticsService();
       final errorTrackingService = ErrorTrackingService();
       final soundService = SoundService();
 
       // Initialize services
-      await notificationService.initialize();
+      await NotificationService.initialize();
       await offlineService.initialize();
       await analyticsService.initialize();
       await errorTrackingService.initialize();
@@ -151,11 +150,7 @@ Future<void> main() async {
       }
     } catch (e, stack) {
       // Handle initialization errors with proper error reporting
-      GlobalErrorHandler().handleError(
-        e,
-        context: 'App initialization',
-        fatal: true,
-      );
+      GlobalErrorHandler.handleErrorStatic(e, stack);
 
       // Record in Crashlytics only if Firebase is initialized
       try {

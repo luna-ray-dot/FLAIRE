@@ -8,7 +8,7 @@ import '../../models/enhanced_battle.dart' as eb;
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/neumorphic_button.dart';
 import '../../widgets/ui/glass_card.dart';
-import '../../utils/micro_interactions.dart';
+import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import 'battle_results_screen.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -467,7 +467,7 @@ class _BattleScreenState extends State<BattleScreen>
                           margin: const EdgeInsets.only(bottom: 12),
                           child: MicroInteractions.pressableScale(
                             onPressed: _isAnswered
-                                ? null
+                                ? () {}
                                 : () {
                                     _selectAnswer(option);
                                     if (!_isAnswered) {

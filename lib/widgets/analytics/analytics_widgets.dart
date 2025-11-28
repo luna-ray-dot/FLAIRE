@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../services/predictive_analytics_service.dart';
 
 /// Analytics dashboard widgets

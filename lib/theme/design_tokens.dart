@@ -4,6 +4,194 @@ import 'package:flutter/material.dart';
 /// Use these tokens throughout the app for consistency
 class DesignTokens {
   // ============================================================================
+  // COMPATIBILITY ALIASES (for legacy code)
+  // ============================================================================
+
+  /// Color aliases for backward compatibility
+  static const Color primary = primaryBase;
+  static const Color secondary = secondaryBase;
+  static const Color error = errorBase;
+  static const Color success = successBase;
+  static const Color warning = warningBase;
+  static const Color info = infoBase;
+
+  /// Neutral aliases (mapping to light/dark mode values)
+  static const Color neutral0 = Colors.white;
+  // neutral100, neutral200, neutral300 are defined below in the main section
+
+  /// Background aliases
+  static const Color backgroundPrimary = neutral50;
+  static const Color backgroundElevated = Colors.white;
+
+  /// Text color aliases
+  static const Color textPrimary = neutral900;
+  static const Color textSecondary = neutral600;
+  static const Color textTertiary = neutral400;
+
+  /// Spacing aliases (numbered)
+  static const double space1 = 4.0;
+  static const double space2 = spaceXxs;
+  static const double space3 = spaceXs;
+  static const double space4 = spaceSm;
+  static const double space5 = spaceMd;
+  static const double space6 = spaceMd;
+  static const double space8 = spaceBase;
+
+  /// Icon size alias
+  static const double iconMD = iconMd;
+
+  /// Radius aliases (case compatibility)
+  static const double radiusMD = radiusMd;
+  static const double radiusSM = radiusSm;
+  static const double radiusLG = radiusLg;
+  static const double radiusXL = radiusXl;
+  static const double radiusNone = 0.0;
+
+  /// Container color aliases
+  static const Color primaryContainer = primaryLighter;
+  static const Color secondaryContainer = secondaryLight;
+
+  /// Elevation values - numeric (for Material elevation parameter)
+  static const double elevationXS = 1.0;
+  static const double elevationSMValue = 2.0;
+  static const double elevationMDValue = 4.0;
+  static const double elevationLGValue = 8.0;
+  static const double elevationXLValue = 12.0;
+
+  /// Elevation aliases - as BoxShadow lists for boxShadow parameter
+  static const List<BoxShadow> elevationMD = shadowMd;
+  static const List<BoxShadow> elevationSM = shadowSm;
+  static const List<BoxShadow> elevationLG = shadowLg;
+  static const List<BoxShadow> elevationXL = [
+    BoxShadow(
+      color: Color(0x33000000),
+      blurRadius: 24,
+      offset: Offset(0, 12),
+    ),
+  ];
+
+  /// Legacy aliases for backward compatibility
+  static const List<BoxShadow> elevationShadowSM = shadowSm;
+  static const List<BoxShadow> elevationShadowLG = shadowLg;
+
+  /// Shadow aliases - return first shadow for single shadow usage
+  static BoxShadow get shadowSM => shadowSm.first;
+  static BoxShadow get shadowMD => shadowMd.first;
+  static BoxShadow get shadowLG => shadowLg.first;
+
+  /// Border color alias
+  static const Color borderDefault = neutral200;
+
+  /// Typography style getters for ThemeData
+  static TextStyle get displayLarge => const TextStyle(
+        fontSize: fontSize6xl,
+        fontWeight: fontWeightBold,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingTight,
+      );
+
+  static TextStyle get displayMedium => const TextStyle(
+        fontSize: fontSize5xl,
+        fontWeight: fontWeightBold,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingTight,
+      );
+
+  static TextStyle get displaySmall => const TextStyle(
+        fontSize: fontSize4xl,
+        fontWeight: fontWeightSemibold,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingTight,
+      );
+
+  static TextStyle get headlineLarge => const TextStyle(
+        fontSize: fontSize3xl,
+        fontWeight: fontWeightSemibold,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+      );
+
+  static TextStyle get headlineMedium => const TextStyle(
+        fontSize: fontSize2xl,
+        fontWeight: fontWeightSemibold,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+      );
+
+  static TextStyle get headlineSmall => const TextStyle(
+        fontSize: fontSizeXl,
+        fontWeight: fontWeightSemibold,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+      );
+
+  static TextStyle get titleLarge => const TextStyle(
+        fontSize: fontSizeLg,
+        fontWeight: fontWeightMedium,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+      );
+
+  static TextStyle get titleMedium => const TextStyle(
+        fontSize: fontSizeBase,
+        fontWeight: fontWeightMedium,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+      );
+
+  static TextStyle get titleSmall => const TextStyle(
+        fontSize: fontSizeSm,
+        fontWeight: fontWeightMedium,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+      );
+
+  static TextStyle get bodyLarge => const TextStyle(
+        fontSize: fontSizeLg,
+        fontWeight: fontWeightRegular,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+        height: lineHeightNormal,
+      );
+
+  static TextStyle get bodyMedium => const TextStyle(
+        fontSize: fontSizeBase,
+        fontWeight: fontWeightRegular,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+        height: lineHeightNormal,
+      );
+
+  static TextStyle get bodySmall => const TextStyle(
+        fontSize: fontSizeSm,
+        fontWeight: fontWeightRegular,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingNormal,
+        height: lineHeightNormal,
+      );
+
+  static TextStyle get labelLarge => const TextStyle(
+        fontSize: fontSizeSm,
+        fontWeight: fontWeightMedium,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingWide,
+      );
+
+  static TextStyle get labelMedium => const TextStyle(
+        fontSize: fontSizeXs,
+        fontWeight: fontWeightMedium,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingWide,
+      );
+
+  static TextStyle get labelSmall => const TextStyle(
+        fontSize: 11.0,
+        fontWeight: fontWeightMedium,
+        fontFamily: fontFamilyPrimary,
+        letterSpacing: letterSpacingWider,
+      );
+
+  // ============================================================================
   // COLOR PALETTE
   // ============================================================================
 

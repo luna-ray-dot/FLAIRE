@@ -10,6 +10,10 @@ enum MessageType {
   poll,
   event,
   system,
+  // Compatibility aliases
+  voice,
+  file,
+  flashcard,
 }
 
 enum MessagePriority {
@@ -17,6 +21,9 @@ enum MessagePriority {
   important,
   urgent,
 }
+
+/// Compatibility alias for MessageDeliveryStatus
+typedef MessageStatus = MessageDeliveryStatus;
 
 /// Message delivery status for read receipts (WhatsApp parity)
 enum MessageDeliveryStatus {
@@ -68,12 +75,20 @@ class GroupMessage {
   final MessageDeliveryStatus deliveryStatus;
   final Map<String, DateTime> deliveredTo;
 
+  // Compatibility properties
+  final MessageDeliveryStatus? status;
+  final Map<String, List<String>>? reactionsByType;
+  final String? voiceUrl;
+  final Duration? voiceDuration;
+  final Map<String, dynamic>? metadata;
+  final int readCount;
+
   GroupMessage({
     required this.id,
     required this.groupId,
-    required this.channelId,
+    this.channelId = '', // Made optional with default for compatibility
     required this.senderId,
-    required this.senderName,
+    this.senderName = 'Unknown', // Made optional with default for compatibility
     this.senderAvatar,
     required this.type,
     required this.content,
@@ -96,6 +111,13 @@ class GroupMessage {
     this.isPinned = false,
     this.pinnedAt,
     this.pinnedBy,
+    // Compatibility properties
+    this.status,
+    this.reactionsByType,
+    this.voiceUrl,
+    this.voiceDuration,
+    this.metadata,
+    this.readCount = 0,
     this.readBy = const {},
     this.deliveryStatus = MessageDeliveryStatus.sent,
     this.deliveredTo = const {},
@@ -204,6 +226,9 @@ class GroupMessage {
     };
   }
 
+  /// Alias for toFirestore() for compatibility
+  Map<String, dynamic> toMap() => toFirestore();
+
   GroupMessage copyWith({
     String? content,
     bool? isEdited,
@@ -218,6 +243,13 @@ class GroupMessage {
     Map<String, DateTime>? readBy,
     MessageDeliveryStatus? deliveryStatus,
     Map<String, DateTime>? deliveredTo,
+    // Compatibility parameters
+    MessageDeliveryStatus? status,
+    Map<String, List<String>>? reactionsByType,
+    String? voiceUrl,
+    Duration? voiceDuration,
+    Map<String, dynamic>? metadata,
+    int? readCount,
   }) {
     return GroupMessage(
       id: id,
@@ -250,6 +282,13 @@ class GroupMessage {
       readBy: readBy ?? this.readBy,
       deliveryStatus: deliveryStatus ?? this.deliveryStatus,
       deliveredTo: deliveredTo ?? this.deliveredTo,
+      // Compatibility parameters
+      status: status ?? this.status,
+      reactionsByType: reactionsByType ?? this.reactionsByType,
+      voiceUrl: voiceUrl ?? this.voiceUrl,
+      voiceDuration: voiceDuration ?? this.voiceDuration,
+      metadata: metadata ?? this.metadata,
+      readCount: readCount ?? this.readCount,
     );
   }
 

@@ -5,7 +5,7 @@ import '../../models/marketplace/lp_wallet.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/notification_integration.dart';
-import '../notification_service.dart';
+import '../notifications/notification_service.dart';
 
 /// LP Economy Service
 /// Manages all Learning Points (LP) transactions, wallets, and ledger

@@ -5,7 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:path/path.dart' as path;
 import 'package:mime/mime.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../config/environment_config.dart';
 import '../models/file_metadata.dart';
 

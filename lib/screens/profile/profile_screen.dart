@@ -12,7 +12,7 @@ import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import 'edit_profile_screen.dart';
 import 'study_stats_screen.dart';
-import 'achievements_screen.dart';
+import '../achievements/achievements_screen.dart';
 import '../battle_statistics_screen.dart';
 import '../settings/privacy_settings_screen.dart'; // Moved to settings folder
 import 'help_support_screen.dart';

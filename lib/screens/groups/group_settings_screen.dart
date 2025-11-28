@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../../models/group.dart';
 import '../../services/advanced_group_service.dart';
 import '../../services/auth_service.dart';
-import '../../services/error_handler.dart';
+import '../../utils/error_handler.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/logger.dart';

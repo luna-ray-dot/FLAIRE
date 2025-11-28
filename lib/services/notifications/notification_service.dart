@@ -6,6 +6,9 @@ import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
 
 enum NotificationType {
+  // General
+  general, // For backward compatibility
+
   // Messages
   groupMessage,
   directMessage,
@@ -118,6 +121,64 @@ class NotificationService {
   static final FirebaseMessaging _fcm = FirebaseMessaging.instance;
 
   static NotificationPreferences? _preferences;
+
+  // ============================================================================
+  // COMPATIBILITY WRAPPER METHODS
+  // ============================================================================
+
+  /// Compatibility wrapper for showLocalNotification
+  /// Shows a local notification directly without requiring userId
+  Future<void> showLocalNotification({
+    required String title,
+    required String body,
+    String? payload,
+    Map<String, dynamic>? data,
+  }) async {
+    final notificationId = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    await _localNotifications.show(
+      notificationId,
+      title,
+      body,
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          'general_channel',
+          'General',
+          channelDescription: 'General notifications',
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+        ),
+        iOS: const DarwinNotificationDetails(),
+      ),
+      payload: payload ?? (data != null ? jsonEncode(data) : null),
+    );
+  }
+
+  /// Compatibility wrapper for scheduling daily content notifications
+  Future<void> scheduleDailyContentNotifications({
+    String? userId,
+    List<dynamic>? dailyContent,
+  }) async {
+    // No-op for compatibility - daily scheduling is handled by BackgroundNotificationScheduler
+    // Parameters accepted for API compatibility but not used
+  }
+
+  /// Send an exam notification
+  Future<void> sendExamNotification({
+    required String userId,
+    required String examTitle,
+    required DateTime examTime,
+  }) async {
+    await showLocalNotification(
+      title: '📝 Exam Reminder',
+      body: '$examTitle scheduled for ${examTime.toString().substring(0, 16)}',
+      data: {
+        'type': 'exam',
+        'userId': userId,
+        'examTitle': examTitle,
+        'examTime': examTime.toIso8601String(),
+      },
+    );
+  }
 
   // Initialize notification service
   static Future<void> initialize() async {
@@ -914,6 +975,10 @@ class NotificationService {
           if (badgeId != null) {
             prefs.setString('pending_badge_id', badgeId);
           }
+          break;
+
+        case NotificationType.general:
+          // General notifications don't navigate anywhere specific
           break;
       }
     });

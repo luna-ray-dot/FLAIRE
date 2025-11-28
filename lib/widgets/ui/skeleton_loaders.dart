@@ -541,3 +541,87 @@ class _SkeletonTypingIndicatorState extends State<SkeletonTypingIndicator>
     );
   }
 }
+
+/// Convenience class for creating skeleton loaders
+/// Provides static methods for common skeleton patterns
+class SkeletonLoaders {
+  SkeletonLoaders._(); // Private constructor
+
+  /// Card list skeleton loader
+  static Widget cardList({int itemCount = 5}) {
+    return ListView.builder(
+      itemCount: itemCount,
+      padding: const EdgeInsets.all(DesignTokens.space4),
+      itemBuilder: (context, index) => Padding(
+        padding: const EdgeInsets.only(bottom: DesignTokens.space3),
+        child: FlaireShimmer(
+          child: SkeletonCard(height: 100),
+        ),
+      ),
+    );
+  }
+
+  /// Grid skeleton loader
+  static Widget grid({int itemCount = 6, int crossAxisCount = 2}) {
+    return GridView.builder(
+      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: crossAxisCount,
+        crossAxisSpacing: DesignTokens.space3,
+        mainAxisSpacing: DesignTokens.space3,
+      ),
+      itemCount: itemCount,
+      padding: const EdgeInsets.all(DesignTokens.space4),
+      itemBuilder: (context, index) => FlaireShimmer(
+        child: SkeletonCard(height: 120),
+      ),
+    );
+  }
+
+  /// List tile skeleton loader
+  static Widget listTile({int itemCount = 5}) {
+    return ListView.builder(
+      itemCount: itemCount,
+      padding: const EdgeInsets.all(DesignTokens.space4),
+      itemBuilder: (context, index) => Padding(
+        padding: const EdgeInsets.only(bottom: DesignTokens.space2),
+        child: FlaireShimmer(
+          child: SkeletonBox(height: 72, width: double.infinity),
+        ),
+      ),
+    );
+  }
+
+  /// Dashboard stats skeleton
+  static Widget dashboardStats() {
+    return FlaireShimmer(
+      child: Column(
+        children: [
+          SkeletonCard(height: 80),
+          const SizedBox(height: DesignTokens.space3),
+          Row(
+            children: [
+              Expanded(child: SkeletonCard(height: 60)),
+              const SizedBox(width: DesignTokens.space3),
+              Expanded(child: SkeletonCard(height: 60)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Profile skeleton
+  static Widget profile() {
+    return FlaireShimmer(
+      child: Column(
+        children: const [
+          SkeletonCircle(size: 80),
+          SizedBox(height: DesignTokens.space4),
+          SkeletonBox(height: 24, width: 150),
+          SizedBox(height: DesignTokens.space2),
+          SkeletonBox(height: 16, width: 200),
+        ],
+      ),
+    );
+  }
+}

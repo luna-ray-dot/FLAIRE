@@ -20,7 +20,7 @@ import '../../providers/ai_tutor_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
 import '../../models/chat_message.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../utils/logger.dart';
 import '../profile/live_chat_screen.dart';
 import 'live_voice_chat_screen.dart';
@@ -39,6 +39,7 @@ import '../../widgets/code_block_widget.dart';
 import '../../widgets/model_selection_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
+import '../../services/chatgpt_service.dart';
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
@@ -67,6 +68,8 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Service instances for premium features
   final GmailService _gmailService = GmailService();
   final GeminiService _geminiService = GeminiService();
+  final ChatGPTService _chatGPTService =
+      ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey);
 
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
@@ -113,6 +116,23 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Title generation service
   final ChatTitleGenerationService _titleService = ChatTitleGenerationService();
 
+  // Problem Solving Mode state
+  final TextEditingController _problemInputController = TextEditingController();
+  String _selectedProblemType = '';
+  List<String> _problemSolvingSteps = [];
+  String _problemAnswer = '';
+  bool _isSolvingProblem = false;
+
+  // Practice Mode state
+  String _selectedPracticeSubject = '';
+  String _selectedPracticeDifficulty = 'Medium';
+  int _practiceQuestionCount = 10;
+  List<Map<String, dynamic>> _practiceQuestions = [];
+  int _currentPracticeIndex = 0;
+  int _practiceCorrectCount = 0;
+  String _practiceUserAnswer = '';
+  bool _isGeneratingPractice = false;
+
   @override
   void initState() {
     super.initState();
@@ -151,6 +171,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     _scrollController.dispose();
     _voiceAnimationController.dispose();
     _modeTabController.dispose();
+    _problemInputController.dispose();
     _flutterTts.stop();
     super.dispose();
   }
@@ -3687,7 +3708,7 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
     );
   }
 
-  // Voice mode - placeholder for now
+  // Voice mode - fully implemented with speech-to-text and text-to-speech
   Widget _buildVoiceMode() {
     return Column(
       children: [
@@ -4201,70 +4222,1216 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
     );
   }
 
-  // Problem solving mode - placeholder
+  // Problem solving mode - fully functional step-by-step AI problem solving
   Widget _buildProblemSolvingMode() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AppTheme.primaryColor.withValues(alpha: 0.3),
+                        AppTheme.accentColor.withValues(alpha: 0.2),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: AppTheme.primaryGradient,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.lightbulb_outline,
+                          size: 40,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'AI Problem Solver',
+                        style: ResponsiveTypography.title2(context).copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Enter any problem and get step-by-step solutions',
+                        textAlign: TextAlign.center,
+                        style: ResponsiveTypography.body2(context).copyWith(
+                          color: Colors.white.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Problem Type Selection
+                Text(
+                  'Select Problem Type',
+                  style: ResponsiveTypography.body1(context).copyWith(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    _buildProblemTypeChip('Math', Icons.calculate),
+                    _buildProblemTypeChip('Physics', Icons.science),
+                    _buildProblemTypeChip('Chemistry', Icons.biotech),
+                    _buildProblemTypeChip('Coding', Icons.code),
+                    _buildProblemTypeChip('Logic', Icons.psychology),
+                    _buildProblemTypeChip('Word Problem', Icons.description),
+                  ],
+                ),
+                const SizedBox(height: 24),
+
+                // Solution Display (if available)
+                if (_problemSolvingSteps.isNotEmpty) ...[
+                  Text(
+                    'Solution Steps',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ..._problemSolvingSteps.asMap().entries.map(
+                        (entry) =>
+                            _buildSolutionStep(entry.key + 1, entry.value),
+                      ),
+                  const SizedBox(height: 16),
+                  if (_problemAnswer.isNotEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            Colors.green.withValues(alpha: 0.3),
+                            Colors.green.withValues(alpha: 0.1),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: Colors.green.withValues(alpha: 0.5),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.check_circle,
+                            color: Colors.green,
+                            size: 28,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'Final Answer',
+                                  style: ResponsiveTypography.caption1(context)
+                                      .copyWith(
+                                    color: Colors.green,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                _buildMessageContent(_problemAnswer),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+
+                // Quick examples
+                if (_problemSolvingSteps.isEmpty) ...[
+                  const SizedBox(height: 24),
+                  Text(
+                    'Example Problems to Try',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  _buildExampleProblemCard(
+                    'Solve: 2x² + 5x - 3 = 0',
+                    'Quadratic Equation',
+                    Icons.calculate,
+                  ),
+                  _buildExampleProblemCard(
+                    'A car travels 120km in 2 hours. What is its average speed?',
+                    'Physics',
+                    Icons.speed,
+                  ),
+                  _buildExampleProblemCard(
+                    'Write a function to find the factorial of a number',
+                    'Programming',
+                    Icons.code,
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+
+        // Input area for problem
+        _buildProblemInputArea(),
+      ],
+    );
+  }
+
+  Widget _buildProblemTypeChip(String label, IconData icon) {
+    final isSelected = _selectedProblemType == label;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedProblemType = label;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: isSelected ? AppTheme.primaryGradient : null,
+          color: isSelected ? null : Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected
+                ? Colors.transparent
+                : Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              icon,
+              size: 18,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSolutionStep(int stepNumber, String stepContent) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.all(20),
+            width: 32,
+            height: 32,
             decoration: BoxDecoration(
               gradient: AppTheme.primaryGradient,
               shape: BoxShape.circle,
             ),
-            child: const Icon(Icons.lightbulb, size: 48, color: Colors.white),
+            child: Center(
+              child: Text(
+                '$stepNumber',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
           ),
-          const SizedBox(height: 20),
-          Text(
-            'Problem Solving',
-            style: ResponsiveTypography.title2(
-              context,
-            ).copyWith(color: Colors.white, fontWeight: FontWeight.bold),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Step-by-step problem solving coming soon',
-            style: ResponsiveTypography.body1(
-              context,
-            ).copyWith(color: Colors.white.withValues(alpha: 0.8)),
+          const SizedBox(width: 12),
+          Expanded(
+            child: _buildMessageContent(stepContent),
           ),
         ],
       ),
     );
   }
 
-  // Practice mode - placeholder
-  Widget _buildPracticeMode() {
-    return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              gradient: AppTheme.primaryGradient,
-              shape: BoxShape.circle,
-            ),
-            child: const Icon(Icons.quiz, size: 48, color: Colors.white),
+  Widget _buildExampleProblemCard(
+    String problem,
+    String category,
+    IconData icon,
+  ) {
+    return GestureDetector(
+      onTap: () {
+        _problemInputController.text = problem;
+        _solveProblem(problem);
+      },
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 12),
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.2),
           ),
-          const SizedBox(height: 20),
+        ),
+        child: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Icon(icon, color: Colors.white, size: 24),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    category,
+                    style: ResponsiveTypography.caption1(context).copyWith(
+                      color: AppTheme.primaryColor,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    problem,
+                    style: ResponsiveTypography.body2(context).copyWith(
+                      color: Colors.white,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Icon(Icons.arrow_forward_ios,
+                color: Colors.white54, size: 16),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildProblemInputArea() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.3),
+        border: Border(
+          top: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
+        ),
+      ),
+      child: SafeArea(
+        child: Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: _problemInputController,
+                style: const TextStyle(color: Colors.white),
+                maxLines: 3,
+                minLines: 1,
+                decoration: InputDecoration(
+                  hintText: 'Enter your problem here...',
+                  hintStyle:
+                      TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                  filled: true,
+                  fillColor: Colors.white.withValues(alpha: 0.1),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    borderSide: BorderSide.none,
+                  ),
+                  contentPadding: const EdgeInsets.all(16),
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Container(
+              decoration: BoxDecoration(
+                gradient: AppTheme.primaryGradient,
+                shape: BoxShape.circle,
+              ),
+              child: IconButton(
+                onPressed: _isSolvingProblem
+                    ? null
+                    : () => _solveProblem(_problemInputController.text),
+                icon: _isSolvingProblem
+                    ? const SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      )
+                    : const Icon(Icons.send, color: Colors.white),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Future<void> _solveProblem(String problem) async {
+    if (problem.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a problem to solve')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isSolvingProblem = true;
+      _problemSolvingSteps = [];
+      _problemAnswer = '';
+    });
+
+    try {
+      final prompt = '''
+You are an expert problem-solving tutor. Solve this problem step-by-step:
+
+Problem: $problem
+${_selectedProblemType.isNotEmpty ? 'Category: $_selectedProblemType' : ''}
+
+Provide:
+1. A clear step-by-step solution (number each step)
+2. Explain the reasoning behind each step
+3. State the final answer clearly
+
+Format your response as:
+STEP 1: [step description]
+STEP 2: [step description]
+...
+ANSWER: [final answer]
+''';
+
+      final response = await _chatGPTService.getChatCompletion(
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'You are an expert tutor who provides clear, step-by-step solutions to problems. Use LaTeX for mathematical expressions when appropriate.',
+          },
+          {'role': 'user', 'content': prompt},
+        ],
+      );
+
+      // Parse the response into steps and answer
+      final lines = response.split('\n');
+      final List<String> steps = [];
+      String answer = '';
+
+      for (var line in lines) {
+        line = line.trim();
+        if (line.isEmpty) continue;
+
+        if (line.toUpperCase().startsWith('STEP')) {
+          // Extract step content after "STEP N:"
+          final colonIndex = line.indexOf(':');
+          if (colonIndex != -1) {
+            steps.add(line.substring(colonIndex + 1).trim());
+          } else {
+            steps.add(line);
+          }
+        } else if (line.toUpperCase().startsWith('ANSWER:')) {
+          answer = line.substring(7).trim();
+        } else if (steps.isNotEmpty) {
+          // Append to the last step if it's continuation
+          steps[steps.length - 1] += '\n$line';
+        }
+      }
+
+      // If no structured steps found, treat entire response as steps
+      if (steps.isEmpty) {
+        final parts = response.split(RegExp(r'\d+[\.\)]\s*'));
+        for (var part in parts) {
+          if (part.trim().isNotEmpty) {
+            steps.add(part.trim());
+          }
+        }
+      }
+
+      setState(() {
+        _problemSolvingSteps = steps;
+        _problemAnswer =
+            answer.isNotEmpty ? answer : 'See steps above for solution';
+        _isSolvingProblem = false;
+      });
+    } catch (e) {
+      Logger.error('Error solving problem: $e');
+      setState(() {
+        _isSolvingProblem = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error solving problem: ${e.toString()}')),
+        );
+      }
+    }
+  }
+
+  // Practice mode - fully functional with subject selection and quiz generation
+  Widget _buildPracticeMode() {
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Header
+                Container(
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        AppTheme.accentColor.withValues(alpha: 0.3),
+                        AppTheme.primaryColor.withValues(alpha: 0.2),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Column(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: AppTheme.primaryGradient,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(
+                          Icons.quiz_outlined,
+                          size: 40,
+                          color: Colors.white,
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'AI Practice Session',
+                        style: ResponsiveTypography.title2(context).copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        'Test your knowledge with AI-generated questions',
+                        textAlign: TextAlign.center,
+                        style: ResponsiveTypography.body2(context).copyWith(
+                          color: Colors.white.withValues(alpha: 0.8),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 20),
+
+                // Stats bar (if practice in progress)
+                if (_practiceQuestions.isNotEmpty) ...[
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        _buildPracticeStatItem(
+                          'Question',
+                          '${_currentPracticeIndex + 1}/${_practiceQuestions.length}',
+                          Icons.help_outline,
+                        ),
+                        _buildPracticeStatItem(
+                          'Correct',
+                          '$_practiceCorrectCount',
+                          Icons.check_circle_outline,
+                          color: Colors.green,
+                        ),
+                        _buildPracticeStatItem(
+                          'Score',
+                          _practiceQuestions.isNotEmpty
+                              ? '${((_practiceCorrectCount / (_currentPracticeIndex > 0 ? _currentPracticeIndex : 1)) * 100).toInt()}%'
+                              : '0%',
+                          Icons.stars,
+                          color: Colors.amber,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Current question
+                  if (_currentPracticeIndex < _practiceQuestions.length)
+                    _buildPracticeQuestion(
+                      _practiceQuestions[_currentPracticeIndex],
+                    ),
+
+                  // Results
+                  if (_currentPracticeIndex >= _practiceQuestions.length)
+                    _buildPracticeResults(),
+                ] else ...[
+                  // Subject Selection
+                  Text(
+                    'Select Subject',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _buildSubjectChip('Mathematics', Icons.calculate),
+                      _buildSubjectChip('Physics', Icons.science),
+                      _buildSubjectChip('Chemistry', Icons.biotech),
+                      _buildSubjectChip('Biology', Icons.eco),
+                      _buildSubjectChip('History', Icons.history_edu),
+                      _buildSubjectChip('Geography', Icons.public),
+                      _buildSubjectChip('English', Icons.menu_book),
+                      _buildSubjectChip('Computer Science', Icons.computer),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Difficulty Selection
+                  Text(
+                    'Select Difficulty',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _buildDifficultyOption('Easy', Colors.green),
+                      const SizedBox(width: 8),
+                      _buildDifficultyOption('Medium', Colors.orange),
+                      const SizedBox(width: 8),
+                      _buildDifficultyOption('Hard', Colors.red),
+                    ],
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Number of questions
+                  Text(
+                    'Number of Questions: $_practiceQuestionCount',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Slider(
+                    value: _practiceQuestionCount.toDouble(),
+                    min: 5,
+                    max: 20,
+                    divisions: 3,
+                    activeColor: AppTheme.primaryColor,
+                    onChanged: (value) {
+                      setState(() {
+                        _practiceQuestionCount = value.toInt();
+                      });
+                    },
+                  ),
+                  const SizedBox(height: 24),
+
+                  // Start Practice Button
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: _selectedPracticeSubject.isEmpty ||
+                              _isGeneratingPractice
+                          ? null
+                          : _startPracticeSession,
+                      style: ElevatedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        backgroundColor: AppTheme.primaryColor,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                      ),
+                      child: _isGeneratingPractice
+                          ? const Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    valueColor: AlwaysStoppedAnimation<Color>(
+                                        Colors.white),
+                                  ),
+                                ),
+                                SizedBox(width: 12),
+                                Text(
+                                  'Generating Questions...',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : const Text(
+                              'Start Practice',
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 16,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPracticeStatItem(
+    String label,
+    String value,
+    IconData icon, {
+    Color? color,
+  }) {
+    return Column(
+      children: [
+        Icon(icon, color: color ?? Colors.white, size: 24),
+        const SizedBox(height: 4),
+        Text(
+          value,
+          style: ResponsiveTypography.body1(context).copyWith(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        Text(
+          label,
+          style: ResponsiveTypography.caption1(context).copyWith(
+            color: Colors.white.withValues(alpha: 0.7),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildSubjectChip(String subject, IconData icon) {
+    final isSelected = _selectedPracticeSubject == subject;
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _selectedPracticeSubject = subject;
+        });
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        decoration: BoxDecoration(
+          gradient: isSelected ? AppTheme.primaryGradient : null,
+          color: isSelected ? null : Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isSelected
+                ? Colors.transparent
+                : Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 18, color: Colors.white),
+            const SizedBox(width: 6),
+            Text(
+              subject,
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDifficultyOption(String difficulty, Color color) {
+    final isSelected = _selectedPracticeDifficulty == difficulty;
+    return Expanded(
+      child: GestureDetector(
+        onTap: () {
+          setState(() {
+            _selectedPracticeDifficulty = difficulty;
+          });
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          decoration: BoxDecoration(
+            color: isSelected
+                ? color.withValues(alpha: 0.3)
+                : Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: isSelected ? color : Colors.white.withValues(alpha: 0.3),
+              width: isSelected ? 2 : 1,
+            ),
+          ),
+          child: Center(
+            child: Text(
+              difficulty,
+              style: TextStyle(
+                color: isSelected ? color : Colors.white,
+                fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPracticeQuestion(Map<String, dynamic> question) {
+    final questionText = question['question'] as String? ?? '';
+    final options =
+        (question['options'] as List<dynamic>?)?.cast<String>() ?? [];
+    final hasAnswered = _practiceUserAnswer.isNotEmpty;
+    final correctAnswer = question['correctAnswer'] as String? ?? '';
+
+    return Container(
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
           Text(
-            'Practice Mode',
-            style: ResponsiveTypography.title2(
-              context,
-            ).copyWith(color: Colors.white, fontWeight: FontWeight.bold),
+            'Question ${_currentPracticeIndex + 1}',
+            style: ResponsiveTypography.caption1(context).copyWith(
+              color: AppTheme.primaryColor,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 12),
+          _buildMessageContent(questionText),
+          const SizedBox(height: 20),
+
+          // Options
+          ...options.asMap().entries.map((entry) {
+            final index = entry.key;
+            final option = entry.value;
+            final optionLetter = String.fromCharCode(65 + index); // A, B, C, D
+            final isSelected = _practiceUserAnswer == optionLetter;
+            final isCorrect = correctAnswer == optionLetter;
+
+            Color? borderColor;
+            Color? bgColor;
+            if (hasAnswered) {
+              if (isCorrect) {
+                borderColor = Colors.green;
+                bgColor = Colors.green.withValues(alpha: 0.2);
+              } else if (isSelected && !isCorrect) {
+                borderColor = Colors.red;
+                bgColor = Colors.red.withValues(alpha: 0.2);
+              }
+            }
+
+            return GestureDetector(
+              onTap: hasAnswered
+                  ? null
+                  : () {
+                      setState(() {
+                        _practiceUserAnswer = optionLetter;
+                      });
+                    },
+              child: Container(
+                margin: const EdgeInsets.only(bottom: 10),
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: bgColor ??
+                      (isSelected
+                          ? AppTheme.primaryColor.withValues(alpha: 0.3)
+                          : Colors.white.withValues(alpha: 0.05)),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: borderColor ??
+                        (isSelected
+                            ? AppTheme.primaryColor
+                            : Colors.white.withValues(alpha: 0.2)),
+                    width: isSelected || hasAnswered ? 2 : 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        color: isSelected
+                            ? AppTheme.primaryColor
+                            : Colors.white.withValues(alpha: 0.2),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Center(
+                        child: Text(
+                          optionLetter,
+                          style: TextStyle(
+                            color: isSelected ? Colors.white : Colors.white70,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        option,
+                        style: const TextStyle(color: Colors.white),
+                      ),
+                    ),
+                    if (hasAnswered && isCorrect)
+                      const Icon(Icons.check_circle,
+                          color: Colors.green, size: 24),
+                    if (hasAnswered && isSelected && !isCorrect)
+                      const Icon(Icons.cancel, color: Colors.red, size: 24),
+                  ],
+                ),
+              ),
+            );
+          }),
+
+          const SizedBox(height: 16),
+
+          // Submit/Next button
+          if (!hasAnswered)
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _practiceUserAnswer.isEmpty
+                    ? null
+                    : () => _checkPracticeAnswer(correctAnswer),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: const Text(
+                  'Submit Answer',
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.w600),
+                ),
+              ),
+            )
+          else ...[
+            // Show explanation
+            if (question['explanation'] != null) ...[
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: Colors.blue.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: Colors.blue.withValues(alpha: 0.5)),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Row(
+                      children: [
+                        Icon(Icons.lightbulb, color: Colors.amber, size: 20),
+                        SizedBox(width: 8),
+                        Text(
+                          'Explanation',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      question['explanation'].toString(),
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: _nextPracticeQuestion,
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                  padding: const EdgeInsets.symmetric(vertical: 14),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(
+                  _currentPracticeIndex < _practiceQuestions.length - 1
+                      ? 'Next Question'
+                      : 'See Results',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _buildPracticeResults() {
+    final score = _practiceQuestions.isNotEmpty
+        ? ((_practiceCorrectCount / _practiceQuestions.length) * 100).toInt()
+        : 0;
+    final passed = score >= 70;
+
+    return Container(
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: passed
+              ? [
+                  Colors.green.withValues(alpha: 0.3),
+                  Colors.green.withValues(alpha: 0.1)
+                ]
+              : [
+                  Colors.orange.withValues(alpha: 0.3),
+                  Colors.orange.withValues(alpha: 0.1)
+                ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: passed
+              ? Colors.green.withValues(alpha: 0.5)
+              : Colors.orange.withValues(alpha: 0.5),
+        ),
+      ),
+      child: Column(
+        children: [
+          Icon(
+            passed ? Icons.celebration : Icons.emoji_events,
+            size: 64,
+            color: passed ? Colors.green : Colors.orange,
+          ),
+          const SizedBox(height: 16),
+          Text(
+            passed ? 'Excellent Work!' : 'Keep Practicing!',
+            style: ResponsiveTypography.title2(context).copyWith(
+              color: Colors.white,
+              fontWeight: FontWeight.bold,
+            ),
           ),
           const SizedBox(height: 8),
           Text(
-            'Practice exercises coming soon',
-            style: ResponsiveTypography.body1(
-              context,
-            ).copyWith(color: Colors.white.withValues(alpha: 0.8)),
+            'You scored $score%',
+            style: ResponsiveTypography.title3(context).copyWith(
+              color: passed ? Colors.green : Colors.orange,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            '$_practiceCorrectCount out of ${_practiceQuestions.length} correct',
+            style: ResponsiveTypography.body1(context).copyWith(
+              color: Colors.white.withValues(alpha: 0.8),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              Expanded(
+                child: OutlinedButton(
+                  onPressed: _resetPractice,
+                  style: OutlinedButton.styleFrom(
+                    side: const BorderSide(color: Colors.white),
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'New Practice',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton(
+                  onPressed: () => _startPracticeSession(),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: AppTheme.primaryColor,
+                    padding: const EdgeInsets.symmetric(vertical: 14),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  child: const Text(
+                    'Try Again',
+                    style: TextStyle(color: Colors.white),
+                  ),
+                ),
+              ),
+            ],
           ),
         ],
       ),
     );
+  }
+
+  Future<void> _startPracticeSession() async {
+    if (_selectedPracticeSubject.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select a subject')),
+      );
+      return;
+    }
+
+    setState(() {
+      _isGeneratingPractice = true;
+      _practiceQuestions = [];
+      _currentPracticeIndex = 0;
+      _practiceCorrectCount = 0;
+      _practiceUserAnswer = '';
+    });
+
+    try {
+      final prompt = '''
+Generate $_practiceQuestionCount multiple choice questions about $_selectedPracticeSubject.
+Difficulty: $_selectedPracticeDifficulty
+
+Format each question as JSON in this exact format:
+[
+  {
+    "question": "Question text here",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correctAnswer": "A",
+    "explanation": "Brief explanation of why the answer is correct"
+  }
+]
+
+Make questions educational and appropriate for the difficulty level.
+Return ONLY valid JSON array, no other text.
+''';
+
+      final response = await _chatGPTService.getChatCompletion(
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'You are an educational quiz generator. Generate clear, well-structured multiple choice questions. Return only valid JSON.',
+          },
+          {'role': 'user', 'content': prompt},
+        ],
+      );
+
+      // Parse JSON response
+      final jsonString =
+          response.replaceAll('```json', '').replaceAll('```', '').trim();
+      final List<dynamic> questions = jsonDecode(jsonString);
+
+      setState(() {
+        _practiceQuestions = questions.cast<Map<String, dynamic>>();
+        _isGeneratingPractice = false;
+      });
+    } catch (e) {
+      Logger.error('Error generating practice questions: $e');
+      setState(() {
+        _isGeneratingPractice = false;
+      });
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+              content: Text('Error generating questions: ${e.toString()}')),
+        );
+      }
+    }
+  }
+
+  void _checkPracticeAnswer(String correctAnswer) {
+    final isCorrect = _practiceUserAnswer == correctAnswer;
+    if (isCorrect) {
+      setState(() {
+        _practiceCorrectCount++;
+      });
+    }
+    // Mark as answered by keeping _practiceUserAnswer non-empty
+    setState(() {}); // Trigger rebuild to show feedback
+  }
+
+  void _nextPracticeQuestion() {
+    setState(() {
+      _currentPracticeIndex++;
+      _practiceUserAnswer = '';
+    });
+  }
+
+  void _resetPractice() {
+    setState(() {
+      _practiceQuestions = [];
+      _currentPracticeIndex = 0;
+      _practiceCorrectCount = 0;
+      _practiceUserAnswer = '';
+      _selectedPracticeSubject = '';
+      _selectedPracticeDifficulty = 'Medium';
+      _practiceQuestionCount = 10;
+    });
   }
 
   // ============================================================================

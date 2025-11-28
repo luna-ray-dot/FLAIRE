@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../utils/input_validator.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// Text field with built-in input validation
 class ValidatedTextField extends StatefulWidget {

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// Comprehensive haptic feedback widgets and utilities
 ///

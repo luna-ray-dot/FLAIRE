@@ -7,7 +7,7 @@ import 'dart:io';
 import 'dart:convert';
 import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
-import '../models/group_message.dart';
+import '../models/groups/group_message.dart';
 import '../services/chatgpt_service_v2.dart';
 import '../utils/logger.dart';
 import '../utils/error_messages.dart';

@@ -1,6 +1,6 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../models/student_profile.dart';
 import '../models/flashcard_session.dart';
 import '../models/course.dart';
@@ -380,8 +380,8 @@ class DatabaseService {
       try {
         return Exam.fromFirestore(doc);
       } catch (e, st) {
-        _errorHandler.handleError(e,
-            stackTrace: st, context: 'Stream exam by ID');
+        GlobalErrorHandler.handleErrorStatic(e, st,
+            context: 'Stream exam by ID');
         return null;
       }
     });

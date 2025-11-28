@@ -1,4 +1,4 @@
-import 'group_message.dart';
+import 'groups/group_message.dart';
 
 enum MessageSender {
   user,

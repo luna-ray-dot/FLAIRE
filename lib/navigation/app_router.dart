@@ -19,7 +19,7 @@ import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/email_verification_screen.dart';
 import '../screens/documents/documents_screen.dart';
 import '../screens/documents/document_upload_screen.dart';
-import '../screens/documents/course_detail_screen.dart';
+import '../screens/adaptive_learning/course_detail_screen.dart';
 import '../screens/study/flashcard_session_screen.dart';
 import '../screens/exams/exam_taking_screen.dart';
 import '../screens/exams/exam_results_screen.dart';
@@ -553,7 +553,7 @@ class AppRouter {
         final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
           builder: (_) => CourseDetailScreen(
-            courseId: args?['courseId'] ?? '',
+            course: args?['course'],
           ),
           settings: settings,
         );

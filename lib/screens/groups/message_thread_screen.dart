@@ -2,7 +2,7 @@ import 'dart:async'; // 🎯 For Timer
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../models/message_thread.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/message_thread_service.dart';
 import '../../widgets/groups/reaction_picker.dart';
@@ -309,8 +309,8 @@ class _MessageThreadScreenState extends State<MessageThreadScreen> {
                 radius: 16,
                 backgroundColor: Theme.of(context).colorScheme.primary,
                 child: Text(
-                  widget.parentMessage.senderName?.isNotEmpty ?? false
-                      ? widget.parentMessage.senderName![0].toUpperCase()
+                  widget.parentMessage.senderName.isNotEmpty
+                      ? widget.parentMessage.senderName[0].toUpperCase()
                       : '?',
                   style: const TextStyle(
                     color: Colors.white,
@@ -324,7 +324,9 @@ class _MessageThreadScreenState extends State<MessageThreadScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      widget.parentMessage.senderName ?? 'Unknown',
+                      widget.parentMessage.senderName.isNotEmpty
+                          ? widget.parentMessage.senderName
+                          : 'Unknown',
                       style: ResponsiveTypography.label1(context).copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -345,7 +347,7 @@ class _MessageThreadScreenState extends State<MessageThreadScreen> {
             widget.parentMessage.content,
             style: ResponsiveTypography.body1(context),
           ),
-          if (widget.parentMessage.reactionsByType.isNotEmpty) ...[
+          if ((widget.parentMessage.reactionsByType?.isNotEmpty ?? false)) ...[
             const SizedBox(height: 8),
             ReactionSummary(
               message: widget.parentMessage,

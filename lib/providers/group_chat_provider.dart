@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/group_chat_service.dart';
 import '../services/advanced_group_service.dart';
-import '../models/group_message.dart';
+import '../models/groups/group_message.dart';
 import '../models/group.dart';
 import '../utils/logger.dart';
 
@@ -404,7 +404,7 @@ class GroupChatProvider extends ChangeNotifier {
         reactionsByType: {},
         mentions: [],
         voiceUrl: audioUrl,
-        voiceDuration: duration.inSeconds,
+        voiceDuration: duration,
         isPinned: false,
         isDeleted: false,
       );

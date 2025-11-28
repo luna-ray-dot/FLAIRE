@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../services/analytics_dashboard_integration_service.dart';
 import '../../services/predictive_analytics_integration_service.dart';
 import '../../services/ai_scheduler_integration_service.dart';
@@ -222,7 +222,7 @@ class _PerformanceInsights extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              children: const [
+              children: [
                 Icon(Icons.lightbulb_outline,
                     color: DesignTokens.warning),
                 SizedBox(width: 8),
@@ -328,7 +328,7 @@ class _StudyScheduleWidget extends StatelessWidget {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Row(
-                  children: const [
+                  children: [
                     Icon(Icons.calendar_today,
                         color: DesignTokens.primary),
                     SizedBox(width: 8),
@@ -400,7 +400,7 @@ class _ActivityFeedWidget extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              children: const [
+              children: [
                 Icon(Icons.history, color: DesignTokens.primary),
                 SizedBox(width: 8),
                 Text(
@@ -752,7 +752,7 @@ class WeeklyScheduleCard extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
-                  children: const [
+                  children: [
                     Icon(Icons.calendar_view_week,
                         color: DesignTokens.primary),
                     SizedBox(width: 8),

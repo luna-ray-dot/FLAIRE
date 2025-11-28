@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../services/service_registry.dart';
+import '../../core/services/service_registry.dart';
 import '../../services/cache_service.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';

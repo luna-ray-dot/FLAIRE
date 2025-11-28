@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flaire/models/question_bank.dart';
-import 'package:flaire/services/question_bank_service.dart';
+import 'package:flaire/services/exam/question_bank_service.dart';
 import 'package:flaire/widgets/universal/universal_question_flashcard.dart';
 
 class QuestionBankScreen extends StatefulWidget {
@@ -206,10 +206,11 @@ class _QuestionBankScreenState extends State<QuestionBankScreen> {
   }
 
   Widget _buildQuestionBankList() {
+    final userId = FirebaseAuth.instance.currentUser?.uid ?? '';
     return StreamBuilder<List<QuestionBank>>(
       stream: _showPublicBanks
-          ? _service.getPublicQuestionBanks()
-          : _service.getMyQuestionBanks(),
+          ? _service.getPublicQuestionBanksStream()
+          : _service.getMyQuestionBanksStream(userId),
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return const Center(

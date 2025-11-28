@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../config/responsive_typography.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 
 /// Widget to display reaction summary on a message
 /// Shows reaction counts and allows viewing who reacted
@@ -27,12 +27,13 @@ class ReactionSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (message.reactionsByType.isEmpty) {
+    final reactions = message.reactionsByType;
+    if (reactions == null || reactions.isEmpty) {
       return const SizedBox.shrink();
     }
 
     // Sort reactions by count (descending)
-    final sortedReactions = message.reactionsByType.entries.toList()
+    final sortedReactions = reactions.entries.toList()
       ..sort((a, b) => b.value.length.compareTo(a.value.length));
 
     // Limit to top 3 reactions for compact display
@@ -149,7 +150,8 @@ class ReactionDetailsDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     // Sort reactions by count
-    final sortedReactions = message.reactionsByType.entries.toList()
+    final reactions = message.reactionsByType ?? {};
+    final sortedReactions = reactions.entries.toList()
       ..sort((a, b) => b.value.length.compareTo(a.value.length));
 
     return Dialog(

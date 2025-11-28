@@ -9,7 +9,6 @@ import '../../widgets/analytics/study_habits_card.dart';
 import '../../widgets/analytics/weak_areas_card.dart';
 import '../../widgets/analytics/improvement_trends_card.dart';
 import '../../widgets/analytics/study_time_chart.dart';
-import '../../widgets/analytics/performance_chart.dart';
 import '../../widgets/analytics/achievement_progress_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
@@ -177,12 +176,10 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Performance Chart
-              PerformanceChart(
-                performanceData:
-                    (analyticsProvider.performanceData ?? {}).values.toList(),
+              // Performance Overview Card
+              PerformanceOverviewCard(
+                analytics: analyticsProvider.performanceData ?? {},
               ),
-
               const SizedBox(height: AppTheme.spacingL),
 
               // Study Time Chart

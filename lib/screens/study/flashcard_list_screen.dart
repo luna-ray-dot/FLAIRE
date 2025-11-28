@@ -5,7 +5,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../models/flashcard.dart' as srs;
 import '../../widgets/common/infinite_scroll_list.dart';
-import '../../widgets/loading/skeleton_loaders.dart';
+import '../../widgets/ui/skeleton_loaders.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/input_validator.dart';

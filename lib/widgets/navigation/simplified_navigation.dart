@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/theme_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/ui/floating_pill_navigation.dart';
+import '../../widgets/navigation/floating_pill_navigation.dart';
 import '../../screens/dashboard/dashboard_screen.dart';
 import '../../screens/study/study_screen.dart';
 import '../../screens/ai_tutor/ai_tutor_main_screen.dart';
@@ -123,14 +123,13 @@ class _SimplifiedNavigationState extends State<SimplifiedNavigation>
           ),
           bottomNavigationBar: FloatingPillNavigation(
             currentIndex: _currentIndex,
-            onIndexChanged: _onBottomNavTap,
+            onTap: _onBottomNavTap,
             items: _tabs
-                .map((tab) => FloatingPillNavigationItem(
+                .map((tab) => FloatingNavigationItem(
                       icon: tab.icon,
                       activeIcon: tab.activeIcon,
                       label: tab.label,
                       color: tab.color,
-                      badgeCount: _getBadgeCount(tab.route),
                     ))
                 .toList(),
           ),
@@ -162,20 +161,6 @@ class _SimplifiedNavigationState extends State<SimplifiedNavigation>
       backgroundColor: Colors.transparent,
       builder: (context) => const QuickActionsSheet(),
     );
-  }
-
-  int? _getBadgeCount(String route) {
-    // Add badge logic based on notifications, new features, etc.
-    switch (route) {
-      case AppRouter.dashboardRoute:
-        return 0; // Could show notification count
-      case AppRouter.studyRoute:
-        return 0; // Could show new study recommendations
-      case AppRouter.profileRoute:
-        return 0; // Could show achievement notifications
-      default:
-        return null;
-    }
   }
 }
 

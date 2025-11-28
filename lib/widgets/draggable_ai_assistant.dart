@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../screens/ai/premium_ai_chat_screen.dart';
+import '../screens/premium_ai_chat_screen.dart';
 
 class DraggableAIAssistant extends StatefulWidget {
   const DraggableAIAssistant({super.key});

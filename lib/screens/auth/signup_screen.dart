@@ -5,7 +5,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
-import '../../utils/micro_interactions.dart';
+import '../../widgets/ui/micro_interactions.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/custom_text_field.dart';

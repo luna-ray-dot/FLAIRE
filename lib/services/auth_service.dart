@@ -11,7 +11,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import '../models/user.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../core/validation/validators.dart';
 
 class AuthService {
@@ -138,8 +138,8 @@ class AuthService {
       );
 
       // Set user context for error reporting
-      _errorHandler.setUserContext(user.uid,
-          email: sanitizedEmail, displayName: sanitizedDisplayName);
+      _errorHandler.setUserContext(userId: user.uid,
+          email: sanitizedEmail, userData: {'displayName': sanitizedDisplayName});
 
       // Update last login via callable function
       try {
@@ -229,8 +229,8 @@ class AuthService {
       );
 
       // Set user context for error reporting
-      _errorHandler.setUserContext(user.uid,
-          email: sanitizedEmail, displayName: user.displayName);
+      _errorHandler.setUserContext(userId: user.uid,
+          email: sanitizedEmail, userData: {'displayName': user.displayName});
 
       // Update last login via callable function
       try {
@@ -518,8 +518,8 @@ class AuthService {
         }
 
         // Set user context for error reporting
-        _errorHandler.setUserContext(user.uid,
-            email: user.email, displayName: user.displayName);
+        _errorHandler.setUserContext(userId: user.uid,
+            email: user.email, userData: {'displayName': user.displayName});
       }
 
       return user;
@@ -782,8 +782,8 @@ class AuthService {
         }
 
         // Set user context for error reporting
-        _errorHandler.setUserContext(user.uid,
-            email: user.email, displayName: user.displayName);
+        _errorHandler.setUserContext(userId: user.uid,
+            email: user.email, userData: {'displayName': user.displayName});
       }
 
       return user;

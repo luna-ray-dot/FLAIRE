@@ -10,6 +10,293 @@ const Color _xpGoldColor = Color(0xFFFFD700);
 /// Provides polished, delightful interactions across the app
 
 // ============================================================================
+// HAPTIC FEEDBACK TYPES
+// ============================================================================
+
+/// Types of haptic feedback for various interactions
+enum HapticFeedbackType {
+  light,
+  medium,
+  heavy,
+  selection,
+  impact,
+  success,
+  warning,
+  error,
+  soft,
+  rigid,
+}
+
+// ============================================================================
+// MICRO INTERACTIONS UTILITY CLASS
+// ============================================================================
+
+/// Static utility class for common micro-interactions
+class MicroInteractions {
+  MicroInteractions._();
+
+  /// Perform haptic feedback based on type
+  static void haptic(HapticFeedbackType type) {
+    switch (type) {
+      case HapticFeedbackType.light:
+        HapticFeedback.lightImpact();
+        break;
+      case HapticFeedbackType.medium:
+        HapticFeedback.mediumImpact();
+        break;
+      case HapticFeedbackType.heavy:
+        HapticFeedback.heavyImpact();
+        break;
+      case HapticFeedbackType.selection:
+        HapticFeedback.selectionClick();
+        break;
+      case HapticFeedbackType.impact:
+        HapticFeedback.mediumImpact();
+        break;
+      case HapticFeedbackType.success:
+        HapticFeedback.lightImpact();
+        break;
+      case HapticFeedbackType.warning:
+        HapticFeedback.mediumImpact();
+        break;
+      case HapticFeedbackType.error:
+        HapticFeedback.heavyImpact();
+        break;
+      case HapticFeedbackType.soft:
+        HapticFeedback.lightImpact();
+        break;
+      case HapticFeedbackType.rigid:
+        HapticFeedback.heavyImpact();
+        break;
+    }
+  }
+
+  /// Creates a pressable scale effect widget
+  static Widget pressableScale({
+    required Widget child,
+    required VoidCallback onPressed,
+    double scaleAmount = 0.95,
+    Duration duration = const Duration(milliseconds: 100),
+    bool hapticFeedback = true,
+  }) {
+    return _PressableScale(
+      onPressed: onPressed,
+      scaleAmount: scaleAmount,
+      duration: duration,
+      hapticFeedback: hapticFeedback,
+      child: child,
+    );
+  }
+
+  /// Creates a smooth toggle switch
+  static Widget smoothToggle({
+    required bool value,
+    required ValueChanged<bool> onChanged,
+    Color? activeColor,
+    Color? inactiveColor,
+    bool hapticFeedback = true,
+  }) {
+    return _SmoothToggle(
+      value: value,
+      onChanged: onChanged,
+      activeColor: activeColor,
+      inactiveColor: inactiveColor,
+      hapticFeedback: hapticFeedback,
+    );
+  }
+
+  /// Creates an elevated card with interaction effects
+  static Widget elevatedCard({
+    required Widget child,
+    VoidCallback? onTap,
+    EdgeInsets? padding,
+    BorderRadius? borderRadius,
+    Color? backgroundColor,
+    double elevation = 2,
+    double pressedElevation = 0,
+  }) {
+    return _ElevatedCard(
+      onTap: onTap,
+      padding: padding,
+      borderRadius: borderRadius,
+      backgroundColor: backgroundColor,
+      elevation: elevation,
+      pressedElevation: pressedElevation,
+      child: child,
+    );
+  }
+}
+
+/// Internal pressable scale widget
+class _PressableScale extends StatefulWidget {
+  const _PressableScale({
+    required this.child,
+    required this.onPressed,
+    this.scaleAmount = 0.95,
+    this.duration = const Duration(milliseconds: 100),
+    this.hapticFeedback = true,
+  });
+
+  final Widget child;
+  final VoidCallback onPressed;
+  final double scaleAmount;
+  final Duration duration;
+  final bool hapticFeedback;
+
+  @override
+  State<_PressableScale> createState() => _PressableScaleState();
+}
+
+class _PressableScaleState extends State<_PressableScale> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: (_) => setState(() => _isPressed = true),
+      onTapUp: (_) {
+        setState(() => _isPressed = false);
+        if (widget.hapticFeedback) {
+          HapticFeedback.lightImpact();
+        }
+        widget.onPressed();
+      },
+      onTapCancel: () => setState(() => _isPressed = false),
+      child: AnimatedScale(
+        scale: _isPressed ? widget.scaleAmount : 1.0,
+        duration: widget.duration,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Internal smooth toggle widget
+class _SmoothToggle extends StatelessWidget {
+  const _SmoothToggle({
+    required this.value,
+    required this.onChanged,
+    this.activeColor,
+    this.inactiveColor,
+    this.hapticFeedback = true,
+  });
+
+  final bool value;
+  final ValueChanged<bool> onChanged;
+  final Color? activeColor;
+  final Color? inactiveColor;
+  final bool hapticFeedback;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTap: () {
+        if (hapticFeedback) {
+          HapticFeedback.selectionClick();
+        }
+        onChanged(!value);
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 200),
+        width: 48,
+        height: 28,
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(14),
+          color: value
+              ? (activeColor ?? DesignTokens.primary)
+              : (inactiveColor ?? DesignTokens.neutral400),
+        ),
+        child: AnimatedAlign(
+          duration: const Duration(milliseconds: 200),
+          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
+          child: Container(
+            width: 24,
+            height: 24,
+            margin: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: Colors.white,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.1),
+                  blurRadius: 4,
+                  offset: const Offset(0, 2),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Internal elevated card widget
+class _ElevatedCard extends StatefulWidget {
+  const _ElevatedCard({
+    required this.child,
+    this.onTap,
+    this.padding,
+    this.borderRadius,
+    this.backgroundColor,
+    this.elevation = 2,
+    this.pressedElevation = 0,
+  });
+
+  final Widget child;
+  final VoidCallback? onTap;
+  final EdgeInsets? padding;
+  final BorderRadius? borderRadius;
+  final Color? backgroundColor;
+  final double elevation;
+  final double pressedElevation;
+
+  @override
+  State<_ElevatedCard> createState() => _ElevatedCardState();
+}
+
+class _ElevatedCardState extends State<_ElevatedCard> {
+  bool _isPressed = false;
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      onTapDown: widget.onTap != null
+          ? (_) => setState(() => _isPressed = true)
+          : null,
+      onTapUp: widget.onTap != null
+          ? (_) {
+              setState(() => _isPressed = false);
+              widget.onTap!();
+            }
+          : null,
+      onTapCancel: widget.onTap != null
+          ? () => setState(() => _isPressed = false)
+          : null,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 150),
+        padding: widget.padding ?? const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: widget.backgroundColor ?? Theme.of(context).cardColor,
+          borderRadius: widget.borderRadius ?? BorderRadius.circular(12),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(0.1),
+              blurRadius: _isPressed
+                  ? widget.pressedElevation * 2
+                  : widget.elevation * 4,
+              offset: Offset(
+                  0, _isPressed ? widget.pressedElevation : widget.elevation),
+            ),
+          ],
+        ),
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+// ============================================================================
 // ANIMATED BUTTONS
 // ============================================================================
 

@@ -1,5 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../models/group_message.dart';
+import '../models/groups/group_message.dart';
 import '../utils/logger.dart';
 
 /// Service for managing scheduled messages in groups

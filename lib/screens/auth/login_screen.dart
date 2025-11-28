@@ -9,7 +9,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common/custom_text_field.dart';
 import '../../widgets/common/social_login_button.dart';
 import '../../widgets/ui/glass_card.dart';
-import '../../utils/micro_interactions.dart';
+import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 

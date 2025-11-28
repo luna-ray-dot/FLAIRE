@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../services/daily_quest_service.dart';
 
 /// Daily quest UI widgets

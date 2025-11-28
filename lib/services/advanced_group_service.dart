@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:path/path.dart' as path;
 import '../models/group.dart';
-import '../models/group_message.dart';
+import '../models/groups/group_message.dart';
 import '../utils/logger.dart';
 import '../utils/notification_integration.dart';
 
@@ -773,7 +773,7 @@ class AdvancedGroupService {
         final lowerQuery = searchQuery.toLowerCase();
         messages = messages.where((message) {
           return message.content.toLowerCase().contains(lowerQuery) ||
-              (message.senderName?.toLowerCase().contains(lowerQuery) ?? false);
+              message.senderName.toLowerCase().contains(lowerQuery);
         }).toList();
       }
 

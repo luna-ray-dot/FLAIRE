@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../services/advanced_xp_service.dart';
 
 /// XP system UI widgets
@@ -158,7 +158,7 @@ class _LevelBadge extends StatelessWidget {
       decoration: BoxDecoration(
         color: DesignTokens.neutral0,
         shape: BoxShape.circle,
-        boxShadow: const [DesignTokens.shadowMD],
+        boxShadow: [DesignTokens.shadowMD],
       ),
       child: Center(
         child: Text(
@@ -196,7 +196,7 @@ class StreakCounter extends StatelessWidget {
           ],
         ),
         borderRadius: BorderRadius.circular(DesignTokens.radiusFull),
-        boxShadow: const [DesignTokens.shadowSM],
+        boxShadow: [DesignTokens.shadowSM],
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -278,7 +278,7 @@ class _ComboMultiplierDisplayState extends State<ComboMultiplierDisplay>
             ],
           ),
           borderRadius: BorderRadius.circular(DesignTokens.radiusFull),
-          boxShadow: const [DesignTokens.shadowMD],
+          boxShadow: [DesignTokens.shadowMD],
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

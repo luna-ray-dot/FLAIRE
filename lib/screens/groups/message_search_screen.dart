@@ -2,7 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../services/group_chat_service.dart';
 import '../../navigation/app_router.dart';
@@ -399,7 +399,9 @@ class _MessageSearchScreenState extends State<MessageSearchScreen> {
                           );
                         },
                         child: Text(
-                          message.senderName ?? 'Unknown',
+                          message.senderName.isNotEmpty
+                              ? message.senderName
+                              : 'Unknown',
                           style: TextStyle(
                             color: theme.currentGradient.colors.first,
                             fontWeight: FontWeight.bold,

@@ -4,7 +4,7 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../utils/logger.dart';
 
 /// Comprehensive offline service with real storage and sync

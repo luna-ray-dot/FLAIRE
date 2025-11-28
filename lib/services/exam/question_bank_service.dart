@@ -4,6 +4,7 @@ import 'package:csv/csv.dart';
 import 'package:excel/excel.dart' as excel_pkg;
 import 'package:xml/xml.dart' as xml;
 import '../../models/exam.dart';
+import '../../models/question_bank.dart';
 import 'package:flutter/foundation.dart';
 
 /// Service for managing question banks - reusable question pools
@@ -62,6 +63,65 @@ class QuestionBankService {
     } catch (e) {
       throw Exception('Failed to fetch question banks: $e');
     }
+  }
+
+  /// Get public question banks (shared by community)
+  /// Alias for backward compatibility
+  Future<List<Map<String, dynamic>>> getPublicQuestionBanks() async {
+    try {
+      final snapshot = await _questionBanksCollection
+          .where('isPublic', isEqualTo: true)
+          .orderBy('updatedAt', descending: true)
+          .limit(50)
+          .get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+          'createdAt': (data['createdAt'] as Timestamp?)?.toDate(),
+          'updatedAt': (data['updatedAt'] as Timestamp?)?.toDate(),
+        };
+      }).toList();
+    } catch (e) {
+      // Return empty list if index not ready or query fails
+      debugPrint('Failed to fetch public question banks: $e');
+      return [];
+    }
+  }
+
+  /// Get user's own question banks
+  /// Alias for getUserQuestionBanks for backward compatibility
+  Future<List<Map<String, dynamic>>> getMyQuestionBanks(String userId) async {
+    return getUserQuestionBanks(userId);
+  }
+
+  // ==================== STREAM METHODS (for StreamBuilder compatibility) ====================
+
+  /// Get public question banks as a Stream of QuestionBank objects
+  Stream<List<QuestionBank>> getPublicQuestionBanksStream() {
+    return _questionBanksCollection
+        .where('isPublic', isEqualTo: true)
+        .orderBy('updatedAt', descending: true)
+        .limit(50)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) {
+              final data = doc.data() as Map<String, dynamic>;
+              return QuestionBank.fromMap({'id': doc.id, ...data});
+            }).toList());
+  }
+
+  /// Get user's question banks as a Stream of QuestionBank objects
+  Stream<List<QuestionBank>> getMyQuestionBanksStream(String userId) {
+    return _questionBanksCollection
+        .where('userId', isEqualTo: userId)
+        .orderBy('updatedAt', descending: true)
+        .snapshots()
+        .map((snapshot) => snapshot.docs.map((doc) {
+              final data = doc.data() as Map<String, dynamic>;
+              return QuestionBank.fromMap({'id': doc.id, ...data});
+            }).toList());
   }
 
   /// Get a single question bank by ID

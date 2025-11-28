@@ -14,7 +14,7 @@ import '../../config/responsive_typography.dart';
 import '../../providers/group_chat_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/group.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../services/advanced_group_service.dart';
 import '../../utils/logger.dart';
 import '../../utils/input_validator.dart';
@@ -967,8 +967,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 radius: 16,
                 backgroundColor: Theme.of(context).colorScheme.primary,
                 child: Text(
-                  (message.senderName?.isNotEmpty ?? false)
-                      ? message.senderName![0].toUpperCase()
+                  message.senderName.isNotEmpty
+                      ? message.senderName[0].toUpperCase()
                       : '?',
                   style: const TextStyle(
                     color: Colors.white,
@@ -1055,7 +1055,9 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                           GestureDetector(
                             onTap: () => _viewSenderProfile(message.senderId),
                             child: Text(
-                              message.senderName ?? 'Unknown',
+                              message.senderName.isNotEmpty
+                                  ? message.senderName
+                                  : 'Unknown',
                               style:
                                   ResponsiveTypography.label2(context).copyWith(
                                 fontWeight: FontWeight.bold,
@@ -1175,7 +1177,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                 ), // Close GestureDetector
 
                 // 🚀 PHASE 4.1: Reaction Summary
-                if (message.reactionsByType.isNotEmpty) ...[
+                if (message.reactionsByType?.isNotEmpty ?? false) ...[
                   ReactionSummary(
                     message: message,
                     currentUserId: context.read<AuthProvider>().user?.id ?? '',
@@ -1233,8 +1235,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         leading: CircleAvatar(
           radius: 16,
           child: Text(
-            (message.senderName?.isNotEmpty ?? false)
-                ? message.senderName![0].toUpperCase()
+            message.senderName.isNotEmpty
+                ? message.senderName[0].toUpperCase()
                 : '?',
             style: ResponsiveTypography.label2(context).copyWith(
               color: Colors.white,
@@ -1243,7 +1245,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           ),
         ),
         title: Text(
-          message.senderName ?? 'Unknown',
+          message.senderName.isNotEmpty ? message.senderName : 'Unknown',
           style: ResponsiveTypography.label1(context),
         ),
         subtitle: Text(
@@ -1523,7 +1525,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         reactionsByType: {},
         mentions: [],
         voiceUrl: voiceUrl,
-        voiceDuration: duration.inSeconds,
+        voiceDuration: duration,
         metadata: {
           'duration': duration.inSeconds,
           'fileName':
@@ -2002,16 +2004,21 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
   // ============================================================================
 
   /// Convert GroupMessage status to MessageStatus from read receipts
-  status_model.MessageStatus _convertMessageStatus(MessageStatus status) {
+  status_model.MessageStatus _convertMessageStatus(
+      MessageDeliveryStatus? status) {
     switch (status) {
-      case MessageStatus.sending:
+      case MessageDeliveryStatus.sending:
         return status_model.MessageStatus.pending;
-      case MessageStatus.sent:
+      case MessageDeliveryStatus.sent:
         return status_model.MessageStatus.sent;
-      case MessageStatus.delivered:
+      case MessageDeliveryStatus.delivered:
         return status_model.MessageStatus.delivered;
-      case MessageStatus.read:
+      case MessageDeliveryStatus.read:
         return status_model.MessageStatus.read;
+      case MessageDeliveryStatus.failed:
+        return status_model.MessageStatus.failed;
+      case null:
+        return status_model.MessageStatus.pending;
     }
   }
 
@@ -2036,7 +2043,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
     // Mark messages from other users as read
     for (final message in messages) {
-      if (message.senderId != user.id && !message.readBy.contains(user.id)) {
+      if (message.senderId != user.id && !message.isReadBy(user.id)) {
         await MessageStatusService().markAsRead(
           groupId: widget.group.id,
           messageId: message.id,
@@ -2442,7 +2449,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     if (user == null) return;
 
     // Get user's current reactions on this message
-    final userReactions = message.reactionsByType.entries
+    final reactions = message.reactionsByType ?? {};
+    final userReactions = reactions.entries
         .where((entry) => entry.value.contains(user.id))
         .map((entry) => entry.key)
         .toList();
@@ -2475,7 +2483,7 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
       // Check if user already reacted with this emoji
       final hasReacted =
-          message.reactionsByType[emoji]?.contains(user.id) ?? false;
+          message.reactionsByType?[emoji]?.contains(user.id) ?? false;
 
       if (hasReacted) {
         // Remove reaction
@@ -2510,7 +2518,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
 
     // Get unique user IDs from all reactions
     final uniqueUserIds = <String>{};
-    for (final userIds in message.reactionsByType.values) {
+    final reactionValues = message.reactionsByType?.values ?? [];
+    for (final userIds in reactionValues) {
       uniqueUserIds.addAll(userIds);
     }
 
@@ -2569,7 +2578,8 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
           parentMessageId: message.id,
           parentMessageContent: message.content,
           parentSenderId: message.senderId,
-          parentSenderName: message.senderName ?? 'Unknown',
+          parentSenderName:
+              message.senderName.isNotEmpty ? message.senderName : 'Unknown',
           parentTimestamp: message.timestamp,
         );
 
@@ -2887,10 +2897,12 @@ class _MessageSearchDialogState extends State<_MessageSearchDialog> {
       margin: const EdgeInsets.only(bottom: 8),
       child: ListTile(
         leading: CircleAvatar(
-          child: Text(message.senderName?[0].toUpperCase() ?? '?'),
+          child: Text(message.senderName.isNotEmpty
+              ? message.senderName[0].toUpperCase()
+              : '?'),
         ),
         title: Text(
-          message.senderName ?? 'Unknown',
+          message.senderName.isNotEmpty ? message.senderName : 'Unknown',
           style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Column(

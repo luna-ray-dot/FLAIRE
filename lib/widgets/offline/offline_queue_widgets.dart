@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/offline_queue_service.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// Widget that displays offline queue status and sync controls
 class OfflineQueueIndicator extends StatelessWidget {

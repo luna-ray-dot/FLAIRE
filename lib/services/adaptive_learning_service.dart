@@ -5,7 +5,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/course.dart';
 import '../models/daily_content.dart';
 import '../utils/logger.dart';
-import 'notification_service.dart';
+import 'notifications/notification_service.dart';
 import 'document_upload_service.dart';
 import 'gemini_service.dart';
 import 'cache_service.dart';

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../services/global_leaderboard_service.dart';
 import '../../navigation/app_router.dart';
 
@@ -55,7 +55,7 @@ class _LeaderboardWidgetState extends State<LeaderboardWidget> {
           padding: EdgeInsets.all(DesignTokens.space4),
           decoration: BoxDecoration(
             color: DesignTokens.backgroundElevated,
-            boxShadow: const [DesignTokens.shadowSM],
+            boxShadow: [DesignTokens.shadowSM],
           ),
           child: Column(
             children: [

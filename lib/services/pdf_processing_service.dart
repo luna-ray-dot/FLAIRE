@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 // PDF generation package not used for parsing; omitted.
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 
 /// Service for processing PDF documents and extracting text
 class PDFProcessingService {

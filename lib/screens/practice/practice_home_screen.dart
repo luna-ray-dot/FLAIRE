@@ -3,7 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/enhanced_battle_provider.dart';
 import '../../models/enhanced_battle.dart';
 import '../../models/study_material.dart';
-import 'practice_session_screen.dart';
+import '../ai_tutor/practice_session_screen.dart';
 import '../../services/practice_mode_service.dart' show PracticeSession;
 import 'practice_history_screen.dart';
 import 'practice_stats_screen.dart';

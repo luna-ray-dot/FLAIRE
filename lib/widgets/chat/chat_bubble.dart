@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import '../../theme/app_theme.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import 'flashcard_share_message.dart';
 
 /// WhatsApp-style chat bubble widget
@@ -44,11 +44,11 @@ class ChatBubble extends StatelessWidget {
                   : CrossAxisAlignment.start,
               children: [
                 // Sender name (for receiver bubbles in group chats)
-                if (!isCurrentUser && message.senderName != null) ...[
+                if (!isCurrentUser && message.senderName.isNotEmpty) ...[
                   Padding(
                     padding: const EdgeInsets.only(left: 12, bottom: 4),
                     child: Text(
-                      message.senderName!,
+                      message.senderName,
                       style: AppTheme.caption.copyWith(
                         color: AppTheme.primaryColor,
                         fontWeight: FontWeight.w600,
@@ -166,8 +166,8 @@ class ChatBubble extends StatelessWidget {
       ),
       child: Center(
         child: Text(
-          (message.senderName?.isNotEmpty ?? false)
-              ? message.senderName![0].toUpperCase()
+          message.senderName.isNotEmpty
+              ? message.senderName[0].toUpperCase()
               : '?',
           style: AppTheme.bodyMedium.copyWith(
             color: Colors.white,

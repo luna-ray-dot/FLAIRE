@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../services/study_scheduler_service.dart';
 import '../haptic/haptic_widgets.dart';
 
@@ -344,7 +344,7 @@ class _DifficultyButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: color,
           borderRadius: BorderRadius.circular(DesignTokens.radiusMD),
-          boxShadow: const [DesignTokens.shadowSM],
+          boxShadow: [DesignTokens.shadowSM],
         ),
         child: Column(
           children: [

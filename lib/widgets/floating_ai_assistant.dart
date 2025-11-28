@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import '../screens/ai/premium_ai_chat_screen.dart';
+import '../screens/premium_ai_chat_screen.dart';
 import 'dart:math' as math;
 
 class FloatingAIAssistant extends StatefulWidget {

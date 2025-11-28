@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../services/integration_service.dart';
 import '../services/performance_service.dart';
 import '../models/student_profile.dart';

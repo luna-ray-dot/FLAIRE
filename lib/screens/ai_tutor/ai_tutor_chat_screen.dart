@@ -20,7 +20,7 @@ import '../../providers/ai_tutor_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/study_provider.dart';
 import '../../models/chat_message.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../utils/logger.dart';
 import '../profile/live_chat_screen.dart';
 import 'live_voice_chat_screen.dart';

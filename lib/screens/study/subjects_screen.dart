@@ -9,7 +9,7 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
 import '../../widgets/ui/neumorphic_button.dart';
-import '../../utils/micro_interactions.dart';
+import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
 // Removed unused skeleton loader import
@@ -222,8 +222,8 @@ class _SubjectsScreenState extends State<SubjectsScreen> {
         type: MaterialType.transparency,
         child: MicroInteractions.elevatedCard(
           onTap: () => _openSubjectDetail(subject),
-          baseElevation: 2.0,
-          hoverElevation: 8.0,
+          elevation: 2.0,
+          pressedElevation: 0.0,
           child: Padding(
             padding: const EdgeInsets.all(16.0),
             child: Column(

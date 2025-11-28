@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// Dark mode theme service with persistent preferences and auto-switch
 ///

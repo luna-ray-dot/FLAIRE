@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../models/flashcard.dart';
 import '../../theme/app_theme.dart';
 

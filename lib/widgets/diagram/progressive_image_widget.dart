@@ -4,7 +4,7 @@ import '../../services/progressive_loading_service.dart';
 import '../../services/diagram_quality_service.dart';
 import '../../services/diagram_feedback_service.dart';
 import '../../services/diagram_accessibility_service.dart';
-import '../../services/service_registry.dart';
+import '../../core/services/service_registry.dart';
 import '../../theme/app_theme.dart';
 
 /// Progressive Image Widget

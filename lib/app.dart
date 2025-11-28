@@ -69,7 +69,7 @@ import 'utils/logger.dart';
 // import 'services/ai/gemini_backend.dart';
 // import 'services/ai/claude_backend.dart';
 // import 'config/environment_config.dart';
-import 'core/error/error_handler.dart';
+import 'utils/error_handler.dart';
 import 'widgets/loading/app_loading_screen.dart';
 import 'widgets/error/error_boundary.dart';
 import 'widgets/navigation/main_navigation_wrapper.dart';
@@ -148,12 +148,8 @@ class _AppInitializerState extends State<AppInitializer> {
       setState(() {
         _isInitialized = true;
       });
-    } catch (e) {
-      GlobalErrorHandler().handleError(
-        e,
-        context: 'App initialization',
-        fatal: true,
-      );
+    } catch (e, stack) {
+      GlobalErrorHandler.handleErrorStatic(e, stack);
 
       setState(() {
         _hasError = true;

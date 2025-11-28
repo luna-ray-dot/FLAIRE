@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:http/http.dart' as http;
 import '../config/environment_config.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import 'ai/openai_cache_service.dart';
 import 'streaming_ai_service.dart';
 import 'document_summary_cache_service.dart';

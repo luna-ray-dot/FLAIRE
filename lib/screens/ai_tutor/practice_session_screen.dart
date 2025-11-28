@@ -12,8 +12,9 @@ import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 
 class PracticeSessionScreen extends StatefulWidget {
-  const PracticeSessionScreen({super.key, required this.arguments});
-  final Map<String, dynamic> arguments;
+  const PracticeSessionScreen({super.key, this.arguments, this.session});
+  final Map<String, dynamic>? arguments;
+  final PracticeSession? session;
 
   @override
   State<PracticeSessionScreen> createState() => _PracticeSessionScreenState();
@@ -43,22 +44,32 @@ class _PracticeSessionScreenState extends State<PracticeSessionScreen> {
 
   Future<void> _initializeSession() async {
     try {
-      final practiceService = context.read<PracticeModeService>();
+      // If a session was passed directly, use it
+      if (widget.session != null) {
+        setState(() {
+          _session = widget.session!;
+          _isLoading = false;
+        });
+      } else {
+        // Otherwise, create one from arguments
+        final practiceService = context.read<PracticeModeService>();
+        final args = widget.arguments ?? {};
 
-      final session = await practiceService.createPracticeSession(
-        materialIds: [], // Will be populated based on mode
-        questionCount: widget.arguments['questionCount'] ?? 10,
-        difficulty: widget.arguments['difficulty'] ?? BattleDifficulty.medium,
-        isTimed: widget.arguments['timeLimit'] != null,
-        timeLimit: widget.arguments['timeLimit'],
-        showHints: true,
-        showExplanations: true,
-      );
+        final session = await practiceService.createPracticeSession(
+          materialIds: [], // Will be populated based on mode
+          questionCount: args['questionCount'] ?? 10,
+          difficulty: args['difficulty'] ?? BattleDifficulty.medium,
+          isTimed: args['timeLimit'] != null,
+          timeLimit: args['timeLimit'],
+          showHints: true,
+          showExplanations: true,
+        );
 
-      setState(() {
-        _session = session;
-        _isLoading = false;
-      });
+        setState(() {
+          _session = session;
+          _isLoading = false;
+        });
+      }
 
       // Start timer if session is timed
       if (_session.isTimed && _session.timeLimit != null) {

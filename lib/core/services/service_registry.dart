@@ -434,6 +434,76 @@ class ServiceRegistry {
       priority: priority,
     );
   }
+
+  // ========================================
+  // Compatibility Getters
+  // These provide direct property access for services that are commonly used
+  // ========================================
+
+  /// CacheService for diagram caching - returns a stub if not registered
+  dynamic get cacheService {
+    try {
+      return get<dynamic>();
+    } catch (_) {
+      return _CacheServiceStub();
+    }
+  }
+
+  /// UserPreferencesService for user preferences
+  dynamic get userPreferencesService {
+    try {
+      return get<dynamic>();
+    } catch (_) {
+      return _UserPreferencesServiceStub();
+    }
+  }
+
+  /// DiagramQualityService for diagram quality analysis
+  dynamic get diagramQualityService {
+    try {
+      return get<dynamic>();
+    } catch (_) {
+      return _DiagramServiceStub();
+    }
+  }
+
+  /// DiagramFeedbackService for diagram feedback
+  dynamic get diagramFeedbackService {
+    try {
+      return get<dynamic>();
+    } catch (_) {
+      return _DiagramServiceStub();
+    }
+  }
+
+  /// DiagramAccessibilityService for diagram accessibility
+  dynamic get diagramAccessibilityService {
+    try {
+      return get<dynamic>();
+    } catch (_) {
+      return _DiagramServiceStub();
+    }
+  }
+}
+
+// ========================================
+// Stub classes for compatibility when services not registered
+// ========================================
+
+class _CacheServiceStub {
+  Future<dynamic> getDiagramCacheStats() async => null;
+  Future<void> cleanCache() async {}
+  Future<void> clearAllCache() async {}
+}
+
+class _UserPreferencesServiceStub {
+  Future<dynamic> getPreferences() async => null;
+  Future<void> savePreferences(dynamic prefs) async {}
+}
+
+class _DiagramServiceStub {
+  Future<dynamic> analyze(dynamic diagram) async => null;
+  Future<void> provideFeedback(dynamic feedback) async {}
 }
 
 /// Service factory function type

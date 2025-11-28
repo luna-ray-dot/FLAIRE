@@ -2,10 +2,10 @@ import 'dart:async';
 // import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../models/battle.dart';
 import '../models/study_room.dart';
-import '../models/group_message.dart';
+import '../models/groups/group_message.dart';
 
 /// Service for handling real-time features like battles and study rooms
 class RealtimeService {

@@ -7,7 +7,7 @@ import '../../../widgets/ui/glass_card.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../services/practice_mode_service.dart';
 import '../../../models/enhanced_battle.dart';
-import '../../practice/practice_session_screen.dart';
+import '../../ai_tutor/practice_session_screen.dart';
 
 class PracticeHomeScreen extends StatefulWidget {
   const PracticeHomeScreen({super.key});

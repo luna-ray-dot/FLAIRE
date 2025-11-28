@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:shimmer/shimmer.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 
 /// Comprehensive skeleton loading widgets for all list screens
 ///
@@ -60,7 +60,7 @@ class FlashcardListSkeleton extends StatelessWidget {
             padding: const EdgeInsets.all(DesignTokens.space4),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              children: const [
+              children: [
                 Row(
                   children: [
                     SkeletonContainer(
@@ -68,7 +68,7 @@ class FlashcardListSkeleton extends StatelessWidget {
                       height: 40,
                       borderRadius: DesignTokens.radiusFull,
                     ),
-                    SizedBox(width: DesignTokens.space3),
+                    const SizedBox(width: DesignTokens.space3),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -78,7 +78,7 @@ class FlashcardListSkeleton extends StatelessWidget {
                             height: 16,
                             borderRadius: DesignTokens.radiusSM,
                           ),
-                          SizedBox(height: DesignTokens.space2),
+                          const SizedBox(height: DesignTokens.space2),
                           SkeletonContainer(
                             width: 150,
                             height: 12,
@@ -89,7 +89,7 @@ class FlashcardListSkeleton extends StatelessWidget {
                     ),
                   ],
                 ),
-                SizedBox(height: DesignTokens.space3),
+                const SizedBox(height: DesignTokens.space3),
                 SkeletonContainer(
                   width: double.infinity,
                   height: 60,
@@ -124,13 +124,13 @@ class StudySessionSkeleton extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(DesignTokens.space4),
             child: Row(
-              children: const [
+              children: [
                 SkeletonContainer(
                   width: 60,
                   height: 60,
                   borderRadius: DesignTokens.radiusMD,
                 ),
-                SizedBox(width: DesignTokens.space4),
+                const SizedBox(width: DesignTokens.space4),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -140,13 +140,13 @@ class StudySessionSkeleton extends StatelessWidget {
                         height: 18,
                         borderRadius: DesignTokens.radiusSM,
                       ),
-                      SizedBox(height: DesignTokens.space2),
+                      const SizedBox(height: DesignTokens.space2),
                       SkeletonContainer(
                         width: 120,
                         height: 14,
                         borderRadius: DesignTokens.radiusSM,
                       ),
-                      SizedBox(height: DesignTokens.space2),
+                      const SizedBox(height: DesignTokens.space2),
                       SkeletonContainer(
                         width: 80,
                         height: 12,
@@ -233,22 +233,22 @@ class LeaderboardSkeleton extends StatelessWidget {
           decoration: BoxDecoration(
             color: Colors.white,
             borderRadius: BorderRadius.circular(DesignTokens.radiusMD),
-            boxShadow: const [DesignTokens.shadowSM],
+            boxShadow: [DesignTokens.shadowSM],
           ),
           child: Row(
-            children: const [
+            children: [
               SkeletonContainer(
                 width: 30,
                 height: 30,
                 borderRadius: DesignTokens.radiusSM,
               ),
-              SizedBox(width: DesignTokens.space3),
+              const SizedBox(width: DesignTokens.space3),
               SkeletonContainer(
                 width: 40,
                 height: 40,
                 borderRadius: DesignTokens.radiusFull,
               ),
-              SizedBox(width: DesignTokens.space3),
+              const SizedBox(width: DesignTokens.space3),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -258,7 +258,7 @@ class LeaderboardSkeleton extends StatelessWidget {
                       height: 16,
                       borderRadius: DesignTokens.radiusSM,
                     ),
-                    SizedBox(height: DesignTokens.space1),
+                    const SizedBox(height: DesignTokens.space1),
                     SkeletonContainer(
                       width: 100,
                       height: 12,
@@ -303,23 +303,23 @@ class DashboardStatsSkeleton extends StatelessWidget {
             decoration: BoxDecoration(
               color: Colors.white,
               borderRadius: BorderRadius.circular(DesignTokens.radiusLG),
-              boxShadow: const [DesignTokens.shadowMD],
+              boxShadow: [DesignTokens.shadowMD],
             ),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: const [
+              children: [
                 SkeletonContainer(
                   width: 40,
                   height: 40,
                   borderRadius: DesignTokens.radiusSM,
                 ),
-                SizedBox(height: DesignTokens.space3),
+                const SizedBox(height: DesignTokens.space3),
                 SkeletonContainer(
                   width: 80,
                   height: 24,
                   borderRadius: DesignTokens.radiusSM,
                 ),
-                SizedBox(height: DesignTokens.space2),
+                const SizedBox(height: DesignTokens.space2),
                 SkeletonContainer(
                   width: 60,
                   height: 14,
@@ -517,4 +517,66 @@ class DetailScreenSkeleton extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Convenience class for creating skeleton loaders
+/// Provides static methods for common skeleton patterns
+class SkeletonLoaders {
+  SkeletonLoaders._(); // Private constructor
+
+  /// Card list skeleton loader
+  static Widget cardList({int itemCount = 5}) {
+    return ListView.builder(
+      itemCount: itemCount,
+      padding: const EdgeInsets.all(DesignTokens.space4),
+      itemBuilder: (context, index) => Padding(
+        padding: const EdgeInsets.only(bottom: DesignTokens.space3),
+        child: const FlashcardListSkeleton(),
+      ),
+    );
+  }
+
+  /// Grid skeleton loader
+  static Widget grid({int itemCount = 6, int crossAxisCount = 2}) {
+    return GridSkeleton(itemCount: itemCount, crossAxisCount: crossAxisCount);
+  }
+
+  /// List tile skeleton loader
+  static Widget listTile({int itemCount = 5}) {
+    return ListView.builder(
+      itemCount: itemCount,
+      padding: const EdgeInsets.all(DesignTokens.space4),
+      itemBuilder: (context, index) => Padding(
+        padding: const EdgeInsets.only(bottom: DesignTokens.space2),
+        child: SkeletonContainer(
+          height: 72,
+          width: double.infinity,
+        ),
+      ),
+    );
+  }
+
+  /// Dashboard stats skeleton
+  static Widget dashboardStats() => const DashboardStatsSkeleton();
+
+  /// Profile skeleton
+  static Widget profile() => const ProfileSkeleton();
+
+  /// Search results skeleton
+  static Widget searchResults({int itemCount = 5}) =>
+      SearchResultsSkeleton(itemCount: itemCount);
+
+  /// Detail screen skeleton
+  static Widget detailScreen() => const DetailScreenSkeleton();
+
+  /// Leaderboard skeleton
+  static Widget leaderboard({int itemCount = 10}) =>
+      LeaderboardSkeleton(itemCount: itemCount);
+
+  /// Study session skeleton
+  static Widget studySession() => const StudySessionSkeleton();
+
+  /// Group chat skeleton
+  static Widget groupChat({int itemCount = 8}) =>
+      GroupChatSkeleton(itemCount: itemCount);
 }

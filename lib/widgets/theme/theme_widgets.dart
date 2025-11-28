@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../core/theme/theme_service.dart';
 import '../haptic/haptic_widgets.dart';
 
@@ -193,7 +193,7 @@ class AnimatedThemeSwitcher extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(DesignTokens.radiusFull),
           color: isDark ? const Color(0xFF1E1E1E) : DesignTokens.primary,
-          boxShadow: const [DesignTokens.shadowSM],
+          boxShadow: [DesignTokens.shadowSM],
         ),
         child: Stack(
           children: [
@@ -208,7 +208,7 @@ class AnimatedThemeSwitcher extends StatelessWidget {
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   color: DesignTokens.neutral0,
-                  boxShadow: const [DesignTokens.shadowSM],
+                  boxShadow: [DesignTokens.shadowSM],
                 ),
                 child: Icon(
                   isDark ? Icons.dark_mode : Icons.light_mode,

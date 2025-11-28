@@ -5,7 +5,7 @@ import '../../services/battle_matchmaking_service.dart';
 import '../../services/social_features_integration_service.dart';
 import '../../services/competitive_leaderboard_service.dart';
 import '../../services/tournament_automation_service.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../../models/enhanced_battle.dart';
 
 /// Advanced features widgets library

@@ -7,8 +7,9 @@ import '../../providers/learning_paths_provider.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import 'create_learning_path_screen.dart';
-import 'learning_path_detail_screen.dart';
+import '../ai/learning_path_detail_screen.dart';
 import '../../config/responsive_typography.dart';
+import '../../models/ai_insights.dart';
 
 class LearningPathsScreen extends StatefulWidget {
   const LearningPathsScreen({super.key});
@@ -1158,7 +1159,8 @@ class _LearningPathsScreenState extends State<LearningPathsScreen>
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => LearningPathDetailScreen(path: path),
+        builder: (context) =>
+            LearningPathDetailScreen(path: LearningPath.fromMap(path)),
       ),
     );
   }

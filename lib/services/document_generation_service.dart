@@ -5,7 +5,7 @@ import 'package:open_file/open_file.dart';
 import '../config/ai_config.dart';
 import '../config/environment_config.dart';
 import '../utils/logger.dart';
-import '../services/notification_service.dart';
+import '../services/notifications/notification_service.dart';
 
 /// Service for generating documents (Word, PDF, etc.) using AI
 class DocumentGenerationService {

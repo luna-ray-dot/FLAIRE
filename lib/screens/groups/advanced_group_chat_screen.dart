@@ -14,7 +14,7 @@ import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
 import '../../providers/group_chat_provider.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../models/group.dart';
 import '../../services/advanced_group_service.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -660,8 +660,8 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
               radius: 16,
               backgroundColor: Theme.of(context).colorScheme.primary,
               child: Text(
-                (message.senderName?.isNotEmpty ?? false)
-                    ? message.senderName![0].toUpperCase()
+                message.senderName.isNotEmpty
+                    ? message.senderName[0].toUpperCase()
                     : 'U',
                 style: const TextStyle(color: Colors.white, fontSize: 12),
               ),
@@ -689,7 +689,9 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
                 children: [
                   if (!isMe)
                     Text(
-                      message.senderName ?? 'Unknown',
+                      message.senderName.isNotEmpty
+                          ? message.senderName
+                          : 'Unknown',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.bold,
@@ -756,11 +758,12 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
                       ],
                     ],
                   ),
-                  if (message.reactionsByType.isNotEmpty) ...[
+                  if (message.reactionsByType?.isNotEmpty ?? false) ...[
                     const SizedBox(height: 4),
                     Wrap(
                       spacing: 4,
-                      children: message.reactionsByType.entries.map((entry) {
+                      children:
+                          (message.reactionsByType ?? {}).entries.map((entry) {
                         return GestureDetector(
                           onTap: () => _addReaction(message, entry.key),
                           child: Container(
@@ -1092,7 +1095,9 @@ class _AdvancedGroupChatScreenState extends State<AdvancedGroupChatScreen>
                       final message = messages[index];
                       return ListTile(
                         title: Text(message.content),
-                        subtitle: Text(message.senderName ?? 'Unknown'),
+                        subtitle: Text(message.senderName.isNotEmpty
+                            ? message.senderName
+                            : 'Unknown'),
                       );
                     },
                   ),

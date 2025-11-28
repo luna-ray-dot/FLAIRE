@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import '../models/member_report.dart';
 import '../services/member_report_service.dart';
-import '../services/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../utils/logger.dart';
 
 /// 🚀 ENTERPRISE P0: Report Member Dialog

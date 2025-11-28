@@ -2,7 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:intl/intl.dart';
-import '../../models/group_message.dart';
+import '../../models/groups/group_message.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../services/group_chat_service.dart';
@@ -425,7 +425,10 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                           backgroundColor: theme.currentGradient.colors.first
                               .withValues(alpha: 0.3),
                           child: Text(
-                            (message.senderName ?? 'U')[0].toUpperCase(),
+                            (message.senderName.isNotEmpty
+                                    ? message.senderName
+                                    : 'U')[0]
+                                .toUpperCase(),
                             style: const TextStyle(
                               color: Colors.white,
                               fontWeight: FontWeight.bold,
@@ -447,7 +450,9 @@ class _StarredMessagesScreenState extends State<StarredMessagesScreen> {
                                 );
                               },
                               child: Text(
-                                message.senderName ?? 'Unknown',
+                                message.senderName.isNotEmpty
+                                    ? message.senderName
+                                    : 'Unknown',
                                 style: const TextStyle(
                                   color: Colors.white,
                                   fontWeight: FontWeight.bold,

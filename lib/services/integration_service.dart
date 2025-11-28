@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/result/result.dart';
-import '../core/error/error_handler.dart';
+import '../utils/error_handler.dart';
 import '../services/chatgpt_service_v2.dart';
 import 'ai/ai_router.dart';
 import '../services/database_service.dart';

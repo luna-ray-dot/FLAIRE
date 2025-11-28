@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/group_study_session.dart';
-import '../models/group_message.dart';
+import '../models/groups/group_message.dart';
 import '../utils/logger.dart';
 import 'group_chat_service.dart';
 

@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import '../../core/design/design_tokens.dart';
+import '../../theme/design_tokens.dart';
 import '../haptic/haptic_widgets.dart';
 
 /// Animated button components with scale animations, loading states, and haptic feedback.

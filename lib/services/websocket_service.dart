@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/status.dart' as status;
 import '../config/environment.dart';
-import '../models/group_message.dart' as models;
+import '../models/groups/group_message.dart' as models;
 import '../utils/logger.dart';
 
 class WebSocketService {
