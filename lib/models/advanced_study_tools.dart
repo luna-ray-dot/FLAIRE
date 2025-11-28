@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Citation model
 class Citation {
-
   Citation({
     required this.id,
     required this.title,
@@ -26,11 +25,11 @@ class Citation {
       citationStyle: json['citationStyle'] ?? 'APA',
       notes: json['notes'],
       tags: json['tags'],
-      createdAt: json['createdAt'] != null 
-          ? (json['createdAt'] as Timestamp).toDate() 
+      createdAt: json['createdAt'] != null
+          ? (json['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
-      lastUpdated: json['lastUpdated'] != null 
-          ? (json['lastUpdated'] as Timestamp).toDate() 
+      lastUpdated: json['lastUpdated'] != null
+          ? (json['lastUpdated'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -63,7 +62,6 @@ class Citation {
 
 /// Research source model
 class ResearchSource {
-
   ResearchSource({
     required this.id,
     required this.title,
@@ -84,18 +82,18 @@ class ResearchSource {
       id: json['id'] ?? '',
       title: json['title'] ?? '',
       url: json['url'] ?? '',
-      sourceType: json['sourceType'] ?? 'academic',
+      sourceType: json['sourceType'] ?? json['type'] ?? 'academic',
       author: json['author'],
       description: json['description'],
       notes: json['notes'],
       tags: json['tags'],
       isVerified: json['isVerified'] ?? false,
       reliabilityScore: (json['reliabilityScore'] ?? 0.0).toDouble(),
-      createdAt: json['createdAt'] != null 
-          ? (json['createdAt'] as Timestamp).toDate() 
+      createdAt: json['createdAt'] != null
+          ? (json['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
-      lastUpdated: json['lastUpdated'] != null 
-          ? (json['lastUpdated'] as Timestamp).toDate() 
+      lastUpdated: json['lastUpdated'] != null
+          ? (json['lastUpdated'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -112,12 +110,16 @@ class ResearchSource {
   final DateTime createdAt;
   final DateTime lastUpdated;
 
+  /// Alias for sourceType to match UI expectations
+  String get type => sourceType;
+
   Map<String, dynamic> toJson() {
     return {
       'id': id,
       'title': title,
       'url': url,
       'sourceType': sourceType,
+      'type': sourceType, // Include both for compatibility
       'author': author,
       'description': description,
       'notes': notes,
@@ -132,12 +134,16 @@ class ResearchSource {
 
 /// Bibliography entry model
 class BibliographyEntry {
-
   BibliographyEntry({
     required this.id,
     required this.sourceId,
     required this.citationStyle,
     required this.formattedCitation,
+    this.title = '',
+    this.author = '',
+    this.source,
+    this.year,
+    this.url,
     required this.createdAt,
   });
 
@@ -147,8 +153,13 @@ class BibliographyEntry {
       sourceId: json['sourceId'] ?? '',
       citationStyle: json['citationStyle'] ?? 'APA',
       formattedCitation: json['formattedCitation'] ?? '',
-      createdAt: json['createdAt'] != null 
-          ? (json['createdAt'] as Timestamp).toDate() 
+      title: json['title'] ?? '',
+      author: json['author'] ?? '',
+      source: json['source'],
+      year: json['year'],
+      url: json['url'],
+      createdAt: json['createdAt'] != null
+          ? (json['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -156,6 +167,11 @@ class BibliographyEntry {
   final String sourceId;
   final String citationStyle;
   final String formattedCitation;
+  final String title;
+  final String author;
+  final String? source;
+  final int? year;
+  final String? url;
   final DateTime createdAt;
 
   Map<String, dynamic> toJson() {
@@ -164,14 +180,45 @@ class BibliographyEntry {
       'sourceId': sourceId,
       'citationStyle': citationStyle,
       'formattedCitation': formattedCitation,
+      'title': title,
+      'author': author,
+      'source': source,
+      'year': year,
+      'url': url,
       'createdAt': Timestamp.fromDate(createdAt),
     };
+  }
+
+  /// Copy with modified fields
+  BibliographyEntry copyWith({
+    String? id,
+    String? sourceId,
+    String? citationStyle,
+    String? formattedCitation,
+    String? title,
+    String? author,
+    String? source,
+    int? year,
+    String? url,
+    DateTime? createdAt,
+  }) {
+    return BibliographyEntry(
+      id: id ?? this.id,
+      sourceId: sourceId ?? this.sourceId,
+      citationStyle: citationStyle ?? this.citationStyle,
+      formattedCitation: formattedCitation ?? this.formattedCitation,
+      title: title ?? this.title,
+      author: author ?? this.author,
+      source: source ?? this.source,
+      year: year ?? this.year,
+      url: url ?? this.url,
+      createdAt: createdAt ?? this.createdAt,
+    );
   }
 }
 
 /// Research suggestion model
 class ResearchSuggestion {
-
   ResearchSuggestion({
     required this.id,
     required this.title,
@@ -190,8 +237,8 @@ class ResearchSuggestion {
       url: json['url'] ?? '',
       sourceType: json['sourceType'] ?? 'academic',
       relevanceScore: (json['relevanceScore'] ?? 0.0).toDouble(),
-      createdAt: json['createdAt'] != null 
-          ? (json['createdAt'] as Timestamp).toDate() 
+      createdAt: json['createdAt'] != null
+          ? (json['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -202,6 +249,9 @@ class ResearchSuggestion {
   final String sourceType;
   final double relevanceScore; // 0.0 to 1.0
   final DateTime createdAt;
+
+  /// Alias for sourceType to match UI expectations
+  String get type => sourceType;
 
   Map<String, dynamic> toJson() {
     return {
@@ -218,7 +268,6 @@ class ResearchSuggestion {
 
 /// Plagiarism check result model
 class PlagiarismCheckResult {
-
   PlagiarismCheckResult({
     required this.id,
     required this.text,
@@ -248,11 +297,12 @@ class PlagiarismCheckResult {
       plagiarismPercentage: (json['plagiarismPercentage'] ?? 0.0).toDouble(),
       isPlagiarized: json['isPlagiarized'] ?? false,
       matches: (json['matches'] as List<dynamic>?)
-          ?.map((match) => PlagiarismMatch.fromJson(match))
-          .toList() ?? [],
+              ?.map((match) => PlagiarismMatch.fromJson(match))
+              .toList() ??
+          [],
       suggestions: List<String>.from(json['suggestions'] ?? []),
-      checkedAt: json['checkedAt'] != null 
-          ? (json['checkedAt'] as Timestamp).toDate() 
+      checkedAt: json['checkedAt'] != null
+          ? (json['checkedAt'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -263,6 +313,9 @@ class PlagiarismCheckResult {
   final List<PlagiarismMatch> matches;
   final List<String> suggestions;
   final DateTime checkedAt;
+
+  /// Originality score (100 - plagiarismPercentage)
+  int get originalityScore => (100 - plagiarismPercentage).round();
 
   Map<String, dynamic> toJson() {
     return {
@@ -279,7 +332,6 @@ class PlagiarismCheckResult {
 
 /// Plagiarism match model
 class PlagiarismMatch {
-
   PlagiarismMatch({
     required this.source,
     required this.url,
@@ -306,6 +358,9 @@ class PlagiarismMatch {
   final int endIndex;
   final String matchedText;
 
+  /// Alias for source to match UI expectations
+  String get sourceTitle => source;
+
   Map<String, dynamic> toJson() {
     return {
       'source': source,
@@ -320,7 +375,6 @@ class PlagiarismMatch {
 
 /// Research settings model
 class ResearchSettings {
-
   ResearchSettings({
     required this.citationStyle,
     required this.autoSave,
@@ -363,8 +417,8 @@ class ResearchSettings {
       enableNoteTaking: json['enableNoteTaking'] ?? true,
       enableHighlighting: json['enableHighlighting'] ?? true,
       enableBookmarking: json['enableBookmarking'] ?? true,
-      lastUpdated: json['lastUpdated'] != null 
-          ? (json['lastUpdated'] as Timestamp).toDate() 
+      lastUpdated: json['lastUpdated'] != null
+          ? (json['lastUpdated'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -399,7 +453,6 @@ class ResearchSettings {
 
 /// Research statistics model
 class ResearchStatistics {
-
   ResearchStatistics({
     required this.totalCitations,
     required this.totalSources,
@@ -415,9 +468,10 @@ class ResearchStatistics {
       totalSources: json['totalSources'] ?? 0,
       verifiedSources: json['verifiedSources'] ?? 0,
       bibliographyEntries: json['bibliographyEntries'] ?? 0,
-      averageReliabilityScore: (json['averageReliabilityScore'] ?? 0.0).toDouble(),
-      lastUpdated: json['lastUpdated'] != null 
-          ? (json['lastUpdated'] as Timestamp).toDate() 
+      averageReliabilityScore:
+          (json['averageReliabilityScore'] ?? 0.0).toDouble(),
+      lastUpdated: json['lastUpdated'] != null
+          ? (json['lastUpdated'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -442,7 +496,6 @@ class ResearchStatistics {
 
 /// Research note model
 class ResearchNote {
-
   ResearchNote({
     required this.id,
     required this.sourceId,
@@ -460,11 +513,11 @@ class ResearchNote {
       content: json['content'] ?? '',
       highlight: json['highlight'],
       tags: json['tags'],
-      createdAt: json['createdAt'] != null 
-          ? (json['createdAt'] as Timestamp).toDate() 
+      createdAt: json['createdAt'] != null
+          ? (json['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
-      lastUpdated: json['lastUpdated'] != null 
-          ? (json['lastUpdated'] as Timestamp).toDate() 
+      lastUpdated: json['lastUpdated'] != null
+          ? (json['lastUpdated'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }
@@ -491,7 +544,6 @@ class ResearchNote {
 
 /// Research bookmark model
 class ResearchBookmark {
-
   ResearchBookmark({
     required this.id,
     required this.sourceId,
@@ -508,8 +560,8 @@ class ResearchBookmark {
       title: json['title'] ?? '',
       description: json['description'],
       tags: json['tags'],
-      createdAt: json['createdAt'] != null 
-          ? (json['createdAt'] as Timestamp).toDate() 
+      createdAt: json['createdAt'] != null
+          ? (json['createdAt'] as Timestamp).toDate()
           : DateTime.now(),
     );
   }

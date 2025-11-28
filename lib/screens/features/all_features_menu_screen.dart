@@ -32,6 +32,8 @@ class _AllFeaturesMenuScreenState extends State<AllFeaturesMenuScreen> {
           'Guided learning journeys'),
       FeatureItem('Daily Study', Icons.today, '/adaptive-learning/daily-study',
           'Daily learning routine'),
+      FeatureItem('Research Tools', Icons.science, AppRouter.researchToolsRoute,
+          'Citations, bibliography & sources'),
     ],
     'AI Features': [
       FeatureItem('AI Tutor Chat', Icons.chat_bubble,

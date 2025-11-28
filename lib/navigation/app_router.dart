@@ -53,6 +53,7 @@ import '../screens/offline/offline_study_screen.dart';
 import '../screens/social/friends_screen.dart';
 import '../screens/study_rooms/study_rooms_screen.dart';
 import '../screens/voice/voice_notes_screen.dart';
+import '../screens/advanced_study_tools/research_tools_screen.dart'; // 🔬 Research Tools
 import '../screens/learning_paths/learning_paths_screen.dart';
 import '../screens/gamification/gamification_screen.dart';
 import '../screens/search/global_search_screen.dart';
@@ -218,6 +219,8 @@ class AppRouter {
       '/groups/starred'; // 🚀 WhatsApp Parity
   static const String notificationsRoute = '/notifications';
   static const String offlineRoute = '/offline';
+  static const String researchToolsRoute =
+      '/research-tools'; // 🔬 Research Tools
 
   // ============================================================================
   // ROUTE GUARD CONFIGURATION
@@ -811,6 +814,12 @@ class AppRouter {
       case offlineRoute:
         return MaterialPageRoute(
           builder: (_) => const OfflineStudyScreen(),
+          settings: settings,
+        );
+
+      case researchToolsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ResearchToolsScreen(),
           settings: settings,
         );
 

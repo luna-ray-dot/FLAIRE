@@ -233,6 +233,11 @@ class ResearchCloudService {
     }
   }
 
+  /// Get sources (alias for getResearchSources)
+  Future<List<ResearchSource>> getSources(String userId) async {
+    return getResearchSources(userId);
+  }
+
   /// Update research source
   Future<void> updateResearchSource({
     required String userId,
@@ -298,21 +303,106 @@ class ResearchCloudService {
     }
   }
 
+  /// Delete source (alias for deleteResearchSource)
+  Future<void> deleteSource({
+    required String userId,
+    required String sourceId,
+  }) async {
+    return deleteResearchSource(userId: userId, sourceId: sourceId);
+  }
+
+  /// Update source (alias for updateResearchSource)
+  Future<void> updateSource({
+    required String userId,
+    required String sourceId,
+    String? title,
+    String? url,
+    String? sourceType,
+    String? author,
+    String? description,
+    String? notes,
+    String? tags,
+    bool? isVerified,
+    double? reliabilityScore,
+  }) async {
+    return updateResearchSource(
+      userId: userId,
+      sourceId: sourceId,
+      title: title,
+      url: url,
+      sourceType: sourceType,
+      author: author,
+      description: description,
+      notes: notes,
+      tags: tags,
+      isVerified: isVerified,
+      reliabilityScore: reliabilityScore,
+    );
+  }
+
+  /// Add source (alias for addResearchSource)
+  Future<ResearchSource> addSource({
+    required String userId,
+    required String title,
+    required String url,
+    required String sourceType,
+    String? author,
+    String? description,
+    String? notes,
+    String? tags,
+    bool? isVerified,
+    double? reliabilityScore,
+  }) async {
+    return addResearchSource(
+      userId: userId,
+      title: title,
+      url: url,
+      sourceType: sourceType,
+      author: author,
+      description: description,
+      notes: notes,
+      tags: tags,
+      isVerified: isVerified,
+      reliabilityScore: reliabilityScore,
+    );
+  }
+
   /// ========== BIBLIOGRAPHY ==========
 
   /// Add bibliography entry
   Future<BibliographyEntry> addBibliographyEntry({
     required String userId,
-    required String sourceId,
-    required String formattedCitation,
-    required String citationStyle,
+    String? sourceId,
+    String? formattedCitation,
+    String? citationStyle,
+    String? title,
+    String? author,
+    String? source,
+    int? year,
+    String? url,
   }) async {
     try {
+      // Generate formatted citation if not provided
+      final formatted = formattedCitation ??
+          _formatBibliographyEntry(
+            title: title ?? '',
+            author: author ?? '',
+            source: source,
+            year: year,
+            url: url,
+            style: citationStyle ?? 'APA',
+          );
+
       final entry = BibliographyEntry(
         id: '',
-        sourceId: sourceId,
-        formattedCitation: formattedCitation,
-        citationStyle: citationStyle,
+        sourceId: sourceId ?? '',
+        formattedCitation: formatted,
+        citationStyle: citationStyle ?? 'APA',
+        title: title ?? '',
+        author: author ?? '',
+        source: source,
+        year: year,
+        url: url,
         createdAt: DateTime.now(),
       );
 
@@ -329,6 +419,35 @@ class ResearchCloudService {
     } catch (e) {
       Logger.error('Error adding bibliography entry to cloud: $e');
       rethrow;
+    }
+  }
+
+  /// Format bibliography entry based on style
+  String _formatBibliographyEntry({
+    required String title,
+    required String author,
+    String? source,
+    int? year,
+    String? url,
+    required String style,
+  }) {
+    final yearStr = year?.toString() ?? DateTime.now().year.toString();
+    final sourceStr = source ?? '';
+    final urlStr = url ?? '';
+
+    switch (style.toUpperCase()) {
+      case 'APA':
+        return '$author ($yearStr). $title. $sourceStr. $urlStr';
+      case 'MLA':
+        return '$author. "$title." $sourceStr, $yearStr. $urlStr.';
+      case 'CHICAGO':
+        return '$author. "$title." $sourceStr. Accessed ${DateTime.now().year}. $urlStr.';
+      case 'HARVARD':
+        return '$author ($yearStr). $title. $sourceStr. Available at: $urlStr.';
+      case 'IEEE':
+        return '[$yearStr] $author, "$title," $sourceStr. $urlStr';
+      default:
+        return '$author. $title. $sourceStr. $urlStr';
     }
   }
 
@@ -366,6 +485,202 @@ class ResearchCloudService {
       Logger.error('Error getting bibliography entries: $e');
       return [];
     }
+  }
+
+  /// Get bibliography (alias for getBibliographyEntries)
+  Future<List<BibliographyEntry>> getBibliography(String userId) async {
+    return getBibliographyEntries(userId);
+  }
+
+  /// Update bibliography entry
+  Future<void> updateBibliographyEntry({
+    required String userId,
+    required String entryId,
+    String? formattedCitation,
+    String? citationStyle,
+    String? title,
+    String? author,
+    String? source,
+    int? year,
+    String? url,
+  }) async {
+    try {
+      final updateData = <String, dynamic>{};
+
+      if (formattedCitation != null) {
+        updateData['formattedCitation'] = formattedCitation;
+      }
+      if (citationStyle != null) updateData['citationStyle'] = citationStyle;
+      if (title != null) updateData['title'] = title;
+      if (author != null) updateData['author'] = author;
+      if (source != null) updateData['source'] = source;
+      if (year != null) updateData['year'] = year;
+      if (url != null) updateData['url'] = url;
+
+      await _firestore
+          .collection('user_bibliography')
+          .doc(userId)
+          .collection('entries')
+          .doc(entryId)
+          .update(updateData);
+
+      Logger.info('Bibliography entry updated: $entryId');
+    } catch (e) {
+      Logger.error('Error updating bibliography entry: $e');
+      rethrow;
+    }
+  }
+
+  /// Generate bibliography from all citations
+  Future<List<BibliographyEntry>> generateBibliographyFromCitations(
+      String userId) async {
+    try {
+      // Get all citations
+      final citations = await getCitations(userId);
+      if (citations.isEmpty) return [];
+
+      final entries = <BibliographyEntry>[];
+      final settings = await getResearchSettings(userId);
+
+      for (final citation in citations) {
+        final formatted = _formatCitation(citation, settings.citationStyle);
+
+        final entry = await addBibliographyEntry(
+          userId: userId,
+          sourceId: citation.id,
+          formattedCitation: formatted,
+          citationStyle: settings.citationStyle,
+        );
+
+        entries.add(entry);
+      }
+
+      Logger.info(
+          'Generated ${entries.length} bibliography entries from citations');
+      return entries;
+    } catch (e) {
+      Logger.error('Error generating bibliography from citations: $e');
+      return [];
+    }
+  }
+
+  /// Get research suggestions based on user's research history
+  Future<List<ResearchSuggestion>> getResearchSuggestions(String userId) async {
+    try {
+      // Get user's citations and sources to find common topics
+      final citations = await getCitations(userId);
+      final sources = await getResearchSources(userId);
+
+      // Extract topics from user's research
+      final topics = <String>{};
+      for (final citation in citations) {
+        topics.addAll(_extractKeywords(citation.title));
+      }
+      for (final source in sources) {
+        topics.addAll(_extractKeywords(source.title));
+      }
+
+      // Query global suggestions based on topics
+      final suggestions = <ResearchSuggestion>[];
+
+      // Get from global research suggestions collection
+      final globalSnapshot = await _firestore
+          .collection('research_suggestions')
+          .orderBy('relevanceScore', descending: true)
+          .limit(20)
+          .get();
+
+      for (final doc in globalSnapshot.docs) {
+        final data = doc.data();
+        final title = (data['title'] as String? ?? '').toLowerCase();
+        final description =
+            (data['description'] as String? ?? '').toLowerCase();
+
+        // Check if suggestion matches any user topic
+        final isRelevant = topics.any((topic) =>
+            title.contains(topic.toLowerCase()) ||
+            description.contains(topic.toLowerCase()));
+
+        if (isRelevant || suggestions.length < 5) {
+          suggestions.add(ResearchSuggestion.fromJson({...data, 'id': doc.id}));
+        }
+      }
+
+      // If no suggestions found, create default ones
+      if (suggestions.isEmpty) {
+        suggestions.addAll([
+          ResearchSuggestion(
+            id: 'default_1',
+            title: 'Academic Research Best Practices',
+            description:
+                'Learn about effective research methodologies and academic writing',
+            url: 'https://scholar.google.com',
+            sourceType: 'academic',
+            relevanceScore: 0.8,
+            createdAt: DateTime.now(),
+          ),
+          ResearchSuggestion(
+            id: 'default_2',
+            title: 'Citation Management Guide',
+            description:
+                'Master different citation styles including APA, MLA, and Chicago',
+            url: 'https://www.citationmachine.net',
+            sourceType: 'guide',
+            relevanceScore: 0.7,
+            createdAt: DateTime.now(),
+          ),
+        ]);
+      }
+
+      return suggestions;
+    } catch (e) {
+      Logger.error('Error getting research suggestions: $e');
+      return [];
+    }
+  }
+
+  /// Extract keywords from text for suggestion matching
+  Set<String> _extractKeywords(String text) {
+    final stopWords = {
+      'the',
+      'a',
+      'an',
+      'and',
+      'or',
+      'but',
+      'in',
+      'on',
+      'at',
+      'to',
+      'for',
+      'of',
+      'with',
+      'by',
+      'from',
+      'is',
+      'are',
+      'was',
+      'were',
+      'be',
+      'been',
+      'being',
+      'have',
+      'has',
+      'had',
+      'do',
+      'does',
+      'did',
+      'will',
+      'would',
+      'could',
+      'should'
+    };
+
+    return text
+        .toLowerCase()
+        .split(RegExp(r'\W+'))
+        .where((word) => word.length > 3 && !stopWords.contains(word))
+        .toSet();
   }
 
   /// Delete bibliography entry

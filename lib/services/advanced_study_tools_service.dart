@@ -697,6 +697,144 @@ class AdvancedStudyToolsService {
     }
   }
 
+  /// Save research settings (alias for updateResearchSettings for Map input)
+  Future<void> saveResearchSettings(Map<String, dynamic> settingsMap) async {
+    try {
+      _researchSettings = ResearchSettings(
+        citationStyle: settingsMap['citationStyle'] as String? ??
+            _researchSettings.citationStyle,
+        autoSave:
+            settingsMap['autoSave'] as bool? ?? _researchSettings.autoSave,
+        enableSourceVerification:
+            settingsMap['enableSourceVerification'] as bool? ??
+                _researchSettings.enableSourceVerification,
+        enablePlagiarismCheck: settingsMap['enablePlagiarismCheck'] as bool? ??
+            _researchSettings.enablePlagiarismCheck,
+        enableAutoCitation: settingsMap['enableAutoCitation'] as bool? ??
+            _researchSettings.enableAutoCitation,
+        enableResearchSuggestions:
+            settingsMap['enableResearchSuggestions'] as bool? ??
+                _researchSettings.enableResearchSuggestions,
+        enableSourceTracking: settingsMap['enableSourceTracking'] as bool? ??
+            _researchSettings.enableSourceTracking,
+        enableNoteTaking: settingsMap['enableNoteTaking'] as bool? ??
+            _researchSettings.enableNoteTaking,
+        enableHighlighting: settingsMap['enableHighlighting'] as bool? ??
+            _researchSettings.enableHighlighting,
+        enableBookmarking: settingsMap['enableBookmarking'] as bool? ??
+            _researchSettings.enableBookmarking,
+        lastUpdated: DateTime.now(),
+      );
+      await _saveResearchSettings();
+    } catch (e) {
+      Logger.error('Error saving research settings: $e');
+      rethrow;
+    }
+  }
+
+  /// Generate AI summary for research paper/source
+  Future<Map<String, dynamic>> generateAISummary({
+    required String title,
+    required String content,
+    String? abstract,
+  }) async {
+    try {
+      // Basic AI summary generation using keyword extraction and summarization
+      final words = content.split(RegExp(r'\s+'));
+      final totalWords = words.length;
+
+      // Extract key sentences (first sentence of each paragraph)
+      final paragraphs = content.split(RegExp(r'\n\n+'));
+      final keySentences = paragraphs
+          .map((p) => p.split(RegExp(r'[.!?]+')).first.trim())
+          .where((s) => s.length > 20)
+          .take(5)
+          .toList();
+
+      // Extract keywords (frequent meaningful words)
+      final wordFrequency = <String, int>{};
+      final stopWords = {
+        'the',
+        'a',
+        'an',
+        'and',
+        'or',
+        'but',
+        'in',
+        'on',
+        'at',
+        'to',
+        'for',
+        'of',
+        'with',
+        'by',
+        'from',
+        'is',
+        'are',
+        'was',
+        'were',
+        'be',
+        'been',
+        'being',
+        'have',
+        'has',
+        'had',
+        'do',
+        'does',
+        'did',
+        'will',
+        'would',
+        'could',
+        'should',
+        'this',
+        'that',
+        'these',
+        'those',
+        'it',
+        'its'
+      };
+
+      for (final word in words) {
+        final cleaned = word.toLowerCase().replaceAll(RegExp(r'[^a-z]'), '');
+        if (cleaned.length > 3 && !stopWords.contains(cleaned)) {
+          wordFrequency[cleaned] = (wordFrequency[cleaned] ?? 0) + 1;
+        }
+      }
+
+      final sortedWords = wordFrequency.entries.toList()
+        ..sort((a, b) => b.value.compareTo(a.value));
+      final topKeywords = sortedWords.take(10).map((e) => e.key).toList();
+
+      // Generate summary
+      final summary =
+          abstract?.isNotEmpty == true ? abstract! : keySentences.join('. ');
+
+      // Estimate reading time (average 200 words per minute)
+      final readingTimeMinutes = (totalWords / 200).ceil();
+
+      return {
+        'title': title,
+        'summary': summary,
+        'keywords': topKeywords,
+        'wordCount': totalWords,
+        'readingTimeMinutes': readingTimeMinutes,
+        'keySentences': keySentences,
+        'generatedAt': DateTime.now().toIso8601String(),
+      };
+    } catch (e) {
+      Logger.error('Error generating AI summary: $e');
+      return {
+        'title': title,
+        'summary': 'Unable to generate summary',
+        'keywords': <String>[],
+        'wordCount': 0,
+        'readingTimeMinutes': 0,
+        'keySentences': <String>[],
+        'generatedAt': DateTime.now().toIso8601String(),
+      };
+    }
+  }
+
   /// Get research settings
   ResearchSettings getResearchSettings() {
     return _researchSettings;
