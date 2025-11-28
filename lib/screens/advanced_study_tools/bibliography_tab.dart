@@ -1280,9 +1280,110 @@ class _ExportDialog extends StatelessWidget {
   }
 
   void _export(BuildContext context, String format) {
-    // TODO: Implement actual export
+    final buffer = StringBuffer();
+
+    switch (format) {
+      case 'txt':
+        // Plain text format
+        buffer.writeln('Bibliography');
+        buffer.writeln('=' * 50);
+        buffer.writeln();
+        for (final entry in entries) {
+          buffer.writeln(formatEntry(entry, style));
+          buffer.writeln();
+        }
+        break;
+
+      case 'bib':
+        // BibTeX format
+        for (final entry in entries) {
+          final key = _generateBibKey(entry);
+          buffer.writeln('@${_getBibType(entry)}{$key,');
+          buffer.writeln('  author = {${entry.author}},');
+          buffer.writeln('  title = {${entry.title}},');
+          buffer.writeln('  year = {${entry.year ?? DateTime.now().year}},');
+          final sourceVal = entry.source ?? '';
+          if (sourceVal.isNotEmpty) {
+            buffer.writeln('  journal = {$sourceVal},');
+          }
+          if (entry.url != null && entry.url!.isNotEmpty) {
+            buffer.writeln('  url = {${entry.url}},');
+          }
+          buffer.writeln('}');
+          buffer.writeln();
+        }
+        break;
+
+      case 'html':
+        // HTML format for web/document use
+        buffer.writeln('<!DOCTYPE html>');
+        buffer.writeln('<html><head><title>Bibliography</title>');
+        buffer.writeln('<style>');
+        buffer.writeln(
+            'body { font-family: "Times New Roman", serif; margin: 40px; }');
+        buffer.writeln(
+            '.entry { margin-bottom: 1em; padding-left: 2em; text-indent: -2em; }');
+        buffer.writeln('h1 { text-align: center; }');
+        buffer.writeln('</style></head><body>');
+        buffer.writeln('<h1>Bibliography</h1>');
+        for (final entry in entries) {
+          buffer.writeln('<p class="entry">${formatEntry(entry, style)}</p>');
+        }
+        buffer.writeln('</body></html>');
+        break;
+
+      case 'csv':
+        // CSV format for spreadsheets
+        buffer.writeln('Author,Title,Year,Source,URL,Style');
+        for (final entry in entries) {
+          buffer.writeln(
+              '"${entry.author}","${entry.title}",${entry.year},"${entry.source}","${entry.url ?? ''}","$style"');
+        }
+        break;
+
+      case 'word':
+        // RTF format (compatible with Word)
+        buffer.writeln('{\\rtf1\\ansi\\deff0');
+        buffer.writeln('{\\fonttbl{\\f0 Times New Roman;}}');
+        buffer.writeln('\\pard\\qc\\b Bibliography\\b0\\par\\par');
+        for (final entry in entries) {
+          buffer.writeln(
+              '\\pard\\fi-720\\li720 ${formatEntry(entry, style)}\\par\\par');
+        }
+        buffer.writeln('}');
+        break;
+    }
+
+    Clipboard.setData(ClipboardData(text: buffer.toString()));
     ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Exporting as $format...')),
+      SnackBar(
+        content: Text(
+            '${entries.length} entries exported as $format (copied to clipboard)'),
+        backgroundColor: Colors.green,
+      ),
     );
+  }
+
+  String _generateBibKey(BibliographyEntry entry) {
+    final authorLast = entry.author
+        .split(' ')
+        .last
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^a-z]'), '');
+    return '${authorLast}${entry.year}';
+  }
+
+  String _getBibType(BibliographyEntry entry) {
+    final source = (entry.source ?? '').toLowerCase();
+    if (source.contains('journal') || source.contains('proceedings')) {
+      return 'article';
+    }
+    if (source.contains('book')) return 'book';
+    if (source.contains('conference')) return 'inproceedings';
+    if (source.contains('thesis') || source.contains('dissertation')) {
+      return 'phdthesis';
+    }
+    if (entry.url != null && entry.url!.isNotEmpty) return 'misc';
+    return 'article';
   }
 }

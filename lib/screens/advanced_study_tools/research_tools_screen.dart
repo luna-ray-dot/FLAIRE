@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:http/http.dart' as http;
+import 'dart:convert';
 import '../../services/research_cloud_service.dart';
 import '../../models/advanced_study_tools.dart';
 import '../../utils/logger.dart';
@@ -703,7 +706,32 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
   }
 
   Future<void> _pasteFromClipboard() async {
-    // TODO: Implement clipboard paste
+    try {
+      final data = await Clipboard.getData(Clipboard.kTextPlain);
+      if (data?.text != null && data!.text!.isNotEmpty) {
+        setState(() {
+          if (_selectedType == 'url') {
+            _urlController.text = data.text!;
+          } else {
+            _doiController.text = data.text!;
+          }
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Pasted from clipboard'),
+            duration: Duration(seconds: 1),
+          ),
+        );
+      } else {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Clipboard is empty')),
+        );
+      }
+    } catch (e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to paste: $e')),
+      );
+    }
   }
 
   Future<void> _importSource() async {
@@ -721,20 +749,79 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
     setState(() => _isLoading = true);
 
     try {
-      // TODO: Implement actual import logic based on type
-      await Future.delayed(const Duration(seconds: 1)); // Simulated delay
+      final researchService = ResearchCloudService();
+      String title = '';
+      String author = '';
+      String sourceType = 'website';
+      String url = input;
+      String? description;
+
+      // Import based on type
+      switch (_selectedType) {
+        case 'url':
+          // Extract metadata from URL
+          final metadata = await _extractUrlMetadata(input);
+          title = metadata['title'] ?? _extractTitleFromUrl(input);
+          author = metadata['author'] ?? '';
+          description = metadata['description'];
+          url = input;
+          sourceType = 'website';
+          break;
+
+        case 'doi':
+          // Fetch DOI metadata from CrossRef API
+          final doiData = await _fetchDoiMetadata(input);
+          title = doiData['title'] ?? 'DOI: $input';
+          author = doiData['author'] ?? '';
+          url = 'https://doi.org/$input';
+          sourceType = 'journal';
+          description = doiData['abstract'];
+          break;
+
+        case 'isbn':
+          // Fetch ISBN metadata from Open Library API
+          final isbnData = await _fetchIsbnMetadata(input);
+          title = isbnData['title'] ?? 'ISBN: $input';
+          author = isbnData['author'] ?? '';
+          url = 'https://openlibrary.org/isbn/$input';
+          sourceType = 'book';
+          description = isbnData['description'];
+          break;
+
+        case 'arxiv':
+          // Fetch arXiv metadata
+          final arxivData = await _fetchArxivMetadata(input);
+          title = arxivData['title'] ?? 'arXiv: $input';
+          author = arxivData['author'] ?? '';
+          url = 'https://arxiv.org/abs/$input';
+          sourceType = 'preprint';
+          description = arxivData['abstract'];
+          break;
+      }
+
+      // Add to research sources
+      await researchService.addResearchSource(
+        userId: widget.userId,
+        title: title.isNotEmpty ? title : 'Imported Source',
+        sourceType: sourceType,
+        url: url,
+        author: author.isNotEmpty ? author : null,
+        description: description,
+        tags: '$_selectedType, imported',
+      );
 
       widget.onAdded();
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Source imported successfully!'),
+          SnackBar(
+            content: Text('Source imported: $title'),
             backgroundColor: Colors.green,
           ),
         );
       }
     } catch (e) {
+      Logger.error('Import source failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -747,6 +834,161 @@ class _QuickAddSheetState extends State<_QuickAddSheet> {
       if (mounted) {
         setState(() => _isLoading = false);
       }
+    }
+  }
+
+  /// Extract metadata from URL using basic HTTP request
+  Future<Map<String, String>> _extractUrlMetadata(String url) async {
+    try {
+      // For now, extract basic info from URL
+      // In production, use a proper metadata extraction service
+      return {
+        'title': _extractTitleFromUrl(url),
+        'author': '',
+        'description': 'Imported from $url',
+      };
+    } catch (e) {
+      return {};
+    }
+  }
+
+  String _extractTitleFromUrl(String url) {
+    try {
+      final uri = Uri.parse(url);
+      final path = uri.pathSegments.isNotEmpty ? uri.pathSegments.last : '';
+      // Clean up the path to create a readable title
+      return path
+          .replaceAll(RegExp(r'[-_]'), ' ')
+          .replaceAll(RegExp(r'\.\w+$'), '') // Remove extension
+          .split(' ')
+          .map((word) => word.isNotEmpty
+              ? '${word[0].toUpperCase()}${word.substring(1)}'
+              : '')
+          .join(' ');
+    } catch (e) {
+      return 'Imported Source';
+    }
+  }
+
+  /// Fetch DOI metadata from CrossRef API
+  Future<Map<String, String>> _fetchDoiMetadata(String doi) async {
+    try {
+      // Clean DOI (remove https://doi.org/ prefix if present)
+      final cleanDoi = doi.replaceAll(RegExp(r'^https?://doi\.org/'), '');
+
+      // CrossRef API endpoint
+      final response = await http.get(
+        Uri.parse('https://api.crossref.org/works/$cleanDoi'),
+        headers: {'Accept': 'application/json'},
+      ).timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final message = data['message'] as Map<String, dynamic>?;
+
+        if (message != null) {
+          final titles = message['title'] as List?;
+          final authors = message['author'] as List?;
+
+          String authorStr = '';
+          if (authors != null && authors.isNotEmpty) {
+            authorStr = authors.take(3).map((a) {
+              final given = a['given'] ?? '';
+              final family = a['family'] ?? '';
+              return '$given $family'.trim();
+            }).join(', ');
+            if (authors.length > 3) authorStr += ' et al.';
+          }
+
+          return {
+            'title': titles?.isNotEmpty == true ? titles!.first.toString() : '',
+            'author': authorStr,
+            'abstract': message['abstract']?.toString() ?? '',
+          };
+        }
+      }
+      return {'title': 'DOI: $doi'};
+    } catch (e) {
+      Logger.warning('DOI lookup failed: $e');
+      return {'title': 'DOI: $doi'};
+    }
+  }
+
+  /// Fetch ISBN metadata from Open Library API
+  Future<Map<String, String>> _fetchIsbnMetadata(String isbn) async {
+    try {
+      // Clean ISBN (remove dashes)
+      final cleanIsbn = isbn.replaceAll(RegExp(r'[-\s]'), '');
+
+      final response = await http
+          .get(
+            Uri.parse(
+                'https://openlibrary.org/api/books?bibkeys=ISBN:$cleanIsbn&format=json&jscmd=data'),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        final data = json.decode(response.body);
+        final bookKey = 'ISBN:$cleanIsbn';
+
+        if (data[bookKey] != null) {
+          final book = data[bookKey] as Map<String, dynamic>;
+          final authors = book['authors'] as List?;
+
+          return {
+            'title': book['title']?.toString() ?? '',
+            'author': authors?.map((a) => a['name']).join(', ') ?? '',
+            'description': book['notes']?.toString() ?? '',
+          };
+        }
+      }
+      return {'title': 'ISBN: $isbn'};
+    } catch (e) {
+      Logger.warning('ISBN lookup failed: $e');
+      return {'title': 'ISBN: $isbn'};
+    }
+  }
+
+  /// Fetch arXiv metadata
+  Future<Map<String, String>> _fetchArxivMetadata(String arxivId) async {
+    try {
+      // Clean arXiv ID
+      final cleanId =
+          arxivId.replaceAll(RegExp(r'^arxiv:', caseSensitive: false), '');
+
+      final response = await http
+          .get(
+            Uri.parse('http://export.arxiv.org/api/query?id_list=$cleanId'),
+          )
+          .timeout(const Duration(seconds: 10));
+
+      if (response.statusCode == 200) {
+        // Parse XML response (basic parsing)
+        final body = response.body;
+
+        // Extract title
+        final titleMatch = RegExp(r'<title>([^<]+)</title>').firstMatch(body);
+        final title = titleMatch?.group(1)?.trim() ?? '';
+
+        // Extract authors
+        final authorMatches = RegExp(r'<name>([^<]+)</name>').allMatches(body);
+        final authors = authorMatches.map((m) => m.group(1)).take(3).join(', ');
+
+        // Extract abstract
+        final abstractMatch =
+            RegExp(r'<summary>([^<]+)</summary>').firstMatch(body);
+        final abstract_ = abstractMatch?.group(1)?.trim() ?? '';
+
+        return {
+          'title': title.isNotEmpty ? title : 'arXiv: $arxivId',
+          'author': authors,
+          'abstract': abstract_,
+        };
+      }
+      return {'title': 'arXiv: $arxivId'};
+    } catch (e) {
+      Logger.warning('arXiv lookup failed: $e');
+      return {'title': 'arXiv: $arxivId'};
     }
   }
 }

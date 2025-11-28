@@ -797,21 +797,87 @@ class _SourcesTabState extends State<SourcesTab> {
   }
 
   void _createCitation(ResearchSource source) {
-    // TODO: Navigate to citations tab with pre-filled data
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Citation created from source')),
-    );
+    // Create citation from source data
+    _researchService
+        .addCitation(
+      userId: widget.userId,
+      title: source.title,
+      author: source.author ?? 'Unknown Author',
+      source: source.sourceType,
+      url: source.url,
+      citationStyle: 'APA',
+      notes: 'Created from source: ${source.title}',
+    )
+        .then((_) {
+      widget.onSourcesChanged();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Citation created: ${source.title}'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }).catchError((e) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to create citation: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    });
   }
 
   void _createCitationsFromSelected() {
-    // TODO: Batch create citations
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text('Created ${_selectedIds.length} citations')),
-    );
+    // Get selected sources
+    final selectedSources =
+        _sources.where((s) => _selectedIds.contains(s.id)).toList();
+
+    // Batch create citations
+    int created = 0;
+    int failed = 0;
+
+    for (final source in selectedSources) {
+      _researchService
+          .addCitation(
+        userId: widget.userId,
+        title: source.title,
+        author: source.author ?? 'Unknown Author',
+        source: source.sourceType,
+        url: source.url,
+        citationStyle: 'APA',
+        notes: 'Created from source: ${source.title}',
+      )
+          .then((_) {
+        created++;
+        if (created + failed == selectedSources.length) {
+          _showBatchResult(created, failed);
+        }
+      }).catchError((e) {
+        failed++;
+        Logger.error('Failed to create citation: $e');
+        if (created + failed == selectedSources.length) {
+          _showBatchResult(created, failed);
+        }
+      });
+    }
+
     setState(() {
       _selectedIds.clear();
       _isSelectionMode = false;
     });
+    widget.onSourcesChanged();
+  }
+
+  void _showBatchResult(int created, int failed) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          failed == 0
+              ? 'Created $created citations successfully'
+              : 'Created $created citations, $failed failed',
+        ),
+        backgroundColor: failed == 0 ? Colors.green : Colors.orange,
+      ),
+    );
   }
 
   Future<void> _deleteSelectedSources() async {
@@ -1323,20 +1389,35 @@ class _ImportUrlDialogState extends State<_ImportUrlDialog> {
     setState(() => _isLoading = true);
 
     try {
-      // TODO: Implement URL metadata extraction
-      await Future.delayed(const Duration(seconds: 1));
+      final url = _urlController.text.trim();
+      final researchService = ResearchCloudService();
+
+      // Extract basic metadata from URL
+      String title = _extractTitleFromUrl(url);
+      String sourceType = _determineSourceType(url);
+
+      // Add the source to the database
+      await researchService.addResearchSource(
+        userId: widget.userId,
+        title: title,
+        sourceType: sourceType,
+        url: url,
+        description: 'Imported from URL',
+        tags: 'imported, url',
+      );
 
       widget.onImported();
       if (mounted) {
         Navigator.pop(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Source imported successfully'),
+          SnackBar(
+            content: Text('Source imported: $title'),
             backgroundColor: Colors.green,
           ),
         );
       }
     } catch (e) {
+      Logger.error('URL import failed: $e');
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -1348,6 +1429,49 @@ class _ImportUrlDialogState extends State<_ImportUrlDialog> {
         setState(() => _isLoading = false);
       }
     }
+  }
+
+  String _extractTitleFromUrl(String url) {
+    try {
+      final uri = Uri.parse(url);
+      final path =
+          uri.pathSegments.isNotEmpty ? uri.pathSegments.last : uri.host;
+      // Clean up the path to create a readable title
+      String title = path
+          .replaceAll(RegExp(r'[-_]'), ' ')
+          .replaceAll(RegExp(r'\.\w+$'), '') // Remove file extension
+          .trim();
+
+      if (title.isEmpty || title.length < 3) {
+        title = uri.host.replaceAll('www.', '');
+      }
+
+      // Capitalize first letter of each word
+      return title.split(' ').map((word) {
+        if (word.isEmpty) return '';
+        return '${word[0].toUpperCase()}${word.substring(1).toLowerCase()}';
+      }).join(' ');
+    } catch (e) {
+      return 'Imported Source';
+    }
+  }
+
+  String _determineSourceType(String url) {
+    final lowerUrl = url.toLowerCase();
+
+    if (lowerUrl.contains('arxiv.org')) return 'preprint';
+    if (lowerUrl.contains('doi.org')) return 'journal';
+    if (lowerUrl.contains('pubmed') || lowerUrl.contains('ncbi.nlm.nih.gov'))
+      return 'journal';
+    if (lowerUrl.contains('scholar.google')) return 'academic';
+    if (lowerUrl.contains('wikipedia.org')) return 'reference';
+    if (lowerUrl.contains('.edu')) return 'academic';
+    if (lowerUrl.contains('.gov')) return 'government';
+    if (lowerUrl.contains('youtube.com') || lowerUrl.contains('vimeo.com'))
+      return 'video';
+    if (lowerUrl.endsWith('.pdf')) return 'document';
+
+    return 'website';
   }
 }
 

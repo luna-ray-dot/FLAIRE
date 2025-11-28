@@ -16,6 +16,17 @@ enum OfflineOperationType {
   studySession,
   achievementUnlock,
   leaderboardUpdate,
+  // Research operations
+  citationCreate,
+  citationUpdate,
+  citationDelete,
+  sourceCreate,
+  sourceUpdate,
+  sourceDelete,
+  bibliographyCreate,
+  bibliographyUpdate,
+  bibliographyDelete,
+  researchSettingsUpdate,
   custom,
 }
 
@@ -613,6 +624,183 @@ class OfflineQueueService extends ChangeNotifier {
             'value': value,
             'lastUpdated': FieldValue.serverTimestamp(),
           }, SetOptions(merge: true));
+          break;
+
+        // Research Operations - Citations
+        case OfflineOperationType.citationCreate:
+          final userId = operation.data['userId'] as String?;
+          if (userId == null) throw Exception('User ID required for citation');
+
+          final citationData = Map<String, dynamic>.from(operation.data);
+          citationData.remove('userId');
+          citationData['createdAt'] = FieldValue.serverTimestamp();
+          citationData['syncedAt'] = FieldValue.serverTimestamp();
+
+          await firestore
+              .collection('user_citations')
+              .doc(userId)
+              .collection('citations')
+              .add(citationData);
+          break;
+
+        case OfflineOperationType.citationUpdate:
+          final userId = operation.data['userId'] as String?;
+          final citationId = operation.data['citationId'] as String?;
+          if (userId == null || citationId == null) {
+            throw Exception('User ID and Citation ID required');
+          }
+
+          final updateData = Map<String, dynamic>.from(operation.data);
+          updateData.remove('userId');
+          updateData.remove('citationId');
+          updateData['updatedAt'] = FieldValue.serverTimestamp();
+          updateData['syncedAt'] = FieldValue.serverTimestamp();
+
+          await firestore
+              .collection('user_citations')
+              .doc(userId)
+              .collection('citations')
+              .doc(citationId)
+              .update(updateData);
+          break;
+
+        case OfflineOperationType.citationDelete:
+          final userId = operation.data['userId'] as String?;
+          final citationId = operation.data['citationId'] as String?;
+          if (userId == null || citationId == null) {
+            throw Exception('User ID and Citation ID required');
+          }
+
+          await firestore
+              .collection('user_citations')
+              .doc(userId)
+              .collection('citations')
+              .doc(citationId)
+              .delete();
+          break;
+
+        // Research Operations - Sources
+        case OfflineOperationType.sourceCreate:
+          final userId = operation.data['userId'] as String?;
+          if (userId == null) throw Exception('User ID required for source');
+
+          final sourceData = Map<String, dynamic>.from(operation.data);
+          sourceData.remove('userId');
+          sourceData['createdAt'] = FieldValue.serverTimestamp();
+          sourceData['syncedAt'] = FieldValue.serverTimestamp();
+
+          await firestore
+              .collection('user_research_sources')
+              .doc(userId)
+              .collection('sources')
+              .add(sourceData);
+          break;
+
+        case OfflineOperationType.sourceUpdate:
+          final userId = operation.data['userId'] as String?;
+          final sourceId = operation.data['sourceId'] as String?;
+          if (userId == null || sourceId == null) {
+            throw Exception('User ID and Source ID required');
+          }
+
+          final updateData = Map<String, dynamic>.from(operation.data);
+          updateData.remove('userId');
+          updateData.remove('sourceId');
+          updateData['updatedAt'] = FieldValue.serverTimestamp();
+          updateData['syncedAt'] = FieldValue.serverTimestamp();
+
+          await firestore
+              .collection('user_research_sources')
+              .doc(userId)
+              .collection('sources')
+              .doc(sourceId)
+              .update(updateData);
+          break;
+
+        case OfflineOperationType.sourceDelete:
+          final userId = operation.data['userId'] as String?;
+          final sourceId = operation.data['sourceId'] as String?;
+          if (userId == null || sourceId == null) {
+            throw Exception('User ID and Source ID required');
+          }
+
+          await firestore
+              .collection('user_research_sources')
+              .doc(userId)
+              .collection('sources')
+              .doc(sourceId)
+              .delete();
+          break;
+
+        // Research Operations - Bibliography
+        case OfflineOperationType.bibliographyCreate:
+          final userId = operation.data['userId'] as String?;
+          if (userId == null) {
+            throw Exception('User ID required for bibliography');
+          }
+
+          final bibData = Map<String, dynamic>.from(operation.data);
+          bibData.remove('userId');
+          bibData['createdAt'] = FieldValue.serverTimestamp();
+          bibData['syncedAt'] = FieldValue.serverTimestamp();
+
+          await firestore
+              .collection('user_bibliography')
+              .doc(userId)
+              .collection('entries')
+              .add(bibData);
+          break;
+
+        case OfflineOperationType.bibliographyUpdate:
+          final userId = operation.data['userId'] as String?;
+          final entryId = operation.data['entryId'] as String?;
+          if (userId == null || entryId == null) {
+            throw Exception('User ID and Entry ID required');
+          }
+
+          final updateData = Map<String, dynamic>.from(operation.data);
+          updateData.remove('userId');
+          updateData.remove('entryId');
+          updateData['updatedAt'] = FieldValue.serverTimestamp();
+          updateData['syncedAt'] = FieldValue.serverTimestamp();
+
+          await firestore
+              .collection('user_bibliography')
+              .doc(userId)
+              .collection('entries')
+              .doc(entryId)
+              .update(updateData);
+          break;
+
+        case OfflineOperationType.bibliographyDelete:
+          final userId = operation.data['userId'] as String?;
+          final entryId = operation.data['entryId'] as String?;
+          if (userId == null || entryId == null) {
+            throw Exception('User ID and Entry ID required');
+          }
+
+          await firestore
+              .collection('user_bibliography')
+              .doc(userId)
+              .collection('entries')
+              .doc(entryId)
+              .delete();
+          break;
+
+        // Research Operations - Settings
+        case OfflineOperationType.researchSettingsUpdate:
+          final userId = operation.data['userId'] as String?;
+          if (userId == null) throw Exception('User ID required for settings');
+
+          final settingsData = Map<String, dynamic>.from(operation.data);
+          settingsData.remove('userId');
+          settingsData['updatedAt'] = FieldValue.serverTimestamp();
+          settingsData['syncedAt'] = FieldValue.serverTimestamp();
+
+          await firestore
+              .collection('user_research_settings')
+              .doc(userId)
+              .set(settingsData, SetOptions(merge: true));
           break;
 
         case OfflineOperationType.custom:

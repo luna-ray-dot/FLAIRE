@@ -1025,6 +1025,116 @@ service cloud.firestore {
       // Adjustments are immutable records
       allow update, delete: if false;
     }
+
+    // ============================================================================
+    // RESEARCH TOOLS (Enterprise Citation & Research Management)
+    // ============================================================================
+
+    // User Citations - users can only access their own citations
+    match /user_citations/{userId} {
+      allow read: if isOwner(userId);
+      
+      match /citations/{citationId} {
+        // Read own citations
+        allow read: if isOwner(userId);
+        
+        // Create citation with validation
+        allow create: if isOwner(userId) && 
+          request.resource.data.keys().hasAll(['title', 'author', 'source', 'url', 'citationStyle', 'createdAt']) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() > 0 &&
+          request.resource.data.title.size() <= 500 &&
+          request.resource.data.author is string &&
+          request.resource.data.author.size() <= 200 &&
+          request.resource.data.url is string &&
+          request.resource.data.url.size() <= 2000 &&
+          request.resource.data.citationStyle in ['APA', 'MLA', 'Chicago', 'Harvard', 'IEEE', 'Vancouver', 'AMA', 'Turabian'];
+        
+        // Update own citations
+        allow update: if isOwner(userId) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() > 0 &&
+          request.resource.data.title.size() <= 500;
+        
+        // Delete own citations
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // User Research Sources - users can only access their own sources
+    match /user_research_sources/{userId} {
+      allow read: if isOwner(userId);
+      
+      match /sources/{sourceId} {
+        // Read own sources
+        allow read: if isOwner(userId);
+        
+        // Create source with validation
+        allow create: if isOwner(userId) && 
+          request.resource.data.keys().hasAll(['title', 'url', 'sourceType', 'createdAt']) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() > 0 &&
+          request.resource.data.title.size() <= 500 &&
+          request.resource.data.url is string &&
+          request.resource.data.url.size() <= 2000 &&
+          request.resource.data.sourceType in ['academic', 'journal', 'book', 'website', 'video', 'conference', 'thesis', 'report', 'other'] &&
+          request.resource.data.reliabilityScore >= 0 &&
+          request.resource.data.reliabilityScore <= 1;
+        
+        // Update own sources
+        allow update: if isOwner(userId) &&
+          request.resource.data.title is string &&
+          request.resource.data.title.size() > 0;
+        
+        // Delete own sources
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // User Bibliography - users can only access their own bibliography entries
+    match /user_bibliography/{userId} {
+      allow read: if isOwner(userId);
+      
+      match /entries/{entryId} {
+        // Read own entries
+        allow read: if isOwner(userId);
+        
+        // Create entry with validation
+        allow create: if isOwner(userId) && 
+          request.resource.data.keys().hasAll(['formattedCitation', 'citationStyle', 'createdAt']) &&
+          request.resource.data.formattedCitation is string &&
+          request.resource.data.formattedCitation.size() <= 2000 &&
+          request.resource.data.citationStyle in ['APA', 'MLA', 'Chicago', 'Harvard', 'IEEE', 'Vancouver', 'AMA', 'Turabian'];
+        
+        // Update own entries
+        allow update: if isOwner(userId);
+        
+        // Delete own entries
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // User Research Settings - users can only access their own settings
+    match /user_research_settings/{userId} {
+      // Read own settings
+      allow read: if isOwner(userId);
+      
+      // Create/update settings with validation
+      allow create, update: if isOwner(userId) &&
+        request.resource.data.citationStyle in ['APA', 'MLA', 'Chicago', 'Harvard', 'IEEE', 'Vancouver', 'AMA', 'Turabian'];
+      
+      // Users cannot delete settings (only update)
+      allow delete: if false;
+    }
+
+    // Global Research Suggestions (read-only for users, admin-write)
+    match /research_suggestions/{suggestionId} {
+      // All authenticated users can read suggestions
+      allow read: if isAuthenticated();
+      
+      // Only admins can create/update/delete suggestions
+      allow create, update, delete: if isAdmin();
+    }
     
     // ============================================================================
     // CATCH-ALL DENY

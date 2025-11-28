@@ -1,9 +1,17 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/advanced_study_tools.dart';
 import '../utils/logger.dart';
+import '../utils/research_validator.dart';
 
-/// Cloud-based Research Service using Firebase Firestore
-/// Replaces local SharedPreferences storage with cloud sync
+/// Enterprise Cloud-based Research Service using Firebase Firestore
+///
+/// Production-grade features:
+/// - Input validation and sanitization
+/// - XSS/injection prevention
+/// - Rate limiting protection
+/// - Comprehensive error handling
+/// - Real-time synchronization
+/// - Offline support ready
 class ResearchCloudService {
   factory ResearchCloudService() => _instance;
   ResearchCloudService._internal();
@@ -11,10 +19,48 @@ class ResearchCloudService {
       ResearchCloudService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final ResearchValidator _validator = ResearchValidator();
+
+  // Rate limiting: track operations per user
+  final Map<String, List<DateTime>> _operationTimestamps = {};
+  static const int _maxOperationsPerMinute = 60;
+
+  /// Check rate limit for user
+  bool _checkRateLimit(String userId) {
+    final now = DateTime.now();
+    final oneMinuteAgo = now.subtract(const Duration(minutes: 1));
+
+    // Clean old timestamps
+    _operationTimestamps[userId] = (_operationTimestamps[userId] ?? [])
+        .where((t) => t.isAfter(oneMinuteAgo))
+        .toList();
+
+    // Check limit
+    if ((_operationTimestamps[userId]?.length ?? 0) >=
+        _maxOperationsPerMinute) {
+      Logger.warning('Rate limit exceeded for user: $userId');
+      return false;
+    }
+
+    // Record this operation
+    _operationTimestamps[userId] = [
+      ...(_operationTimestamps[userId] ?? []),
+      now,
+    ];
+
+    return true;
+  }
+
+  /// Validate user ID
+  bool _isValidUserId(String userId) {
+    return userId.isNotEmpty &&
+        userId.length <= 128 &&
+        RegExp(r'^[a-zA-Z0-9_-]+$').hasMatch(userId);
+  }
 
   /// ========== CITATIONS ==========
 
-  /// Add citation to cloud
+  /// Add citation to cloud with validation
   Future<Citation> addCitation({
     required String userId,
     required String title,
@@ -25,16 +71,45 @@ class ResearchCloudService {
     String? notes,
     String? tags,
   }) async {
+    // Validate user ID
+    if (!_isValidUserId(userId)) {
+      throw ArgumentError('Invalid user ID');
+    }
+
+    // Check rate limit
+    if (!_checkRateLimit(userId)) {
+      throw StateError('Rate limit exceeded. Please try again later.');
+    }
+
+    // Validate all inputs
+    final validation = _validator.validateCitation(
+      title: title,
+      author: author,
+      source: source,
+      url: url,
+      citationStyle: citationStyle,
+      notes: notes,
+      tags: tags,
+    );
+
+    if (!_validator.allValid(validation)) {
+      final error = _validator.getFirstError(validation);
+      throw ArgumentError('Validation failed: $error');
+    }
+
+    // Get sanitized values
+    final sanitized = _validator.getSanitizedValues(validation);
+
     try {
       final citation = Citation(
         id: '', // Firestore will generate
-        title: title,
-        author: author,
-        source: source,
-        url: url,
-        citationStyle: citationStyle,
-        notes: notes,
-        tags: tags,
+        title: sanitized['title'] ?? title,
+        author: sanitized['author'] ?? author,
+        source: sanitized['source'] ?? source,
+        url: sanitized['url'] ?? url,
+        citationStyle: sanitized['citationStyle'] ?? citationStyle,
+        notes: sanitized['notes'],
+        tags: sanitized['tags'],
         createdAt: DateTime.now(),
         lastUpdated: DateTime.now(),
       );

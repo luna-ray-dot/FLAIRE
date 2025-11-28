@@ -767,9 +767,163 @@ class _CitationsTabState extends State<CitationsTab> {
   }
 
   void _exportSelectedCitations() {
-    // TODO: Implement export functionality
+    final selectedCitations =
+        _citations.where((c) => _selectedIds.contains(c.id)).toList();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).brightness == Brightness.dark
+              ? const Color(0xFF1A1A2E)
+              : Colors.white,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: Colors.grey.shade400,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Export ${selectedCitations.length} Citations',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 24),
+            ListTile(
+              leading: const Icon(Icons.description, color: Color(0xFF6366F1)),
+              title: const Text('Plain Text (.txt)'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(ctx);
+                _performExport(selectedCitations, 'txt');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.code, color: Color(0xFF6366F1)),
+              title: const Text('BibTeX (.bib)'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(ctx);
+                _performExport(selectedCitations, 'bib');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.table_chart, color: Color(0xFF6366F1)),
+              title: const Text('CSV (.csv)'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(ctx);
+                _performExport(selectedCitations, 'csv');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.copy, color: Color(0xFF6366F1)),
+              title: const Text('Copy to Clipboard'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () {
+                Navigator.pop(ctx);
+                _copyExportToClipboard(selectedCitations);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Format citation according to style
+  String _formatCitationLocal(Citation citation, String style) {
+    // Extract year from createdAt or use current year
+    final year = citation.createdAt.year;
+
+    switch (style.toUpperCase()) {
+      case 'APA':
+        return '${citation.author} (${year}). ${citation.title}. ${citation.source}.';
+      case 'MLA':
+        return '${citation.author}. "${citation.title}." ${citation.source}, ${year}.';
+      case 'CHICAGO':
+        return '${citation.author}. "${citation.title}." ${citation.source} (${year}).';
+      case 'HARVARD':
+        return '${citation.author} (${year}) ${citation.title}, ${citation.source}.';
+      case 'IEEE':
+        return '${citation.author}, "${citation.title}," ${citation.source}, ${year}.';
+      case 'VANCOUVER':
+        return '${citation.author}. ${citation.title}. ${citation.source}. ${year}.';
+      default:
+        return '${citation.author}. ${citation.title}. ${citation.source}, ${year}.';
+    }
+  }
+
+  void _performExport(List<Citation> citations, String format) {
+    final buffer = StringBuffer();
+
+    switch (format) {
+      case 'txt':
+        for (final citation in citations) {
+          buffer.writeln(_formatCitationLocal(citation, _selectedStyle));
+          buffer.writeln();
+        }
+        break;
+      case 'bib':
+        for (final citation in citations) {
+          final year = citation.createdAt.year;
+          final key = '${citation.author.split(' ').last.toLowerCase()}$year';
+          buffer.writeln('@article{$key,');
+          buffer.writeln('  author = {${citation.author}},');
+          buffer.writeln('  title = {${citation.title}},');
+          buffer.writeln('  journal = {${citation.source}},');
+          buffer.writeln('  year = {$year},');
+          buffer.writeln('  url = {${citation.url}},');
+          buffer.writeln('}');
+          buffer.writeln();
+        }
+        break;
+      case 'csv':
+        buffer.writeln('Title,Author,Year,Source,URL');
+        for (final citation in citations) {
+          final year = citation.createdAt.year;
+          buffer.writeln(
+              '"${citation.title}","${citation.author}",$year,"${citation.source}","${citation.url}"');
+        }
+        break;
+    }
+
+    Clipboard.setData(ClipboardData(text: buffer.toString()));
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Export feature coming soon')),
+      SnackBar(
+        content: Text(
+            'Exported ${citations.length} citations as $format (copied to clipboard)'),
+        backgroundColor: Colors.green,
+      ),
+    );
+  }
+
+  void _copyExportToClipboard(List<Citation> citations) {
+    final buffer = StringBuffer();
+    for (final citation in citations) {
+      buffer.writeln(_formatCitationLocal(citation, _selectedStyle));
+      buffer.writeln();
+    }
+    Clipboard.setData(ClipboardData(text: buffer.toString()));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('${citations.length} citations copied to clipboard'),
+        backgroundColor: Colors.green,
+      ),
     );
   }
 

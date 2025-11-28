@@ -1,16 +1,19 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../../services/research_cloud_service.dart';
-import '../../services/advanced_study_tools_service.dart';
+import '../../services/ai_research_service.dart';
+import '../../services/plagiarism_detection_service.dart';
 import '../../models/advanced_study_tools.dart';
 import '../../utils/logger.dart';
 
 /// Enterprise AI Research Tab
 ///
 /// Advanced AI-powered research tools:
-/// - AI Literature Review
-/// - Paper Summarization
-/// - Fact Checking
+/// - AI Literature Review (GPT-4o)
+/// - Paper Summarization (GPT-4o)
+/// - Fact Checking & Verification (GPT-4o)
+/// - Plagiarism Detection (Multi-layer AI)
 /// - Research Suggestions
 /// - Academic Search Integration
 /// - Citation Network Analysis
@@ -29,8 +32,13 @@ class AIResearchTab extends StatefulWidget {
 class _AIResearchTabState extends State<AIResearchTab>
     with SingleTickerProviderStateMixin {
   final ResearchCloudService _researchService = ResearchCloudService();
-  final AdvancedStudyToolsService _studyToolsService =
-      AdvancedStudyToolsService();
+
+  // Real AI Services (GPT-4o powered)
+  final AIResearchService _aiResearchService = AIResearchService();
+  final PlagiarismDetectionService _plagiarismService =
+      PlagiarismDetectionService();
+  bool _aiServicesReady = false;
+
   late TabController _tabController;
 
   final TextEditingController _searchController = TextEditingController();
@@ -51,7 +59,23 @@ class _AIResearchTabState extends State<AIResearchTab>
   void initState() {
     super.initState();
     _tabController = TabController(length: 4, vsync: this);
+    _initializeServices();
     _loadSuggestions();
+  }
+
+  /// Initialize AI services
+  Future<void> _initializeServices() async {
+    try {
+      await _aiResearchService.initialize();
+      await _plagiarismService.initialize();
+      if (mounted) {
+        setState(() => _aiServicesReady = true);
+      }
+      Logger.info('AI Research Services initialized successfully');
+    } catch (e) {
+      Logger.error('Error initializing AI services: $e');
+      // Services will work in degraded mode if initialization fails
+    }
   }
 
   @override
@@ -454,7 +478,9 @@ class _AIResearchTabState extends State<AIResearchTab>
                       ),
                       const Spacer(),
                       ElevatedButton.icon(
-                        onPressed: _isSummarizing ? null : _summarizePaper,
+                        onPressed: (_isSummarizing || !_aiServicesReady)
+                            ? null
+                            : _summarizePaper,
                         icon: _isSummarizing
                             ? const SizedBox(
                                 width: 18,
@@ -465,9 +491,16 @@ class _AIResearchTabState extends State<AIResearchTab>
                                       AlwaysStoppedAnimation(Colors.white),
                                 ),
                               )
-                            : const Icon(Icons.auto_awesome, size: 18),
-                        label: Text(
-                            _isSummarizing ? 'Summarizing...' : 'Summarize'),
+                            : Icon(
+                                _aiServicesReady
+                                    ? Icons.auto_awesome
+                                    : Icons.hourglass_empty,
+                                size: 18),
+                        label: Text(_isSummarizing
+                            ? 'Summarizing...'
+                            : (_aiServicesReady
+                                ? 'Summarize'
+                                : 'Loading AI...')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF6366F1),
                           foregroundColor: Colors.white,
@@ -646,7 +679,9 @@ class _AIResearchTabState extends State<AIResearchTab>
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton.icon(
-                        onPressed: _isFactChecking ? null : _factCheck,
+                        onPressed: (_isFactChecking || !_aiServicesReady)
+                            ? null
+                            : _factCheck,
                         icon: _isFactChecking
                             ? const SizedBox(
                                 width: 18,
@@ -657,9 +692,16 @@ class _AIResearchTabState extends State<AIResearchTab>
                                       AlwaysStoppedAnimation(Colors.white),
                                 ),
                               )
-                            : const Icon(Icons.fact_check, size: 18),
-                        label: Text(
-                            _isFactChecking ? 'Checking...' : 'Fact Check'),
+                            : Icon(
+                                _aiServicesReady
+                                    ? Icons.fact_check
+                                    : Icons.hourglass_empty,
+                                size: 18),
+                        label: Text(_isFactChecking
+                            ? 'Checking...'
+                            : (_aiServicesReady
+                                ? 'Fact Check'
+                                : 'Loading AI...')),
                         style: ElevatedButton.styleFrom(
                           backgroundColor: const Color(0xFF6366F1),
                           foregroundColor: Colors.white,
@@ -1212,12 +1254,74 @@ class _AIResearchTabState extends State<AIResearchTab>
     setState(() => _isSummarizing = true);
 
     try {
-      final summaryResult = await _studyToolsService.generateAISummary(
-        title: 'Paper Summary',
+      // Use real AI-powered summarization (GPT-4o)
+      final summary = await _aiResearchService.summarizePaper(
+        title: 'Research Paper',
         content: _summarizeController.text,
+        length: SummaryLength.comprehensive,
       );
-      setState(
-          () => _summaryResult = summaryResult['summary'] as String? ?? '');
+
+      // Build comprehensive summary display from ResearchSummary object
+      final buffer = StringBuffer();
+
+      // Executive summary
+      if (summary.executiveSummary.isNotEmpty) {
+        buffer.writeln('## Executive Summary\n${summary.executiveSummary}\n');
+      }
+
+      // Main thesis
+      if (summary.mainThesis.isNotEmpty) {
+        buffer.writeln('## Main Thesis\n${summary.mainThesis}\n');
+      }
+
+      // Key findings
+      if (summary.keyFindings.isNotEmpty) {
+        buffer.writeln('## Key Findings');
+        for (int i = 0; i < summary.keyFindings.length; i++) {
+          buffer.writeln('${i + 1}. ${summary.keyFindings[i]}');
+        }
+        buffer.writeln();
+      }
+
+      // Methodology
+      if (summary.methodology.isNotEmpty) {
+        buffer.writeln('## Methodology\n${summary.methodology}\n');
+      }
+
+      // Conclusions
+      if (summary.conclusions.isNotEmpty) {
+        buffer.writeln('## Conclusions\n${summary.conclusions}\n');
+      }
+
+      // Limitations
+      if (summary.limitations.isNotEmpty) {
+        buffer.writeln('## Limitations');
+        for (final limitation in summary.limitations) {
+          buffer.writeln('• $limitation');
+        }
+        buffer.writeln();
+      }
+
+      // Future research
+      if (summary.futureResearch.isNotEmpty) {
+        buffer.writeln('## Future Research Directions');
+        for (final direction in summary.futureResearch) {
+          buffer.writeln('• $direction');
+        }
+        buffer.writeln();
+      }
+
+      // Keywords
+      if (summary.keywords.isNotEmpty) {
+        buffer.writeln('## Keywords: ${summary.keywords.join(', ')}');
+      }
+
+      // Significance score
+      buffer.writeln(
+          '\n**Significance Score:** ${summary.significanceScore.toStringAsFixed(1)}/10');
+      buffer.writeln('**Research Domain:** ${summary.domain}');
+
+      setState(() => _summaryResult = buffer.toString());
     } catch (e) {
       Logger.error('Summarization error: $e');
       if (mounted) {
@@ -1236,12 +1340,43 @@ class _AIResearchTabState extends State<AIResearchTab>
     setState(() => _isFactChecking = true);
 
     try {
-      final result = await _studyToolsService.checkPlagiarism(
-        _factCheckController.text,
+      // Use real AI-powered plagiarism detection (GPT-4o multi-layer)
+      final report = await _plagiarismService.analyzeDocument(
+        text: _factCheckController.text,
+        userId: widget.userId,
+        includeAIDetection: true,
+        includeParaphraseDetection: true,
+        checkCitations: true,
       );
-      setState(() => _factCheckResult = result);
+
+      // Convert PlagiarismReport to PlagiarismCheckResult for UI compatibility
+      final matches = report.sourceMatches
+          .map((m) => PlagiarismMatch(
+                source: m.sourceTitle,
+                url: m.sourceUrl ?? '',
+                similarity: m.similarity,
+                startIndex: m.startIndex,
+                endIndex: m.endIndex,
+                matchedText: m.matchedText,
+              ))
+          .toList();
+
+      setState(() => _factCheckResult = PlagiarismCheckResult(
+            id: report.documentId,
+            text: _factCheckController.text,
+            plagiarismPercentage: report.plagiarismPercentage,
+            isPlagiarized: report.isPlagiarized,
+            matches: matches,
+            suggestions: report.recommendations,
+            checkedAt: report.analyzedAt,
+          ));
     } catch (e) {
-      Logger.error('Fact check error: $e');
+      Logger.error('Plagiarism check error: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Plagiarism check failed: $e')),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isFactChecking = false);
     }
@@ -1253,17 +1388,73 @@ class _AIResearchTabState extends State<AIResearchTab>
   }
 
   void _saveToSources(Map<String, dynamic> result) {
-    // TODO: Save to sources
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Saved to sources')),
-    );
+    final researchService = ResearchCloudService();
+
+    // Extract data from result
+    final title = result['title']?.toString() ?? 'AI Research Result';
+    final url = result['url']?.toString();
+    final description =
+        result['summary']?.toString() ?? result['content']?.toString();
+
+    researchService
+        .addResearchSource(
+      userId: widget.userId,
+      title: title,
+      sourceType: 'ai_generated',
+      url: url ?? '',
+      description: description,
+      tags: 'ai, research, generated',
+      reliabilityScore: 0.7,
+    )
+        .then((_) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Saved to sources successfully'),
+          backgroundColor: Colors.green,
+        ),
+      );
+    }).catchError((e) {
+      Logger.error('Failed to save to sources: $e');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Failed to save: $e'),
+          backgroundColor: Colors.red,
+        ),
+      );
+    });
   }
 
-  void _openPaper(Map<String, dynamic> result) {
-    // TODO: Open paper URL
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Opening paper...')),
-    );
+  void _openPaper(Map<String, dynamic> result) async {
+    final url = result['url']?.toString() ?? result['link']?.toString();
+
+    if (url == null || url.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('No URL available for this paper')),
+      );
+      return;
+    }
+
+    try {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        // Fallback - copy to clipboard
+        Clipboard.setData(ClipboardData(text: url));
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('URL copied to clipboard (could not open browser)'),
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Failed to open paper URL: $e');
+      // Fallback - copy URL
+      Clipboard.setData(ClipboardData(text: url));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('URL copied: $url')),
+      );
+    }
   }
 
   void _dismissSuggestion(ResearchSuggestion suggestion) {
