@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/auth_service.dart';
 import 'parental_consent_screen.dart';
 
@@ -30,7 +31,7 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Verify Your Age'),
+        title: Text(AppLocalizations.of(context)!.verifyYourAge),
         elevation: 0,
       ),
       body: SafeArea(
@@ -56,10 +57,10 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
                         size: 32,
                       ),
                       const SizedBox(width: 16),
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'We care about your safety',
-                          style: TextStyle(
+                          AppLocalizations.of(context)!.weCareAboutYourSafety,
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
                           ),
@@ -72,9 +73,9 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
                 const SizedBox(height: 32),
 
                 // Title
-                const Text(
-                  'How old are you?',
-                  style: TextStyle(
+                Text(
+                  AppLocalizations.of(context)!.howOldAreYou,
+                  style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
                   ),
@@ -84,7 +85,7 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
 
                 // Description
                 Text(
-                  'To comply with child protection laws (COPPA), we need to know your age.',
+                  AppLocalizations.of(context)!.coppaCompliance,
                   style: TextStyle(
                     fontSize: 16,
                     color: Colors.grey[600],
@@ -112,7 +113,7 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
                     ),
                     title: Text(
                       _selectedDate == null
-                          ? 'Select your birthday'
+                          ? AppLocalizations.of(context)!.selectYourBirthday
                           : '${_selectedDate!.month}/${_selectedDate!.day}/${_selectedDate!.year}',
                       style: TextStyle(
                         fontSize: 16,
@@ -146,9 +147,9 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
                             size: 20,
                           ),
                           const SizedBox(width: 8),
-                          const Text(
-                            'Your Privacy',
-                            style: TextStyle(
+                          Text(
+                            AppLocalizations.of(context)!.yourPrivacy,
+                            style: const TextStyle(
                               fontWeight: FontWeight.bold,
                               fontSize: 16,
                             ),
@@ -157,9 +158,7 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
                       ),
                       const SizedBox(height: 8),
                       Text(
-                        '• We only use your birthday to verify your age\n'
-                        '• Your birthdate is kept private and secure\n'
-                        '• Users under 13 need parental permission',
+                        AppLocalizations.of(context)!.privacyBirthdayInfo,
                         style: TextStyle(
                           fontSize: 14,
                           color: Colors.grey[700],
@@ -195,9 +194,9 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
                                   AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           )
-                        : const Text(
-                            'Continue',
-                            style: TextStyle(
+                        : Text(
+                            AppLocalizations.of(context)!.continueButton,
+                            style: const TextStyle(
                               fontSize: 18,
                               fontWeight: FontWeight.w600,
                             ),
@@ -223,7 +222,7 @@ class _AgeGateScreenState extends State<AgeGateScreen> {
       initialDate: initialDate,
       firstDate: firstDate,
       lastDate: lastDate,
-      helpText: 'Select your birthday',
+      helpText: AppLocalizations.of(context)!.selectYourBirthday,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(

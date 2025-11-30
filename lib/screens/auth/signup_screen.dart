@@ -13,6 +13,7 @@ import '../../widgets/common/social_login_button.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/auth/password_strength_indicator.dart';
 import '../../utils/input_validator.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Sign Up Screen for user registration
 class SignupScreen extends StatefulWidget {
@@ -192,10 +193,11 @@ class _SignupScreenState extends State<SignupScreen> {
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
+    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create Account'),
+        title: Text(l10n?.createAccount ?? 'Create Account'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
@@ -226,13 +228,14 @@ class _SignupScreenState extends State<SignupScreen> {
                       // Title
                       Center(
                         child: AppTheme.gradientText(
-                          'Join Flaire',
+                          l10n?.joinFlaire ?? 'Join Flaire',
                           style: ResponsiveTypography.headline1(context),
                         ),
                       ),
                       const SizedBox(height: AppTheme.spacingS),
                       Text(
-                        'Create your account to start your AI-powered learning journey',
+                        l10n?.createAccountSubtitle ??
+                            'Create your account to start your AI-powered learning journey',
                         style: glassTextStyle(
                           ResponsiveTypography.body1(context),
                           color: Colors.white.withValues(alpha: 0.9),
@@ -245,15 +248,17 @@ class _SignupScreenState extends State<SignupScreen> {
                       // Name Field
                       CustomTextField(
                         controller: _nameController,
-                        label: 'Full Name',
-                        hint: 'Enter your full name',
+                        label: l10n?.fullName ?? 'Full Name',
+                        hint: l10n?.enterFullName ?? 'Enter your full name',
                         prefixIcon: Icons.person_outlined,
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please enter your name';
+                            return l10n?.pleaseEnterName ??
+                                'Please enter your name';
                           }
                           if (value.length < 2) {
-                            return 'Name must be at least 2 characters';
+                            return l10n?.nameMinLength ??
+                                'Name must be at least 2 characters';
                           }
                           return null;
                         },
@@ -264,18 +269,20 @@ class _SignupScreenState extends State<SignupScreen> {
                       // Email Field
                       CustomTextField(
                         controller: _emailController,
-                        label: 'Email',
-                        hint: 'Enter your email address',
+                        label: l10n?.email ?? 'Email',
+                        hint: l10n?.enterEmail ?? 'Enter your email address',
                         keyboardType: TextInputType.emailAddress,
                         prefixIcon: Icons.email_outlined,
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please enter your email';
+                            return l10n?.pleaseEnterEmail ??
+                                'Please enter your email';
                           }
 
                           // Use validator with typo correction
                           if (!InputValidator.validateEmail(value)) {
-                            return 'Please enter a valid email address';
+                            return l10n?.pleaseEnterValidEmailAddress ??
+                                'Please enter a valid email address';
                           }
 
                           return null;
@@ -287,8 +294,9 @@ class _SignupScreenState extends State<SignupScreen> {
                       // Password Field
                       CustomTextField(
                         controller: _passwordController,
-                        label: 'Password',
-                        hint: 'Create a strong password',
+                        label: l10n?.password ?? 'Password',
+                        hint: l10n?.createStrongPassword ??
+                            'Create a strong password',
                         obscureText: _obscurePassword,
                         prefixIcon: Icons.lock_outlined,
                         suffixIcon: IconButton(
@@ -309,7 +317,8 @@ class _SignupScreenState extends State<SignupScreen> {
                         },
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please enter a password';
+                            return l10n?.pleaseEnterAPassword ??
+                                'Please enter a password';
                           }
 
                           // Use comprehensive validator
@@ -333,8 +342,9 @@ class _SignupScreenState extends State<SignupScreen> {
                       // Confirm Password Field
                       CustomTextField(
                         controller: _confirmPasswordController,
-                        label: 'Confirm Password',
-                        hint: 'Confirm your password',
+                        label: l10n?.confirmPassword ?? 'Confirm Password',
+                        hint: l10n?.confirmYourPassword ??
+                            'Confirm your password',
                         obscureText: _obscureConfirmPassword,
                         prefixIcon: Icons.lock_outlined,
                         suffixIcon: IconButton(
@@ -352,10 +362,12 @@ class _SignupScreenState extends State<SignupScreen> {
                         ),
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please confirm your password';
+                            return l10n?.pleaseConfirmPassword ??
+                                'Please confirm your password';
                           }
                           if (value != _passwordController.text) {
-                            return 'Passwords do not match';
+                            return l10n?.passwordsDoNotMatch ??
+                                'Passwords do not match';
                           }
                           return null;
                         },
@@ -384,9 +396,12 @@ class _SignupScreenState extends State<SignupScreen> {
                                   color: Colors.white.withValues(alpha: 0.9),
                                 ),
                                 children: [
-                                  const TextSpan(text: 'I agree to the '),
                                   TextSpan(
-                                    text: 'Terms and Conditions',
+                                      text: l10n?.iAgreeToThe ??
+                                          'I agree to the '),
+                                  TextSpan(
+                                    text: l10n?.termsAndConditions ??
+                                        'Terms and Conditions',
                                     style: glassTextStyle(
                                       ResponsiveTypography.body2(context),
                                       color: Colors.white,
@@ -394,9 +409,10 @@ class _SignupScreenState extends State<SignupScreen> {
                                       fontWeight: FontWeight.w600,
                                     ),
                                   ),
-                                  const TextSpan(text: ' and '),
+                                  TextSpan(text: l10n?.andThe ?? ' and '),
                                   TextSpan(
-                                    text: 'Privacy Policy',
+                                    text:
+                                        l10n?.privacyPolicy ?? 'Privacy Policy',
                                     style: glassTextStyle(
                                       ResponsiveTypography.body2(context),
                                       color: Colors.white,
@@ -431,7 +447,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                 ),
                               )
                             : Text(
-                                'Create Account',
+                                l10n?.createAccount ?? 'Create Account',
                                 style: glassTextStyle(
                                   ResponsiveTypography.label1(context),
                                   color: Colors.white,
@@ -453,7 +469,7 @@ class _SignupScreenState extends State<SignupScreen> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: AppTheme.spacingM),
                             child: Text(
-                              'OR',
+                              l10n?.orText ?? 'OR',
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white.withValues(alpha: 0.7),
@@ -480,8 +496,9 @@ class _SignupScreenState extends State<SignupScreen> {
                             }
                           },
                           text: _isAuthenticating
-                              ? 'Signing up...'
-                              : 'Continue with Google',
+                              ? l10n?.signingUp ?? 'Signing up...'
+                              : l10n?.continueWithGoogle ??
+                                  'Continue with Google',
                           icon: Icons.g_mobiledata,
                           backgroundColor: Colors.white,
                           textColor: AppTheme.textPrimary,
@@ -502,7 +519,8 @@ class _SignupScreenState extends State<SignupScreen> {
                               children: [
                                 SocialLoginButton(
                                   onPressed: _handleAppleSignUp,
-                                  text: 'Continue with Apple',
+                                  text: l10n?.continueWithApple ??
+                                      'Continue with Apple',
                                   icon: Icons.apple,
                                   backgroundColor: Colors.black,
                                   textColor: Colors.white,
@@ -530,8 +548,9 @@ class _SignupScreenState extends State<SignupScreen> {
                             }
                           },
                           text: _isAuthenticating
-                              ? 'Signing up...'
-                              : 'Continue with Phone',
+                              ? l10n?.signingUp ?? 'Signing up...'
+                              : l10n?.continueWithPhone ??
+                                  'Continue with Phone',
                           icon: Icons.phone_android,
                           backgroundColor: AppTheme.primaryColor,
                           textColor: Colors.white,
@@ -547,7 +566,8 @@ class _SignupScreenState extends State<SignupScreen> {
                         children: [
                           Flexible(
                             child: Text(
-                              'Already have an account? ',
+                              l10n?.alreadyHaveAccount ??
+                                  'Already have an account? ',
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white.withValues(alpha: 0.9),
@@ -561,7 +581,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                   context, AppRouter.loginRoute);
                             },
                             child: Text(
-                              'Sign In',
+                              l10n?.signIn ?? 'Sign In',
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white,

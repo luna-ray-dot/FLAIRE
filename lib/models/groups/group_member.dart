@@ -20,6 +20,7 @@ class GroupMember {
   final DateTime lastSeen;
   final bool isMuted;
   final DateTime? mutedUntil;
+  final bool isVerifiedCreator;
 
   GroupMember({
     required this.userId,
@@ -32,6 +33,7 @@ class GroupMember {
     required this.lastSeen,
     this.isMuted = false,
     this.mutedUntil,
+    this.isVerifiedCreator = false,
   });
 
   factory GroupMember.fromMap(Map<String, dynamic> map) {
@@ -49,6 +51,7 @@ class GroupMember {
       mutedUntil: map['mutedUntil'] != null
           ? (map['mutedUntil'] as Timestamp).toDate()
           : null,
+      isVerifiedCreator: map['isVerifiedCreator'] as bool? ?? false,
     );
   }
 
@@ -64,6 +67,7 @@ class GroupMember {
       'lastSeen': Timestamp.fromDate(lastSeen),
       'isMuted': isMuted,
       'mutedUntil': mutedUntil != null ? Timestamp.fromDate(mutedUntil!) : null,
+      'isVerifiedCreator': isVerifiedCreator,
     };
   }
 
@@ -78,6 +82,7 @@ class GroupMember {
     DateTime? lastSeen,
     bool? isMuted,
     DateTime? mutedUntil,
+    bool? isVerifiedCreator,
   }) {
     return GroupMember(
       userId: userId ?? this.userId,
@@ -90,6 +95,7 @@ class GroupMember {
       lastSeen: lastSeen ?? this.lastSeen,
       isMuted: isMuted ?? this.isMuted,
       mutedUntil: mutedUntil ?? this.mutedUntil,
+      isVerifiedCreator: isVerifiedCreator ?? this.isVerifiedCreator,
     );
   }
 

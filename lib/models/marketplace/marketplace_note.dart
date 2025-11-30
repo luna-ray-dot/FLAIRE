@@ -7,6 +7,7 @@ class MarketplaceNote {
   final String creatorId;
   final String creatorName;
   final String? creatorAvatarUrl;
+  final bool isCreatorVerified; // Whether the creator has a verified badge
 
   // Content
   final String title;
@@ -52,6 +53,7 @@ class MarketplaceNote {
     required this.creatorId,
     required this.creatorName,
     this.creatorAvatarUrl,
+    this.isCreatorVerified = false,
     required this.title,
     required this.description,
     required this.subject,
@@ -85,6 +87,7 @@ class MarketplaceNote {
       'creatorId': creatorId,
       'creatorName': creatorName,
       'creatorAvatarUrl': creatorAvatarUrl,
+      'isCreatorVerified': isCreatorVerified,
       'title': title,
       'description': description,
       'subject': subject,
@@ -122,6 +125,7 @@ class MarketplaceNote {
       creatorId: data['creatorId'] ?? '',
       creatorName: data['creatorName'] ?? 'Unknown',
       creatorAvatarUrl: data['creatorAvatarUrl'],
+      isCreatorVerified: data['isCreatorVerified'] ?? false,
       title: data['title'] ?? '',
       description: data['description'] ?? '',
       subject: data['subject'] ?? '',
@@ -160,6 +164,7 @@ class MarketplaceNote {
     String? creatorId,
     String? creatorName,
     String? creatorAvatarUrl,
+    bool? isCreatorVerified,
     String? title,
     String? description,
     String? subject,
@@ -191,6 +196,7 @@ class MarketplaceNote {
       creatorId: creatorId ?? this.creatorId,
       creatorName: creatorName ?? this.creatorName,
       creatorAvatarUrl: creatorAvatarUrl ?? this.creatorAvatarUrl,
+      isCreatorVerified: isCreatorVerified ?? this.isCreatorVerified,
       title: title ?? this.title,
       description: description ?? this.description,
       subject: subject ?? this.subject,

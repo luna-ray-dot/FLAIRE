@@ -4,6 +4,7 @@ enum UserRole {
   student,
   teacher,
   admin,
+  superAdmin, // 🔐 Super Admin role for platform management
 }
 
 class User {
@@ -27,6 +28,12 @@ class User {
     this.role = UserRole.student,
     required this.permissions,
     this.updatedAt,
+    // 🆕 Account Status for COPPA compliance
+    this.accountStatus = 'active',
+    this.requiresParentalConsent = false,
+    this.parentalConsentGiven = false,
+    this.parentEmail,
+    this.isChild = false,
     // 🆕 Social/Competitive System Fields
     this.username,
     List<String>? usernameHistory,
@@ -36,6 +43,14 @@ class User {
     Map<String, int>? subjectLevels,
     this.location,
     Map<String, bool>? friendSettings,
+    // 🔐 Super Admin System Fields
+    this.isBlocked = false,
+    this.blockedAt,
+    this.blockedReason,
+    this.blockedBy,
+    this.isVerifiedCreator = false,
+    this.verifiedCreatorAt,
+    this.verifiedCreatorBy,
   })  : usernameHistory = usernameHistory ?? [],
         subjectXP = subjectXP ?? {},
         subjectLevels = subjectLevels ?? {},
@@ -95,6 +110,12 @@ class User {
               ? (data['updatedAt'] as Timestamp).toDate()
               : DateTime.parse(data['updatedAt']))
           : null,
+      // 🆕 COPPA Compliance Fields
+      accountStatus: data['accountStatus'] ?? 'active',
+      requiresParentalConsent: data['requiresParentalConsent'] ?? false,
+      parentalConsentGiven: data['parentalConsentGiven'] ?? false,
+      parentEmail: data['parentEmail'],
+      isChild: data['isChild'] ?? false,
       // 🆕 Social/Competitive System Fields
       username: data['username'],
       usernameHistory: List<String>.from(data['usernameHistory'] ?? []),
@@ -111,6 +132,22 @@ class User {
           : null,
       friendSettings: Map<String, bool>.from(
           data['friendSettings'] ?? {'shareWeakSpots': false}),
+      // 🔐 Super Admin System Fields
+      isBlocked: data['isBlocked'] ?? false,
+      blockedAt: data['blockedAt'] != null
+          ? (data['blockedAt'] is Timestamp
+              ? (data['blockedAt'] as Timestamp).toDate()
+              : DateTime.parse(data['blockedAt']))
+          : null,
+      blockedReason: data['blockedReason'],
+      blockedBy: data['blockedBy'],
+      isVerifiedCreator: data['isVerifiedCreator'] ?? false,
+      verifiedCreatorAt: data['verifiedCreatorAt'] != null
+          ? (data['verifiedCreatorAt'] is Timestamp
+              ? (data['verifiedCreatorAt'] as Timestamp).toDate()
+              : DateTime.parse(data['verifiedCreatorAt']))
+          : null,
+      verifiedCreatorBy: data['verifiedCreatorBy'],
     );
   }
   final String id;
@@ -132,6 +169,22 @@ class User {
   final UserRole role;
   final List<String> permissions;
   final DateTime? updatedAt;
+
+  // 🆕 COPPA COMPLIANCE FIELDS
+  /// Account status (active, pending_parental_consent, suspended, etc.)
+  final String accountStatus;
+
+  /// Whether this account requires parental consent
+  final bool requiresParentalConsent;
+
+  /// Whether parental consent has been given
+  final bool parentalConsentGiven;
+
+  /// Parent's email address (for child accounts)
+  final String? parentEmail;
+
+  /// Whether this is a child account (under 13)
+  final bool isChild;
 
   // 🆕 SOCIAL/COMPETITIVE SYSTEM ADDITIONS
   /// Unique username for social features (3-20 chars)
@@ -157,6 +210,28 @@ class User {
   /// Friend settings (e.g., weak spot sharing)
   final Map<String, bool> friendSettings;
 
+  // 🔐 SUPER ADMIN SYSTEM FIELDS
+  /// Whether user is blocked from using the app
+  final bool isBlocked;
+
+  /// When the user was blocked
+  final DateTime? blockedAt;
+
+  /// Reason for blocking
+  final String? blockedReason;
+
+  /// Admin ID who blocked this user
+  final String? blockedBy;
+
+  /// Whether user is a verified creator
+  final bool isVerifiedCreator;
+
+  /// When the user was verified as creator
+  final DateTime? verifiedCreatorAt;
+
+  /// Admin ID who verified this creator
+  final String? verifiedCreatorBy;
+
   /// Convert to Map
   Map<String, dynamic> toMap() {
     return {
@@ -179,6 +254,12 @@ class User {
       'role': role.toString().split('.').last,
       'permissions': permissions,
       'updatedAt': updatedAt?.toIso8601String(),
+      // 🆕 COPPA Compliance Fields
+      'accountStatus': accountStatus,
+      'requiresParentalConsent': requiresParentalConsent,
+      'parentalConsentGiven': parentalConsentGiven,
+      'parentEmail': parentEmail,
+      'isChild': isChild,
       // 🆕 Social/Competitive System Fields
       'username': username,
       'usernameHistory': usernameHistory,
@@ -188,6 +269,14 @@ class User {
       'subjectLevels': subjectLevels,
       'location': location,
       'friendSettings': friendSettings,
+      // 🔐 Super Admin System Fields
+      'isBlocked': isBlocked,
+      'blockedAt': blockedAt?.toIso8601String(),
+      'blockedReason': blockedReason,
+      'blockedBy': blockedBy,
+      'isVerifiedCreator': isVerifiedCreator,
+      'verifiedCreatorAt': verifiedCreatorAt?.toIso8601String(),
+      'verifiedCreatorBy': verifiedCreatorBy,
     };
   }
 
@@ -212,6 +301,12 @@ class User {
       'role': role.toString().split('.').last,
       'permissions': permissions,
       'updatedAt': updatedAt != null ? Timestamp.fromDate(updatedAt!) : null,
+      // 🆕 COPPA Compliance Fields
+      'accountStatus': accountStatus,
+      'requiresParentalConsent': requiresParentalConsent,
+      'parentalConsentGiven': parentalConsentGiven,
+      'parentEmail': parentEmail,
+      'isChild': isChild,
       // 🆕 Social/Competitive System Fields
       'username': username,
       'usernameHistory': usernameHistory,
@@ -223,6 +318,16 @@ class User {
       'subjectLevels': subjectLevels,
       'location': location,
       'friendSettings': friendSettings,
+      // 🔐 Super Admin System Fields
+      'isBlocked': isBlocked,
+      'blockedAt': blockedAt != null ? Timestamp.fromDate(blockedAt!) : null,
+      'blockedReason': blockedReason,
+      'blockedBy': blockedBy,
+      'isVerifiedCreator': isVerifiedCreator,
+      'verifiedCreatorAt': verifiedCreatorAt != null
+          ? Timestamp.fromDate(verifiedCreatorAt!)
+          : null,
+      'verifiedCreatorBy': verifiedCreatorBy,
     };
   }
 
@@ -246,6 +351,12 @@ class User {
     UserRole? role,
     List<String>? permissions,
     DateTime? updatedAt,
+    // 🆕 COPPA Compliance Fields
+    String? accountStatus,
+    bool? requiresParentalConsent,
+    bool? parentalConsentGiven,
+    String? parentEmail,
+    bool? isChild,
     // 🆕 Social/Competitive System Fields
     String? username,
     List<String>? usernameHistory,
@@ -255,6 +366,14 @@ class User {
     Map<String, int>? subjectLevels,
     Map<String, String>? location,
     Map<String, bool>? friendSettings,
+    // 🔐 Super Admin System Fields
+    bool? isBlocked,
+    DateTime? blockedAt,
+    String? blockedReason,
+    String? blockedBy,
+    bool? isVerifiedCreator,
+    DateTime? verifiedCreatorAt,
+    String? verifiedCreatorBy,
   }) {
     return User(
       id: id ?? this.id,
@@ -276,6 +395,13 @@ class User {
       role: role ?? this.role,
       permissions: permissions ?? this.permissions,
       updatedAt: updatedAt ?? this.updatedAt,
+      // 🆕 COPPA Compliance Fields
+      accountStatus: accountStatus ?? this.accountStatus,
+      requiresParentalConsent:
+          requiresParentalConsent ?? this.requiresParentalConsent,
+      parentalConsentGiven: parentalConsentGiven ?? this.parentalConsentGiven,
+      parentEmail: parentEmail ?? this.parentEmail,
+      isChild: isChild ?? this.isChild,
       // 🆕 Social/Competitive System Fields
       username: username ?? this.username,
       usernameHistory: usernameHistory ?? this.usernameHistory,
@@ -285,6 +411,14 @@ class User {
       subjectLevels: subjectLevels ?? this.subjectLevels,
       location: location ?? this.location,
       friendSettings: friendSettings ?? this.friendSettings,
+      // 🔐 Super Admin System Fields
+      isBlocked: isBlocked ?? this.isBlocked,
+      blockedAt: blockedAt ?? this.blockedAt,
+      blockedReason: blockedReason ?? this.blockedReason,
+      blockedBy: blockedBy ?? this.blockedBy,
+      isVerifiedCreator: isVerifiedCreator ?? this.isVerifiedCreator,
+      verifiedCreatorAt: verifiedCreatorAt ?? this.verifiedCreatorAt,
+      verifiedCreatorBy: verifiedCreatorBy ?? this.verifiedCreatorBy,
     );
   }
 }

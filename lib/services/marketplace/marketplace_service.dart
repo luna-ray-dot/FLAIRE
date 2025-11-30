@@ -9,6 +9,7 @@ import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/notification_integration.dart';
 import '../../core/events/app_event_bus.dart';
+import '../app_sound_notification_service.dart';
 import 'lp_economy_service.dart';
 import 'safety_service.dart';
 
@@ -623,7 +624,14 @@ class MarketplaceService {
       _haptics.heavyImpact();
       Logger.info('Item unlocked successfully');
 
-      // 🔔 Notify buyer of successful unlock
+      // � Play purchase sound
+      await AppSoundNotificationService.instance.onPurchaseComplete(
+        itemName: item.title,
+        userId: buyerId,
+        lpSpent: item.priceLP,
+      );
+
+      // �🔔 Notify buyer of successful unlock
       await NotificationIntegration.itemUnlocked(
         buyerId: buyerId,
         itemTitle: item.title,
@@ -631,9 +639,15 @@ class MarketplaceService {
         lpSpent: item.priceLP,
       );
 
-      // 🔔 Notify creator of purchase
+      // 🔔 Notify creator of purchase + sound
       final buyerName = await _getCreatorName(buyerId);
       int creatorEarnings = (item.priceLP * 0.70).round();
+      await AppSoundNotificationService.instance.onSaleReceived(
+        creatorId: item.creatorId,
+        itemName: item.title,
+        buyerName: buyerName,
+        lpEarned: creatorEarnings,
+      );
       await NotificationIntegration.itemPurchased(
         creatorId: item.creatorId,
         buyerName: buyerName,
@@ -1416,6 +1430,13 @@ class MarketplaceService {
     try {
       Logger.info('Adding item $itemId to wishlist for user $userId');
 
+      // Get item name for sound notification
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+      final itemName = itemDoc.exists
+          ? (itemDoc.data()?['title'] as String? ?? 'Item')
+          : 'Item';
+
       await _firestore
           .collection('users')
           .doc(userId)
@@ -1434,6 +1455,10 @@ class MarketplaceService {
       });
 
       _haptics.success();
+
+      // 🔊 Play wishlist sound
+      await AppSoundNotificationService.instance
+          .onAddToWishlist(itemName: itemName);
     } catch (e) {
       Logger.error('Error adding to wishlist: $e');
       _haptics.error();
@@ -1457,6 +1482,10 @@ class MarketplaceService {
       });
 
       _haptics.lightImpact();
+
+      // 🔊 Play remove sound
+      await AppSoundNotificationService.instance
+          .onRemoveFromWishlist(itemName: 'Item');
     } catch (e) {
       Logger.error('Error removing from wishlist: $e');
       rethrow;

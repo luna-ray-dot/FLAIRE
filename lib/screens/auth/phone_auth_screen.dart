@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/phone_auth_service.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
@@ -121,10 +122,11 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
         title:
-            Text(widget.isSignUp ? 'Sign Up with Phone' : 'Sign In with Phone'),
+            Text(widget.isSignUp ? l10n.signUpWithPhone : l10n.signInWithPhone),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
@@ -157,7 +159,7 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
 
                 // Title
                 Text(
-                  widget.isSignUp ? 'Create Account' : 'Welcome Back',
+                  widget.isSignUp ? l10n.createAccount : l10n.welcomeBack,
                   style: const TextStyle(
                     fontSize: 28,
                     fontWeight: FontWeight.bold,
@@ -169,7 +171,9 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
 
                 // Subtitle
                 Text(
-                  'Enter your phone number to ${widget.isSignUp ? 'get started' : 'continue'}',
+                  widget.isSignUp
+                      ? l10n.enterPhoneToGetStarted
+                      : l10n.enterPhoneToContinue,
                   style: TextStyle(
                     fontSize: 16,
                     color: Colors.grey[600],
@@ -186,8 +190,8 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Phone Number',
+                        Text(
+                          l10n.phoneNumber,
                           style: TextStyle(
                             fontSize: 14,
                             fontWeight: FontWeight.w600,
@@ -271,10 +275,10 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                                 ],
                                 validator: (value) {
                                   if (value == null || value.isEmpty) {
-                                    return 'Please enter your phone number';
+                                    return l10n.pleaseEnterPhoneNumber;
                                   }
                                   if (value.length < 9) {
-                                    return 'Phone number must be at least 9 digits';
+                                    return l10n.phoneMinDigits;
                                   }
                                   return null;
                                 },
@@ -317,18 +321,18 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                           fontSize: 14,
                           color: Colors.grey[800],
                         ),
-                        children: const [
-                          TextSpan(text: 'I agree to the '),
+                        children: [
+                          TextSpan(text: l10n.iAgreeToThe),
                           TextSpan(
-                            text: 'Terms & Conditions',
+                            text: l10n.termsAndConditions,
                             style: TextStyle(
                               color: AppTheme.primaryColor,
                               fontWeight: FontWeight.w600,
                             ),
                           ),
-                          TextSpan(text: ' and '),
+                          TextSpan(text: l10n.andThe),
                           TextSpan(
-                            text: 'Privacy Policy',
+                            text: l10n.privacyPolicy,
                             style: TextStyle(
                               color: AppTheme.primaryColor,
                               fontWeight: FontWeight.w600,
@@ -396,8 +400,8 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                                   AlwaysStoppedAnimation<Color>(Colors.white),
                             ),
                           )
-                        : const Text(
-                            'Send OTP',
+                        : Text(
+                            l10n.sendOtp,
                             style: TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -425,7 +429,7 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
-                          'We will send you a 6-digit verification code via SMS',
+                          l10n.smsVerificationCode,
                           style: TextStyle(
                             fontSize: 13,
                             color: Colors.blue[900],
@@ -444,8 +448,8 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                   children: [
                     Text(
                       widget.isSignUp
-                          ? 'Already have an account? '
-                          : 'Don\'t have an account? ',
+                          ? l10n.alreadyHaveAccount
+                          : l10n.dontHaveAccount,
                       style: TextStyle(color: Colors.grey[600]),
                     ),
                     TextButton(
@@ -458,7 +462,7 @@ class _PhoneAuthScreenState extends State<PhoneAuthScreen> {
                         }
                       },
                       child: Text(
-                        widget.isSignUp ? 'Sign In' : 'Sign Up',
+                        widget.isSignUp ? l10n.signIn : l10n.signup,
                         style: const TextStyle(
                           color: AppTheme.primaryColor,
                           fontWeight: FontWeight.w600,
@@ -525,6 +529,7 @@ class _CountryPickerDialogState extends State<_CountryPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Container(
       height: MediaQuery.of(context).size.height * 0.85,
       decoration: const BoxDecoration(
@@ -553,9 +558,9 @@ class _CountryPickerDialogState extends State<_CountryPickerDialog> {
                   icon: const Icon(Icons.close),
                   onPressed: () => Navigator.pop(context),
                 ),
-                const Expanded(
+                Expanded(
                   child: Text(
-                    'Select Country',
+                    l10n.selectCountry,
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
@@ -574,7 +579,7 @@ class _CountryPickerDialogState extends State<_CountryPickerDialog> {
             child: TextField(
               controller: _searchController,
               decoration: InputDecoration(
-                hintText: 'Search country or code...',
+                hintText: l10n.searchCountry,
                 prefixIcon: const Icon(Icons.search),
                 suffixIcon: _searchController.text.isNotEmpty
                     ? IconButton(

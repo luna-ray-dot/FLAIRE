@@ -4,25 +4,39 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 ///
 /// Controls whether real payments are enabled or bypassed for testing.
 ///
-/// ## TESTING MODE (Current: true)
-/// - When `true`: All payment flows work WITHOUT charges
-/// - Users get instant premium access for testing
-/// - Stripe/Flutterwave APIs are NOT called
+/// ## DEVELOPMENT MODE (Current: true)
+/// - `bypassSubscription = true`: All premium features unlocked FREE
+/// - No subscription checks enforced
 /// - Perfect for development and QA testing
 ///
-/// ## PRODUCTION MODE (Set to: false)
-/// - When `false`: Real Stripe/Flutterwave payments are processed
-/// - Users must pay to access premium features
-/// - All payment APIs are called
-/// - Webhooks handle subscription events
+/// ## TESTING MODE
+/// - When `isTestingMode = true`: Payment flows work WITHOUT charges
+/// - Users get instant premium access for testing
+/// - Stripe/Flutterwave APIs are NOT called
 ///
-/// ## How to Switch to Production:
-/// 1. Set `ENABLE_PAYMENTS=true` in `.env` file
-/// 2. Configure Stripe publishable/secret keys
-/// 3. Set up Stripe webhooks endpoint
-/// 4. Test with Stripe test mode first
-/// 5. Switch to live keys when ready
+/// ## PRODUCTION MODE
+/// - Set `ENABLE_PAYMENTS=true` in `.env` file
+/// - Set `BYPASS_SUBSCRIPTION=false` in `.env` file
+/// - Configure Stripe publishable/secret keys
+/// - Set up Stripe webhooks endpoint
 class PaymentConfig {
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 🔧 DEVELOPMENT BYPASS - Set to false for production!
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// When true, ALL subscription/premium checks are bypassed
+  /// Users get full access to everything without paying
+  ///
+  /// Environment Variable: BYPASS_SUBSCRIPTION
+  /// - Default: true (development mode - all features unlocked)
+  /// - Production: false (normal subscription logic)
+  static bool get bypassSubscription {
+    final envValue = dotenv.maybeGet('BYPASS_SUBSCRIPTION')?.toLowerCase();
+    // Default to true if not set (development mode)
+    if (envValue == null || envValue.isEmpty) return true;
+    return envValue == 'true' || envValue == '1' || envValue == 'yes';
+  }
+
   /// **TESTING MODE CONTROL**
   ///
   /// Set this to `false` to enable real payments.

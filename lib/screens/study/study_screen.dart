@@ -15,6 +15,7 @@ import '../../widgets/common/loading_button.dart';
 import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Study Screen for flashcard sessions
 class StudyScreen extends StatefulWidget {
@@ -40,6 +41,8 @@ class _StudyScreenState extends State<StudyScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Stack(
       children: [
         GradientScaffold(
@@ -53,7 +56,7 @@ class _StudyScreenState extends State<StudyScreen> {
                 backgroundColor: Colors.transparent,
                 flexibleSpace: FlexibleSpaceBar(
                   title: Text(
-                    'Study',
+                    l10n?.study ?? 'Study',
                     style: glassTextStyle(
                       ResponsiveTypography.headline2(context),
                       color: Colors.white,
@@ -111,6 +114,8 @@ class _StudyScreenState extends State<StudyScreen> {
   }
 
   Widget _buildQuickStartSection() {
+    final l10n = AppLocalizations.of(context);
+
     return GlassCard(
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spacingL),
@@ -118,14 +123,15 @@ class _StudyScreenState extends State<StudyScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Quick Start',
+              l10n?.quickStart ?? 'Quick Start',
               style: ResponsiveTypography.headline2(context).copyWith(
                 fontWeight: FontWeight.bold,
               ),
             ),
             const SizedBox(height: AppTheme.spacingM),
             Text(
-              'Start a study session with AI-generated flashcards tailored to your learning style.',
+              l10n?.quickStartDescription ??
+                  'Start a study session with AI-generated flashcards tailored to your learning style.',
               style: ResponsiveTypography.body1(context).copyWith(
                 color: AppTheme.textSecondary,
               ),
@@ -140,7 +146,7 @@ class _StudyScreenState extends State<StudyScreen> {
                           _showSubjectSelectionDialog();
                         },
                   isLoading: studyProvider.isLoading,
-                  text: 'Start Study Session',
+                  text: l10n?.startStudySession ?? 'Start Study Session',
                   backgroundColor: AppTheme.primaryColor,
                   icon: Icons.school,
                 );
@@ -153,6 +159,8 @@ class _StudyScreenState extends State<StudyScreen> {
   }
 
   Widget _buildSubjectSelection() {
+    final l10n = AppLocalizations.of(context);
+
     return Consumer<DocumentProvider>(
       builder: (context, documentProvider, child) {
         if (documentProvider.courses.isEmpty) {
@@ -163,7 +171,7 @@ class _StudyScreenState extends State<StudyScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Study Subjects',
+              l10n?.studySubjects ?? 'Study Subjects',
               style: ResponsiveTypography.headline2(context).copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -196,6 +204,8 @@ class _StudyScreenState extends State<StudyScreen> {
   }
 
   Widget _buildNoCoursesCard() {
+    final l10n = AppLocalizations.of(context);
+
     return GlassCard(
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spacingL),
@@ -208,14 +218,15 @@ class _StudyScreenState extends State<StudyScreen> {
             ),
             const SizedBox(height: AppTheme.spacingM),
             Text(
-              'No Study Materials',
+              l10n?.noStudyMaterials ?? 'No Study Materials',
               style: ResponsiveTypography.headline3(context).copyWith(
                 color: AppTheme.textSecondary,
               ),
             ),
             const SizedBox(height: AppTheme.spacingS),
             Text(
-              'Upload documents to create personalized study sessions',
+              l10n?.uploadDocumentsPrompt ??
+                  'Upload documents to create personalized study sessions',
               style: ResponsiveTypography.body1(context).copyWith(
                 color: AppTheme.textTertiary,
               ),
@@ -226,7 +237,7 @@ class _StudyScreenState extends State<StudyScreen> {
               onPressed: () {
                 AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
               },
-              child: const Text('Upload Document'),
+              child: Text(l10n?.uploadDocument ?? 'Upload Document'),
             ),
           ],
         ),
@@ -235,6 +246,8 @@ class _StudyScreenState extends State<StudyScreen> {
   }
 
   Widget _buildRecentSessions() {
+    final l10n = AppLocalizations.of(context);
+
     return Consumer<StudyProvider>(
       builder: (context, studyProvider, child) {
         if (studyProvider.recentSessions.isEmpty) {
@@ -248,7 +261,7 @@ class _StudyScreenState extends State<StudyScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Recent Sessions',
+                  l10n?.recentSessions ?? 'Recent Sessions',
                   style: ResponsiveTypography.headline2(context).copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -257,7 +270,7 @@ class _StudyScreenState extends State<StudyScreen> {
                   onPressed: () {
                     AppRouter.pushNamed(context, AppRouter.analyticsRoute);
                   },
-                  child: const Text('View All'),
+                  child: Text(l10n?.viewAll ?? 'View All'),
                 ),
               ],
             ),
@@ -297,16 +310,19 @@ class _StudyScreenState extends State<StudyScreen> {
   }
 
   void _showSubjectSelectionDialog() {
+    final l10n = AppLocalizations.of(context);
+
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('Select Study Subject',
+        title: Text(l10n?.selectStudySubject ?? 'Select Study Subject',
             style: ResponsiveTypography.headline2(context)),
         content: Consumer<DocumentProvider>(
           builder: (context, documentProvider, child) {
             if (documentProvider.courses.isEmpty) {
               return Text(
-                'No courses available. Please upload a document first.',
+                l10n?.noCoursesAvailable ??
+                    'No courses available. Please upload a document first.',
                 style: ResponsiveTypography.body1(context),
               );
             }
@@ -316,7 +332,8 @@ class _StudyScreenState extends State<StudyScreen> {
               children: documentProvider.courses.map((course) {
                 return ListTile(
                   title: Text(course.title),
-                  subtitle: Text('${course.chapters.length} chapters'),
+                  subtitle: Text(
+                      '${course.chapters.length} ${l10n?.chapters ?? 'chapters'}'),
                   onTap: () {
                     Navigator.of(context).pop();
                     _startStudySession(course.id, course.title);
@@ -329,7 +346,7 @@ class _StudyScreenState extends State<StudyScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
         ],
       ),
@@ -338,6 +355,7 @@ class _StudyScreenState extends State<StudyScreen> {
 
   Future<void> _startStudySession(String courseId, String courseTitle) async {
     final studyProvider = context.read<StudyProvider>();
+    final l10n = AppLocalizations.of(context);
 
     final result = await studyProvider.startStudySession(
       userId: '',
@@ -358,7 +376,9 @@ class _StudyScreenState extends State<StudyScreen> {
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.errorMessage ?? 'Failed to start study session'),
+          content: Text(result.errorMessage ??
+              l10n?.failedToStartSession ??
+              'Failed to start study session'),
           backgroundColor: AppTheme.errorColor,
         ),
       );

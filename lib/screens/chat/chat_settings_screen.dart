@@ -6,6 +6,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/common/loading_button.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../l10n/app_localizations.dart';
 // Removed duplicate import of glass_card.dart
 
 class ChatSettingsScreen extends StatefulWidget {
@@ -38,11 +39,12 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
+    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Chat Settings',
+          l10n?.chatSettings ?? 'Chat Settings',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
             color: Colors.white,
@@ -81,11 +83,12 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   }
 
   Widget _buildHeader() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Chat Settings',
+          l10n?.chatSettings ?? 'Chat Settings',
           style: glassTextStyle(
             Theme.of(context).textTheme.headlineMedium!.copyWith(
                   fontWeight: FontWeight.bold,
@@ -95,7 +98,8 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
         ),
         const SizedBox(height: AppTheme.spacingS),
         Text(
-          'Customize your chat experience with personalized settings',
+          l10n?.customizeChatExperience ??
+              'Customize your chat experience with personalized settings',
           style: glassTextStyle(
             Theme.of(context).textTheme.bodyLarge!,
             color: Colors.white70,
@@ -106,13 +110,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   }
 
   Widget _buildNotificationSettings() {
+    final l10n = AppLocalizations.of(context);
     return GlassCard(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Notifications',
+            l10n?.notifications ?? 'Notifications',
             style: glassTextStyle(
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
@@ -123,14 +128,15 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           const SizedBox(height: AppTheme.spacingM),
           SwitchListTile(
             title: Text(
-              'Sound Notifications',
+              l10n?.soundNotifications ?? 'Sound Notifications',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Play sound when receiving messages',
+              l10n?.playSoundWhenReceiving ??
+                  'Play sound when receiving messages',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -146,14 +152,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           SwitchListTile(
             title: Text(
-              'Vibration',
+              l10n?.vibration ?? 'Vibration',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Vibrate when receiving messages',
+              l10n?.vibrateWhenReceiving ?? 'Vibrate when receiving messages',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -169,14 +175,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           SwitchListTile(
             title: Text(
-              'Typing Indicator',
+              l10n?.typingIndicator ?? 'Typing Indicator',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Show when AI is typing',
+              l10n?.showWhenAiTyping ?? 'Show when AI is typing',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -196,13 +202,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   }
 
   Widget _buildDisplaySettings() {
+    final l10n = AppLocalizations.of(context);
     return GlassCard(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Display',
+            l10n?.display ?? 'Display',
             style: glassTextStyle(
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
@@ -213,14 +220,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           const SizedBox(height: AppTheme.spacingM),
           SwitchListTile(
             title: Text(
-              'Dark Mode',
+              l10n?.darkMode ?? 'Dark Mode',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Use dark theme for chat',
+              l10n?.useDarkTheme ?? 'Use dark theme for chat',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -236,7 +243,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           ListTile(
             title: Text(
-              'Font Size',
+              l10n?.fontSize ?? 'Font Size',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
@@ -268,7 +275,7 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           ListTile(
             title: Text(
-              'Language',
+              l10n?.language ?? 'Language',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
@@ -304,13 +311,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   }
 
   Widget _buildPrivacySettings() {
+    final l10n = AppLocalizations.of(context);
     return GlassCard(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Privacy',
+            l10n?.privacy ?? 'Privacy',
             style: glassTextStyle(
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
@@ -321,14 +329,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           const SizedBox(height: AppTheme.spacingM),
           SwitchListTile(
             title: Text(
-              'Read Receipts',
+              l10n?.readReceipts ?? 'Read Receipts',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Show when messages are read',
+              l10n?.showWhenMessagesRead ?? 'Show when messages are read',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -344,14 +352,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           ListTile(
             title: Text(
-              'Clear Chat History',
+              l10n?.clearChatHistory ?? 'Clear Chat History',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Delete all chat messages',
+              l10n?.deleteAllChatMessages ?? 'Delete all chat messages',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -362,14 +370,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           ListTile(
             title: Text(
-              'Export Chat Data',
+              l10n?.exportChatData ?? 'Export Chat Data',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Download your chat history',
+              l10n?.downloadChatHistory ?? 'Download your chat history',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -384,13 +392,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   }
 
   Widget _buildDataSettings() {
+    final l10n = AppLocalizations.of(context);
     return GlassCard(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Data & Storage',
+            l10n?.dataAndStorage ?? 'Data & Storage',
             style: glassTextStyle(
               Theme.of(context).textTheme.titleLarge!.copyWith(
                     fontWeight: FontWeight.bold,
@@ -401,14 +410,15 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           const SizedBox(height: AppTheme.spacingM),
           SwitchListTile(
             title: Text(
-              'Auto-save Messages',
+              l10n?.autoSaveMessages ?? 'Auto-save Messages',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Automatically save chat history',
+              l10n?.automaticallySaveChatHistory ??
+                  'Automatically save chat history',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -424,14 +434,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           ListTile(
             title: Text(
-              'Storage Usage',
+              l10n?.storageUsage ?? 'Storage Usage',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Manage chat storage',
+              l10n?.manageChatStorage ?? 'Manage chat storage',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -442,14 +452,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
           ),
           ListTile(
             title: Text(
-              'Backup Settings',
+              l10n?.backupSettings ?? 'Backup Settings',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodyLarge!,
                 color: Colors.white,
               ),
             ),
             subtitle: Text(
-              'Configure chat backup',
+              l10n?.configureChatBackup ?? 'Configure chat backup',
               style: glassTextStyle(
                 Theme.of(context).textTheme.bodySmall!,
                 color: Colors.white70,
@@ -464,12 +474,13 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
   }
 
   Widget _buildActionButtons() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       children: [
         LoadingButton(
           onPressed: _isLoading ? null : _saveSettings,
           isLoading: _isLoading,
-          text: 'Save Settings',
+          text: l10n?.saveSettings ?? 'Save Settings',
           backgroundColor: AppTheme.primaryColor,
           fullWidth: true,
         ),
@@ -481,13 +492,14 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
             side: const BorderSide(color: AppTheme.primaryColor),
             minimumSize: const Size(double.infinity, 48),
           ),
-          child: const Text('Reset to Defaults'),
+          child: Text(l10n?.resetToDefaults ?? 'Reset to Defaults'),
         ),
       ],
     );
   }
 
   Future<void> _saveSettings() async {
+    final l10n = AppLocalizations.of(context);
     setState(() {
       _isLoading = true;
     });
@@ -499,8 +511,9 @@ class _ChatSettingsScreenState extends State<ChatSettingsScreen> {
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Chat settings saved successfully!'),
+          SnackBar(
+            content: Text(
+                l10n?.chatSettingsSaved ?? 'Chat settings saved successfully!'),
             backgroundColor: AppTheme.successColor,
           ),
         );

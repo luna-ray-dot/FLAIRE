@@ -11,6 +11,7 @@ import '../../models/voice_note.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../l10n/app_localizations.dart';
 
 class VoiceNotePlayerScreen extends StatefulWidget {
   const VoiceNotePlayerScreen({super.key, required this.voiceNote});
@@ -114,39 +115,42 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
           ),
           PopupMenuButton<String>(
             onSelected: (value) => _handleMenuAction(value),
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'share',
-                child: Row(
-                  children: [
-                    Icon(Icons.share),
-                    SizedBox(width: 8),
-                    Text('Share'),
-                  ],
+            itemBuilder: (context) {
+              final l10n = AppLocalizations.of(context);
+              return [
+                PopupMenuItem(
+                  value: 'share',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.share),
+                      const SizedBox(width: 8),
+                      Text(l10n?.share ?? 'Share'),
+                    ],
+                  ),
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'edit',
-                child: Row(
-                  children: [
-                    Icon(Icons.edit),
-                    SizedBox(width: 8),
-                    Text('Edit'),
-                  ],
+                PopupMenuItem(
+                  value: 'edit',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.edit),
+                      const SizedBox(width: 8),
+                      Text(l10n?.edit ?? 'Edit'),
+                    ],
+                  ),
                 ),
-              ),
-              const PopupMenuItem(
-                value: 'delete',
-                child: Row(
-                  children: [
-                    Icon(Icons.delete, color: AppTheme.errorColor),
-                    SizedBox(width: 8),
-                    Text('Delete',
-                        style: TextStyle(color: AppTheme.errorColor)),
-                  ],
+                PopupMenuItem(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      const Icon(Icons.delete, color: AppTheme.errorColor),
+                      const SizedBox(width: 8),
+                      Text(l10n?.delete ?? 'Delete',
+                          style: const TextStyle(color: AppTheme.errorColor)),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ];
+            },
           ),
         ],
       ),
@@ -690,8 +694,11 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
         ),
       );
     } catch (e) {
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error updating bookmark: $e')),
+        SnackBar(
+            content: Text(
+                '${l10n?.errorUpdatingBookmark ?? 'Error updating bookmark'}: $e')),
       );
     }
   }
@@ -717,6 +724,7 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
   }
 
   void _editVoiceNote() {
+    final l10n = AppLocalizations.of(context);
     final titleController = TextEditingController(text: widget.voiceNote.title);
     final descController =
         TextEditingController(text: widget.voiceNote.description ?? '');
@@ -727,7 +735,7 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Edit Voice Note'),
+        title: Text(l10n?.editVoiceNote ?? 'Edit Voice Note'),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -749,7 +757,7 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
               const SizedBox(height: 8),
               Row(
                 children: [
-                  const Text('Public'),
+                  Text(l10n?.publicLabel ?? 'Public'),
                   const SizedBox(width: 8),
                   Switch(
                     value: isPublic,
@@ -767,7 +775,7 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -808,11 +816,13 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
               } catch (e) {
                 if (!mounted) return;
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error saving changes: $e')),
+                  SnackBar(
+                      content: Text(
+                          '${l10n?.errorSavingChanges ?? 'Error saving changes'}: $e')),
                 );
               }
             },
-            child: const Text('Save'),
+            child: Text(l10n?.save ?? 'Save'),
           ),
         ],
       ),
@@ -820,16 +830,17 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
   }
 
   void _deleteVoiceNote() {
+    final l10n = AppLocalizations.of(context);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Voice Note'),
+        title: Text(l10n?.deleteVoiceNote ?? 'Delete Voice Note'),
         content: Text(
             'Are you sure you want to delete "${widget.voiceNote.title}"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -840,19 +851,22 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
                     .read<VoiceNotesProvider>()
                     .deleteVoiceNote(widget.voiceNote.id);
                 ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Voice note deleted successfully'),
+                  SnackBar(
+                    content: Text(l10n?.voiceNoteDeletedSuccessfully ??
+                        'Voice note deleted successfully'),
                     backgroundColor: AppTheme.successColor,
                   ),
                 );
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('Error deleting voice note: $e')),
+                  SnackBar(
+                      content: Text(
+                          '${l10n?.errorDeletingVoiceNote ?? 'Error deleting voice note'}: $e')),
                 );
               }
             },
             style: ElevatedButton.styleFrom(),
-            child: const Text('Delete'),
+            child: Text(l10n?.delete ?? 'Delete'),
           ),
         ],
       ),
@@ -861,25 +875,29 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
 
   // Navigation helpers
   void _playNext() {
+    final l10n = AppLocalizations.of(context);
     final list = context.read<VoiceNotesProvider>().voiceNotes;
     final idx = list.indexWhere((n) => n.id == widget.voiceNote.id);
     if (idx != -1 && idx < list.length - 1) {
       _navigateTo(list[idx + 1]);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No next voice note')),
+        SnackBar(content: Text(l10n?.noNextVoiceNote ?? 'No next voice note')),
       );
     }
   }
 
   void _playPrevious() {
+    final l10n = AppLocalizations.of(context);
     final list = context.read<VoiceNotesProvider>().voiceNotes;
     final idx = list.indexWhere((n) => n.id == widget.voiceNote.id);
     if (idx > 0) {
       _navigateTo(list[idx - 1]);
     } else {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('No previous voice note')),
+        SnackBar(
+            content:
+                Text(l10n?.noPreviousVoiceNote ?? 'No previous voice note')),
       );
     }
   }

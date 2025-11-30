@@ -3,6 +3,7 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:provider/provider.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
@@ -65,19 +66,18 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
         _verificationCheckTimer?.cancel();
 
         if (mounted) {
+          final l10n = AppLocalizations.of(context)!;
           // Show success message
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-              content: const Text('✅ Email verified successfully!'),
+              content: Text('✅ ${l10n.emailVerifiedSuccessfully}'),
               backgroundColor: Colors.green,
               behavior: SnackBarBehavior.floating,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppTheme.radiusL),
               ),
             ),
-          );
-
-          // AuthProvider will automatically navigate to onboarding/dashboard
+          ); // AuthProvider will automatically navigate to onboarding/dashboard
           // because isEmailVerified becomes true
         }
       }
@@ -94,6 +94,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
   /// Resend verification email with cooldown
   Future<void> _resendVerificationEmail() async {
+    final l10n = AppLocalizations.of(context)!;
     // Check cooldown
     if (_lastResendTime != null) {
       final timeSinceLastResend = DateTime.now().difference(_lastResendTime!);
@@ -101,8 +102,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
         final remainingSeconds =
             _resendCooldown.inSeconds - timeSinceLastResend.inSeconds;
         setState(() {
-          _statusMessage =
-              '⏳ Please wait $remainingSeconds seconds before resending';
+          _statusMessage = '⏳ ${l10n.pleaseWaitSeconds(remainingSeconds)}';
         });
         return;
       }
@@ -120,7 +120,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       if (error == null) {
         setState(() {
           _lastResendTime = DateTime.now();
-          _statusMessage = '✅ Verification email sent! Check your inbox.';
+          _statusMessage = '✅ ${l10n.verificationEmailSent}';
         });
 
         // Clear message after 5 seconds
@@ -138,7 +138,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
       }
     } catch (e) {
       setState(() {
-        _statusMessage = '❌ Failed to send email: $e';
+        _statusMessage = '❌ ${l10n.failedToSendVerificationEmail}: $e';
       });
     } finally {
       setState(() {
@@ -152,13 +152,13 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     await _checkEmailVerified();
 
     if (mounted) {
+      final l10n = AppLocalizations.of(context)!;
       final authProvider = context.read<AuthProvider>();
       final isVerified = await authProvider.checkEmailVerified();
       if (!isVerified) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content:
-                const Text('Email not verified yet. Please check your inbox.'),
+            content: Text(l10n.emailNotVerifiedYet),
             backgroundColor: Colors.orange,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
@@ -189,6 +189,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     final email = user?.email ?? 'your email';
     final gradientProvider = context.watch<GradientThemeProvider>();
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       body: AnimatedContainer(
@@ -249,14 +250,14 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
 
                         // Title with gradient text
                         AppTheme.gradientText(
-                          'Verify Your Email',
+                          l10n.verifyYourEmail,
                           style: ResponsiveTypography.headline1(context),
                         ),
                         const SizedBox(height: AppTheme.spacingS),
 
                         // Subtitle
                         Text(
-                          'We\'ve sent a verification link to:',
+                          l10n.weSentVerificationLink,
                           style: glassTextStyle(
                             ResponsiveTypography.body1(context),
                             color: Colors.white.withValues(alpha: 0.9),
@@ -289,7 +290,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                         ),
                       ),
                       child: Text(
-                        '💡 Click the link in your email to verify your account. Once verified, you\'ll be automatically redirected to continue.',
+                        '💡 ${l10n.verificationInstructions}',
                         style: glassTextStyle(
                           ResponsiveTypography.body2(context),
                           color: Colors.white.withValues(alpha: 0.95),
@@ -358,7 +359,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                             ),
                             const SizedBox(width: 12),
                             Text(
-                              'Checking verification status...',
+                              l10n.checkingVerificationStatus,
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white.withValues(alpha: 0.9),
@@ -400,7 +401,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                             ),
                             const SizedBox(width: AppTheme.spacingS),
                             Text(
-                              'Check Status Now',
+                              l10n.checkStatusNow,
                               style: glassTextStyle(
                                 ResponsiveTypography.label1(context),
                                 color: Colors.white,
@@ -464,8 +465,8 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                             const SizedBox(width: AppTheme.spacingS),
                             Text(
                               _isResendingEmail
-                                  ? 'Sending...'
-                                  : 'Resend Verification Email',
+                                  ? l10n.sending
+                                  : l10n.resendVerificationEmail,
                               style: glassTextStyle(
                                 ResponsiveTypography.label1(context),
                                 color: Colors.white,
@@ -491,7 +492,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                       child: Column(
                         children: [
                           Text(
-                            'Didn\'t receive the email?',
+                            l10n.didntReceiveEmail,
                             style: glassTextStyle(
                               ResponsiveTypography.body2(context),
                               color: Colors.white.withValues(alpha: 0.85),
@@ -500,7 +501,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                           ),
                           const SizedBox(height: AppTheme.spacingS),
                           Text(
-                            '• Check your spam folder\n• Make sure the email address is correct\n• Wait a few minutes and try resending',
+                            l10n.verificationHelpText,
                             style: glassTextStyle(
                               ResponsiveTypography.caption1(context),
                               color: Colors.white.withValues(alpha: 0.7),
@@ -521,7 +522,7 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
                         color: Colors.white.withValues(alpha: 0.8),
                       ),
                       label: Text(
-                        'Sign Out',
+                        l10n.signOut,
                         style: glassTextStyle(
                           ResponsiveTypography.body2(context),
                           color: Colors.white.withValues(alpha: 0.8),

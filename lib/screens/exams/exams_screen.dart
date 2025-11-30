@@ -17,6 +17,7 @@ import '../../widgets/ui/glass_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../models/exam.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Exams Screen for taking practice exams
 class ExamsScreen extends StatefulWidget {
@@ -75,7 +76,7 @@ class _ExamsScreenState extends State<ExamsScreen>
                   flexibleSpace: FlexibleSpaceBar(
                     titlePadding: const EdgeInsets.only(left: 16, bottom: 56),
                     title: Text(
-                      'Exams',
+                      AppLocalizations.of(context)?.exams ?? 'Exams',
                       style: glassTextStyle(
                         const TextStyle(
                           fontSize: 20,
@@ -102,10 +103,16 @@ class _ExamsScreenState extends State<ExamsScreen>
                     indicatorColor: Colors.white,
                     labelColor: Colors.white,
                     unselectedLabelColor: Colors.white70,
-                    tabs: const [
-                      Tab(text: 'Practice'),
-                      Tab(text: 'Upcoming'),
-                      Tab(text: 'History'),
+                    tabs: [
+                      Tab(
+                          text: AppLocalizations.of(context)?.practice ??
+                              'Practice'),
+                      Tab(
+                          text: AppLocalizations.of(context)?.upcoming ??
+                              'Upcoming'),
+                      Tab(
+                          text: AppLocalizations.of(context)?.history ??
+                              'History'),
                     ],
                   ),
                 ),
@@ -155,13 +162,15 @@ class _ExamsScreenState extends State<ExamsScreen>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Quick Practice',
+                    Text(
+                      AppLocalizations.of(context)?.quickPractice ??
+                          'Quick Practice',
                       style: AppTheme.headline5,
                     ),
                     const SizedBox(height: AppTheme.spacingM),
                     Text(
-                      'Take a practice exam to test your knowledge and improve your skills.',
+                      AppLocalizations.of(context)?.quickPracticeDescription ??
+                          'Take a practice exam to test your knowledge and improve your skills.',
                       style: AppTheme.bodyMedium.copyWith(
                         color: AppTheme.textSecondary,
                       ),
@@ -171,7 +180,9 @@ class _ExamsScreenState extends State<ExamsScreen>
                       onPressed:
                           examProvider.isLoading ? null : _generatePracticeExam,
                       isLoading: examProvider.isLoading,
-                      text: 'Generate Practice Exam',
+                      text:
+                          AppLocalizations.of(context)?.generatePracticeExam ??
+                              'Generate Practice Exam',
                       backgroundColor: AppTheme.primaryColor,
                       icon: Icons.quiz,
                     ),
@@ -183,8 +194,9 @@ class _ExamsScreenState extends State<ExamsScreen>
 
               // Subject-based Exams
               if (documentProvider.courses.isNotEmpty) ...[
-                const Text(
-                  'Subject-based Exams',
+                Text(
+                  AppLocalizations.of(context)?.subjectBasedExams ??
+                      'Subject-based Exams',
                   style: AppTheme.headline5,
                 ),
                 const SizedBox(height: AppTheme.spacingM),
@@ -302,6 +314,7 @@ class _ExamsScreenState extends State<ExamsScreen>
   }
 
   Widget _buildNoCoursesCard() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -314,14 +327,15 @@ class _ExamsScreenState extends State<ExamsScreen>
           ),
           const SizedBox(height: AppTheme.spacingM),
           Text(
-            'No Study Materials',
+            l10n?.noStudyMaterials ?? 'No Study Materials',
             style: ResponsiveTypography.headline2(context).copyWith(
               color: AppTheme.textSecondary,
             ),
           ),
           const SizedBox(height: AppTheme.spacingS),
           Text(
-            'Upload documents to create subject-based exams',
+            l10n?.uploadDocumentsToCreate ??
+                'Upload documents to create subject-based exams',
             style: ResponsiveTypography.body1(context).copyWith(
               color: AppTheme.textTertiary,
             ),
@@ -332,7 +346,7 @@ class _ExamsScreenState extends State<ExamsScreen>
             onPressed: () {
               AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
             },
-            child: const Text('Upload Document'),
+            child: Text(l10n?.uploadDocument ?? 'Upload Document'),
           ),
         ],
       ),
@@ -340,6 +354,7 @@ class _ExamsScreenState extends State<ExamsScreen>
   }
 
   Widget _buildNoUpcomingExams() {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spacingL),
@@ -353,14 +368,15 @@ class _ExamsScreenState extends State<ExamsScreen>
             ),
             const SizedBox(height: AppTheme.spacingL),
             Text(
-              'No Upcoming Exams',
+              l10n?.noUpcomingExams ?? 'No Upcoming Exams',
               style: ResponsiveTypography.headline2(context).copyWith(
                 color: AppTheme.textSecondary,
               ),
             ),
             const SizedBox(height: AppTheme.spacingM),
             Text(
-              'Generate practice exams to improve your skills',
+              l10n?.generateExamsToImprove ??
+                  'Generate practice exams to improve your skills',
               style: ResponsiveTypography.body1(context).copyWith(
                 color: AppTheme.textTertiary,
               ),
@@ -369,7 +385,8 @@ class _ExamsScreenState extends State<ExamsScreen>
             const SizedBox(height: AppTheme.spacingXL),
             ElevatedButton(
               onPressed: _generatePracticeExam,
-              child: const Text('Generate Practice Exam'),
+              child:
+                  Text(l10n?.generatePracticeExam ?? 'Generate Practice Exam'),
             ),
           ],
         ),
@@ -378,6 +395,7 @@ class _ExamsScreenState extends State<ExamsScreen>
   }
 
   Widget _buildNoExamHistory() {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spacingL),
@@ -391,14 +409,15 @@ class _ExamsScreenState extends State<ExamsScreen>
             ),
             const SizedBox(height: AppTheme.spacingL),
             Text(
-              'No Exam History',
+              l10n?.noExamHistory ?? 'No Exam History',
               style: ResponsiveTypography.headline2(context).copyWith(
                 color: AppTheme.textSecondary,
               ),
             ),
             const SizedBox(height: AppTheme.spacingM),
             Text(
-              'Take your first exam to see your progress here',
+              l10n?.takeFirstExam ??
+                  'Take your first exam to see your progress here',
               style: ResponsiveTypography.body1(context).copyWith(
                 color: AppTheme.textTertiary,
               ),
@@ -407,7 +426,7 @@ class _ExamsScreenState extends State<ExamsScreen>
             const SizedBox(height: AppTheme.spacingXL),
             ElevatedButton(
               onPressed: _generatePracticeExam,
-              child: const Text('Take Practice Exam'),
+              child: Text(l10n?.takePracticeExamButton ?? 'Take Practice Exam'),
             ),
           ],
         ),
@@ -432,8 +451,9 @@ class _ExamsScreenState extends State<ExamsScreen>
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content:
-              Text(result.errorMessage ?? 'Failed to generate practice exam'),
+          content: Text(result.errorMessage ??
+              AppLocalizations.of(context)?.failedToGenerateExam ??
+              'Failed to generate practice exam'),
           backgroundColor: AppTheme.errorColor,
         ),
       );
@@ -474,7 +494,9 @@ class _ExamsScreenState extends State<ExamsScreen>
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.errorMessage ?? 'Failed to start exam'),
+          content: Text(result.errorMessage ??
+              AppLocalizations.of(context)?.failedToStartExam ??
+              'Failed to start exam'),
           backgroundColor: AppTheme.errorColor,
         ),
       );

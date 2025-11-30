@@ -1,6 +1,7 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import '../../navigation/app_router.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Glassmorphic bottom navigation bar with 5 beautifully styled buttons
 /// Appears on every screen for quick access to main features
@@ -14,6 +15,8 @@ class GlassmorphicBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Container(
       margin: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -53,7 +56,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 _buildNavButton(
                   context,
                   icon: Icons.home_rounded,
-                  label: 'Home',
+                  label: l10n?.dashboard ?? 'Home',
                   route: AppRouter.dashboardRoute,
                   gradient: const LinearGradient(
                     colors: [Color(0xFF667eea), Color(0xFF764ba2)],
@@ -62,7 +65,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 _buildNavButton(
                   context,
                   icon: Icons.book_rounded,
-                  label: 'Study',
+                  label: l10n?.study ?? 'Study',
                   route: AppRouter.studyRoute,
                   gradient: const LinearGradient(
                     colors: [Color(0xFFf093fb), Color(0xFFF5576c)],
@@ -81,7 +84,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 _buildNavButton(
                   context,
                   icon: Icons.psychology_rounded,
-                  label: 'AI Tutor',
+                  label: l10n?.aiTutor ?? 'AI Tutor',
                   route: AppRouter.aiTutorMainRoute,
                   gradient: const LinearGradient(
                     colors: [Color(0xFF4facfe), Color(0xFF00f2fe)],
@@ -90,7 +93,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 _buildNavButton(
                   context,
                   icon: Icons.quiz_rounded,
-                  label: 'Exams',
+                  label: l10n?.exams ?? 'Exams',
                   route: AppRouter.examsRoute,
                   gradient: const LinearGradient(
                     colors: [Color(0xFF43e97b), Color(0xFF38f9d7)],
@@ -99,7 +102,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 _buildNavButton(
                   context,
                   icon: Icons.auto_stories_rounded,
-                  label: 'Review',
+                  label: l10n?.review ?? 'Review',
                   route: AppRouter.reviewRoute,
                   gradient: const LinearGradient(
                     colors: [Color(0xFFfa709a), Color(0xFFfee140)],

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../theme/design_tokens.dart';
 import '../../services/global_leaderboard_service.dart';
 import '../../navigation/app_router.dart';
+import '../common/verified_badge.dart';
 
 /// Leaderboard UI widgets
 ///
@@ -451,12 +452,16 @@ class LeaderboardEntryCard extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      Text(
-                        entry.username,
-                        style: DesignTokens.bodyMedium.copyWith(
-                          fontWeight: FontWeight.w600,
+                      Flexible(
+                        child: Text(
+                          entry.username,
+                          style: DesignTokens.bodyMedium.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                          overflow: TextOverflow.ellipsis,
                         ),
                       ),
+                      if (entry.isVerifiedCreator) const VerifiedBadge.small(),
                       if (entry.isFriend) ...[
                         SizedBox(width: DesignTokens.space2),
                         Icon(

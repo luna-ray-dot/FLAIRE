@@ -10,6 +10,7 @@ import '../auth/login_screen.dart';
 import '../auth/email_verification_screen.dart';
 import '../onboarding/optimized_onboarding_screen.dart';
 import '../dashboard/dashboard_screen.dart';
+import '../../l10n/app_localizations.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -374,8 +375,9 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Widget _buildTagline() {
+    final l10n = AppLocalizations.of(context);
     return Text(
-      'AI-Powered Study Platform',
+      l10n?.aiPoweredStudyPlatform ?? 'AI-Powered Study Platform',
       style: glassTextStyle(
         Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w300,
@@ -408,8 +410,9 @@ class _SplashScreenState extends State<SplashScreen>
   }
 
   Widget _buildVersionInfo() {
+    final l10n = AppLocalizations.of(context);
     return Text(
-      'Version 1.0.0',
+      '${l10n?.version ?? 'Version'} 1.0.0',
       textAlign: TextAlign.center,
       style: glassTextStyle(
         Theme.of(context).textTheme.bodySmall,

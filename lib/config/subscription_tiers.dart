@@ -4,6 +4,7 @@
 /// Use this as reference when setting up Stripe products and implementing payment flows.
 library;
 
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../models/subscription_enums.dart';
 
 /// Subscription Tiers with Pricing and Features
@@ -41,7 +42,7 @@ class SubscriptionTiers {
   static const bool trialIsRepeatable = false;
 
   // ============================================================================
-  // STRIPE PRODUCT IDs
+  // STRIPE PRODUCT IDs (Loaded from environment)
   // ============================================================================
   // NOTE: These must be created in your Stripe Dashboard first
   // Go to: https://dashboard.stripe.com/products
@@ -49,50 +50,50 @@ class SubscriptionTiers {
 
   /// Stripe Product ID for FLAIRE Premium subscription
   /// Create at: https://dashboard.stripe.com/products
-  static const String stripeProductId =
-      'prod_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Product ID
+  static String get stripeProductId =>
+      dotenv.env['STRIPE_PRODUCT_ID'] ?? 'prod_XXXXXXXXXXXXXXXX';
 
   /// Stripe Price ID for Monthly plan ($14.99/month)
   /// Recurring: Every 1 month
-  static const String stripeMonthlyPriceId =
-      'price_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Price ID
+  static String get stripeMonthlyPriceId =>
+      dotenv.env['STRIPE_MONTHLY_PRICE_ID'] ?? 'price_XXXXXXXXXXXXXXXX';
 
   /// Stripe Price ID for 3-Month plan ($34.99 total, billed every 3 months)
   /// Recurring: Every 3 months
-  static const String stripeThreeMonthPriceId =
-      'price_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Price ID
+  static String get stripeThreeMonthPriceId =>
+      dotenv.env['STRIPE_3MONTH_PRICE_ID'] ?? 'price_XXXXXXXXXXXXXXXX';
 
   /// Stripe Price ID for 6-Month plan ($59.99 total, billed every 6 months)
   /// Recurring: Every 6 months
-  static const String stripeSixMonthPriceId =
-      'price_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Price ID
+  static String get stripeSixMonthPriceId =>
+      dotenv.env['STRIPE_6MONTH_PRICE_ID'] ?? 'price_XXXXXXXXXXXXXXXX';
 
   /// Stripe Price ID for 1-Year plan ($99.99 total, billed every 12 months)
   /// Recurring: Every 12 months
-  static const String stripeYearlyPriceId =
-      'price_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Price ID
+  static String get stripeYearlyPriceId =>
+      dotenv.env['STRIPE_YEARLY_PRICE_ID'] ?? 'price_XXXXXXXXXXXXXXXX';
 
   // ============================================================================
-  // FLUTTERWAVE PLAN IDs (Alternative Payment Provider)
+  // FLUTTERWAVE PLAN IDs (Loaded from environment)
   // ============================================================================
   // NOTE: These must be created in your Flutterwave Dashboard first
   // Go to: https://dashboard.flutterwave.com/payment-plans
 
   /// Flutterwave Plan ID for Monthly plan
-  static const String flutterwaveMonthlyPlanId =
-      'plan_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Plan ID
+  static String get flutterwaveMonthlyPlanId =>
+      dotenv.env['FLUTTERWAVE_MONTHLY_PLAN_ID'] ?? 'plan_XXXXXXXXXXXXXXXX';
 
   /// Flutterwave Plan ID for 3-Month plan
-  static const String flutterwaveThreeMonthPlanId =
-      'plan_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Plan ID
+  static String get flutterwaveThreeMonthPlanId =>
+      dotenv.env['FLUTTERWAVE_3MONTH_PLAN_ID'] ?? 'plan_XXXXXXXXXXXXXXXX';
 
   /// Flutterwave Plan ID for 6-Month plan
-  static const String flutterwaveSixMonthPlanId =
-      'plan_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Plan ID
+  static String get flutterwaveSixMonthPlanId =>
+      dotenv.env['FLUTTERWAVE_6MONTH_PLAN_ID'] ?? 'plan_XXXXXXXXXXXXXXXX';
 
   /// Flutterwave Plan ID for 1-Year plan
-  static const String flutterwaveYearlyPlanId =
-      'plan_XXXXXXXXXXXXXXXX'; // TODO: Replace with actual Plan ID
+  static String get flutterwaveYearlyPlanId =>
+      dotenv.env['FLUTTERWAVE_YEARLY_PLAN_ID'] ?? 'plan_XXXXXXXXXXXXXXXX';
 
   // ============================================================================
   // FEATURES BY TIER

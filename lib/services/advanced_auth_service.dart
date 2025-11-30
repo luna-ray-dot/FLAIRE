@@ -774,6 +774,8 @@ class AdvancedAuthService {
         ];
       case UserRole.admin:
         return ['*']; // All permissions
+      case UserRole.superAdmin:
+        return ['*']; // All permissions (super admin has full access)
     }
   }
 

@@ -23,6 +23,7 @@ import '../../config/payment_config.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../marketplace/my_earnings_screen.dart';
 import '../marketplace/publish_note_screen.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
@@ -275,10 +276,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             const Icon(Icons.error_outline,
                                 color: Colors.red, size: 64),
                             const SizedBox(height: 16),
-                            const Text(
-                              'Error loading dashboard',
-                              style:
-                                  TextStyle(color: Colors.white, fontSize: 18),
+                            Text(
+                              AppLocalizations.of(context)
+                                      ?.errorLoadingDashboard ??
+                                  'Error loading dashboard',
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 18),
                             ),
                             const SizedBox(height: 8),
                             Text(
@@ -290,7 +293,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             const SizedBox(height: 24),
                             ElevatedButton(
                               onPressed: _loadDashboardData,
-                              child: const Text('Retry'),
+                              child: Text(
+                                  AppLocalizations.of(context)?.tryAgain ??
+                                      'Retry'),
                             ),
                           ],
                         ),

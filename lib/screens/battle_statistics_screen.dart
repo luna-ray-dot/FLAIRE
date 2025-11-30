@@ -10,6 +10,7 @@ import '../widgets/stats/stat_card.dart';
 import '../widgets/stats/performance_chart.dart';
 import '../widgets/stats/battle_history_card.dart';
 import 'battle_replay_screen.dart';
+import '../l10n/app_localizations.dart';
 
 /// Battle statistics dashboard with 4 tabs
 class BattleStatisticsScreen extends StatefulWidget {
@@ -62,8 +63,10 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
     try {
       final user = FirebaseAuth.instance.currentUser;
       if (user == null) {
+        final l10n = AppLocalizations.of(context);
         setState(() {
-          _error = 'Please sign in to view statistics';
+          _error = l10n?.pleaseSignInToViewStatistics ??
+              'Please sign in to view statistics';
           _isLoading = false;
         });
         return;
@@ -89,8 +92,10 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
         _isLoading = false;
       });
     } catch (e) {
+      final l10n = AppLocalizations.of(context);
       setState(() {
-        _error = 'Failed to load statistics: $e';
+        _error =
+            '${l10n?.failedToLoadStatistics ?? 'Failed to load statistics'}: $e';
         _isLoading = false;
       });
     }
@@ -102,24 +107,33 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Battle Statistics'),
+        title: Text(l10n?.battleStatistics ?? 'Battle Statistics'),
         actions: [
           if (!_isLoading && _error == null)
             IconButton(
               icon: const Icon(Icons.share),
               onPressed: _shareStatistics,
-              tooltip: 'Share Statistics',
+              tooltip: l10n?.shareStatistics ?? 'Share Statistics',
             ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          tabs: const [
-            Tab(icon: Icon(Icons.dashboard), text: 'Overview'),
-            Tab(icon: Icon(Icons.trending_up), text: 'Trends'),
-            Tab(icon: Icon(Icons.history), text: 'History'),
-            Tab(icon: Icon(Icons.emoji_events), text: 'Achievements'),
+          tabs: [
+            Tab(
+                icon: const Icon(Icons.dashboard),
+                text: l10n?.overview ?? 'Overview'),
+            Tab(
+                icon: const Icon(Icons.trending_up),
+                text: l10n?.trends ?? 'Trends'),
+            Tab(
+                icon: const Icon(Icons.history),
+                text: l10n?.history ?? 'History'),
+            Tab(
+                icon: const Icon(Icons.emoji_events),
+                text: l10n?.achievements ?? 'Achievements'),
           ],
         ),
       ),
@@ -128,7 +142,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
         child: _isLoading
             ? const Center(child: CircularProgressIndicator())
             : _error != null
-                ? _buildError()
+                ? _buildError(l10n)
                 : RefreshIndicator(
                     onRefresh: _refreshData,
                     child: TabBarView(
@@ -147,8 +161,9 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
 
   /// Overview tab with summary statistics
   Widget _buildOverviewTab() {
+    final l10n = AppLocalizations.of(context);
     if (_stats == null) {
-      return const Center(child: Text('No data available'));
+      return Center(child: Text(l10n?.noDataAvailable ?? 'No data available'));
     }
 
     return ListView(
@@ -173,42 +188,42 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
           childAspectRatio: 1.3,
           children: [
             AnimatedStatCard(
-              title: 'Total Battles',
+              title: l10n?.totalBattles ?? 'Total Battles',
               value: _stats!.totalBattles.toString(),
               icon: Icons.sports_esports,
               color: Colors.blue,
               delay: const Duration(milliseconds: 100),
             ),
             AnimatedStatCard(
-              title: 'Win Rate',
+              title: l10n?.winRate ?? 'Win Rate',
               value: '${_stats!.winRate.toStringAsFixed(1)}%',
               icon: Icons.trending_up,
               color: Colors.green,
               delay: const Duration(milliseconds: 200),
             ),
             AnimatedStatCard(
-              title: 'Current Streak',
+              title: l10n?.currentStreak ?? 'Current Streak',
               value: _stats!.currentStreak.toString(),
               icon: Icons.local_fire_department,
               color: Colors.orange,
               delay: const Duration(milliseconds: 300),
             ),
             AnimatedStatCard(
-              title: 'Longest Streak',
+              title: l10n?.longestStreak ?? 'Longest Streak',
               value: _stats!.longestStreak.toString(),
               icon: Icons.military_tech,
               color: Colors.purple,
               delay: const Duration(milliseconds: 400),
             ),
             AnimatedStatCard(
-              title: 'Avg Accuracy',
+              title: l10n?.avgAccuracy ?? 'Avg Accuracy',
               value: '${_stats!.averageAccuracy.toStringAsFixed(1)}%',
               icon: Icons.percent,
               color: Colors.teal,
               delay: const Duration(milliseconds: 500),
             ),
             AnimatedStatCard(
-              title: 'Perfect Games',
+              title: l10n?.perfectGames ?? 'Perfect Games',
               value: _stats!.perfectGames.toString(),
               icon: Icons.stars,
               color: Colors.amber,
@@ -226,7 +241,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Battle Record',
+                  l10n?.battleRecord ?? 'Battle Record',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -238,21 +253,21 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
                     _buildRecordItem(
                       context,
                       '🏆',
-                      'Wins',
+                      l10n?.wins ?? 'Wins',
                       _stats!.wins.toString(),
                       Colors.green,
                     ),
                     _buildRecordItem(
                       context,
                       '😢',
-                      'Losses',
+                      l10n?.losses ?? 'Losses',
                       _stats!.losses.toString(),
                       Colors.red,
                     ),
                     _buildRecordItem(
                       context,
                       '🤝',
-                      'Draws',
+                      l10n?.draws ?? 'Draws',
                       _stats!.draws.toString(),
                       Colors.orange,
                     ),
@@ -267,7 +282,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
         // Subject performance
         if (_subjectStats.isNotEmpty) ...[
           Text(
-            'Performance by Subject',
+            l10n?.performanceBySubject ?? 'Performance by Subject',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -282,7 +297,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
                   ),
                   title: Text(subject.subject),
                   subtitle: Text(
-                    '${subject.totalBattles} battles • ${subject.wins}W-${subject.losses}L',
+                    '${subject.totalBattles} ${l10n?.battles ?? 'battles'} • ${subject.wins}W-${subject.losses}L',
                   ),
                   trailing: Column(
                     mainAxisAlignment: MainAxisAlignment.center,
@@ -311,6 +326,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
 
   /// Trends tab with charts
   Widget _buildTrendsTab() {
+    final l10n = AppLocalizations.of(context);
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -322,7 +338,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Win Rate Trend',
+                  l10n?.winRateTrend ?? 'Win Rate Trend',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -343,7 +359,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Accuracy Trend',
+                  l10n?.accuracyTrend ?? 'Accuracy Trend',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                       ),
@@ -365,7 +381,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Subject Comparison',
+                    l10n?.subjectComparison ?? 'Subject Comparison',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -391,7 +407,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Score Distribution',
+                    l10n?.scoreDistribution ?? 'Score Distribution',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
@@ -465,19 +481,21 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
 
   /// Achievements tab
   Widget _buildAchievementsTab() {
+    final l10n = AppLocalizations.of(context);
     if (_achievements.isEmpty) {
-      return const Center(
+      return Center(
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            Icon(Icons.emoji_events, size: 64, color: Colors.grey),
-            SizedBox(height: 16),
+            const Icon(Icons.emoji_events, size: 64, color: Colors.grey),
+            const SizedBox(height: 16),
             Text(
-              'No achievements yet',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              l10n?.noAchievementsYet ?? 'No achievements yet',
+              style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
             ),
-            SizedBox(height: 8),
-            Text('Play battles to unlock achievements!'),
+            const SizedBox(height: 8),
+            Text(l10n?.playBattlesToUnlockAchievements ??
+                'Play battles to unlock achievements!'),
           ],
         ),
       );
@@ -493,7 +511,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
         // Unlocked achievements
         if (unlocked.isNotEmpty) ...[
           Text(
-            'Unlocked (${unlocked.length}/${_achievements.length})',
+            '${l10n?.unlocked ?? 'Unlocked'} (${unlocked.length}/${_achievements.length})',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -510,7 +528,8 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
             ),
             itemCount: unlocked.length,
             itemBuilder: (context, index) {
-              return _buildAchievementCard(unlocked[index], unlocked: true);
+              return _buildAchievementCard(unlocked[index],
+                  unlocked: true, l10n: l10n);
             },
           ),
           const SizedBox(height: 24),
@@ -519,7 +538,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
         // Locked achievements
         if (locked.isNotEmpty) ...[
           Text(
-            'Locked',
+            l10n?.locked ?? 'Locked',
             style: Theme.of(context).textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -536,7 +555,8 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
             ),
             itemCount: locked.length,
             itemBuilder: (context, index) {
-              return _buildAchievementCard(locked[index], unlocked: false);
+              return _buildAchievementCard(locked[index],
+                  unlocked: false, l10n: l10n);
             },
           ),
         ],
@@ -546,7 +566,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
 
   /// Achievement card widget
   Widget _buildAchievementCard(BattleAchievement achievement,
-      {required bool unlocked}) {
+      {required bool unlocked, AppLocalizations? l10n}) {
     final rarityColor = _getRarityColor(achievement.rarity);
 
     return Card(
@@ -633,7 +653,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
                 ),
               ] else ...[
                 Text(
-                  '✓ Unlocked',
+                  '✓ ${l10n?.unlocked ?? 'Unlocked'}',
                   style: TextStyle(
                     color: rarityColor,
                     fontWeight: FontWeight.bold,
@@ -648,7 +668,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
   }
 
   /// Error widget
-  Widget _buildError() {
+  Widget _buildError(AppLocalizations? l10n) {
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -658,12 +678,12 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
             const Icon(Icons.error_outline, size: 64, color: Colors.red),
             const SizedBox(height: 16),
             Text(
-              'Error',
+              l10n?.error ?? 'Error',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
             Text(
-              _error ?? 'Unknown error',
+              _error ?? (l10n?.unknownError ?? 'Unknown error'),
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
@@ -671,7 +691,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
             ElevatedButton.icon(
               onPressed: _loadData,
               icon: const Icon(Icons.refresh),
-              label: const Text('Retry'),
+              label: Text(l10n?.retry ?? 'Retry'),
             ),
           ],
         ),
@@ -708,13 +728,14 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
 
   /// Share statistics with screenshot
   Future<void> _shareStatistics() async {
+    final l10n = AppLocalizations.of(context);
     try {
       // Show loading indicator
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+        SnackBar(
           content: Row(
             children: [
-              SizedBox(
+              const SizedBox(
                 width: 20,
                 height: 20,
                 child: CircularProgressIndicator(
@@ -722,11 +743,11 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
                   color: Colors.white,
                 ),
               ),
-              SizedBox(width: 16),
-              Text('Creating screenshot...'),
+              const SizedBox(width: 16),
+              Text(l10n?.creatingScreenshot ?? 'Creating screenshot...'),
             ],
           ),
-          duration: Duration(seconds: 2),
+          duration: const Duration(seconds: 2),
         ),
       );
 
@@ -736,7 +757,8 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
       );
 
       if (imageBytes == null) {
-        throw Exception('Failed to capture screenshot');
+        throw Exception(
+            l10n?.failedToCaptureScreenshot ?? 'Failed to capture screenshot');
       }
 
       // Save to temporary file
@@ -763,10 +785,11 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
 
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Statistics shared successfully!'),
+          SnackBar(
+            content: Text(l10n?.statisticsSharedSuccessfully ??
+                'Statistics shared successfully!'),
             backgroundColor: Colors.green,
-            duration: Duration(seconds: 2),
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -774,7 +797,7 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Failed to share: $e'),
+            content: Text('${l10n?.failedToShare ?? 'Failed to share'}: $e'),
             backgroundColor: Colors.red,
             duration: const Duration(seconds: 3),
           ),

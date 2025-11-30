@@ -9,6 +9,7 @@ import '../services/spaced_repetition_service.dart';
 import '../services/document_text_extraction_service.dart';
 import '../models/enhanced_battle.dart';
 import '../utils/notification_integration.dart';
+import 'app_sound_notification_service.dart';
 
 /// Battle status enum
 enum BattleStatus {
@@ -710,6 +711,9 @@ class BattleService implements Disposable {
 
       // Send battle result notifications to all participants
       _sendBattleResultNotifications(battle);
+
+      // 🔊 Play battle end sound
+      AppSoundNotificationService.instance.onBattleEnd();
     }
   }
 
@@ -749,15 +753,19 @@ class BattleService implements Disposable {
         final lpEarned = isWinner ? 50 : 10;
 
         if (isTie) {
-          // Send tie notification
+          // Send tie notification + sound
           await NotificationIntegration.battleTied(
             userId: participant.userId,
             opponentName: opponentName,
             battleId: battle.id,
             xpEarned: xpEarned,
           );
+          await AppSoundNotificationService.instance.onBattleTied(
+            userId: participant.userId,
+            opponentName: opponentName,
+          );
         } else if (isWinner) {
-          // Send win notification
+          // Send win notification + sound
           await NotificationIntegration.battleWon(
             winnerId: participant.userId,
             loserName: opponentName,
@@ -765,13 +773,22 @@ class BattleService implements Disposable {
             xpEarned: xpEarned,
             lpEarned: lpEarned,
           );
+          await AppSoundNotificationService.instance.onBattleWon(
+            userId: participant.userId,
+            opponentName: opponentName,
+            xpEarned: xpEarned,
+          );
         } else {
-          // Send loss notification
+          // Send loss notification + sound
           await NotificationIntegration.battleLost(
             loserId: participant.userId,
             winnerName: 'Player ${winner.userId.substring(0, 6)}',
             battleId: battle.id,
             xpEarned: xpEarned,
+          );
+          await AppSoundNotificationService.instance.onBattleLost(
+            userId: participant.userId,
+            opponentName: 'Player ${winner.userId.substring(0, 6)}',
           );
         }
 

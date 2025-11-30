@@ -21,6 +21,7 @@ import '../../navigation/app_router.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../widgets/gamification/gamification_dashboard.dart';
 import '../../services/flashcard_progression_service.dart';
+import '../../l10n/app_localizations.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -170,6 +171,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Widget _buildStatsSection(user) {
     final stats = user.statistics ?? {};
+    final l10n = AppLocalizations.of(context);
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -177,7 +179,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AppTheme.gradientText(
-              'Study Statistics',
+              l10n?.studyStatistics ?? 'Study Statistics',
               style: ResponsiveTypography.title1(context),
             ),
             const SizedBox(height: 16),
@@ -186,8 +188,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Expanded(
                   child: AnimatedCard(
                     child: _buildStatCard(
-                      'Study Streak',
-                      '${stats['currentStreak'] ?? 0} days',
+                      l10n?.studyStreak ?? 'Study Streak',
+                      '${stats['currentStreak'] ?? 0} ${l10n?.days ?? 'days'}',
                       Icons.local_fire_department,
                       AppTheme.warningColor,
                     ),
@@ -197,7 +199,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Expanded(
                   child: AnimatedCard(
                     child: _buildStatCard(
-                      'Total XP',
+                      l10n?.totalXP ?? 'Total XP',
                       '${stats['totalXP'] ?? 0}',
                       Icons.stars,
                       AppTheme.accentColor,
@@ -212,7 +214,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Expanded(
                   child: AnimatedCard(
                     child: _buildStatCard(
-                      'Cards Studied',
+                      l10n?.cardsStudied ?? 'Cards Studied',
                       '${stats['cardsStudied'] ?? 0}',
                       Icons.school,
                       AppTheme.primaryColor,
@@ -223,7 +225,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Expanded(
                   child: AnimatedCard(
                     child: _buildStatCard(
-                      'Exams Taken',
+                      l10n?.examsTaken ?? 'Exams Taken',
                       '${stats['examsTaken'] ?? 0}',
                       Icons.quiz,
                       AppTheme.secondaryColor,
@@ -270,6 +272,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildQuickActions() {
+    final l10n = AppLocalizations.of(context);
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -277,7 +280,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AppTheme.gradientText(
-              'Quick Actions',
+              l10n?.quickActions ?? 'Quick Actions',
               style: ResponsiveTypography.title1(context),
             ),
             const SizedBox(height: 16),
@@ -286,7 +289,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Expanded(
                   child: AnimatedCard(
                     child: _buildActionButton(
-                      'Study Stats',
+                      l10n?.studyStats ?? 'Study Stats',
                       Icons.analytics,
                       AppTheme.primaryColor,
                       () => Navigator.push(
@@ -302,7 +305,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 Expanded(
                   child: AnimatedCard(
                     child: _buildActionButton(
-                      'Achievements',
+                      l10n?.achievements ?? 'Achievements',
                       Icons.emoji_events,
                       AppTheme.warningColor,
                       () => Navigator.push(
@@ -350,6 +353,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildSettingsSection() {
+    final l10n = AppLocalizations.of(context);
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.all(16),
@@ -357,7 +361,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             AppTheme.gradientText(
-              'Settings',
+              l10n?.settings ?? 'Settings',
               style: ResponsiveTypography.title1(context),
             ),
             const SizedBox(height: 16),
@@ -366,7 +370,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               child: Column(
                 children: [
                   _buildSettingsTile(
-                    'Battle Statistics',
+                    l10n?.battleStatistics ?? 'Battle Statistics',
                     Icons.bar_chart,
                     () => Navigator.push(
                       context,
@@ -378,7 +382,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Divider(
                       height: 1, color: Colors.white.withValues(alpha: 0.2)),
                   _buildSettingsTile(
-                    'Privacy Settings',
+                    l10n?.privacySettings ?? 'Privacy Settings',
                     Icons.privacy_tip,
                     () => Navigator.push(
                       context,
@@ -390,7 +394,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Divider(
                       height: 1, color: Colors.white.withValues(alpha: 0.2)),
                   _buildSettingsTile(
-                    'Help & Support',
+                    l10n?.helpSupport ?? 'Help & Support',
                     Icons.help,
                     () => Navigator.push(
                       context,
@@ -402,7 +406,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   Divider(
                       height: 1, color: Colors.white.withValues(alpha: 0.2)),
                   _buildSettingsTile(
-                    'Sign Out',
+                    l10n?.signOut ?? 'Sign Out',
                     Icons.logout,
                     () => _showSignOutDialog(),
                     isDestructive: true,
@@ -439,6 +443,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Widget _buildErrorState() {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -450,7 +455,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 16),
           Text(
-            'Failed to load profile',
+            l10n?.failedToLoadProfile ?? 'Failed to load profile',
             style: glassTextStyle(
               Theme.of(context).textTheme.titleLarge!,
               color: Colors.white,
@@ -458,7 +463,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           const SizedBox(height: 8),
           Text(
-            'Please try again later',
+            l10n?.pleaseTryAgainLater ?? 'Please try again later',
             style: glassTextStyle(
               Theme.of(context).textTheme.bodyMedium!,
               color: Colors.white70,
@@ -472,7 +477,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 context.read<UserProvider>().loadUser(auth.user!.id);
               }
             },
-            child: const Text('Retry'),
+            child: Text(l10n?.retry ?? 'Retry'),
           ),
         ],
       ),
@@ -480,15 +485,17 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   void _showSignOutDialog() {
+    final l10n = AppLocalizations.of(context);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Sign Out'),
-        content: const Text('Are you sure you want to sign out?'),
+        title: Text(l10n?.signOut ?? 'Sign Out'),
+        content: Text(
+            l10n?.areYouSureSignOut ?? 'Are you sure you want to sign out?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           TextButton(
             onPressed: () {
@@ -499,7 +506,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             style: TextButton.styleFrom(
               foregroundColor: AppTheme.errorColor,
             ),
-            child: const Text('Sign Out'),
+            child: Text(l10n?.signOut ?? 'Sign Out'),
           ),
         ],
       ),
@@ -519,6 +526,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildAchievementsPreview(user) {
     final authProvider = context.read<AuthProvider>();
     final userId = authProvider.user?.id;
+    final l10n = AppLocalizations.of(context);
 
     if (userId == null) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -536,7 +544,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 AppTheme.gradientText(
-                  'Achievements',
+                  l10n?.achievements ?? 'Achievements',
                   style: ResponsiveTypography.title1(context),
                 ),
                 TextButton.icon(
@@ -554,7 +562,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     size: 18,
                   ),
                   label: Text(
-                    'View All',
+                    l10n?.viewAll ?? 'View All',
                     style: ResponsiveTypography.body2(context).copyWith(
                       color: Colors.white.withValues(alpha: 0.8),
                     ),

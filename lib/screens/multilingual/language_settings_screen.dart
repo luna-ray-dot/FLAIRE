@@ -5,6 +5,7 @@ import '../../services/multilingual_service.dart';
 import '../../models/multilingual.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../providers/language_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -54,13 +55,46 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
 
   Future<void> _changeLanguage(String languageCode) async {
     try {
+      // Convert language code to Locale
+      final newLocale = _getLocaleFromLanguageCode(languageCode);
+
+      // Update both MultilingualService and LanguageProvider
       await _multilingualService.changeLanguage(languageCode);
+
+      if (mounted) {
+        await context.read<LanguageProvider>().changeLanguage(newLocale);
+      }
+
       setState(() {
         _currentLanguage = languageCode;
       });
       _showSuccessSnackBar('Language changed successfully');
     } catch (e) {
       _showErrorSnackBar('Failed to change language');
+    }
+  }
+
+  /// Convert language code to full Locale
+  Locale _getLocaleFromLanguageCode(String languageCode) {
+    switch (languageCode) {
+      case 'en':
+        return const Locale('en', 'US');
+      case 'es':
+        return const Locale('es', 'ES');
+      case 'fr':
+        return const Locale('fr', 'FR');
+      case 'de':
+        return const Locale('de', 'DE');
+      case 'zh':
+        return const Locale('zh', 'CN');
+      case 'ja':
+        return const Locale('ja', 'JP');
+      case 'pt':
+        return const Locale('pt', 'BR');
+      case 'ar':
+        return const Locale('ar', 'SA');
+      default:
+        return const Locale('en', 'US');
     }
   }
 

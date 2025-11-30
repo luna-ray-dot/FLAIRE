@@ -28,6 +28,7 @@ import '../../providers/timetable_provider.dart';
 import '../../providers/learning_paths_provider.dart';
 import '../../providers/gamification_provider.dart';
 import '../../providers/model_selection_provider.dart';
+import '../../providers/super_admin_provider.dart'; // 🔐 Super Admin
 
 // Service imports
 import '../../services/database_service.dart';
@@ -83,6 +84,12 @@ class OptimizedProviders {
       // Authentication & User Management
       ChangeNotifierProvider(create: (_) => AuthProvider()),
       ChangeNotifierProvider(create: (_) => UserProvider()),
+
+      // 🔐 Super Admin (lazy - only needed for admin users)
+      ChangeNotifierProvider(
+        create: (_) => SuperAdminProvider(),
+        lazy: true,
+      ),
 
       // Theme & UI
       ChangeNotifierProvider(create: (_) => ThemeProvider()),

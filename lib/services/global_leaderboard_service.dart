@@ -42,6 +42,7 @@ class LeaderboardEntry {
   final Map<String, dynamic> metadata;
   final bool isCurrentUser;
   final bool isFriend;
+  final bool isVerifiedCreator;
 
   LeaderboardEntry({
     required this.userId,
@@ -53,6 +54,7 @@ class LeaderboardEntry {
     this.metadata = const {},
     this.isCurrentUser = false,
     this.isFriend = false,
+    this.isVerifiedCreator = false,
   });
 
   int get rankChange => previousRank - rank;
@@ -74,6 +76,7 @@ class LeaderboardEntry {
         'metadata': metadata,
         'isCurrentUser': isCurrentUser,
         'isFriend': isFriend,
+        'isVerifiedCreator': isVerifiedCreator,
       };
 
   factory LeaderboardEntry.fromJson(Map<String, dynamic> json) {
@@ -87,6 +90,7 @@ class LeaderboardEntry {
       metadata: json['metadata'] ?? {},
       isCurrentUser: json['isCurrentUser'] ?? false,
       isFriend: json['isFriend'] ?? false,
+      isVerifiedCreator: json['isVerifiedCreator'] ?? false,
     );
   }
 }
@@ -231,6 +235,7 @@ class GlobalLeaderboardService extends ChangeNotifier {
           },
           isCurrentUser: userId == _currentUserId,
           isFriend: _friendIds.contains(userId),
+          isVerifiedCreator: data['isVerifiedCreator'] ?? false,
         ));
 
         rank++;
@@ -431,6 +436,7 @@ class GlobalLeaderboardService extends ChangeNotifier {
         },
         isCurrentUser: true,
         isFriend: false,
+        isVerifiedCreator: userData['isVerifiedCreator'] ?? false,
       );
     } catch (e) {
       debugPrint('Error fetching current user entry: $e');

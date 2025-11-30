@@ -105,7 +105,10 @@ class UserSubscription {
     required this.updatedAt,
   });
 
-  bool get isActive => status.isActive && DateTime.now().isBefore(endDate);
+  // 🔧 DEVELOPMENT MODE: Always return true to bypass subscription checks
+  // TODO: Restore original logic before production release:
+  // bool get isActive => status.isActive && DateTime.now().isBefore(endDate);
+  bool get isActive => true;
   bool get isTrial => status == SubscriptionStatus.trial;
   bool get isExpired => DateTime.now().isAfter(endDate);
   int get daysRemaining => endDate.difference(DateTime.now()).inDays;

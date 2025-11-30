@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import '../../models/marketplace/marketplace_note.dart';
+import '../common/verified_badge.dart';
 
 /// Note Card Widget
 /// Displays a marketplace note in a glassmorphic card
@@ -201,11 +202,23 @@ class NoteCard extends StatelessWidget {
                           ),
                         ),
                         const SizedBox(width: 8),
-                        Text(
-                          note.creatorName,
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.6),
-                            fontSize: 12,
+                        Flexible(
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  note.creatorName,
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.6),
+                                    fontSize: 12,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              if (note.isCreatorVerified)
+                                const VerifiedBadge.small(),
+                            ],
                           ),
                         ),
                         const Spacer(),

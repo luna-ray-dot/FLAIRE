@@ -68,8 +68,10 @@ enum SubscriptionStatus {
     }
   }
 
-  bool get isActive =>
-      this == SubscriptionStatus.trial || this == SubscriptionStatus.active;
+  // 🔧 DEVELOPMENT MODE: Always return true to bypass subscription checks
+  // TODO: Restore original logic before production release:
+  // bool get isActive => this == SubscriptionStatus.trial || this == SubscriptionStatus.active;
+  bool get isActive => true;
 }
 
 /// Payment provider

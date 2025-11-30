@@ -274,4 +274,143 @@ class ConversationService {
       rethrow;
     }
   }
+
+  // ============================================================================
+  // CONVERSATION BRANCHING (ChatGPT Parity)
+  // ============================================================================
+
+  /// Create a new branch from a specific message in the conversation
+  /// This allows users to explore alternative conversation paths
+  Future<ConversationBranch> createBranch({
+    required String userId,
+    required String conversationId,
+    required String parentMessageId,
+    String? branchName,
+  }) async {
+    try {
+      final now = DateTime.now();
+      final branchId = '${conversationId}_branch_${now.millisecondsSinceEpoch}';
+      final name = branchName ?? 'Branch ${now.millisecondsSinceEpoch % 1000}';
+
+      final branch = ConversationBranch(
+        id: branchId,
+        name: name,
+        parentMessageId: parentMessageId,
+        createdAt: now,
+      );
+
+      // Update conversation with new branch
+      await _getUserConversationsRef(userId).doc(conversationId).update({
+        'branches': FieldValue.arrayUnion([branch.toMap()]),
+        'activeBranchId': branchId,
+        'updatedAt': Timestamp.fromDate(now),
+      });
+
+      Logger.info('Created branch $branchId from message $parentMessageId');
+      return branch;
+    } catch (e) {
+      Logger.error('Error creating branch: $e');
+      rethrow;
+    }
+  }
+
+  /// Switch to a different branch in the conversation
+  Future<void> switchBranch({
+    required String userId,
+    required String conversationId,
+    String? branchId, // null = main thread
+  }) async {
+    try {
+      await _getUserConversationsRef(userId).doc(conversationId).update({
+        'activeBranchId': branchId,
+        'updatedAt': Timestamp.fromDate(DateTime.now()),
+      });
+      Logger.info('Switched to branch: ${branchId ?? 'main'}');
+    } catch (e) {
+      Logger.error('Error switching branch: $e');
+      rethrow;
+    }
+  }
+
+  /// Rename a branch
+  Future<void> renameBranch({
+    required String userId,
+    required String conversationId,
+    required String branchId,
+    required String newName,
+  }) async {
+    try {
+      // Get current conversation
+      final conv = await getConversation(userId, conversationId);
+      if (conv == null) throw Exception('Conversation not found');
+
+      // Update branch name
+      final updatedBranches = conv.branches.map((b) {
+        if (b.id == branchId) {
+          return ConversationBranch(
+            id: b.id,
+            name: newName,
+            parentMessageId: b.parentMessageId,
+            createdAt: b.createdAt,
+            messageCount: b.messageCount,
+          );
+        }
+        return b;
+      }).toList();
+
+      await _getUserConversationsRef(userId).doc(conversationId).update({
+        'branches': updatedBranches.map((b) => b.toMap()).toList(),
+        'updatedAt': Timestamp.fromDate(DateTime.now()),
+      });
+
+      Logger.info('Renamed branch $branchId to $newName');
+    } catch (e) {
+      Logger.error('Error renaming branch: $e');
+      rethrow;
+    }
+  }
+
+  /// Delete a branch
+  Future<void> deleteBranch({
+    required String userId,
+    required String conversationId,
+    required String branchId,
+  }) async {
+    try {
+      // Get current conversation
+      final conv = await getConversation(userId, conversationId);
+      if (conv == null) throw Exception('Conversation not found');
+
+      // Remove branch
+      final updatedBranches =
+          conv.branches.where((b) => b.id != branchId).toList();
+
+      // If active branch is deleted, switch to main
+      final newActiveBranch =
+          conv.activeBranchId == branchId ? null : conv.activeBranchId;
+
+      await _getUserConversationsRef(userId).doc(conversationId).update({
+        'branches': updatedBranches.map((b) => b.toMap()).toList(),
+        'activeBranchId': newActiveBranch,
+        'updatedAt': Timestamp.fromDate(DateTime.now()),
+      });
+
+      Logger.info('Deleted branch $branchId');
+    } catch (e) {
+      Logger.error('Error deleting branch: $e');
+      rethrow;
+    }
+  }
+
+  /// Get all branches for a conversation
+  Future<List<ConversationBranch>> getBranches(
+      String userId, String conversationId) async {
+    try {
+      final conv = await getConversation(userId, conversationId);
+      return conv?.branches ?? [];
+    } catch (e) {
+      Logger.error('Error getting branches: $e');
+      return [];
+    }
+  }
 }

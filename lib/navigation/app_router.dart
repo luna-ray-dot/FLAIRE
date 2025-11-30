@@ -17,6 +17,9 @@ import '../screens/auth/phone_auth_screen.dart';
 import '../screens/auth/otp_verification_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/email_verification_screen.dart';
+import '../screens/auth/age_gate_screen.dart';
+import '../screens/auth/parental_consent_screen.dart';
+import '../screens/auth/pending_consent_screen.dart';
 import '../screens/documents/documents_screen.dart';
 import '../screens/documents/document_upload_screen.dart';
 import '../screens/adaptive_learning/course_detail_screen.dart';
@@ -148,8 +151,10 @@ import '../screens/tournament/tournament_home_screen.dart';
 import '../screens/tournament/create_tournament_screen.dart';
 import '../screens/settings/sound_settings_screen.dart';
 import '../screens/settings/visual_content_preferences_screen.dart';
+import '../screens/admin/super_admin_dashboard.dart'; // 🔐 Super Admin
 import '../models/journal_entry.dart';
 import '../models/marketplace/marketplace_item.dart';
+import '../models/admin/super_admin.dart'; // 🔐 Super Admin Config
 
 /// Main app router for navigation management
 ///
@@ -166,6 +171,9 @@ class AppRouter {
   static const String otpVerificationRoute = '/otp-verification';
   static const String forgotPasswordRoute = '/forgot-password';
   static const String emailVerificationRoute = '/email-verification';
+  static const String ageGateRoute = '/age-gate';
+  static const String parentalConsentRoute = '/parental-consent';
+  static const String pendingConsentRoute = '/pending-consent';
   static const String onboardingRoute = '/onboarding';
   static const String dashboardRoute = '/dashboard';
   static const String studyRoute = '/study';
@@ -191,11 +199,13 @@ class AppRouter {
   static const String enhancedBattleResultsRoute = '/battle/enhanced-results';
   static const String waitingRoomRoute = '/battle/waiting-room';
 
-  // Team Battle Routes
   static const String teamFormationRoute = '/teams/formation';
   static const String teamLobbyRoute = '/teams/lobby';
   static const String teamQueueRoute = '/teams/queue';
   static const String teamBattleRoute = '/teams/battle';
+
+  // 🔐 Super Admin Route
+  static const String superAdminRoute = '/admin';
 
   static const String profileRoute = '/profile';
   static const String editProfileRoute = '/profile/edit';
@@ -234,6 +244,9 @@ class AppRouter {
     otpVerificationRoute,
     forgotPasswordRoute,
     emailVerificationRoute,
+    ageGateRoute,
+    parentalConsentRoute,
+    pendingConsentRoute,
     onboardingRoute,
     splashRoute,
     privacyPolicyRoute,
@@ -392,6 +405,24 @@ class AppRouter {
   static const String visualContentPreferencesRoute =
       '/settings/visual-content';
 
+  /// 🔐 Check if an email is a super admin
+  static bool isSuperAdmin(String? email) {
+    if (email == null) return false;
+    return SuperAdminConfig.isAuthorized(email);
+  }
+
+  /// 🔐 Get the initial route based on user's role
+  static String getInitialRouteForUser(
+      String? email, bool onboardingCompleted) {
+    if (isSuperAdmin(email)) {
+      return superAdminRoute;
+    }
+    if (!onboardingCompleted) {
+      return onboardingRoute;
+    }
+    return dashboardRoute;
+  }
+
   /// Generate routes for the app
   ///
   /// Automatically applies authentication guards to protected routes.
@@ -464,9 +495,49 @@ class AppRouter {
           settings: settings,
         );
 
+      case ageGateRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => AgeGateScreen(
+            email: args['email'] as String,
+            password: args['password'] as String,
+            displayName: args['displayName'] as String,
+          ),
+          settings: settings,
+        );
+
+      case parentalConsentRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => ParentalConsentScreen(
+            email: args['email'] as String,
+            password: args['password'] as String,
+            displayName: args['displayName'] as String,
+            birthdate: args['birthdate'] as DateTime,
+          ),
+          settings: settings,
+        );
+
+      case pendingConsentRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => PendingConsentScreen(
+            userId: args?['userId'] as String?,
+            parentEmail: args?['parentEmail'] as String?,
+          ),
+          settings: settings,
+        );
+
       case onboardingRoute:
         return MaterialPageRoute(
           builder: (_) => const OptimizedOnboardingScreen(),
+          settings: settings,
+        );
+
+      // 🔐 Super Admin Dashboard Route
+      case superAdminRoute:
+        return MaterialPageRoute(
+          builder: (_) => const SuperAdminDashboard(),
           settings: settings,
         );
 

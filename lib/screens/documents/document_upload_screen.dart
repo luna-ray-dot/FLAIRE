@@ -13,6 +13,7 @@ import '../../widgets/documents/upload_progress_widget.dart';
 import '../../widgets/documents/upload_preview_widget.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../l10n/app_localizations.dart';
 import 'flashcard_preview_screen.dart';
 
 /// Document Upload Screen
@@ -69,11 +70,12 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: AppTheme.gradientText(
-          'Upload Document',
+          l10n?.uploadDocument ?? 'Upload Document',
           style: Theme.of(context).textTheme.titleLarge!,
         ),
         elevation: 0,
@@ -105,7 +107,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                     ),
                   ),
                   child: Text(
-                    'Upload documents to enhance your learning. Supported formats below.',
+                    l10n?.uploadDocumentsEnhanceLearning ??
+                        'Upload documents to enhance your learning. Supported formats below.',
                     style: glassTextStyle(
                       ResponsiveTypography.body1(context),
                       color: Colors.white,
@@ -169,6 +172,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   }
 
   Widget _buildSubjectSelector() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -183,8 +187,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                 size: 20,
               ),
               const SizedBox(width: AppTheme.spacingS),
-              const Text(
-                'Select Subject',
+              Text(
+                l10n?.selectSubject ?? 'Select Subject',
                 style: AppTheme.headline6,
               ),
             ],
@@ -194,7 +198,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
             Column(
               children: [
                 Text(
-                  'No subjects found. Create a subject first.',
+                  l10n?.noSubjectsFound ??
+                      'No subjects found. Create a subject first.',
                   style: AppTheme.bodyMedium.copyWith(
                     color: AppTheme.textSecondary,
                   ),
@@ -203,7 +208,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                 ElevatedButton.icon(
                   onPressed: _loadSubjects,
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Refresh'),
+                  label: Text(l10n?.refresh ?? 'Refresh'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryColor,
                     foregroundColor: Colors.white,
@@ -248,7 +253,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                   _selectedSubjectId = value;
                 });
               },
-              hint: const Text('Select a subject for this document'),
+              hint: Text(l10n?.selectSubjectForDocument ??
+                  'Select a subject for this document'),
             ),
         ],
       ),
@@ -256,6 +262,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   }
 
   Widget _buildUploadInstructions() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -278,15 +285,16 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                 ),
               ),
               const SizedBox(width: AppTheme.spacingM),
-              const Text(
-                'Upload Instructions',
+              Text(
+                l10n?.uploadInstructions ?? 'Upload Instructions',
                 style: AppTheme.headline5,
               ),
             ],
           ),
           const SizedBox(height: AppTheme.spacingM),
           Text(
-            'Upload your study materials to create personalized flashcards, practice exams, and study sessions.',
+            l10n?.uploadInstructionsDescription ??
+                'Upload your study materials to create personalized flashcards, practice exams, and study sessions.',
             style: AppTheme.bodyMedium.copyWith(
               color: AppTheme.textSecondary,
             ),
@@ -297,14 +305,15 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   }
 
   Widget _buildSupportedFormats() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Supported Formats',
+          Text(
+            l10n?.supportedFormats ?? 'Supported Formats',
             style: AppTheme.headline6,
           ),
           const SizedBox(height: AppTheme.spacingM),
@@ -312,12 +321,14 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
             children: [
               Expanded(
                 child: _buildFormatItem(
-                    'PDF', 'Portable Document Format', Icons.picture_as_pdf),
+                    l10n?.pdf ?? 'PDF',
+                    l10n?.portableDocumentFormat ?? 'Portable Document Format',
+                    Icons.picture_as_pdf),
               ),
               const SizedBox(width: AppTheme.spacingM),
               Expanded(
-                child: _buildFormatItem(
-                    'DOCX', 'Microsoft Word', Icons.description),
+                child: _buildFormatItem(l10n?.docx ?? 'DOCX',
+                    l10n?.microsoftWord ?? 'Microsoft Word', Icons.description),
               ),
             ],
           ),
@@ -325,12 +336,13 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
           Row(
             children: [
               Expanded(
-                child:
-                    _buildFormatItem('TXT', 'Plain Text', Icons.text_snippet),
+                child: _buildFormatItem(l10n?.txt ?? 'TXT',
+                    l10n?.plainText ?? 'Plain Text', Icons.text_snippet),
               ),
               const SizedBox(width: AppTheme.spacingM),
               Expanded(
-                child: _buildFormatItem('MD', 'Markdown', Icons.code),
+                child: _buildFormatItem(
+                    l10n?.md ?? 'MD', l10n?.markdown ?? 'Markdown', Icons.code),
               ),
             ],
           ),
@@ -374,32 +386,36 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   }
 
   Widget _buildUploadTips() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Row(
+          Row(
             children: [
-              Icon(
+              const Icon(
                 Icons.lightbulb_outline,
                 color: AppTheme.warningColor,
                 size: 20,
               ),
-              SizedBox(width: AppTheme.spacingS),
+              const SizedBox(width: AppTheme.spacingS),
               Text(
-                'Upload Tips',
+                l10n?.uploadTips ?? 'Upload Tips',
                 style: AppTheme.headline6,
               ),
             ],
           ),
           const SizedBox(height: AppTheme.spacingM),
-          _buildTipItem(
+          _buildTipItem(l10n?.uploadTip1 ??
               '• Use clear, high-quality documents for better text extraction'),
-          _buildTipItem('• Organize content with headings and bullet points'),
-          _buildTipItem('• Keep file size under 10MB for faster processing'),
-          _buildTipItem('• Ensure text is selectable (not scanned images)'),
+          _buildTipItem(l10n?.uploadTip2 ??
+              '• Organize content with headings and bullet points'),
+          _buildTipItem(l10n?.uploadTip3 ??
+              '• Keep file size under 10MB for faster processing'),
+          _buildTipItem(l10n?.uploadTip4 ??
+              '• Ensure text is selectable (not scanned images)'),
         ],
       ),
     );
@@ -435,12 +451,14 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
   Future<void> _startUpload() async {
     if (_selectedFile == null) return;
+    final l10n = AppLocalizations.of(context);
 
     // Validate subject selection
     if (_selectedSubjectId == null || _selectedSubjectId!.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please select a subject for this document'),
+        SnackBar(
+          content: Text(l10n?.pleaseSelectSubject ??
+              'Please select a subject for this document'),
           backgroundColor: AppTheme.errorColor,
         ),
       );
@@ -450,7 +468,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
     setState(() {
       _isUploading = true;
       _uploadProgress = 0.0;
-      _uploadStatus = 'Preparing upload...';
+      _uploadStatus = l10n?.preparingUpload ?? 'Preparing upload...';
     });
 
     try {
@@ -461,7 +479,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
       final userId = authProvider.user?.id;
 
       if (userId == null) {
-        throw Exception('User not logged in');
+        throw Exception(l10n?.userNotLoggedIn ?? 'User not logged in');
       }
 
       // Use the selected subject ID
@@ -470,7 +488,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
       // Upload progress simulation
       setState(() {
         _uploadProgress = 0.1;
-        _uploadStatus = 'Uploading file...';
+        _uploadStatus = l10n?.uploadingFile ?? 'Uploading file...';
       });
 
       // Upload file and create document record
@@ -480,12 +498,13 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
       );
 
       if (!result.isSuccess) {
-        throw Exception(result.errorMessage ?? 'Upload failed');
+        throw Exception(
+            result.errorMessage ?? l10n?.uploadFailed ?? 'Upload failed');
       }
 
       setState(() {
         _uploadProgress = 0.4;
-        _uploadStatus = 'Processing document...';
+        _uploadStatus = l10n?.processingDocument ?? 'Processing document...';
       });
 
       // Get document ID from result
@@ -495,7 +514,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
       setState(() {
         _uploadProgress = 0.6;
-        _uploadStatus = 'Extracting text and generating flashcards...';
+        _uploadStatus = l10n?.extractingTextGeneratingFlashcards ??
+            'Extracting text and generating flashcards...';
       });
 
       // Read file bytes
@@ -518,7 +538,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
 
       setState(() {
         _uploadProgress = 1.0;
-        _uploadStatus = 'Processing complete!';
+        _uploadStatus = l10n?.processingComplete ?? 'Processing complete!';
       });
 
       if (!mounted) return;
@@ -546,7 +566,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
-              'Document uploaded and $savedCount flashcard(s) saved successfully!',
+              l10n?.documentUploadedSuccessfully(savedCount) ??
+                  'Document uploaded and $savedCount flashcard(s) saved successfully!',
             ),
             backgroundColor: AppTheme.successColor,
           ),
@@ -560,13 +581,13 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
       if (!mounted) return;
 
       setState(() {
-        _uploadStatus = 'Upload failed: $e';
+        _uploadStatus = '${l10n?.uploadFailed ?? 'Upload failed'}: $e';
         _isUploading = false;
       });
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: $e'),
+          content: Text('${l10n?.error ?? 'Error'}: $e'),
           backgroundColor: AppTheme.errorColor,
         ),
       );

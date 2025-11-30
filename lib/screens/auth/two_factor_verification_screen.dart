@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/two_factor_auth_service.dart';
 import '../../utils/logger.dart';
 
@@ -60,7 +61,7 @@ class _TwoFactorVerificationScreenState
         final code = _backupCodeController.text.trim();
         if (code.isEmpty) {
           setState(() {
-            _errorMessage = 'Please enter a backup code';
+            _errorMessage = AppLocalizations.of(context)!.pleaseEnterBackupCode;
             _isLoading = false;
           });
           return;
@@ -75,7 +76,8 @@ class _TwoFactorVerificationScreenState
         final code = _codeControllers.map((c) => c.text).join();
         if (code.length != 6) {
           setState(() {
-            _errorMessage = 'Please enter a complete 6-digit code';
+            _errorMessage =
+                AppLocalizations.of(context)!.pleaseEnterComplete6DigitCode;
             _isLoading = false;
           });
           return;
@@ -109,7 +111,8 @@ class _TwoFactorVerificationScreenState
     } catch (e) {
       Logger.error('Error verifying 2FA code: $e');
       setState(() {
-        _errorMessage = 'An error occurred. Please try again.';
+        _errorMessage =
+            AppLocalizations.of(context)!.anErrorOccurredPleaseTryAgain;
         _isLoading = false;
       });
     }
@@ -133,7 +136,7 @@ class _TwoFactorVerificationScreenState
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Two-Factor Authentication'),
+        title: Text(AppLocalizations.of(context)!.twoFactorAuthentication),
         leading: widget.onCancel != null
             ? IconButton(
                 icon: const Icon(Icons.close),
@@ -158,8 +161,8 @@ class _TwoFactorVerificationScreenState
               // Title
               Text(
                 _useBackupCode
-                    ? 'Enter Backup Code'
-                    : 'Enter Verification Code',
+                    ? AppLocalizations.of(context)!.enterBackupCode
+                    : AppLocalizations.of(context)!.enterVerificationCode,
                 style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                       fontWeight: FontWeight.bold,
                     ),
@@ -170,8 +173,8 @@ class _TwoFactorVerificationScreenState
               // Description
               Text(
                 _useBackupCode
-                    ? 'Enter one of your backup codes to verify your identity.'
-                    : 'Enter the 6-digit code from your authenticator app.',
+                    ? AppLocalizations.of(context)!.backupCodeDescription
+                    : AppLocalizations.of(context)!.totpCodeDescription,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Colors.grey[600],
                     ),
@@ -288,9 +291,9 @@ class _TwoFactorVerificationScreenState
                         width: 20,
                         child: CircularProgressIndicator(strokeWidth: 2),
                       )
-                    : const Text(
-                        'Verify',
-                        style: TextStyle(fontSize: 16),
+                    : Text(
+                        AppLocalizations.of(context)!.verify,
+                        style: const TextStyle(fontSize: 16),
                       ),
               ),
 
@@ -308,8 +311,9 @@ class _TwoFactorVerificationScreenState
                       },
                 child: Text(
                   _useBackupCode
-                      ? 'Use authenticator app code instead'
-                      : 'Use backup code instead',
+                      ? AppLocalizations.of(context)!
+                          .useAuthenticatorAppCodeInstead
+                      : AppLocalizations.of(context)!.useBackupCodeInstead,
                 ),
               ),
 
@@ -330,7 +334,7 @@ class _TwoFactorVerificationScreenState
                         Icon(Icons.info_outline, color: Colors.blue[700]),
                         const SizedBox(width: 8),
                         Text(
-                          'Need help?',
+                          AppLocalizations.of(context)!.needHelp,
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
                             color: Colors.blue[700],
@@ -341,8 +345,8 @@ class _TwoFactorVerificationScreenState
                     const SizedBox(height: 8),
                     Text(
                       _useBackupCode
-                          ? 'Backup codes are 8-digit codes that were provided when you enabled 2FA. Each code can only be used once.'
-                          : 'Open your authenticator app (Google Authenticator, Authy, etc.) and enter the 6-digit code shown for FLAIRE.',
+                          ? AppLocalizations.of(context)!.backupCodeHelpText
+                          : AppLocalizations.of(context)!.totpCodeHelpText,
                       style: TextStyle(
                         fontSize: 13,
                         color: Colors.blue[900],

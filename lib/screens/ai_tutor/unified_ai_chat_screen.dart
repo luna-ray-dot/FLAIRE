@@ -1658,6 +1658,382 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
+  /// 🌿 Branch from a specific message in the conversation (ChatGPT parity)
+  /// Creates an alternate conversation path from the selected message
+  void _branchFromMessage(ChatMessage message) {
+    showDialog(
+      context: context,
+      builder: (dialogContext) {
+        final nameController = TextEditingController(
+          text:
+              'Branch from "${message.content.length > 30 ? '${message.content.substring(0, 30)}...' : message.content}"',
+        );
+        return AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.call_split, color: Colors.purple),
+              SizedBox(width: 8),
+              Text('Create Branch'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Create an alternate conversation path from this message. '
+                'You can explore different responses or approaches.',
+                style: TextStyle(color: Colors.grey, fontSize: 13),
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                controller: nameController,
+                decoration: const InputDecoration(
+                  labelText: 'Branch Name',
+                  hintText: 'Enter a name for this branch',
+                  border: OutlineInputBorder(),
+                  prefixIcon: Icon(Icons.label),
+                ),
+                maxLength: 50,
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton.icon(
+              onPressed: () async {
+                Navigator.pop(dialogContext);
+                await _createBranch(message, nameController.text.trim());
+              },
+              icon: const Icon(Icons.call_split, size: 18),
+              label: const Text('Create Branch'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.purple,
+                foregroundColor: Colors.white,
+              ),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  /// Actually create the branch in Firestore
+  Future<void> _createBranch(ChatMessage fromMessage, String branchName) async {
+    try {
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final userId = authProvider.user?.id;
+
+      if (userId == null || _currentConversationId.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please start a conversation first'),
+            backgroundColor: Colors.orange,
+          ),
+        );
+        return;
+      }
+
+      // Create the branch using conversation service
+      final branch = await _conversationService.createBranch(
+        userId: userId,
+        conversationId: _currentConversationId,
+        parentMessageId: fromMessage.id,
+        branchName: branchName.isEmpty ? null : branchName,
+      );
+
+      // Show success message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                      '🌿 Branch "${branch.name}" created! Start typing to explore a new path.'),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.purple,
+            duration: const Duration(seconds: 3),
+            action: SnackBarAction(
+              label: 'View',
+              textColor: Colors.white,
+              onPressed: _showBranchSwitcher,
+            ),
+          ),
+        );
+      }
+
+      // Auto-focus the input to start typing in the new branch
+      _messageController.clear();
+      _scrollToBottom();
+    } catch (e) {
+      Logger.error('Error creating branch: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error creating branch: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Show branch switcher dialog
+  void _showBranchSwitcher() {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null || _currentConversationId.isEmpty) return;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (sheetContext) => FutureBuilder<List<ConversationBranch>>(
+        future:
+            _conversationService.getBranches(userId, _currentConversationId),
+        builder: (context, snapshot) {
+          final branches = snapshot.data ?? [];
+
+          return Container(
+            decoration: BoxDecoration(
+              color: Colors.grey[900],
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(20)),
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Handle
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[700],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                // Title
+                const Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(Icons.call_split, color: Colors.purple),
+                      SizedBox(width: 8),
+                      Text(
+                        'Conversation Branches',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const Divider(color: Colors.grey),
+                // Main thread option
+                ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Colors.blue,
+                    child: Icon(Icons.chat, color: Colors.white, size: 20),
+                  ),
+                  title: const Text('Main Thread',
+                      style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Original conversation',
+                      style: TextStyle(color: Colors.grey)),
+                  trailing: const Icon(Icons.arrow_forward_ios,
+                      size: 16, color: Colors.grey),
+                  onTap: () async {
+                    Navigator.pop(sheetContext);
+                    await _conversationService.switchBranch(
+                      userId: userId,
+                      conversationId: _currentConversationId,
+                      branchId: null,
+                    );
+                    if (mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Switched to main thread')),
+                      );
+                    }
+                  },
+                ),
+                // Branch list
+                if (branches.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Text(
+                      'No branches yet. Tap the branch icon on any AI message to create one.',
+                      style: TextStyle(color: Colors.grey),
+                      textAlign: TextAlign.center,
+                    ),
+                  )
+                else
+                  ...branches.map((branch) => ListTile(
+                        leading: CircleAvatar(
+                          backgroundColor: Colors.purple.withValues(alpha: 0.3),
+                          child: const Icon(Icons.call_split,
+                              color: Colors.purple, size: 20),
+                        ),
+                        title: Text(branch.name,
+                            style: const TextStyle(color: Colors.white)),
+                        subtitle: Text(
+                          'Created ${_formatRelativeTime(branch.createdAt)}',
+                          style:
+                              const TextStyle(color: Colors.grey, fontSize: 12),
+                        ),
+                        trailing: PopupMenuButton<String>(
+                          icon: const Icon(Icons.more_vert, color: Colors.grey),
+                          onSelected: (action) async {
+                            switch (action) {
+                              case 'rename':
+                                _renameBranch(branch);
+                                break;
+                              case 'delete':
+                                _deleteBranch(branch);
+                                break;
+                            }
+                          },
+                          itemBuilder: (context) => [
+                            const PopupMenuItem(
+                                value: 'rename', child: Text('Rename')),
+                            const PopupMenuItem(
+                              value: 'delete',
+                              child: Text('Delete',
+                                  style: TextStyle(color: Colors.red)),
+                            ),
+                          ],
+                        ),
+                        onTap: () async {
+                          Navigator.pop(sheetContext);
+                          await _conversationService.switchBranch(
+                            userId: userId,
+                            conversationId: _currentConversationId,
+                            branchId: branch.id,
+                          );
+                          if (mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                  content: Text(
+                                      'Switched to branch: ${branch.name}')),
+                            );
+                          }
+                        },
+                      )),
+                const SizedBox(height: 16),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  void _renameBranch(ConversationBranch branch) {
+    final nameController = TextEditingController(text: branch.name);
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) return;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Rename Branch'),
+        content: TextField(
+          controller: nameController,
+          decoration: const InputDecoration(
+            labelText: 'Branch Name',
+            border: OutlineInputBorder(),
+          ),
+          maxLength: 50,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _conversationService.renameBranch(
+                userId: userId,
+                conversationId: _currentConversationId,
+                branchId: branch.id,
+                newName: nameController.text.trim(),
+              );
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Branch renamed')),
+                );
+              }
+            },
+            child: const Text('Rename'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _deleteBranch(ConversationBranch branch) {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    final userId = authProvider.user?.id;
+
+    if (userId == null) return;
+
+    showDialog(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete Branch?'),
+        content: Text(
+            'Are you sure you want to delete "${branch.name}"? This cannot be undone.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              Navigator.pop(dialogContext);
+              await _conversationService.deleteBranch(
+                userId: userId,
+                conversationId: _currentConversationId,
+                branchId: branch.id,
+              );
+              if (mounted) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Branch deleted')),
+                );
+              }
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _formatRelativeTime(DateTime dateTime) {
+    final now = DateTime.now();
+    final difference = now.difference(dateTime);
+
+    if (difference.inMinutes < 1) return 'just now';
+    if (difference.inMinutes < 60) return '${difference.inMinutes}m ago';
+    if (difference.inHours < 24) return '${difference.inHours}h ago';
+    if (difference.inDays < 7) return '${difference.inDays}d ago';
+    return '${(difference.inDays / 7).floor()}w ago';
+  }
+
   void _sendFeedback(String messageId, bool isPositive) {
     context.read<AITutorProvider>().sendFeedback(
           _currentConversationId,
@@ -2381,6 +2757,19 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                             Icons.refresh,
                             size: 14,
                             color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        // 🌿 Branch from here - ChatGPT parity
+                        InkWell(
+                          onTap: () => _branchFromMessage(message),
+                          child: Tooltip(
+                            message: 'Branch from here',
+                            child: Icon(
+                              Icons.call_split,
+                              size: 14,
+                              color: Colors.white.withValues(alpha: 0.6),
+                            ),
                           ),
                         ),
                         const SizedBox(width: 12),

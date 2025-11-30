@@ -20,6 +20,7 @@ import 'services/offline_mode_service.dart';
 import 'services/mobile_first_service.dart';
 import 'services/user_session_service.dart';
 import 'services/background/background_service_manager.dart';
+import 'services/user_notification_listener.dart';
 import 'utils/logger.dart';
 
 // Commented out unused imports - uncomment as needed
@@ -269,6 +270,8 @@ class _AppNavigatorState extends State<AppNavigator> {
           _userProvidersInitialized = false;
           // Clear user ID from background services on logout
           BackgroundServiceManager().clearUserId();
+          // 🔔 Stop notification listener on logout
+          UserNotificationListener.instance.stopListening();
           return const LoginScreen();
         }
 
@@ -326,6 +329,9 @@ class _AppNavigatorState extends State<AppNavigator> {
 
       // Set user ID in BackgroundServiceManager for personalized background tasks
       BackgroundServiceManager().setUserId(userId);
+
+      // 🔔 Start listening for admin notifications with sound
+      UserNotificationListener.instance.startListening(userId);
 
       Logger.info('User providers initialized for user: $userId');
     } catch (e) {

@@ -23,6 +23,7 @@ import '../../widgets/chat/typing_indicator_widget.dart';
 import '../../widgets/chat/chat_suggestions_widget.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
+import '../../l10n/app_localizations.dart';
 
 /// AI Tutor Chat Screen
 class ChatScreen extends StatefulWidget {
@@ -168,10 +169,11 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _copyMessage(dynamic message) {
+    final l10n = AppLocalizations.of(context);
     // Implement copy functionality
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Message copied to clipboard'),
+      SnackBar(
+        content: Text(l10n?.messageCopied ?? 'Message copied to clipboard'),
         backgroundColor: AppTheme.successColor,
       ),
     );
@@ -185,16 +187,17 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   void _clearChat() {
+    final l10n = AppLocalizations.of(context);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Clear Chat'),
-        content: const Text(
+        title: Text(l10n?.clearChat ?? 'Clear Chat'),
+        content: Text(l10n?.clearChatConfirm ??
             'Are you sure you want to clear all messages? This action cannot be undone.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
@@ -203,7 +206,7 @@ class _ChatScreenState extends State<ChatScreen> {
             },
             style:
                 ElevatedButton.styleFrom(backgroundColor: AppTheme.errorColor),
-            child: const Text('Clear'),
+            child: Text(l10n?.clear ?? 'Clear'),
           ),
         ],
       ),
@@ -239,13 +242,14 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildAttachmentOptions() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Attach File',
+            l10n?.attachFile ?? 'Attach File',
             style: ResponsiveTypography.headline2(context)
                 .copyWith(fontWeight: FontWeight.bold),
           ),
@@ -255,7 +259,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: _buildAttachmentOption(
                   icon: Icons.photo_library,
-                  label: 'Gallery',
+                  label: l10n?.gallery ?? 'Gallery',
                   onTap: _pickImageFromGallery,
                 ),
               ),
@@ -263,7 +267,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: _buildAttachmentOption(
                   icon: Icons.camera_alt,
-                  label: 'Camera',
+                  label: l10n?.camera ?? 'Camera',
                   onTap: _pickImageFromCamera,
                 ),
               ),
@@ -275,7 +279,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: _buildAttachmentOption(
                   icon: Icons.attach_file,
-                  label: 'Document',
+                  label: l10n?.document ?? 'Document',
                   onTap: _pickDocument,
                 ),
               ),
@@ -283,7 +287,7 @@ class _ChatScreenState extends State<ChatScreen> {
               Expanded(
                 child: _buildAttachmentOption(
                   icon: Icons.mic,
-                  label: 'Voice Note',
+                  label: l10n?.voiceNote ?? 'Voice Note',
                   onTap: _recordVoiceNote,
                 ),
               ),
@@ -330,33 +334,34 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Widget _buildExportOptions() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            'Export Chat',
+            l10n?.exportChat ?? 'Export Chat',
             style: ResponsiveTypography.headline2(context)
                 .copyWith(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: AppTheme.spacingL),
           ListTile(
             leading: const Icon(Icons.text_snippet),
-            title: const Text('Export as Text'),
-            subtitle: const Text('Save chat as plain text file'),
+            title: Text(l10n?.exportAsText ?? 'Export as Text'),
+            subtitle: Text(l10n?.saveAsText ?? 'Save chat as plain text file'),
             onTap: _exportAsText,
           ),
           ListTile(
             leading: const Icon(Icons.description),
-            title: const Text('Export as PDF'),
-            subtitle: const Text('Save chat as PDF document'),
+            title: Text(l10n?.exportAsPDF ?? 'Export as PDF'),
+            subtitle: Text(l10n?.saveAsPDF ?? 'Save chat as PDF document'),
             onTap: _exportAsPDF,
           ),
           ListTile(
             leading: const Icon(Icons.share),
-            title: const Text('Share Chat'),
-            subtitle: const Text('Share chat via other apps'),
+            title: Text(l10n?.shareChat ?? 'Share Chat'),
+            subtitle: Text(l10n?.shareViaOther ?? 'Share chat via other apps'),
             onTap: _shareChat,
           ),
         ],
@@ -411,11 +416,12 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _recordVoiceNote() async {
+    final l10n = AppLocalizations.of(context);
     try {
       // Check if recording permission is granted
       final status = await Permission.microphone.request();
       if (status != PermissionStatus.granted) {
-        _showErrorSnackBar(
+        _showErrorSnackBar(l10n?.microphonePermissionRequired ??
             'Microphone permission is required for voice recording');
         return;
       }
@@ -432,8 +438,9 @@ class _ChatScreenState extends State<ChatScreen> {
               await chatProvider.sendMessage('[Voice message]: $audioPath');
 
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Voice message sent!'),
+                SnackBar(
+                  content:
+                      Text(l10n?.voiceMessageSent ?? 'Voice message sent!'),
                   backgroundColor: AppTheme.successColor,
                 ),
               );
@@ -491,12 +498,13 @@ class _ChatScreenState extends State<ChatScreen> {
   }
 
   Future<void> _exportAsPDF() async {
+    final l10n = AppLocalizations.of(context);
     try {
       final chatProvider = context.read<ChatProvider>();
       final messages = chatProvider.messages;
 
       if (messages.isEmpty) {
-        _showErrorSnackBar('No messages to export');
+        _showErrorSnackBar(l10n?.noMessagesToExport ?? 'No messages to export');
         return;
       }
 
@@ -581,8 +589,9 @@ class _ChatScreenState extends State<ChatScreen> {
       );
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('PDF exported successfully!'),
+        SnackBar(
+          content:
+              Text(l10n?.pdfExportedSuccess ?? 'PDF exported successfully!'),
           backgroundColor: AppTheme.successColor,
         ),
       );

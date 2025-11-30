@@ -4,6 +4,7 @@ import '../../models/marketplace/lp_transaction.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/notification_integration.dart';
+import '../app_sound_notification_service.dart';
 import 'lp_economy_service.dart';
 import 'marketplace_service.dart';
 
@@ -121,6 +122,11 @@ class ShoppingCartService {
       }
 
       _haptics.success();
+
+      // 🔊 Play add to cart sound
+      await AppSoundNotificationService.instance
+          .onAddToCart(itemName: item.title);
+
       Logger.info('Item added to cart successfully');
     } catch (e) {
       Logger.error('Error adding to cart: $e');
@@ -143,6 +149,11 @@ class ShoppingCartService {
       });
 
       _haptics.lightImpact();
+
+      // 🔊 Play remove from cart sound
+      await AppSoundNotificationService.instance
+          .onRemoveFromCart(itemName: 'Item');
+
       Logger.info('Item removed from cart');
     } catch (e) {
       Logger.error('Error removing from cart: $e');
@@ -385,6 +396,13 @@ class ShoppingCartService {
         itemTitle: '${purchasedItems.length} items from cart',
         itemId: 'cart_checkout',
         lpSpent: summary.total,
+      );
+
+      // 🔊 Play checkout success sound
+      await AppSoundNotificationService.instance.onCheckoutComplete(
+        userId: userId,
+        itemCount: purchasedItems.length,
+        totalSpent: summary.total,
       );
 
       Logger.info(

@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/foundation.dart';
+import 'app_sound_notification_service.dart';
 
 /// Advanced XP system with streaks, combos, and achievements
 ///
@@ -375,6 +376,12 @@ class AdvancedXPService extends ChangeNotifier {
     awardXP(
       XPEventType.achievementUnlocked,
       description: 'Unlocked: ${achievement.title}',
+    );
+
+    // 🔊 Play achievement sound
+    AppSoundNotificationService.instance.onAchievementUnlocked(
+      achievementName: achievement.title,
+      userId: '', // No user ID available in this context
     );
   }
 

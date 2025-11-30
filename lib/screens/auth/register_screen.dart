@@ -2,6 +2,7 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -38,34 +39,28 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
   Future<void> _signUp() async {
     if (!_formKey.currentState!.validate()) return;
+    final l10n = AppLocalizations.of(context);
     if (!_agreeToTerms) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Please agree to the Terms and Privacy Policy'),
+        SnackBar(
+          content: Text(l10n?.agreeToTermsError ??
+              'Please agree to the Terms and Privacy Policy'),
         ),
       );
       return;
     }
 
-    setState(() => _isLoading = true);
-
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final error = await authProvider.signUp(
-      email: _emailController.text.trim(),
-      password: _passwordController.text,
-      displayName: _nameController.text.trim(),
+    // Navigate to Age Gate Screen for COPPA compliance
+    // Age verification must happen BEFORE account creation
+    if (!mounted) return;
+    Navigator.of(context).pushNamed(
+      '/age-gate',
+      arguments: {
+        'email': _emailController.text.trim(),
+        'password': _passwordController.text,
+        'displayName': _nameController.text.trim(),
+      },
     );
-
-    setState(() => _isLoading = false);
-
-    if (error != null && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(error),
-          backgroundColor: Theme.of(context).colorScheme.error,
-        ),
-      );
-    }
   }
 
   Future<void> _signUpWithGoogle() async {
@@ -87,14 +82,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
   }
 
   String? _validatePassword(String? value) {
+    final l10n = AppLocalizations.of(context);
     if (value == null || value.isEmpty) {
-      return 'Please enter a password';
+      return l10n?.pleaseEnterAPassword ?? 'Please enter a password';
     }
     if (value.length < 8) {
-      return 'Password must be at least 8 characters';
+      return l10n?.passwordMinLength8 ??
+          'Password must be at least 8 characters';
     }
     if (!RegExp(r'^(?=.*[A-Z])(?=.*[0-9])(?=.*[!@#\$&*~])').hasMatch(value)) {
-      return 'Password must contain uppercase, number, and special character';
+      return l10n?.passwordMustContain ??
+          'Password must contain uppercase, number, and special character';
     }
     return null;
   }
@@ -102,10 +100,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
+    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Create Account'),
+        title: Text(l10n?.createAccount ?? 'Create Account'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
@@ -165,7 +164,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                           const SizedBox(height: 24),
                           Text(
-                            'Join Flaire',
+                            l10n?.joinFlaire ?? 'Join Flaire',
                             style: glassTextStyle(
                               ResponsiveTypography.headline1(context),
                               color: Colors.white,
@@ -174,7 +173,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           ),
                           const SizedBox(height: 8),
                           Text(
-                            'Create your account to get started',
+                            l10n?.createAccountSubtitle ??
+                                'Create your account to get started',
                             style: glassTextStyle(
                               ResponsiveTypography.body1(context),
                               color: Colors.white.withValues(alpha: 0.9),
@@ -190,17 +190,20 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       TextFormField(
                         controller: _nameController,
                         textCapitalization: TextCapitalization.words,
-                        decoration: const InputDecoration(
-                          labelText: 'Full Name',
-                          hintText: 'Enter your full name',
-                          prefixIcon: Icon(Icons.person_outlined),
+                        decoration: InputDecoration(
+                          labelText: l10n?.fullName ?? 'Full Name',
+                          hintText:
+                              l10n?.enterFullName ?? 'Enter your full name',
+                          prefixIcon: const Icon(Icons.person_outlined),
                         ),
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please enter your full name';
+                            return l10n?.pleaseEnterName ??
+                                'Please enter your full name';
                           }
                           if (value.trim().length < 2) {
-                            return 'Name must be at least 2 characters';
+                            return l10n?.nameMinLength ??
+                                'Name must be at least 2 characters';
                           }
                           return null;
                         },
@@ -212,18 +215,21 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       TextFormField(
                         controller: _emailController,
                         keyboardType: TextInputType.emailAddress,
-                        decoration: const InputDecoration(
-                          labelText: 'Email',
-                          hintText: 'Enter your email address',
-                          prefixIcon: Icon(Icons.email_outlined),
+                        decoration: InputDecoration(
+                          labelText: l10n?.email ?? 'Email',
+                          hintText:
+                              l10n?.enterEmail ?? 'Enter your email address',
+                          prefixIcon: const Icon(Icons.email_outlined),
                         ),
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please enter your email';
+                            return l10n?.pleaseEnterEmail ??
+                                'Please enter your email';
                           }
                           if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
                               .hasMatch(value)) {
-                            return 'Please enter a valid email';
+                            return l10n?.pleaseEnterValidEmail ??
+                                'Please enter a valid email';
                           }
                           return null;
                         },
@@ -236,8 +242,9 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _passwordController,
                         obscureText: _obscurePassword,
                         decoration: InputDecoration(
-                          labelText: 'Password',
-                          hintText: 'Create a strong password',
+                          labelText: l10n?.password ?? 'Password',
+                          hintText: l10n?.createStrongPassword ??
+                              'Create a strong password',
                           prefixIcon: const Icon(Icons.lock_outlined),
                           suffixIcon: IconButton(
                             icon: Icon(
@@ -262,8 +269,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         controller: _confirmPasswordController,
                         obscureText: _obscureConfirmPassword,
                         decoration: InputDecoration(
-                          labelText: 'Confirm Password',
-                          hintText: 'Confirm your password',
+                          labelText:
+                              l10n?.confirmPassword ?? 'Confirm Password',
+                          hintText: l10n?.confirmYourPassword ??
+                              'Confirm your password',
                           prefixIcon: const Icon(Icons.lock_outlined),
                           suffixIcon: IconButton(
                             icon: Icon(
@@ -281,10 +290,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         ),
                         validator: (value) {
                           if (value == null || value.isEmpty) {
-                            return 'Please confirm your password';
+                            return l10n?.pleaseConfirmPassword ??
+                                'Please confirm your password';
                           }
                           if (value != _passwordController.text) {
-                            return 'Passwords do not match';
+                            return l10n?.passwordsDoNotMatch ??
+                                'Passwords do not match';
                           }
                           return null;
                         },
@@ -317,11 +328,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               },
                               child: Text.rich(
                                 TextSpan(
-                                  text: 'I agree to the ',
+                                  text: l10n?.iAgreeToThe ?? 'I agree to the ',
                                   style: ResponsiveTypography.body2(context),
                                   children: [
                                     TextSpan(
-                                      text: 'Terms of Service',
+                                      text: l10n?.termsAndConditions ??
+                                          'Terms of Service',
                                       style: ResponsiveTypography.body2(context)
                                           .copyWith(
                                         color: Theme.of(context)
@@ -330,9 +342,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                                         decoration: TextDecoration.underline,
                                       ),
                                     ),
-                                    const TextSpan(text: ' and '),
+                                    TextSpan(text: l10n?.andThe ?? ' and '),
                                     TextSpan(
-                                      text: 'Privacy Policy',
+                                      text: l10n?.privacyPolicy ??
+                                          'Privacy Policy',
                                       style: ResponsiveTypography.body2(context)
                                           .copyWith(
                                         color: Theme.of(context)
@@ -364,7 +377,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                               onPressed: _signUp,
                               padding: const EdgeInsets.symmetric(vertical: 16),
                               child: Text(
-                                'Create Account',
+                                l10n?.createAccount ?? 'Create Account',
                                 style: glassTextStyle(
                                   ResponsiveTypography.label1(context),
                                   color: Colors.white,
@@ -385,7 +398,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           Padding(
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             child: Text(
-                              'OR',
+                              l10n?.orText ?? 'OR',
                               style: glassTextStyle(
                                 ResponsiveTypography.caption1(context),
                                 color: Colors.white.withValues(alpha: 0.7),
@@ -409,7 +422,8 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           Icons.login,
                           size: 20,
                         ),
-                        label: const Text('Continue with Google'),
+                        label: Text(
+                            l10n?.continueWithGoogle ?? 'Continue with Google'),
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(vertical: 16),
                           shape: RoundedRectangleBorder(
@@ -432,7 +446,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                         children: [
                           Flexible(
                             child: Text(
-                              'Already have an account? ',
+                              '${l10n?.alreadyHaveAccount ?? 'Already have an account?'} ',
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white.withValues(alpha: 0.9),
@@ -443,7 +457,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                           GlassTextButton(
                             onPressed: () => Navigator.of(context).pop(),
                             child: Text(
-                              'Sign In',
+                              l10n?.signIn ?? 'Sign In',
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white,

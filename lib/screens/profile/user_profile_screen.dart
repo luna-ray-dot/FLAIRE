@@ -8,6 +8,7 @@ import '../../utils/logger.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../messages/direct_message_screen.dart';
 import 'package:share_plus/share_plus.dart';
+import '../../widgets/common/verified_badge.dart';
 
 /// User Profile Screen
 /// Shows detailed information about a user including:
@@ -640,14 +641,22 @@ class _UserProfileScreenState extends State<UserProfileScreen>
           ),
           const SizedBox(height: 16),
 
-          // Display Name
-          Text(
-            _user?.displayName ?? 'Unknown User',
-            style: ResponsiveTypography.title1(context).copyWith(
-              color: Colors.white,
-              fontWeight: FontWeight.bold,
-              fontSize: 28,
-            ),
+          // Display Name with Verified Badge
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _user?.displayName ?? 'Unknown User',
+                style: ResponsiveTypography.title1(context).copyWith(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 28,
+                ),
+              ),
+              if (_user?.isVerifiedCreator == true)
+                const VerifiedBadge.xlarge(),
+            ],
           ),
           const SizedBox(height: 4),
 

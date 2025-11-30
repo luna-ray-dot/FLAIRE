@@ -224,3 +224,13 @@ flutter:
     - assets/icons/
     - assets/animations/
     - assets/sounds/
+    - assets/sounds/default/
+    - assets/sounds/minimal/
+    - assets/sounds/playful/
+    - assets/sounds/ambient/
+    - assets/sounds/flashcard/
+    - assets/sounds/battle/
+    - assets/sounds/achievement/
+    - assets/sounds/study/
+    - assets/sounds/notification/
+    - assets/sounds/ui/

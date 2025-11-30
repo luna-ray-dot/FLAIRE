@@ -4,6 +4,7 @@ import 'dart:convert';
 import '../core/services/service_registry.dart';
 import 'integration_service.dart';
 import 'service_notifications.dart';
+import 'app_sound_notification_service.dart';
 
 /// Session status enum
 enum SessionStatus {
@@ -290,6 +291,14 @@ class StudyService implements Disposable {
     _activeSessions.remove(sessionId);
 
     await _saveToLocalCache(); // Save to offline storage
+
+    // 🔊 Play session complete sound
+    await AppSoundNotificationService.instance.onStudySessionComplete(
+      userId: session.userId,
+      cardsStudied: progress?.sessionsCompleted ?? 1,
+      correctAnswers: 0, // Study service doesn't track correct answers
+      xpEarned: actualStudyTime ~/ 60, // 1 XP per minute as estimate
+    );
 
     debugPrint(
         'StudyService: Session completed. Time studied: ${actualStudyTime}s');

@@ -13,6 +13,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
+import '../../l10n/app_localizations.dart';
 
 class VoiceNotesScreen extends StatefulWidget {
   const VoiceNotesScreen({super.key});
@@ -48,10 +49,11 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          'Voice Notes',
+          l10n?.voiceNotes ?? 'Voice Notes',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
             color: context.overlayTextColor,
@@ -91,6 +93,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   Widget _buildAllNotesTab() {
+    final l10n = AppLocalizations.of(context);
     return Consumer<VoiceNotesProvider>(
       builder: (context, voiceNotesProvider, child) {
         if (voiceNotesProvider.isLoading) {
@@ -99,8 +102,9 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
 
         if (voiceNotesProvider.voiceNotes.isEmpty) {
           return _buildEmptyState(
-            'No Voice Notes Yet',
-            'Record your first voice note to get started with audio learning',
+            l10n?.noVoiceNotesYet ?? 'No Voice Notes Yet',
+            l10n?.recordFirstVoiceNote ??
+                'Record your first voice note to get started with audio learning',
             Icons.mic_none,
             () => _createVoiceNote(),
           );
@@ -125,6 +129,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   Widget _buildBookmarkedTab() {
+    final l10n = AppLocalizations.of(context);
     return Consumer<VoiceNotesProvider>(
       builder: (context, voiceNotesProvider, child) {
         if (voiceNotesProvider.isLoading) {
@@ -137,8 +142,9 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
 
         if (bookmarkedNotes.isEmpty) {
           return _buildEmptyState(
-            'No Bookmarked Notes',
-            'Bookmark your favorite voice notes to access them quickly',
+            l10n?.noBookmarkedNotes ?? 'No Bookmarked Notes',
+            l10n?.bookmarkFavoriteNotes ??
+                'Bookmark your favorite voice notes to access them quickly',
             Icons.bookmark_border,
             null,
           );
@@ -163,6 +169,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   Widget _buildPublicTab() {
+    final l10n = AppLocalizations.of(context);
     return Consumer<VoiceNotesProvider>(
       builder: (context, voiceNotesProvider, child) {
         if (voiceNotesProvider.isLoading) {
@@ -175,8 +182,9 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
 
         if (publicNotes.isEmpty) {
           return _buildEmptyState(
-            'No Public Notes',
-            'Share your voice notes publicly to help other students learn',
+            l10n?.noPublicNotes ?? 'No Public Notes',
+            l10n?.shareVoiceNotesPublicly ??
+                'Share your voice notes publicly to help other students learn',
             Icons.public_off,
             null,
           );
@@ -287,49 +295,54 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                 PopupMenuButton<String>(
                   onSelected: (value) =>
                       _handleVoiceNoteAction(value, voiceNote),
-                  itemBuilder: (context) => [
-                    const PopupMenuItem(
-                      value: 'play',
-                      child: ListTile(
-                        leading: Icon(Icons.play_arrow),
-                        title: Text('Play'),
-                        contentPadding: EdgeInsets.zero,
+                  itemBuilder: (context) {
+                    final l10n = AppLocalizations.of(context);
+                    return [
+                      PopupMenuItem(
+                        value: 'play',
+                        child: ListTile(
+                          leading: const Icon(Icons.play_arrow),
+                          title: Text(l10n?.play ?? 'Play'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'bookmark',
-                      child: ListTile(
-                        leading: Icon(Icons.bookmark),
-                        title: Text('Bookmark'),
-                        contentPadding: EdgeInsets.zero,
+                      PopupMenuItem(
+                        value: 'bookmark',
+                        child: ListTile(
+                          leading: const Icon(Icons.bookmark),
+                          title: Text(l10n?.bookmark ?? 'Bookmark'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'share',
-                      child: ListTile(
-                        leading: Icon(Icons.share),
-                        title: Text('Share'),
-                        contentPadding: EdgeInsets.zero,
+                      PopupMenuItem(
+                        value: 'share',
+                        child: ListTile(
+                          leading: const Icon(Icons.share),
+                          title: Text(l10n?.share ?? 'Share'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'edit',
-                      child: ListTile(
-                        leading: Icon(Icons.edit),
-                        title: Text('Edit'),
-                        contentPadding: EdgeInsets.zero,
+                      PopupMenuItem(
+                        value: 'edit',
+                        child: ListTile(
+                          leading: const Icon(Icons.edit),
+                          title: Text(l10n?.edit ?? 'Edit'),
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                    ),
-                    PopupMenuItem(
-                      value: 'delete',
-                      child: ListTile(
-                        leading: Icon(Icons.delete, color: AppTheme.errorColor),
-                        title: Text('Delete',
-                            style: TextStyle(color: AppTheme.errorColor)),
-                        contentPadding: EdgeInsets.zero,
+                      PopupMenuItem(
+                        value: 'delete',
+                        child: ListTile(
+                          leading: const Icon(Icons.delete,
+                              color: AppTheme.errorColor),
+                          title: Text(l10n?.delete ?? 'Delete',
+                              style:
+                                  const TextStyle(color: AppTheme.errorColor)),
+                          contentPadding: EdgeInsets.zero,
+                        ),
                       ),
-                    ),
-                  ],
+                    ];
+                  },
                 ),
               ],
             ),
@@ -389,6 +402,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   Widget _buildUploadCard() {
+    final l10n = AppLocalizations.of(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -396,13 +410,14 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Upload Audio File',
+              l10n?.uploadAudioFile ?? 'Upload Audio File',
               style: ResponsiveTypography.headline2(context)
                   .copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Text(
-              'Upload audio files from your device to create voice notes',
+              l10n?.uploadAudioFileDescription ??
+                  'Upload audio files from your device to create voice notes',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context)
                         .colorScheme
@@ -417,7 +432,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                   child: OutlinedButton.icon(
                     onPressed: _uploadAudioFile,
                     icon: const Icon(Icons.upload_file),
-                    label: const Text('Choose File'),
+                    label: Text(l10n?.chooseFile ?? 'Choose File'),
                   ),
                 ),
                 const SizedBox(width: 16),
@@ -425,7 +440,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                   child: ElevatedButton.icon(
                     onPressed: _uploadFromLibrary,
                     icon: const Icon(Icons.library_music),
-                    label: const Text('From Library'),
+                    label: Text(l10n?.fromLibrary ?? 'From Library'),
                   ),
                 ),
               ],
@@ -437,6 +452,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   Widget _buildAudioLibraryCard() {
+    final l10n = AppLocalizations.of(context);
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(20),
@@ -444,13 +460,14 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Audio Library',
+              l10n?.audioLibrary ?? 'Audio Library',
               style: ResponsiveTypography.headline2(context)
                   .copyWith(fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 16),
             Text(
-              'Access pre-recorded lectures and study materials',
+              l10n?.accessPreRecordedLectures ??
+                  'Access pre-recorded lectures and study materials',
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     color: Theme.of(context)
                         .colorScheme
@@ -460,13 +477,19 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
             ),
             const SizedBox(height: 20),
             _buildLibraryItem(
-                'Mathematics Lectures', '50+ audio lectures', Icons.calculate),
+                l10n?.mathematicsLectures ?? 'Mathematics Lectures',
+                l10n?.audioLectures ?? '50+ audio lectures',
+                Icons.calculate),
             _buildLibraryItem(
-                'Physics Concepts', '30+ concept explanations', Icons.science),
-            _buildLibraryItem('Chemistry Reactions',
-                '25+ reaction explanations', Icons.biotech),
+                l10n?.physicsConcepts ?? 'Physics Concepts',
+                l10n?.conceptExplanations ?? '30+ concept explanations',
+                Icons.science),
             _buildLibraryItem(
-                'Biology Topics', '40+ topic discussions', Icons.eco),
+                l10n?.chemistryReactions ?? 'Chemistry Reactions',
+                l10n?.reactionExplanations ?? '25+ reaction explanations',
+                Icons.biotech),
+            _buildLibraryItem(l10n?.biologyTopics ?? 'Biology Topics',
+                l10n?.topicDiscussions ?? '40+ topic discussions', Icons.eco),
           ],
         ),
       ),
@@ -509,7 +532,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
           IconButton(
             icon: const Icon(Icons.download),
             onPressed: () => _downloadFromLibrary(title),
-            tooltip: 'Download',
+            tooltip: AppLocalizations.of(context)?.download ?? 'Download',
           ),
         ],
       ),
@@ -518,6 +541,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
 
   Widget _buildEmptyState(
       String title, String subtitle, IconData icon, VoidCallback? onAction) {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -543,7 +567,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
             ElevatedButton.icon(
               onPressed: onAction,
               icon: const Icon(Icons.mic),
-              label: const Text('Record Voice Note'),
+              label: Text(l10n?.recordVoiceNote ?? 'Record Voice Note'),
             ),
           ],
         ],
@@ -626,21 +650,23 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   void _toggleBookmark(VoiceNote voiceNote) async {
+    final l10n = AppLocalizations.of(context);
     try {
       await _voiceNotesProvider.toggleBookmark(voiceNote.id);
       await _loadVoiceNotes();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(voiceNote.isBookmarked
-              ? 'Removed from bookmarks'
-              : 'Added to bookmarks'),
+              ? (l10n?.removedFromBookmarks ?? 'Removed from bookmarks')
+              : (l10n?.addedToBookmarks ?? 'Added to bookmarks')),
           backgroundColor: AppTheme.successColor,
         ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error updating bookmark: $e'),
+          content: Text(
+              '${l10n?.errorUpdatingBookmark ?? 'Error updating bookmark'}: $e'),
           backgroundColor: AppTheme.errorColor,
         ),
       );
@@ -648,33 +674,39 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   void _shareVoiceNote(VoiceNote voiceNote) {
+    final l10n = AppLocalizations.of(context);
     // Implement sharing functionality
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Sharing ${voiceNote.title}'),
+        content: Text(l10n?.sharingTitle(voiceNote.title) ??
+            'Sharing ${voiceNote.title}'),
       ),
     );
   }
 
   void _editVoiceNote(VoiceNote voiceNote) {
+    final l10n = AppLocalizations.of(context);
     // Navigate to edit screen
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Editing ${voiceNote.title}'),
+        content: Text(l10n?.editingTitle(voiceNote.title) ??
+            'Editing ${voiceNote.title}'),
       ),
     );
   }
 
   void _deleteVoiceNote(VoiceNote voiceNote) {
+    final l10n = AppLocalizations.of(context);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Delete Voice Note'),
-        content: Text('Are you sure you want to delete "${voiceNote.title}"?'),
+        title: Text(l10n?.deleteVoiceNote ?? 'Delete Voice Note'),
+        content: Text(l10n?.deleteVoiceNoteConfirmation(voiceNote.title) ??
+            'Are you sure you want to delete "${voiceNote.title}"?'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
@@ -684,14 +716,16 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                 await _loadVoiceNotes();
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Voice note deleted successfully'),
+                    content: Text(l10n?.voiceNoteDeleted ??
+                        'Voice note deleted successfully'),
                     backgroundColor: AppTheme.successColor,
                   ),
                 );
               } catch (e) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
-                    content: Text('Error deleting voice note: $e'),
+                    content: Text(
+                        '${l10n?.errorDeletingVoiceNoteGeneric ?? 'Error deleting voice note'}: $e'),
                     backgroundColor: AppTheme.errorColor,
                   ),
                 );
@@ -699,7 +733,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
             },
             style:
                 ElevatedButton.styleFrom(backgroundColor: AppTheme.errorColor),
-            child: const Text('Delete'),
+            child: Text(l10n?.delete ?? 'Delete'),
           ),
         ],
       ),
@@ -707,6 +741,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   void _uploadAudioFile() async {
+    final l10n = AppLocalizations.of(context);
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.audio,
@@ -728,7 +763,8 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error picking audio file: $e'),
+          content: Text(
+              '${l10n?.errorPickingAudioFile ?? 'Error picking audio file'}: $e'),
           backgroundColor: AppTheme.errorColor,
         ),
       );
@@ -736,38 +772,39 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
   }
 
   void _uploadFromLibrary() {
+    final l10n = AppLocalizations.of(context);
     // Show library selection dialog
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Audio Library'),
-        content:
-            const Text('Select an audio category to browse available content:'),
+        title: Text(l10n?.audioLibrary ?? 'Audio Library'),
+        content: Text(l10n?.selectAudioCategoryDescription ??
+            'Select an audio category to browse available content:'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              _browseLibraryCategory('Mathematics');
+              _browseLibraryCategory(l10n?.mathematics ?? 'Mathematics');
             },
-            child: const Text('Mathematics'),
+            child: Text(l10n?.mathematics ?? 'Mathematics'),
           ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              _browseLibraryCategory('Physics');
+              _browseLibraryCategory(l10n?.physics ?? 'Physics');
             },
-            child: const Text('Physics'),
+            child: Text(l10n?.physics ?? 'Physics'),
           ),
           ElevatedButton(
             onPressed: () {
               Navigator.pop(context);
-              _browseLibraryCategory('Chemistry');
+              _browseLibraryCategory(l10n?.chemistry ?? 'Chemistry');
             },
-            child: const Text('Chemistry'),
+            child: Text(l10n?.chemistry ?? 'Chemistry'),
           ),
         ],
       ),
@@ -778,34 +815,42 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
     // Implement library download
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('Downloading $title...'),
+        content: Text(AppLocalizations.of(context)?.downloading(title) ??
+            'Downloading $title...'),
       ),
     );
   }
 
   void _browseLibraryCategory(String category) {
     // Show library content for the selected category
+    final l10n = AppLocalizations.of(context);
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: Text('$category Library'),
+        title: Text(l10n?.libraryTitle(category) ?? '$category Library'),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Available audio content:'),
+            Text(l10n?.availableAudioContent ?? 'Available audio content:'),
             const SizedBox(height: 16),
-            _buildLibraryItem('Basic Concepts', 'Introduction to $category',
+            _buildLibraryItem(
+                l10n?.basicConcepts ?? 'Basic Concepts',
+                l10n?.introductionTo(category) ?? 'Introduction to $category',
                 Icons.play_circle),
-            _buildLibraryItem('Advanced Topics', 'Complex $category concepts',
+            _buildLibraryItem(
+                l10n?.advancedTopics ?? 'Advanced Topics',
+                l10n?.complexConcepts(category) ?? 'Complex $category concepts',
                 Icons.play_circle),
-            _buildLibraryItem('Problem Solving', '$category problem examples',
+            _buildLibraryItem(
+                l10n?.problemSolving ?? 'Problem Solving',
+                l10n?.problemExamples(category) ?? '$category problem examples',
                 Icons.play_circle),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+            child: Text(l10n?.close ?? 'Close'),
           ),
         ],
       ),

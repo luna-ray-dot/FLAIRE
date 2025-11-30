@@ -10,6 +10,7 @@ import '../../widgets/documents/course_card.dart';
 import '../../widgets/documents/upload_fab.dart';
 import '../../widgets/documents/recent_uploads_list.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Documents Screen for managing uploaded documents and courses
 class DocumentsScreen extends StatefulWidget {
@@ -46,7 +47,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 backgroundColor: Colors.transparent,
                 flexibleSpace: FlexibleSpaceBar(
                   title: AppTheme.gradientText(
-                    'Documents',
+                    AppLocalizations.of(context)?.documents ?? 'Documents',
                     style: const TextStyle(
                       fontWeight: FontWeight.bold,
                       fontSize: 20,
@@ -112,6 +113,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _buildQuickUploadSection() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -134,15 +136,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                 ),
               ),
               const SizedBox(width: AppTheme.spacingM),
-              const Text(
-                'Quick Upload',
+              Text(
+                l10n?.quickUpload ?? 'Quick Upload',
                 style: AppTheme.headline5,
               ),
             ],
           ),
           const SizedBox(height: AppTheme.spacingM),
           Text(
-            'Upload documents to create personalized study materials and courses.',
+            l10n?.quickUploadDescription ??
+                'Upload documents to create personalized study materials and courses.',
             style: AppTheme.bodyMedium.copyWith(
               color: AppTheme.textSecondary,
             ),
@@ -156,7 +159,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
                   },
                   icon: const Icon(Icons.upload),
-                  label: const Text('Upload Document'),
+                  label: Text(l10n?.uploadDocument ?? 'Upload Document'),
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppTheme.primaryColor,
                     foregroundColor: Colors.white,
@@ -175,7 +178,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
                     _showUploadOptions();
                   },
                   icon: const Icon(Icons.more_horiz),
-                  label: const Text('More Options'),
+                  label: Text(l10n?.moreOptions ?? 'More Options'),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AppTheme.primaryColor,
                     side: const BorderSide(color: AppTheme.primaryColor),
@@ -195,6 +198,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _buildRecentUploads() {
+    final l10n = AppLocalizations.of(context);
     return Consumer<DocumentProvider>(
       builder: (context, documentProvider, child) {
         if (documentProvider.recentUploads.isEmpty) {
@@ -207,15 +211,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'Recent Uploads',
+                Text(
+                  l10n?.recentUploads ?? 'Recent Uploads',
                   style: AppTheme.headline5,
                 ),
                 TextButton(
                   onPressed: () {
                     // Navigate to upload history
                   },
-                  child: const Text('View All'),
+                  child: Text(l10n?.viewAll ?? 'View All'),
                 ),
               ],
             ),
@@ -230,6 +234,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _buildCoursesSection() {
+    final l10n = AppLocalizations.of(context);
     return Consumer<DocumentProvider>(
       builder: (context, documentProvider, child) {
         if (documentProvider.courses.isEmpty) {
@@ -242,15 +247,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
-                const Text(
-                  'My Courses',
+                Text(
+                  l10n?.myCourses ?? 'My Courses',
                   style: AppTheme.headline5,
                 ),
                 TextButton(
                   onPressed: () {
                     // Navigate to all courses
                   },
-                  child: const Text('View All'),
+                  child: Text(l10n?.viewAll ?? 'View All'),
                 ),
               ],
             ),
@@ -286,6 +291,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   Widget _buildNoCoursesCard() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -298,14 +304,15 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
           ),
           const SizedBox(height: AppTheme.spacingM),
           Text(
-            'No Documents Yet',
+            l10n?.noDocumentsYet ?? 'No Documents Yet',
             style: AppTheme.headline6.copyWith(
               color: AppTheme.textSecondary,
             ),
           ),
           const SizedBox(height: AppTheme.spacingS),
           Text(
-            'Upload your first document to start creating personalized study materials',
+            l10n?.uploadFirstDocument ??
+                'Upload your first document to start creating personalized study materials',
             style: AppTheme.bodyMedium.copyWith(
               color: AppTheme.textTertiary,
             ),
@@ -317,7 +324,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
               AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
             },
             icon: const Icon(Icons.upload),
-            label: const Text('Upload Document'),
+            label: Text(l10n?.uploadDocument ?? 'Upload Document'),
           ),
         ],
       ),
@@ -325,6 +332,7 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
   }
 
   void _showUploadOptions() {
+    final l10n = AppLocalizations.of(context);
     showModalBottomSheet(
       context: context,
       builder: (context) => Container(
@@ -332,15 +340,16 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text(
-              'Upload Options',
+            Text(
+              l10n?.uploadOptions ?? 'Upload Options',
               style: AppTheme.headline6,
             ),
             const SizedBox(height: AppTheme.spacingL),
             ListTile(
               leading: const Icon(Icons.camera_alt),
-              title: const Text('Take Photo'),
-              subtitle: const Text('Capture document with camera'),
+              title: Text(l10n?.takePhoto ?? 'Take Photo'),
+              subtitle: Text(l10n?.captureDocumentWithCamera ??
+                  'Capture document with camera'),
               onTap: () {
                 Navigator.pop(context);
                 // Implement camera capture
@@ -348,8 +357,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.folder),
-              title: const Text('Choose from Gallery'),
-              subtitle: const Text('Select from device storage'),
+              title: Text(l10n?.chooseFromGallery ?? 'Choose from Gallery'),
+              subtitle: Text(l10n?.selectFromDeviceStorage ??
+                  'Select from device storage'),
               onTap: () {
                 Navigator.pop(context);
                 // Implement gallery selection
@@ -357,8 +367,9 @@ class _DocumentsScreenState extends State<DocumentsScreen> {
             ),
             ListTile(
               leading: const Icon(Icons.cloud_upload),
-              title: const Text('Upload from Cloud'),
-              subtitle: const Text('Import from Google Drive, Dropbox'),
+              title: Text(l10n?.uploadFromCloud ?? 'Upload from Cloud'),
+              subtitle: Text(l10n?.importFromCloudServices ??
+                  'Import from Google Drive, Dropbox'),
               onTap: () {
                 Navigator.pop(context);
                 // Implement cloud upload

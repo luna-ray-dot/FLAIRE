@@ -4,6 +4,7 @@ import '../models/subscription_enums.dart';
 import '../models/subscription_models.dart';
 import '../services/subscription_service.dart';
 import '../config/payment_config.dart';
+import '../l10n/app_localizations.dart';
 
 /// Beautiful pricing page with all subscription plans
 class PricingPage extends StatefulWidget {
@@ -126,6 +127,7 @@ class _PricingPageState extends State<PricingPage>
   /// **TESTING MODE BANNER**
   /// Shown when ENABLE_PAYMENTS=false in .env
   Widget _buildTestingModeBanner() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -163,8 +165,8 @@ class _PricingPageState extends State<PricingPage>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'TESTING MODE',
+                Text(
+                  l10n?.testingMode ?? 'TESTING MODE',
                   style: TextStyle(
                     color: Colors.white,
                     fontSize: 16,
@@ -174,7 +176,8 @@ class _PricingPageState extends State<PricingPage>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'No payments required • Free premium access for testing',
+                  l10n?.noPaymentsRequired ??
+                      'No payments required • Free premium access for testing',
                   style: TextStyle(
                     color: Colors.white.withValues(alpha: 0.9),
                     fontSize: 13,
@@ -204,6 +207,7 @@ class _PricingPageState extends State<PricingPage>
   }
 
   Widget _buildHeader(ThemeData theme) {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -219,7 +223,7 @@ class _PricingPageState extends State<PricingPage>
             borderRadius: BorderRadius.circular(20),
           ),
           child: Text(
-            '✨ PREMIUM',
+            '✨ ${l10n?.premium ?? 'PREMIUM'}',
             style: theme.textTheme.labelSmall?.copyWith(
               fontWeight: FontWeight.bold,
               color: theme.colorScheme.primary,
@@ -229,7 +233,8 @@ class _PricingPageState extends State<PricingPage>
         ),
         const SizedBox(height: 16),
         Text(
-          'Unlock Your Full\nLearning Potential',
+          l10n?.unlockYourFullLearningPotential ??
+              'Unlock Your Full\nLearning Potential',
           style: theme.textTheme.headlineLarge?.copyWith(
             fontWeight: FontWeight.bold,
             height: 1.2,
@@ -237,7 +242,8 @@ class _PricingPageState extends State<PricingPage>
         ),
         const SizedBox(height: 12),
         Text(
-          'Choose the perfect plan for your educational journey',
+          l10n?.choosePerfectPlan ??
+              'Choose the perfect plan for your educational journey',
           style: theme.textTheme.bodyLarge?.copyWith(
             color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
           ),
@@ -247,6 +253,7 @@ class _PricingPageState extends State<PricingPage>
   }
 
   Widget _buildTrialBanner(ThemeData theme) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -285,7 +292,7 @@ class _PricingPageState extends State<PricingPage>
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  '7-Day Free Trial',
+                  l10n?.sevenDayFreeTrial ?? '7-Day Free Trial',
                   style: theme.textTheme.titleMedium?.copyWith(
                     color: Colors.white,
                     fontWeight: FontWeight.bold,
@@ -293,7 +300,8 @@ class _PricingPageState extends State<PricingPage>
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  'Experience all premium features risk-free!',
+                  l10n?.experienceAllPremiumFeatures ??
+                      'Experience all premium features risk-free!',
                   style: theme.textTheme.bodySmall?.copyWith(
                     color: Colors.white.withValues(alpha: 0.9),
                   ),
@@ -401,6 +409,7 @@ class _PricingPageState extends State<PricingPage>
     SubscriptionPlanConfig plan,
     ThemeData theme,
   ) {
+    final l10n = AppLocalizations.of(context);
     final isPopular = plan.isPopular;
     final isCurrent = _currentSubscription?.duration == plan.duration &&
         _currentSubscription?.isActive == true;
@@ -458,7 +467,7 @@ class _PricingPageState extends State<PricingPage>
                     ),
                   ),
                   child: Text(
-                    '⭐ MOST POPULAR',
+                    '⭐ ${l10n?.mostPopular ?? 'MOST POPULAR'}',
                     textAlign: TextAlign.center,
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: Colors.white,
@@ -482,7 +491,7 @@ class _PricingPageState extends State<PricingPage>
                     borderRadius: BorderRadius.circular(20),
                   ),
                   child: Text(
-                    'CURRENT',
+                    l10n?.current ?? 'CURRENT',
                     style: theme.textTheme.labelSmall?.copyWith(
                       color: Colors.white,
                       fontWeight: FontWeight.bold,
@@ -565,7 +574,7 @@ class _PricingPageState extends State<PricingPage>
                       Padding(
                         padding: const EdgeInsets.only(bottom: 8),
                         child: Text(
-                          '/ ${plan.duration.months} ${plan.duration.months == 1 ? 'month' : 'months'}',
+                          '/ ${plan.duration.months} ${plan.duration.months == 1 ? (l10n?.month ?? 'month') : (l10n?.months ?? 'months')}',
                           style: theme.textTheme.bodyMedium?.copyWith(
                             color: theme.colorScheme.onSurface
                                 .withValues(alpha: 0.6),
@@ -578,7 +587,7 @@ class _PricingPageState extends State<PricingPage>
                   if (plan.discountPercentage > 0) ...[
                     const SizedBox(height: 4),
                     Text(
-                      '\$${(plan.monthlyPrice * plan.duration.months).toStringAsFixed(2)} without discount',
+                      '\$${(plan.monthlyPrice * plan.duration.months).toStringAsFixed(2)} ${l10n?.withoutDiscount ?? 'without discount'}',
                       style: theme.textTheme.bodySmall?.copyWith(
                         decoration: TextDecoration.lineThrough,
                         color:
@@ -646,10 +655,11 @@ class _PricingPageState extends State<PricingPage>
                             )
                           : Text(
                               isCurrent
-                                  ? 'Current Plan'
+                                  ? (l10n?.currentPlan ?? 'Current Plan')
                                   : _currentSubscription == null
-                                      ? 'Start Free Trial'
-                                      : 'Subscribe Now',
+                                      ? (l10n?.startFreeTrial ??
+                                          'Start Free Trial')
+                                      : (l10n?.subscribeNow ?? 'Subscribe Now'),
                               style: const TextStyle(
                                 fontSize: 16,
                                 fontWeight: FontWeight.bold,
@@ -668,6 +678,7 @@ class _PricingPageState extends State<PricingPage>
   }
 
   Widget _buildFeaturesComparison(ThemeData theme) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -678,7 +689,7 @@ class _PricingPageState extends State<PricingPage>
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'All Plans Include',
+            l10n?.allPlansInclude ?? 'All Plans Include',
             style: theme.textTheme.titleLarge?.copyWith(
               fontWeight: FontWeight.bold,
             ),
@@ -687,27 +698,27 @@ class _PricingPageState extends State<PricingPage>
           _buildFeatureItem(
             theme,
             Icons.psychology,
-            'AI-Powered Study Assistant',
+            l10n?.aiPoweredStudyAssistant ?? 'AI-Powered Study Assistant',
           ),
           _buildFeatureItem(
             theme,
             Icons.analytics,
-            'Advanced Learning Analytics',
+            l10n?.advancedLearningAnalytics ?? 'Advanced Learning Analytics',
           ),
           _buildFeatureItem(
             theme,
             Icons.support_agent,
-            '24/7 Priority Support',
+            l10n?.prioritySupport ?? '24/7 Priority Support',
           ),
           _buildFeatureItem(
             theme,
             Icons.cloud_sync,
-            'Cross-Device Sync',
+            l10n?.crossDeviceSync ?? 'Cross-Device Sync',
           ),
           _buildFeatureItem(
             theme,
             Icons.security,
-            'Secure & Private',
+            l10n?.secureAndPrivate ?? 'Secure & Private',
           ),
         ],
       ),
@@ -733,6 +744,7 @@ class _PricingPageState extends State<PricingPage>
   }
 
   Widget _buildAdditionalInfo(ThemeData theme) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -754,7 +766,7 @@ class _PricingPageState extends State<PricingPage>
               ),
               const SizedBox(width: 8),
               Text(
-                'Good to Know',
+                l10n?.goodToKnow ?? 'Good to Know',
                 style: theme.textTheme.titleMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -763,11 +775,11 @@ class _PricingPageState extends State<PricingPage>
           ),
           const SizedBox(height: 12),
           Text(
-            '• Cancel anytime, no questions asked\n'
-            '• Secure payments via ${_selectedProvider.displayName}\n'
-            '• 7-day money-back guarantee\n'
-            '• Instant access to all features\n'
-            '• No hidden fees or charges',
+            '• ${l10n?.cancelAnytime ?? 'Cancel anytime, no questions asked'}\n'
+            '• ${l10n?.securePaymentsVia ?? 'Secure payments via'} ${_selectedProvider.displayName}\n'
+            '• ${l10n?.moneyBackGuarantee ?? '7-day money-back guarantee'}\n'
+            '• ${l10n?.instantAccess ?? 'Instant access to all features'}\n'
+            '• ${l10n?.noHiddenFees ?? 'No hidden fees or charges'}',
             style: theme.textTheme.bodyMedium?.copyWith(
               color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
               height: 1.6,
@@ -979,25 +991,23 @@ class _PricingPageState extends State<PricingPage>
   Future<void> _handleFlutterwaveSubscription(
       SubscriptionPlanConfig plan) async {
     try {
-      // TODO: BACKEND COMMENTED OUT FOR DEVELOPMENT - Re-enable before production
-      // final flutterwaveService = FlutterwavePaymentService();
-      // await flutterwaveService.initialize();
-
       // Show loading dialog
       if (mounted) {
         showDialog(
           context: context,
           barrierDismissible: false,
-          builder: (context) => const Center(
+          builder: (context) => Center(
             child: Card(
               child: Padding(
-                padding: EdgeInsets.all(24.0),
+                padding: const EdgeInsets.all(24.0),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    CircularProgressIndicator(),
-                    SizedBox(height: 16),
-                    Text('Activating free trial...'),
+                    const CircularProgressIndicator(),
+                    const SizedBox(height: 16),
+                    Text(PaymentConfig.isTestingMode
+                        ? 'Activating free trial...'
+                        : 'Processing payment...'),
                   ],
                 ),
               ),
@@ -1006,161 +1016,179 @@ class _PricingPageState extends State<PricingPage>
         );
       }
 
-      // FOR NOW: Simulate successful subscription for free trial
-      // Actually start the free trial in Firestore
-      final subscription =
-          await _subscriptionService.startFreeTrial(widget.userId);
-      debugPrint('✅ Free trial started: ${subscription.id}');
-
       // Convert USD to NGN (approximate rate: 1 USD = 750 NGN)
       final amountInNGN = plan.totalPrice * 750;
 
-      // TODO: BACKEND COMMENTED OUT FOR DEVELOPMENT
-      // Initialize payment and get payment data
-      // final paymentData = await flutterwaveService.initializePayment(
-      //   amount: amountInNGN,
-      //   currency: 'NGN',
-      //   email: widget.userEmail,
-      //   customerName: widget.userName,
-      //   phoneNumber: '', // Optional: collect from user
-      //   redirectUrl: 'flaire://payment-callback',
-      //   metadata: {
-      //     'userId': widget.userId,
-      //     'plan': plan.duration.name,
-      //     'originalAmount': plan.totalPrice.toString(),
-      //     'originalCurrency': 'USD',
-      //   },
-      // );
+      // Check if we're in testing mode
+      if (PaymentConfig.isTestingMode) {
+        // Testing mode: Start free trial directly without payment
+        final subscription =
+            await _subscriptionService.startFreeTrial(widget.userId);
+        debugPrint('✅ Free trial started: ${subscription.id}');
 
-      // Close loading dialog
-      if (mounted) Navigator.pop(context);
+        // Close loading dialog
+        if (mounted) Navigator.pop(context);
 
-      // TODO: BACKEND COMMENTED OUT
-      // Get payment link
-      // final paymentLink = paymentData['link'] as String;
-      // final transactionRef = paymentData['tx_ref'] as String;
-
-      // Show success message for free trial
-      if (mounted) {
-        await showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Row(
-              children: [
-                Icon(Icons.check_circle, color: Colors.green, size: 32),
-                SizedBox(width: 12),
-                Text('Success!'),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Your free trial has been activated!',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+        // Show success message for free trial
+        if (mounted) {
+          await showDialog(
+            context: context,
+            builder: (dialogContext) {
+              final dialogL10n = AppLocalizations.of(dialogContext);
+              return AlertDialog(
+                title: Row(
+                  children: [
+                    const Icon(Icons.check_circle,
+                        color: Colors.green, size: 32),
+                    const SizedBox(width: 12),
+                    Text(dialogL10n?.success ?? 'Success!'),
+                  ],
                 ),
-                SizedBox(height: 12),
-                Text('Plan: ${plan.duration.displayName}'),
-                Text('Amount: ₦${amountInNGN.toStringAsFixed(2)}'),
-                Text('(~ \$${plan.totalPrice.toStringAsFixed(2)} USD)'),
-                SizedBox(height: 12),
-                Text(
-                  'Trial ends: ${DateTime.now().add(Duration(days: 7)).toString().split(' ')[0]}',
-                ),
-                SizedBox(height: 12),
-                Text(
-                  'You now have full access to all premium features!',
-                  style: TextStyle(color: Colors.grey[600]),
-                ),
-              ],
-            ),
-            actions: [
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  Navigator.pop(
-                      context, subscription); // Return the subscription
-                },
-                child: Text('Get Started'),
-              ),
-            ],
-          ),
-        );
-      }
-
-      /* COMMENTED OUT FOR DEVELOPMENT
-      // Show payment options dialog
-      if (mounted) {
-        final shouldProceed = await showDialog<bool>(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: Text('Complete Payment'),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'You will be redirected to Flutterwave to complete your payment.',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                SizedBox(height: 16),
-                Text('Plan: ${plan.duration.displayName}'),
-                Text('Amount: ₦${amountInNGN.toStringAsFixed(2)}'),
-                Text('(~ \$${plan.totalPrice.toStringAsFixed(2)} USD)'),
-                SizedBox(height: 16),
-                Container(
-                  padding: EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.blue.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Payment Options:',
-                        style: TextStyle(fontWeight: FontWeight.bold),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dialogL10n?.freeTrialActivated ??
+                          'Your free trial has been activated!',
+                      style: const TextStyle(
+                          fontSize: 16, fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                        '${dialogL10n?.plan ?? 'Plan'}: ${plan.duration.displayName}'),
+                    Text(
+                        '${dialogL10n?.amount ?? 'Amount'}: ₦${amountInNGN.toStringAsFixed(2)}'),
+                    Text('(~ \$${plan.totalPrice.toStringAsFixed(2)} USD)'),
+                    const SizedBox(height: 12),
+                    Text(
+                      '${dialogL10n?.trialEnds ?? 'Trial ends'}: ${DateTime.now().add(const Duration(days: 7)).toString().split(' ')[0]}',
+                    ),
+                    const SizedBox(height: 8),
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(8),
                       ),
-                      SizedBox(height: 8),
-                      Text('• Card Payment'),
-                      Text('• Mobile Money'),
-                      Text('• Bank Transfer'),
-                      Text('• USSD'),
-                    ],
+                      child: Row(
+                        children: [
+                          const Icon(Icons.info, color: Colors.amber, size: 16),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              dialogL10n?.testingModeNoCharges ??
+                                  'TESTING MODE: No charges applied',
+                              style: const TextStyle(fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                      dialogL10n?.fullAccessToPremiumFeatures ??
+                          'You now have full access to all premium features!',
+                      style: TextStyle(color: Colors.grey[600]),
+                    ),
+                  ],
+                ),
+                actions: [
+                  ElevatedButton(
+                    onPressed: () {
+                      Navigator.pop(dialogContext);
+                      Navigator.pop(
+                          context, subscription); // Return the subscription
+                    },
+                    child: Text(dialogL10n?.getStarted ?? 'Get Started'),
                   ),
-                ),
-                SizedBox(height: 12),
-                Text(
-                  'Transaction Ref: $transactionRef',
-                  style: TextStyle(fontSize: 12, color: Colors.grey[600]),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: Text('Cancel'),
-              ),
-              ElevatedButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: Text('Continue to Payment'),
-              ),
-            ],
-          ),
-        );
+                ],
+              );
+            },
+          );
+        }
+      } else {
+        // Production mode: Process real Flutterwave payment
+        // NOTE: Uncomment and implement FlutterwavePaymentService when going live
+        // final flutterwaveService = FlutterwavePaymentService();
+        // await flutterwaveService.initialize();
+        //
+        // final paymentData = await flutterwaveService.initializePayment(
+        //   amount: amountInNGN,
+        //   currency: 'NGN',
+        //   email: widget.userEmail,
+        //   customerName: widget.userName,
+        //   phoneNumber: '', // Collect from user if needed
+        //   redirectUrl: 'flaire://payment-callback',
+        //   metadata: {
+        //     'userId': widget.userId,
+        //     'plan': plan.duration.name,
+        //     'originalAmount': plan.totalPrice.toString(),
+        //     'originalCurrency': 'USD',
+        //   },
+        // );
+        //
+        // final paymentLink = paymentData['link'] as String;
+        // final transactionRef = paymentData['tx_ref'] as String;
+        //
+        // await _launchFlutterwavePayment(
+        //   paymentLink: paymentLink,
+        //   transactionRef: transactionRef,
+        //   plan: plan,
+        //   amountInNGN: amountInNGN,
+        // );
 
-        if (shouldProceed == true) {
-          // Launch payment in WebView
-          await _launchFlutterwavePayment(
-            paymentLink: paymentLink,
-            transactionRef: transactionRef,
-            plan: plan,
-            amountInNGN: amountInNGN,
+        // Close loading dialog
+        if (mounted) Navigator.pop(context);
+
+        // Temporary: Show not available in production mode message
+        if (mounted) {
+          await showDialog(
+            context: context,
+            builder: (dialogContext) {
+              final dialogL10n = AppLocalizations.of(dialogContext);
+              return AlertDialog(
+                title: Row(
+                  children: [
+                    const Icon(Icons.info_outline,
+                        color: Colors.blue, size: 32),
+                    const SizedBox(width: 12),
+                    Text(dialogL10n?.comingSoon ?? 'Coming Soon'),
+                  ],
+                ),
+                content: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dialogL10n?.flutterwaveBeingConfigured ??
+                          'Flutterwave payments are being configured.',
+                      style: const TextStyle(fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 12),
+                    Text(
+                        '${dialogL10n?.plan ?? 'Plan'}: ${plan.duration.displayName}'),
+                    Text(
+                        '${dialogL10n?.amount ?? 'Amount'}: ₦${amountInNGN.toStringAsFixed(2)}'),
+                    const SizedBox(height: 12),
+                    Text(
+                      dialogL10n?.useStripeOrContactSupport ??
+                          'Please use Stripe for now or contact support.',
+                      style: const TextStyle(color: Colors.grey),
+                    ),
+                  ],
+                ),
+                actions: [
+                  TextButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    child: Text(dialogL10n?.ok ?? 'OK'),
+                  ),
+                ],
+              );
+            },
           );
         }
       }
-      */ // END COMMENTED OUT SECTION
     } catch (e) {
       // Close loading dialog if open
       if (mounted && Navigator.canPop(context)) {
@@ -1171,45 +1199,50 @@ class _PricingPageState extends State<PricingPage>
       if (mounted) {
         showDialog(
           context: context,
-          builder: (context) => AlertDialog(
-            title: Row(
-              children: [
-                Icon(Icons.error, color: Colors.red, size: 32),
-                SizedBox(width: 12),
-                Text('Payment Error'),
-              ],
-            ),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'Unable to initialize payment.',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                SizedBox(height: 12),
-                Text('Error: ${e.toString()}'),
-                SizedBox(height: 12),
-                Text(
-                  'Please try again or contact support.',
-                  style: TextStyle(color: Colors.grey[600]),
-                ),
-              ],
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: Text('Close'),
+          builder: (dialogContext) {
+            final dialogL10n = AppLocalizations.of(dialogContext);
+            return AlertDialog(
+              title: Row(
+                children: [
+                  const Icon(Icons.error, color: Colors.red, size: 32),
+                  const SizedBox(width: 12),
+                  Text(dialogL10n?.paymentError ?? 'Payment Error'),
+                ],
               ),
-              ElevatedButton(
-                onPressed: () {
-                  Navigator.pop(context);
-                  _handleSubscribe(plan);
-                },
-                child: Text('Try Again'),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    dialogL10n?.unableToInitializePayment ??
+                        'Unable to initialize payment.',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 12),
+                  Text('${dialogL10n?.error ?? 'Error'}: ${e.toString()}'),
+                  const SizedBox(height: 12),
+                  Text(
+                    dialogL10n?.tryAgainOrContactSupport ??
+                        'Please try again or contact support.',
+                    style: TextStyle(color: Colors.grey[600]),
+                  ),
+                ],
               ),
-            ],
-          ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: Text(dialogL10n?.close ?? 'Close'),
+                ),
+                ElevatedButton(
+                  onPressed: () {
+                    Navigator.pop(dialogContext);
+                    _handleSubscribe(plan);
+                  },
+                  child: Text(dialogL10n?.tryAgain ?? 'Try Again'),
+                ),
+              ],
+            );
+          },
         );
       }
       rethrow;

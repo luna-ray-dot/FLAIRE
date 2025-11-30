@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../l10n/app_localizations.dart';
 import '../../services/phone_auth_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../navigation/app_router.dart';
@@ -240,9 +241,10 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Verify Phone Number'),
+        title: Text(l10n.verifyPhoneNumber),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
@@ -272,9 +274,9 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
               const SizedBox(height: 32),
 
               // Title
-              const Text(
-                'Enter Verification Code',
-                style: TextStyle(
+              Text(
+                l10n.enterVerificationCode,
+                style: const TextStyle(
                   fontSize: 28,
                   fontWeight: FontWeight.bold,
                 ),
@@ -285,7 +287,7 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
 
               // Subtitle
               Text(
-                'We sent a code to ${widget.phoneNumber}',
+                l10n.weSentCodeTo(widget.phoneNumber),
                 style: TextStyle(
                   fontSize: 16,
                   color: Colors.grey[600],
@@ -409,8 +411,8 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
                                 AlwaysStoppedAnimation<Color>(Colors.white),
                           ),
                         )
-                      : const Text(
-                          'Verify',
+                      : Text(
+                          l10n.verify,
                           style: TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w600,
@@ -427,8 +429,8 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
                 children: [
                   Text(
                     _canResend
-                        ? 'Didn\'t receive the code? '
-                        : 'Resend code in $_remainingSeconds seconds',
+                        ? l10n.didntReceiveCode
+                        : l10n.resendCodeIn(_remainingSeconds),
                     style: TextStyle(color: Colors.grey[600]),
                   ),
                   if (_canResend)
@@ -442,8 +444,8 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
                                 strokeWidth: 2,
                               ),
                             )
-                          : const Text(
-                              'Resend',
+                          : Text(
+                              l10n.resend,
                               style: TextStyle(
                                 color: AppTheme.primaryColor,
                                 fontWeight: FontWeight.w600,
@@ -460,8 +462,8 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
                 onPressed: () {
                   Navigator.pop(context);
                 },
-                child: const Text(
-                  'Change Phone Number',
+                child: Text(
+                  l10n.changePhoneNumber,
                   style: TextStyle(
                     color: AppTheme.primaryColor,
                     fontWeight: FontWeight.w600,
@@ -490,7 +492,7 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
                         const SizedBox(width: 12),
                         Expanded(
                           child: Text(
-                            'Tips:',
+                            l10n.otpTips,
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
@@ -502,9 +504,7 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
                     ),
                     const SizedBox(height: 8),
                     Text(
-                      '• Make sure you have a stable network connection\n'
-                      '• Check your SMS inbox for the code\n'
-                      '• The code expires in 10 minutes',
+                      l10n.otpHelpText,
                       style: TextStyle(
                         fontSize: 13,
                         color: Colors.blue[900],

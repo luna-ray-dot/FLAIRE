@@ -274,6 +274,66 @@ class EnvironmentConfig {
         'FLUTTERWAVE_ENCRYPTION_KEY environment variable is required');
   }
 
+  // ============================================================================
+  // ADMIN CONFIGURATION
+  // ============================================================================
+
+  /// Super admin emails (comma-separated list)
+  static String get superAdminEmails {
+    final emails = const String.fromEnvironment('SUPER_ADMIN_EMAILS');
+    if (emails.isNotEmpty) return emails;
+    return dotenv.env['SUPER_ADMIN_EMAILS'] ?? '';
+  }
+
+  /// Admin notification email for alerts
+  static String get adminNotificationEmail {
+    final email = const String.fromEnvironment('ADMIN_NOTIFICATION_EMAIL');
+    if (email.isNotEmpty) return email;
+    return dotenv.env['ADMIN_NOTIFICATION_EMAIL'] ?? '';
+  }
+
+  /// Admin session timeout in minutes
+  static int get adminSessionTimeout {
+    final timeout = const String.fromEnvironment('ADMIN_SESSION_TIMEOUT');
+    if (timeout.isNotEmpty) return int.tryParse(timeout) ?? 30;
+    return int.tryParse(dotenv.env['ADMIN_SESSION_TIMEOUT'] ?? '') ?? 30;
+  }
+
+  /// Max login attempts before lockout
+  static int get adminMaxLoginAttempts {
+    final attempts = const String.fromEnvironment('ADMIN_MAX_LOGIN_ATTEMPTS');
+    if (attempts.isNotEmpty) return int.tryParse(attempts) ?? 5;
+    return int.tryParse(dotenv.env['ADMIN_MAX_LOGIN_ATTEMPTS'] ?? '') ?? 5;
+  }
+
+  /// Lockout duration in minutes
+  static int get adminLockoutDuration {
+    final duration = const String.fromEnvironment('ADMIN_LOCKOUT_DURATION');
+    if (duration.isNotEmpty) return int.tryParse(duration) ?? 15;
+    return int.tryParse(dotenv.env['ADMIN_LOCKOUT_DURATION'] ?? '') ?? 15;
+  }
+
+  /// Audit log retention in days
+  static int get adminAuditRetentionDays {
+    final days = const String.fromEnvironment('ADMIN_AUDIT_RETENTION_DAYS');
+    if (days.isNotEmpty) return int.tryParse(days) ?? 90;
+    return int.tryParse(dotenv.env['ADMIN_AUDIT_RETENTION_DAYS'] ?? '') ?? 90;
+  }
+
+  /// Admin IP whitelist (comma-separated, empty = allow all)
+  static String get adminIPWhitelist {
+    final ips = const String.fromEnvironment('ADMIN_IP_WHITELIST');
+    if (ips.isNotEmpty) return ips;
+    return dotenv.env['ADMIN_IP_WHITELIST'] ?? '';
+  }
+
+  /// Whether 2FA is required for admin login
+  static bool get adminRequire2FA {
+    final require = const String.fromEnvironment('ADMIN_REQUIRE_2FA');
+    if (require.isNotEmpty) return require.toLowerCase() == 'true';
+    return dotenv.env['ADMIN_REQUIRE_2FA']?.toLowerCase() == 'true';
+  }
+
   // Sentry Error Monitoring
   static String get sentryDsn {
     final dsn = const String.fromEnvironment('SENTRY_DSN');

@@ -16,6 +16,7 @@ import 'full_screen_media_viewer.dart';
 import 'message_interaction_overlay.dart';
 import 'reply_preview_widget.dart';
 import 'swipe_to_reply_widget.dart';
+import '../common/verified_badge.dart';
 
 class MessageBubble extends StatefulWidget {
   final GroupMessage message;
@@ -257,13 +258,20 @@ class _MessageBubbleState extends State<MessageBubble>
               if (!widget.isCurrentUser && widget.sender != null)
                 Padding(
                   padding: const EdgeInsets.only(left: 12, bottom: 4),
-                  child: Text(
-                    widget.sender!.displayNameOrNickname,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.white.withOpacity(0.7),
-                      fontWeight: FontWeight.w500,
-                    ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.sender!.displayNameOrNickname,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: Colors.white.withOpacity(0.7),
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      if (widget.sender!.isVerifiedCreator)
+                        const VerifiedBadge.small(),
+                    ],
                   ),
                 ),
 

@@ -1,6 +1,7 @@
 import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/enhanced_battle.dart';
+import 'app_sound_notification_service.dart';
 
 class XPService {
   factory XPService() => _instance;
@@ -14,23 +15,23 @@ class XPService {
   static const int participationXp = 20;
   static const int correctAnswerXp = 5;
   static const int completionBonusXp = 30;
-  
+
   // Rank Bonuses
   static const int firstPlaceXp = 100;
   static const int secondPlaceXp = 75;
   static const int thirdPlaceXp = 50;
   static const int otherPlaceXp = 25;
-  
+
   // Performance Bonuses
   static const int perfectScoreXp = 50;
   static const int highScoreXp = 30;
   static const int goodScoreXp = 15;
-  
+
   // Speed Bonuses
   static const int quickAnswerXp = 2;
   static const int firstToAnswerXp = 5;
   static const int consistentSpeedXp = 10;
-  
+
   // Streak Bonuses
   static const int threeStreakXp = 10;
   static const int fiveStreakXp = 25;
@@ -51,7 +52,8 @@ class XPService {
     totalXP += participationXp;
 
     // Correct answers XP
-    final correctAnswers = participant.answers.where((answer) => answer.isNotEmpty).length;
+    final correctAnswers =
+        participant.answers.where((answer) => answer.isNotEmpty).length;
     final correctXP = correctAnswers * correctAnswerXp;
     xpBreakdown['correctAnswers'] = correctXP;
     totalXP += correctXP;
@@ -88,7 +90,8 @@ class XPService {
     }
 
     // Improvement bonus
-    final improvementXP = await _calculateImprovementXP(participant.userId, rank);
+    final improvementXP =
+        await _calculateImprovementXP(participant.userId, rank);
     if (improvementXP > 0) {
       xpBreakdown['improvement'] = improvementXP;
       totalXP += improvementXP;
@@ -103,10 +106,14 @@ class XPService {
 
   int _calculateRankXP(int rank) {
     switch (rank) {
-      case 1: return firstPlaceXp;
-      case 2: return secondPlaceXp;
-      case 3: return thirdPlaceXp;
-      default: return otherPlaceXp;
+      case 1:
+        return firstPlaceXp;
+      case 2:
+        return secondPlaceXp;
+      case 3:
+        return thirdPlaceXp;
+      default:
+        return otherPlaceXp;
     }
   }
 
@@ -119,25 +126,31 @@ class XPService {
 
   int _calculateSpeedXP(BattleParticipant participant, EnhancedBattle battle) {
     int speedXP = 0;
-    
+
     // Quick answers (under 10 seconds)
-    final quickAnswers = participant.answerTimes.where((time) => time < 10).length;
+    final quickAnswers =
+        participant.answerTimes.where((time) => time < 10).length;
     speedXP += quickAnswers * quickAnswerXp;
-    
+
     // First to answer bonus (would need to track this in battle data)
     // For now, we'll estimate based on quick answers
     final firstAnswers = (quickAnswers * 0.3).round();
     speedXP += firstAnswers * firstToAnswerXp;
-    
+
     // Consistent speed bonus
     if (participant.answerTimes.isNotEmpty) {
-      final avgTime = participant.answerTimes.reduce((a, b) => a + b) / participant.answerTimes.length;
-      final variance = participant.answerTimes.map((time) => pow(time - avgTime, 2)).reduce((a, b) => a + b) / participant.answerTimes.length;
-      if (variance < 25) { // Low variance = consistent speed
+      final avgTime = participant.answerTimes.reduce((a, b) => a + b) /
+          participant.answerTimes.length;
+      final variance = participant.answerTimes
+              .map((time) => pow(time - avgTime, 2))
+              .reduce((a, b) => a + b) /
+          participant.answerTimes.length;
+      if (variance < 25) {
+        // Low variance = consistent speed
         speedXP += consistentSpeedXp;
       }
     }
-    
+
     return speedXP;
   }
 
@@ -145,11 +158,12 @@ class XPService {
     int streakXP = 0;
     int currentStreak = 0;
     int maxStreak = 0;
-    
+
     // Calculate longest streak of correct answers
     for (int i = 0; i < participant.answers.length; i++) {
       if (i < battle.questions.length) {
-        final isCorrect = participant.answers[i] == battle.questions[i].correctAnswer;
+        final isCorrect =
+            participant.answers[i] == battle.questions[i].correctAnswer;
         if (isCorrect) {
           currentStreak++;
           maxStreak = max(maxStreak, currentStreak);
@@ -158,7 +172,7 @@ class XPService {
         }
       }
     }
-    
+
     // Award streak bonuses
     if (maxStreak >= 10) {
       streakXP += tenStreakXp;
@@ -167,12 +181,12 @@ class XPService {
     } else if (maxStreak >= 3) {
       streakXP += threeStreakXp;
     }
-    
+
     // Perfect streak bonus
     if (maxStreak == battle.questionCount && battle.questionCount > 0) {
       streakXP += perfectStreakXp;
     }
-    
+
     return streakXP;
   }
 
@@ -196,7 +210,7 @@ class XPService {
       if (improvement > 0) {
         return improvement * 10; // 10 XP per rank improved
       }
-      
+
       return 0;
     } catch (e) {
       return 0;
@@ -210,10 +224,10 @@ class XPService {
 
       final currentXP = userDoc.data()?['totalXP'] ?? 0;
       final newTotalXP = currentXP + xpEarned;
-      
+
       final currentLevel = _calculateLevel(currentXP);
       final newLevel = _calculateLevel(newTotalXP);
-      
+
       return newLevel > currentLevel;
     } catch (e) {
       return false;
@@ -233,7 +247,7 @@ class XPService {
   Future<void> awardXP(String userId, XPResult xpResult) async {
     try {
       final userRef = _firestore.collection('users').doc(userId);
-      
+
       await _firestore.runTransaction((transaction) async {
         final userDoc = await transaction.get(userRef);
         if (!userDoc.exists) return;
@@ -255,7 +269,7 @@ class XPService {
             .doc(userId)
             .collection('xp_history')
             .doc();
-        
+
         transaction.set(xpHistoryRef, {
           'xpEarned': xpResult.totalXP,
           'breakdown': xpResult.breakdown,
@@ -272,7 +286,7 @@ class XPService {
               .doc(userId)
               .collection('level_ups')
               .doc();
-          
+
           transaction.set(levelUpRef, {
             'level': newLevel,
             'totalXP': newTotalXP,
@@ -296,7 +310,8 @@ class XPService {
       final currentLevelXP = _getXPForLevel(level);
       final progressXP = totalXP - currentLevelXP;
       final requiredXP = nextLevelXP - currentLevelXP;
-      final progressPercentage = requiredXP > 0 ? (progressXP / requiredXP) * 100 : 100.0;
+      final progressPercentage =
+          requiredXP > 0 ? (progressXP / requiredXP) * 100 : 100.0;
 
       return {
         'totalXP': totalXP,
@@ -312,7 +327,8 @@ class XPService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> getXPHistory(String userId, {int limit = 20}) async {
+  Future<List<Map<String, dynamic>>> getXPHistory(String userId,
+      {int limit = 20}) async {
     try {
       final snapshot = await _firestore
           .collection('users')
@@ -344,9 +360,10 @@ class XPService {
   }
 
   // Achievement system
-  Future<List<Achievement>> checkAchievements(String userId, XPResult xpResult) async {
+  Future<List<Achievement>> checkAchievements(
+      String userId, XPResult xpResult) async {
     final achievements = <Achievement>[];
-    
+
     // Check for various achievements
     if (xpResult.breakdown['performance'] == perfectScoreXp) {
       achievements.add(const Achievement(
@@ -357,8 +374,9 @@ class XPService {
         icon: '🎯',
       ));
     }
-    
-    if (xpResult.breakdown['streak'] != null && xpResult.breakdown['streak']! >= tenStreakXp) {
+
+    if (xpResult.breakdown['streak'] != null &&
+        xpResult.breakdown['streak']! >= tenStreakXp) {
       achievements.add(const Achievement(
         id: 'streak_master',
         name: 'Streak Master',
@@ -367,7 +385,7 @@ class XPService {
         icon: '🔥',
       ));
     }
-    
+
     if (xpResult.breakdown['rank'] == firstPlaceXp) {
       achievements.add(const Achievement(
         id: 'first_place',
@@ -377,7 +395,7 @@ class XPService {
         icon: '🏆',
       ));
     }
-    
+
     return achievements;
   }
 
@@ -388,7 +406,7 @@ class XPService {
           .doc(userId)
           .collection('achievements')
           .doc(achievement.id);
-      
+
       await achievementRef.set({
         'id': achievement.id,
         'name': achievement.name,
@@ -398,12 +416,20 @@ class XPService {
         'earnedAt': DateTime.now(),
       });
 
+      // 🔊 Play achievement sound
+      await AppSoundNotificationService.instance.onAchievementUnlocked(
+        userId: userId,
+        achievementName: achievement.name,
+      );
+
       // Award bonus XP for achievement
-      await awardXP(userId, XPResult(
-        totalXP: achievement.xpReward,
-        breakdown: {'achievement': achievement.xpReward},
-        levelUp: false,
-      ));
+      await awardXP(
+          userId,
+          XPResult(
+            totalXP: achievement.xpReward,
+            breakdown: {'achievement': achievement.xpReward},
+            levelUp: false,
+          ));
     } catch (e) {
       // Handle error
     }
@@ -411,7 +437,6 @@ class XPService {
 }
 
 class XPResult {
-
   const XPResult({
     required this.totalXP,
     required this.breakdown,
@@ -423,7 +448,6 @@ class XPResult {
 }
 
 class Achievement {
-
   const Achievement({
     required this.id,
     required this.name,

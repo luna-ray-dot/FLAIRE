@@ -15,6 +15,8 @@ import '../../utils/input_validator.dart';
 import '../../utils/theme_helper.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/common/custom_text_field.dart';
+import '../../widgets/common/verified_badge.dart';
+import '../../services/admin/kyc_verification_service.dart';
 
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
@@ -33,11 +35,29 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   File? _selectedImage;
   final ImagePicker _picker = ImagePicker();
   bool _isLoading = false;
+  bool _isUsernameLooked = false; // Verified users cannot change username
+  String? _originalDisplayName; // Store original name for comparison
 
   @override
   void initState() {
     super.initState();
     _loadUserData();
+    _checkUsernameLock();
+  }
+
+  Future<void> _checkUsernameLock() async {
+    final user = context.read<AuthProvider>().user;
+    if (user != null) {
+      // Check if verified creator - verified users cannot change their username
+      if (user.isVerifiedCreator) {
+        setState(() => _isUsernameLooked = true);
+      } else {
+        // Double check with service
+        final canChange =
+            await KYCVerificationService().canChangeUsername(user.id);
+        setState(() => _isUsernameLooked = !canChange);
+      }
+    }
   }
 
   void _loadUserData() {
@@ -45,6 +65,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
         context.read<UserProvider>().user ?? context.read<AuthProvider>().user;
     if (user != null) {
       _displayNameController.text = user.displayName;
+      _originalDisplayName = user.displayName; // Store original for comparison
       _emailController.text = user.email;
       _phoneController.text = user.phoneNumber ?? '';
       _bioController.text = user.additionalData['bio'] ?? '';
@@ -208,26 +229,40 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   }
 
   Widget _buildPersonalInfoSection() {
+    final user = context.read<AuthProvider>().user;
+    final isVerified = user?.isVerifiedCreator ?? false;
+
     return GlassCard(
       padding: const EdgeInsets.all(20),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            'Personal Information',
-            style: glassTextStyle(
-              Theme.of(context).textTheme.titleMedium!.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-              color: context.overlayTextColor,
-            ),
+          Row(
+            children: [
+              Text(
+                'Personal Information',
+                style: glassTextStyle(
+                  Theme.of(context).textTheme.titleMedium!.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                  color: context.overlayTextColor,
+                ),
+              ),
+              if (isVerified) ...[
+                const SizedBox(width: 8),
+                const VerifiedBadge.small(),
+              ],
+            ],
           ),
           const SizedBox(height: 16),
           CustomTextField(
             controller: _displayNameController,
             label: 'Display Name',
-            hint: 'Enter your display name',
+            hint: _isUsernameLooked
+                ? 'Verified users cannot change username'
+                : 'Enter your display name',
             prefixIcon: Icons.person,
+            enabled: !_isUsernameLooked, // Disable if username is locked
             validator: (value) {
               if (value == null || value.trim().isEmpty) {
                 return 'Display name is required';
@@ -238,6 +273,37 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               return null;
             },
           ),
+          if (_isUsernameLooked) ...[
+            const SizedBox(height: 8),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              decoration: BoxDecoration(
+                color: const Color(0xFF3897F0).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border:
+                    Border.all(color: const Color(0xFF3897F0).withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.lock,
+                    size: 16,
+                    color: const Color(0xFF3897F0),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'As a verified creator, your display name is locked to maintain authenticity.',
+                      style: TextStyle(
+                        color: const Color(0xFF3897F0),
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -420,6 +486,18 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
       // Validate display name length
       if (displayName.isEmpty || displayName.length < 2) {
         _showErrorSnackBar('Display name must be at least 2 characters.');
+        setState(() {
+          _isLoading = false;
+        });
+        return;
+      }
+
+      // ✅ Check if verified user is trying to change username
+      if (_isUsernameLooked && displayName != _originalDisplayName) {
+        _showErrorSnackBar(
+            'Verified creators cannot change their display name.');
+        // Reset to original name
+        _displayNameController.text = _originalDisplayName ?? displayName;
         setState(() {
           _isLoading = false;
         });

@@ -9,6 +9,7 @@ import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
 // import 'smart_notification_settings_screen.dart'; // Removed - duplicate file deleted
 import '../../config/responsive_typography.dart';
+import '../../l10n/app_localizations.dart';
 
 class NotificationSettingsScreen extends StatefulWidget {
   const NotificationSettingsScreen({super.key});
@@ -57,16 +58,20 @@ class _NotificationSettingsScreenState
       provider.toggleNotifications(
           _studyReminders || _dailyContent || _weeklyExams || _streakReminders);
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-            content: Text('Notification settings saved successfully!'),
+        SnackBar(
+            content: Text(l10n?.notificationSettingsSaved ??
+                'Notification settings saved successfully!'),
             backgroundColor: Colors.green),
       );
     } catch (e) {
       if (!mounted) return;
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-            content: Text('Error saving settings: $e'),
+            content: Text(
+                '${l10n?.errorSavingSettings ?? 'Error saving settings'}: $e'),
             backgroundColor: Colors.red),
       );
     } finally {

@@ -19,6 +19,9 @@ class ChatMessage {
     this.tokenCount,
     this.modelId,
     this.estimatedCost,
+    this.parentMessageId,
+    this.branchId,
+    this.branchName,
   });
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
@@ -43,6 +46,9 @@ class ChatMessage {
       tokenCount: map['tokenCount'] as int?,
       modelId: map['modelId'] as String?,
       estimatedCost: map['estimatedCost'] as double?,
+      parentMessageId: map['parentMessageId'] as String?,
+      branchId: map['branchId'] as String?,
+      branchName: map['branchName'] as String?,
     );
   }
   final String id;
@@ -60,8 +66,15 @@ class ChatMessage {
   final String? modelId; // AI model used for this message (if AI response)
   final double? estimatedCost; // Estimated cost for this message (USD)
 
+  // Conversation branching fields (ChatGPT parity)
+  final String?
+      parentMessageId; // ID of the message this branches from (if any)
+  final String? branchId; // Unique ID for this branch path
+  final String? branchName; // User-friendly name for this branch
+
   // Getters for UI compatibility
   bool get isUser => sender == MessageSender.user;
+  bool get isBranch => parentMessageId != null;
   String get messageType => type?.toString().split('.').last ?? 'text';
   List<String> get attachments => imagePath != null ? [imagePath!] : [];
 
@@ -79,6 +92,9 @@ class ChatMessage {
       'tokenCount': tokenCount,
       'modelId': modelId,
       'estimatedCost': estimatedCost,
+      'parentMessageId': parentMessageId,
+      'branchId': branchId,
+      'branchName': branchName,
     };
   }
 
@@ -95,6 +111,9 @@ class ChatMessage {
     int? tokenCount,
     String? modelId,
     double? estimatedCost,
+    String? parentMessageId,
+    String? branchId,
+    String? branchName,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -109,6 +128,9 @@ class ChatMessage {
       tokenCount: tokenCount ?? this.tokenCount,
       modelId: modelId ?? this.modelId,
       estimatedCost: estimatedCost ?? this.estimatedCost,
+      parentMessageId: parentMessageId ?? this.parentMessageId,
+      branchId: branchId ?? this.branchId,
+      branchName: branchName ?? this.branchName,
     );
   }
 }

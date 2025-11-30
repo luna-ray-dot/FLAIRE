@@ -2,6 +2,7 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -58,11 +59,12 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
+    final l10n = AppLocalizations.of(context);
 
     return Scaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
-          'Reset Password',
+          l10n?.resetPassword ?? 'Reset Password',
           style: ResponsiveTypography.headline1(context),
         ),
         leading: IconButton(
@@ -130,7 +132,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
                       // Title
                       Text(
-                        _emailSent ? 'Check Your Email' : 'Forgot Password?',
+                        _emailSent
+                            ? (l10n?.checkYourEmail ?? 'Check Your Email')
+                            : (l10n?.forgotPassword ?? 'Forgot Password?'),
                         style: glassTextStyle(
                           ResponsiveTypography.headline1(context),
                           color: Colors.white,
@@ -143,8 +147,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                       // Description
                       Text(
                         _emailSent
-                            ? 'We\'ve sent a password reset link to your email address. Please check your inbox and follow the instructions to reset your password.'
-                            : 'Don\'t worry! Enter your email address and we\'ll send you a link to reset your password.',
+                            ? (l10n?.passwordResetSentDescription ??
+                                'We\'ve sent a password reset link to your email address. Please check your inbox and follow the instructions to reset your password.')
+                            : (l10n?.passwordResetDescription ??
+                                'Don\'t worry! Enter your email address and we\'ll send you a link to reset your password.'),
                         style: glassTextStyle(
                           ResponsiveTypography.body1(context),
                           color: Colors.white.withValues(alpha: 0.9),
@@ -158,17 +164,19 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         // Email Field
                         CustomTextField(
                           controller: _emailController,
-                          label: 'Email',
-                          hint: 'Enter your email address',
+                          label: l10n?.email ?? 'Email',
+                          hint: l10n?.enterEmail ?? 'Enter your email address',
                           keyboardType: TextInputType.emailAddress,
                           prefixIcon: Icons.email_outlined,
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'Please enter your email';
+                              return l10n?.pleaseEnterEmail ??
+                                  'Please enter your email';
                             }
                             if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
                                 .hasMatch(value)) {
-                              return 'Please enter a valid email';
+                              return l10n?.pleaseEnterValidEmail ??
+                                  'Please enter a valid email';
                             }
                             return null;
                           },
@@ -193,7 +201,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                       vertical: AppTheme.spacingM,
                                     ),
                                     child: Text(
-                                      'Send Reset Link',
+                                      l10n?.sendResetLink ?? 'Send Reset Link',
                                       style: glassTextStyle(
                                         ResponsiveTypography.label1(context),
                                         color: Colors.white,
@@ -224,15 +232,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               ),
                               const SizedBox(height: AppTheme.spacingM),
                               Text(
-                                'Email Sent Successfully!',
+                                l10n?.emailSentSuccessfully ??
+                                    'Email Sent Successfully!',
                                 style: AppTheme.headline6.copyWith(
                                   color: AppTheme.successColor,
                                 ),
                                 textAlign: TextAlign.center,
                               ),
                               const SizedBox(height: AppTheme.spacingS),
-                              const Text(
-                                'Please check your email and follow the instructions to reset your password.',
+                              Text(
+                                l10n?.checkEmailAndResetPassword ??
+                                    'Please check your email and follow the instructions to reset your password.',
                                 style: AppTheme.bodyMedium,
                                 textAlign: TextAlign.center,
                               ),
@@ -249,7 +259,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                               _emailSent = false;
                             });
                           },
-                          child: const Text('Resend Email'),
+                          child: Text(l10n?.resendEmail ?? 'Resend Email'),
                         ),
                       ],
 
@@ -261,7 +271,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                         children: [
                           Flexible(
                             child: Text(
-                              'Remember your password? ',
+                              '${l10n?.rememberYourPassword ?? 'Remember your password?'} ',
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white.withValues(alpha: 0.9),
@@ -275,7 +285,7 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                                   context, AppRouter.loginRoute);
                             },
                             child: Text(
-                              'Sign In',
+                              l10n?.signIn ?? 'Sign In',
                               style: glassTextStyle(
                                 ResponsiveTypography.body2(context),
                                 color: Colors.white,

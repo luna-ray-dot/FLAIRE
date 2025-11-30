@@ -11,6 +11,7 @@ import '../../widgets/universal/gradient_scaffold.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Review Screen for failed questions
 class ReviewScreen extends StatefulWidget {
@@ -42,12 +43,13 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Stack(
       children: [
         GradientScaffold(
           appBar: AppBar(
             title: Text(
-              'Review Failed Questions',
+              l10n?.reviewFailedQuestions ?? 'Review Failed Questions',
               style: glassTextStyle(
                 ResponsiveTypography.headline1(context),
                 color: Colors.white,
@@ -158,6 +160,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
   }
 
   Widget _buildNoFailedQuestions() {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(AppTheme.spacingL),
@@ -176,14 +179,15 @@ class _ReviewScreenState extends State<ReviewScreen> {
                   ),
                   const SizedBox(height: AppTheme.spacingL),
                   Text(
-                    'No Failed Questions',
+                    l10n?.noFailedQuestions ?? 'No Failed Questions',
                     style: AppTheme.headline5.copyWith(
                       color: AppTheme.textSecondary,
                     ),
                   ),
                   const SizedBox(height: AppTheme.spacingM),
                   Text(
-                    'Great job! You haven\'t failed any questions yet. Keep up the excellent work!',
+                    l10n?.noFailedQuestionsMessage ??
+                        'Great job! You haven\'t failed any questions yet. Keep up the excellent work!',
                     style: AppTheme.bodyLarge.copyWith(
                       color: AppTheme.textTertiary,
                     ),
@@ -194,7 +198,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
                     onPressed: () {
                       AppRouter.pushNamed(context, AppRouter.examsRoute);
                     },
-                    child: const Text('Take Practice Exam'),
+                    child: Text(l10n?.takePracticeExam ?? 'Take Practice Exam'),
                   ),
                 ],
               ),
@@ -210,11 +214,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
   // Navigation is handled by UniversalFlashcardDeck; index retained for potential future use
 
   Future<void> _completeReview() async {
+    final l10n = AppLocalizations.of(context);
     if (_reviewAnswers.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content:
-              Text('Please review at least one question before completing'),
+        SnackBar(
+          content: Text(l10n?.reviewAtLeastOne ??
+              'Please review at least one question before completing'),
           backgroundColor: AppTheme.warningColor,
         ),
       );
@@ -240,7 +245,7 @@ class _ReviewScreenState extends State<ReviewScreen> {
       Navigator.of(context).pop();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(
+          content: Text(l10n?.reviewCompleted(_reviewAnswers.length) ??
               'Review completed! You reviewed ${_reviewAnswers.length} questions.'),
           backgroundColor: AppTheme.successColor,
         ),
@@ -248,7 +253,9 @@ class _ReviewScreenState extends State<ReviewScreen> {
     } else if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text(result.errorMessage ?? 'Failed to complete review'),
+          content: Text(result.errorMessage ??
+              l10n?.failedToCompleteReview ??
+              'Failed to complete review'),
           backgroundColor: AppTheme.errorColor,
         ),
       );

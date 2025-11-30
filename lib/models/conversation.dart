@@ -1,5 +1,45 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Represents a branch point in a conversation (ChatGPT parity)
+class ConversationBranch {
+  ConversationBranch({
+    required this.id,
+    required this.name,
+    required this.parentMessageId,
+    required this.createdAt,
+    this.messageCount = 0,
+  });
+
+  factory ConversationBranch.fromMap(Map<String, dynamic> map) {
+    return ConversationBranch(
+      id: map['id'] as String? ?? '',
+      name: map['name'] as String? ?? 'Branch',
+      parentMessageId: map['parentMessageId'] as String? ?? '',
+      createdAt: map['createdAt'] is Timestamp
+          ? (map['createdAt'] as Timestamp).toDate()
+          : DateTime.parse(
+              map['createdAt'] as String? ?? DateTime.now().toIso8601String()),
+      messageCount: map['messageCount'] as int? ?? 0,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String parentMessageId;
+  final DateTime createdAt;
+  final int messageCount;
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'name': name,
+      'parentMessageId': parentMessageId,
+      'createdAt': Timestamp.fromDate(createdAt),
+      'messageCount': messageCount,
+    };
+  }
+}
+
 class Conversation {
   Conversation({
     required this.id,
@@ -14,6 +54,8 @@ class Conversation {
     this.selectedModelId,
     this.totalTokens = 0,
     this.totalCost = 0.0,
+    this.branches = const [],
+    this.activeBranchId,
   });
 
   factory Conversation.fromMap(Map<String, dynamic> map) {
@@ -36,6 +78,12 @@ class Conversation {
       selectedModelId: map['selectedModelId'] as String?,
       totalTokens: map['totalTokens'] as int? ?? 0,
       totalCost: (map['totalCost'] as num?)?.toDouble() ?? 0.0,
+      branches: (map['branches'] as List<dynamic>?)
+              ?.map(
+                  (b) => ConversationBranch.fromMap(b as Map<String, dynamic>))
+              .toList() ??
+          [],
+      activeBranchId: map['activeBranchId'] as String?,
     );
   }
 
@@ -54,6 +102,18 @@ class Conversation {
   final int totalTokens; // Cumulative token count for entire conversation
   final double totalCost; // Cumulative cost for entire conversation (USD)
 
+  // Conversation branching fields (ChatGPT parity)
+  final List<ConversationBranch> branches; // All branches in this conversation
+  final String? activeBranchId; // Currently active branch (null = main thread)
+
+  // Branching helper methods
+  bool get hasBranches => branches.isNotEmpty;
+  int get branchCount => branches.length;
+  ConversationBranch? get activeBranch => activeBranchId != null
+      ? branches.firstWhere((b) => b.id == activeBranchId,
+          orElse: () => branches.first)
+      : null;
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -68,6 +128,8 @@ class Conversation {
       'selectedModelId': selectedModelId,
       'totalTokens': totalTokens,
       'totalCost': totalCost,
+      'branches': branches.map((b) => b.toMap()).toList(),
+      'activeBranchId': activeBranchId,
     };
   }
 
@@ -84,6 +146,8 @@ class Conversation {
     String? selectedModelId,
     int? totalTokens,
     double? totalCost,
+    List<ConversationBranch>? branches,
+    String? activeBranchId,
   }) {
     return Conversation(
       id: id ?? this.id,
@@ -98,6 +162,8 @@ class Conversation {
       selectedModelId: selectedModelId ?? this.selectedModelId,
       totalTokens: totalTokens ?? this.totalTokens,
       totalCost: totalCost ?? this.totalCost,
+      branches: branches ?? this.branches,
+      activeBranchId: activeBranchId ?? this.activeBranchId,
     );
   }
 

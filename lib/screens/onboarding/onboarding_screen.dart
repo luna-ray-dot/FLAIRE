@@ -6,6 +6,7 @@ import '../../controllers/onboarding_controller.dart';
 import '../../models/onboarding/onboarding_question.dart';
 import '../../services/user_session_service.dart';
 import '../../widgets/navigation/main_navigation_wrapper.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Beautiful onboarding screen with card-based glassmorphism design
 /// Creates personalized learning profile through 20 comprehensive questions
@@ -129,13 +130,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Widget _buildHeader(OnboardingController controller) {
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.all(24.0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Let\'s Personalize Your Learning',
+            l10n?.personalizeYourLearning ?? 'Let\'s Personalize Your Learning',
             style: Theme.of(context).textTheme.headlineMedium?.copyWith(
                   fontWeight: FontWeight.bold,
                   color: Theme.of(context).colorScheme.onSurface,
@@ -143,7 +145,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            'Answer these questions to create your optimal study plan',
+            l10n?.answerQuestionsForStudyPlan ??
+                'Answer these questions to create your optimal study plan',
             style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                   color: Theme.of(context)
                       .colorScheme
@@ -157,6 +160,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Widget _buildProgressBar(OnboardingController controller) {
+    final l10n = AppLocalizations.of(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24.0),
       child: Column(
@@ -165,7 +169,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
-                'Question ${controller.currentQuestionIndex + 1}/${controller.questions.length}',
+                '${l10n?.question ?? 'Question'} ${controller.currentQuestionIndex + 1}/${controller.questions.length}',
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       fontWeight: FontWeight.w600,
                       color: Theme.of(context).colorScheme.primary,
@@ -312,7 +316,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             }
             controller.saveAnswer(newSelection);
           },
-          selectedColor: Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+          selectedColor:
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
           checkmarkColor: Theme.of(context).colorScheme.primary,
           backgroundColor: Colors.white.withValues(alpha: 0.1),
           side: BorderSide(
@@ -344,7 +349,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
               padding: const EdgeInsets.all(16),
               decoration: BoxDecoration(
                 color: isSelected
-                    ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.2)
+                    ? Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.2)
                     : Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
@@ -485,6 +493,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     final hasAnswer = controller.answers.containsKey(
       controller.currentQuestion.id,
     );
+    final l10n = AppLocalizations.of(context);
 
     return Padding(
       padding: const EdgeInsets.all(24.0),
@@ -507,7 +516,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                     width: 2,
                   ),
                 ),
-                child: const Text('Back'),
+                child: Text(l10n?.back ?? 'Back'),
               ),
             ),
           if (controller.canGoPrevious) const SizedBox(width: 16),
@@ -521,11 +530,15 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                   borderRadius: BorderRadius.circular(16),
                 ),
                 backgroundColor: Theme.of(context).colorScheme.primary,
-                disabledBackgroundColor:
-                    Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+                disabledBackgroundColor: Theme.of(context)
+                    .colorScheme
+                    .primary
+                    .withValues(alpha: 0.3),
               ),
               child: Text(
-                controller.isLastQuestion ? 'Create Profile' : 'Next',
+                controller.isLastQuestion
+                    ? (l10n?.createProfile ?? 'Create Profile')
+                    : (l10n?.next ?? 'Next'),
                 style: const TextStyle(
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
@@ -543,8 +556,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       // Submit onboarding
       final userId = FirebaseAuth.instance.currentUser?.uid;
       if (userId == null) {
+        final l10n = AppLocalizations.of(context);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Please sign in to continue')),
+          SnackBar(
+              content: Text(l10n?.pleaseSignInToContinue ??
+                  'Please sign in to continue')),
         );
         return;
       }
@@ -569,6 +585,7 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Widget _buildLoadingScreen() {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
@@ -601,7 +618,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ),
                 const SizedBox(height: 24),
                 Text(
-                  'Creating Your Learning Profile',
+                  l10n?.creatingYourLearningProfile ??
+                      'Creating Your Learning Profile',
                   style: Theme.of(context).textTheme.titleLarge?.copyWith(
                         fontWeight: FontWeight.bold,
                         color: Theme.of(context).colorScheme.onSurface,
@@ -610,7 +628,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                 ),
                 const SizedBox(height: 12),
                 Text(
-                  'AI is analyzing your responses...',
+                  l10n?.aiAnalyzingResponses ??
+                      'AI is analyzing your responses...',
                   style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                         color: Theme.of(context)
                             .colorScheme

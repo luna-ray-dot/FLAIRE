@@ -10,6 +10,7 @@ import '../config/responsive_typography.dart';
 import '../widgets/ui/glass_card.dart';
 import '../widgets/animations/animated_card.dart';
 import '../navigation/app_router.dart';
+import '../l10n/app_localizations.dart';
 
 /// Battle Replay Screen - Watch past battles question by question
 class BattleReplayScreen extends StatefulWidget {
@@ -49,7 +50,8 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
       final userId = authProvider.user?.id;
 
       if (userId == null) {
-        throw Exception('User not authenticated');
+        final l10n = AppLocalizations.of(context);
+        throw Exception(l10n?.userNotAuthenticated ?? 'User not authenticated');
       }
 
       final replay = await _replayService.getFormattedBattleReplay(
@@ -102,10 +104,11 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       extendBodyBehindAppBar: true,
       appBar: AppBar(
-        title: const Text('Battle Replay'),
+        title: Text(l10n?.battleReplay ?? 'Battle Replay'),
         backgroundColor: Colors.transparent,
         elevation: 0,
       ),
@@ -127,6 +130,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
   }
 
   Widget _buildLoadingState() {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -134,7 +138,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
           const CircularProgressIndicator(color: Colors.white),
           const SizedBox(height: 16),
           Text(
-            'Loading replay...',
+            l10n?.loadingReplay ?? 'Loading replay...',
             style: ResponsiveTypography.body1(context).copyWith(
               color: Colors.white,
             ),
@@ -145,6 +149,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
   }
 
   Widget _buildErrorState() {
+    final l10n = AppLocalizations.of(context);
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -155,13 +160,13 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
               const Icon(Icons.error_outline, size: 64, color: Colors.red),
               const SizedBox(height: 16),
               Text(
-                'Error Loading Replay',
+                l10n?.errorLoadingReplay ?? 'Error Loading Replay',
                 style: ResponsiveTypography.title1(context),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 8),
               Text(
-                _error ?? 'Unknown error',
+                _error ?? (l10n?.unknownError ?? 'Unknown error'),
                 style: ResponsiveTypography.body2(context),
                 textAlign: TextAlign.center,
               ),
@@ -169,7 +174,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
               ElevatedButton.icon(
                 onPressed: _loadReplay,
                 icon: const Icon(Icons.refresh),
-                label: const Text('Retry'),
+                label: Text(l10n?.retry ?? 'Retry'),
               ),
             ],
           ),
@@ -179,13 +184,14 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
   }
 
   Widget _buildReplayContent() {
+    final l10n = AppLocalizations.of(context);
     final replay = _replay!;
     final currentQuestion = replay.questions[_currentQuestionIndex];
 
     return Column(
       children: [
         // Header with battle info
-        _buildHeader(replay),
+        _buildHeader(replay, l10n),
 
         // Timeline
         _buildTimeline(replay),
@@ -196,12 +202,12 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
             padding: const EdgeInsets.all(16),
             child: Column(
               children: [
-                _buildQuestionCard(currentQuestion, replay),
+                _buildQuestionCard(currentQuestion, replay, l10n),
                 const SizedBox(height: 16),
-                _buildPerformanceCard(currentQuestion),
+                _buildPerformanceCard(currentQuestion, l10n),
                 if (_showExplanation) ...[
                   const SizedBox(height: 16),
-                  _buildExplanationCard(currentQuestion),
+                  _buildExplanationCard(currentQuestion, l10n),
                 ],
               ],
             ),
@@ -209,12 +215,12 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
         ),
 
         // Navigation controls
-        _buildNavigationControls(replay),
+        _buildNavigationControls(replay, l10n),
       ],
     );
   }
 
-  Widget _buildHeader(BattleReplay replay) {
+  Widget _buildHeader(BattleReplay replay, AppLocalizations? l10n) {
     return GlassCard(
       margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
@@ -268,7 +274,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceAround,
             children: [
-              _buildScoreDisplay('You', replay.myFinalScore, true),
+              _buildScoreDisplay(l10n?.you ?? 'You', replay.myFinalScore, true),
               Text(
                 '-',
                 style: ResponsiveTypography.title1(context).copyWith(
@@ -360,7 +366,8 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
     );
   }
 
-  Widget _buildQuestionCard(ReplayQuestion question, BattleReplay replay) {
+  Widget _buildQuestionCard(
+      ReplayQuestion question, BattleReplay replay, AppLocalizations? l10n) {
     return AnimatedCard(
       child: GlassCard(
         child: Column(
@@ -370,7 +377,9 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
-                  'Question ${question.questionNumber} of ${replay.questions.length}',
+                  l10n?.questionOf(
+                          question.questionNumber, replay.questions.length) ??
+                      'Question ${question.questionNumber} of ${replay.questions.length}',
                   style: ResponsiveTypography.caption1(context).copyWith(
                     color: Colors.white70,
                   ),
@@ -410,6 +419,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
                 letter,
                 option,
                 question,
+                l10n,
               );
             }),
           ],
@@ -422,6 +432,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
     String letter,
     String option,
     ReplayQuestion question,
+    AppLocalizations? l10n,
   ) {
     final isCorrect = question.isCorrectOption(option);
     final isMyAnswer = question.isMyAnswer(option);
@@ -484,7 +495,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
           if (isMyAnswer) ...[
             const SizedBox(width: 8),
             Text(
-              'You',
+              l10n?.you ?? 'You',
               style: ResponsiveTypography.caption1(context).copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -493,7 +504,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
           if (isOpponentAnswer) ...[
             const SizedBox(width: 8),
             Text(
-              'Opp',
+              l10n?.opp ?? 'Opp',
               style: ResponsiveTypography.caption1(context).copyWith(
                 fontWeight: FontWeight.bold,
               ),
@@ -504,7 +515,8 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
     );
   }
 
-  Widget _buildPerformanceCard(ReplayQuestion question) {
+  Widget _buildPerformanceCard(
+      ReplayQuestion question, AppLocalizations? l10n) {
     return GlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -514,7 +526,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
               const Icon(Icons.speed, size: 20),
               const SizedBox(width: 8),
               Text(
-                'Performance',
+                l10n?.performance ?? 'Performance',
                 style: ResponsiveTypography.body1(context).copyWith(
                   fontWeight: FontWeight.bold,
                 ),
@@ -523,19 +535,19 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
           ),
           const SizedBox(height: 12),
           _buildPerformanceRow(
-            'Your Time',
+            l10n?.yourTime ?? 'Your Time',
             _formatTime(question.myResponseTime),
             question.fastestPlayer == FastestPlayer.me,
           ),
           const SizedBox(height: 8),
           _buildPerformanceRow(
-            'Opponent Time',
+            l10n?.opponentTime ?? 'Opponent Time',
             _formatTime(question.opponentResponseTime),
             question.fastestPlayer == FastestPlayer.opponent,
           ),
           const SizedBox(height: 8),
           _buildPerformanceRow(
-            'Points',
+            l10n?.points ?? 'Points',
             '+${question.points}',
             false,
           ),
@@ -548,8 +560,9 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
             },
             icon:
                 Icon(_showExplanation ? Icons.expand_less : Icons.expand_more),
-            label: Text(
-                _showExplanation ? 'Hide Explanation' : 'Show Explanation'),
+            label: Text(_showExplanation
+                ? (l10n?.hideExplanation ?? 'Hide Explanation')
+                : (l10n?.showExplanation ?? 'Show Explanation')),
             style: ElevatedButton.styleFrom(
               backgroundColor: Colors.white.withValues(alpha: 0.2),
             ),
@@ -588,7 +601,8 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
     );
   }
 
-  Widget _buildExplanationCard(ReplayQuestion question) {
+  Widget _buildExplanationCard(
+      ReplayQuestion question, AppLocalizations? l10n) {
     return AnimatedCard(
       child: GlassCard(
         child: Column(
@@ -599,7 +613,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
                 const Icon(Icons.lightbulb_outline, size: 20),
                 const SizedBox(width: 8),
                 Text(
-                  'Explanation',
+                  l10n?.explanation ?? 'Explanation',
                   style: ResponsiveTypography.body1(context).copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -639,7 +653,7 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
     );
   }
 
-  Widget _buildNavigationControls(BattleReplay replay) {
+  Widget _buildNavigationControls(BattleReplay replay, AppLocalizations? l10n) {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -665,7 +679,9 @@ class _BattleReplayScreenState extends State<BattleReplayScreen> {
           const SizedBox(width: 16),
           Expanded(
             child: Text(
-              'Question ${_currentQuestionIndex + 1} of ${replay.questions.length}',
+              l10n?.questionOf(
+                      _currentQuestionIndex + 1, replay.questions.length) ??
+                  'Question ${_currentQuestionIndex + 1} of ${replay.questions.length}',
               textAlign: TextAlign.center,
               style: ResponsiveTypography.body1(context).copyWith(
                 fontWeight: FontWeight.bold,

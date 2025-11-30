@@ -12,6 +12,7 @@ import '../../widgets/analytics/study_time_chart.dart';
 import '../../widgets/analytics/achievement_progress_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
+import '../../l10n/app_localizations.dart';
 
 /// Analytics Screen for performance insights
 class AnalyticsScreen extends StatefulWidget {
@@ -65,9 +66,9 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
                   backgroundColor: AppTheme.primaryColor,
                   flexibleSpace: FlexibleSpaceBar(
                     titlePadding: const EdgeInsets.only(left: 16, bottom: 56),
-                    title: const Text(
-                      'Analytics',
-                      style: TextStyle(
+                    title: Text(
+                      AppLocalizations.of(context)?.analytics ?? 'Analytics',
+                      style: const TextStyle(
                         color: Colors.white,
                         fontWeight: FontWeight.bold,
                       ),
@@ -89,10 +90,16 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
                     indicatorColor: Colors.white,
                     labelColor: Colors.white,
                     unselectedLabelColor: Colors.white70,
-                    tabs: const [
-                      Tab(text: 'Overview'),
-                      Tab(text: 'Performance'),
-                      Tab(text: 'Insights'),
+                    tabs: [
+                      Tab(
+                          text: AppLocalizations.of(context)?.overview ??
+                              'Overview'),
+                      Tab(
+                          text: AppLocalizations.of(context)?.performance ??
+                              'Performance'),
+                      Tab(
+                          text: AppLocalizations.of(context)?.insights ??
+                              'Insights'),
                     ],
                   ),
                 ),
@@ -240,6 +247,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
   }
 
   Widget _buildStudyRecommendations(List<dynamic> recommendations) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -262,8 +270,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
                 ),
               ),
               const SizedBox(width: AppTheme.spacingM),
-              const Text(
-                'Study Recommendations',
+              Text(
+                l10n?.studyRecommendations ?? 'Study Recommendations',
                 style: AppTheme.headline5,
               ),
             ],
@@ -347,6 +355,7 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
   }
 
   Widget _buildGoalProgress(List<dynamic> goalProgress) {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
@@ -369,8 +378,8 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
                 ),
               ),
               const SizedBox(width: AppTheme.spacingM),
-              const Text(
-                'Goal Progress',
+              Text(
+                l10n?.goalProgress ?? 'Goal Progress',
                 style: AppTheme.headline5,
               ),
             ],

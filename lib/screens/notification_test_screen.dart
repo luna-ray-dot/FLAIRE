@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../utils/notification_testing_helper.dart';
 import '../core/services/service_registry.dart';
 import '../services/notifications/notification_service.dart';
+import '../l10n/app_localizations.dart';
 
 /// Quick Notification Test Screen
 ///
@@ -134,9 +135,10 @@ class _NotificationTestScreenState extends State<NotificationTestScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Notification Tests'),
+        title: Text(l10n?.notificationTests ?? 'Notification Tests'),
         backgroundColor: Colors.deepPurple,
       ),
       body: SingleChildScrollView(

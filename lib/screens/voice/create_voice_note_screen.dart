@@ -14,6 +14,7 @@ import '../../widgets/loading/loading_widgets.dart';
 import '../../widgets/loading/app_loading_screen.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../l10n/app_localizations.dart';
 
 class CreateVoiceNoteScreen extends StatefulWidget {
   const CreateVoiceNoteScreen({super.key});
@@ -63,11 +64,12 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: Text(
-          'Create Voice Note',
+          l10n?.createVoiceNote ?? 'Create Voice Note',
           style: glassTextStyle(
             ResponsiveTypography.headline1(context),
             color: context.onPrimaryColor,
@@ -81,7 +83,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
             TextButton(
               onPressed: _isUploading ? null : _saveVoiceNote,
               child: Text(
-                'Save',
+                l10n?.save ?? 'Save',
                 style: TextStyle(
                   color: _isUploading
                       ? context.textSecondary
@@ -95,7 +97,8 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
       body: Consumer<VoiceNotesProvider>(
         builder: (context, provider, child) {
           if (provider.isLoading || _isUploading) {
-            return const AppLoadingScreen(message: 'Preparing voice note...');
+            return AppLoadingScreen(
+                message: l10n?.preparingVoiceNote ?? 'Preparing voice note...');
           }
 
           return SingleChildScrollView(
@@ -121,7 +124,8 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                           ),
                         ),
                         child: Text(
-                          'Record or upload an audio note, then add details before saving.',
+                          l10n?.recordOrUploadAudioNote ??
+                              'Record or upload an audio note, then add details before saving.',
                           style: glassTextStyle(
                             ResponsiveTypography.body1(context),
                             color: context.overlayTextColor,
@@ -173,9 +177,9 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                           backgroundColor: AppTheme.primaryColor,
                           padding: const EdgeInsets.symmetric(vertical: 16),
                         ),
-                        child: const Text(
-                          'Save Voice Note',
-                          style: TextStyle(
+                        child: Text(
+                          l10n?.saveVoiceNote ?? 'Save Voice Note',
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
@@ -192,6 +196,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
   }
 
   Widget _buildAudioSection() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
@@ -203,7 +208,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            'Audio Recording',
+            l10n?.audioRecording ?? 'Audio Recording',
             style: glassTextStyle(
               ResponsiveTypography.headline2(context),
               color: context.overlayTextColor,
@@ -212,7 +217,8 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
           const SizedBox(height: 16),
           if (_audioFilePath == null) ...[
             Text(
-              'Record a new voice note or upload an audio file',
+              l10n?.recordNewVoiceNoteOrUpload ??
+                  'Record a new voice note or upload an audio file',
               style: glassTextStyle(
                 ResponsiveTypography.body2(context),
                 color: context.overlayTextColor.withValues(alpha: 0.85),
@@ -227,7 +233,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                     child: ElevatedButton.icon(
                       onPressed: _showRecorder,
                       icon: const Icon(Icons.mic),
-                      label: const Text('Record'),
+                      label: Text(l10n?.record ?? 'Record'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryColor,
                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -240,7 +246,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                   child: OutlinedButton.icon(
                     onPressed: _pickAudioFile,
                     icon: const Icon(Icons.upload_file),
-                    label: const Text('Upload'),
+                    label: Text(l10n?.upload ?? 'Upload'),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       side: const BorderSide(color: AppTheme.primaryColor),
@@ -272,7 +278,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Audio File Ready',
+                          l10n?.audioFileReady ?? 'Audio File Ready',
                           style:
                               Theme.of(context).textTheme.titleMedium?.copyWith(
                                     fontWeight: FontWeight.bold,
@@ -280,7 +286,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                                   ),
                         ),
                         Text(
-                          'Duration: ${_formatDuration(_audioDuration)}',
+                          '${l10n?.duration ?? 'Duration'}: ${_formatDuration(_audioDuration)}',
                           style:
                               Theme.of(context).textTheme.bodySmall?.copyWith(
                                     color: Theme.of(context)
@@ -295,7 +301,7 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
                   IconButton(
                     onPressed: _removeAudio,
                     icon: const Icon(Icons.close, color: AppTheme.errorColor),
-                    tooltip: 'Remove Audio',
+                    tooltip: l10n?.removeAudio ?? 'Remove Audio',
                   ),
                 ],
               ),
@@ -307,11 +313,12 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
   }
 
   Widget _buildDetailsSection() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Voice Note Details',
+          l10n?.voiceNoteDetails ?? 'Voice Note Details',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
             color: context.overlayTextColor,
@@ -322,14 +329,14 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         // Title
         TextFormField(
           controller: _titleController,
-          decoration: const InputDecoration(
-            labelText: 'Title',
-            border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.title),
+          decoration: InputDecoration(
+            labelText: l10n?.title ?? 'Title',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.title),
           ),
           validator: (value) {
             if (value == null || value.isEmpty) {
-              return 'Please enter a title';
+              return l10n?.pleaseEnterTitle ?? 'Please enter a title';
             }
             return null;
           },
@@ -339,10 +346,10 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         // Description
         TextFormField(
           controller: _descriptionController,
-          decoration: const InputDecoration(
-            labelText: 'Description (Optional)',
-            border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.description),
+          decoration: InputDecoration(
+            labelText: l10n?.descriptionOptional ?? 'Description (Optional)',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.description),
           ),
           maxLines: 3,
         ),
@@ -351,11 +358,12 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
   }
 
   Widget _buildTypeSection() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Voice Note Type',
+          l10n?.voiceNoteType ?? 'Voice Note Type',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
             color: context.overlayTextColor,
@@ -364,15 +372,15 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         const SizedBox(height: 16),
         DropdownButtonFormField<VoiceNoteType>(
           initialValue: _selectedType,
-          decoration: const InputDecoration(
-            labelText: 'Type',
-            border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.category),
+          decoration: InputDecoration(
+            labelText: l10n?.type ?? 'Type',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.category),
           ),
           items: _noteTypes.map((type) {
             return DropdownMenuItem(
               value: type,
-              child: Text(_getTypeLabel(type)),
+              child: Text(_getTypeLabel(type, l10n)),
             );
           }).toList(),
           onChanged: (value) {
@@ -386,11 +394,12 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
   }
 
   Widget _buildSubjectSection() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Subject',
+          l10n?.subject ?? 'Subject',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
             color: context.overlayTextColor,
@@ -399,10 +408,10 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         const SizedBox(height: 16),
         DropdownButtonFormField<String>(
           initialValue: _selectedSubjectId,
-          decoration: const InputDecoration(
-            labelText: 'Select Subject',
-            border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.menu_book),
+          decoration: InputDecoration(
+            labelText: l10n?.selectSubject ?? 'Select Subject',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.menu_book),
           ),
           items: _subjects
               .map((s) => DropdownMenuItem<String>(
@@ -420,11 +429,12 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
   }
 
   Widget _buildTagsSection() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Tags',
+          l10n?.tags ?? 'Tags',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
             color: context.overlayTextColor,
@@ -432,7 +442,8 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         ),
         const SizedBox(height: 8),
         Text(
-          'Add tags to help organize your voice notes (comma-separated)',
+          l10n?.tagsHelperText ??
+              'Add tags to help organize your voice notes (comma-separated)',
           style: glassTextStyle(
             ResponsiveTypography.body2(context),
             color: context.overlayTextColor.withValues(alpha: 0.85),
@@ -441,11 +452,11 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         const SizedBox(height: 16),
         TextFormField(
           controller: _tagsController,
-          decoration: const InputDecoration(
-            labelText: 'Tags',
-            border: OutlineInputBorder(),
-            prefixIcon: Icon(Icons.tag),
-            hintText: 'e.g., math, algebra, homework',
+          decoration: InputDecoration(
+            labelText: l10n?.tags ?? 'Tags',
+            border: const OutlineInputBorder(),
+            prefixIcon: const Icon(Icons.tag),
+            hintText: l10n?.tagsHint ?? 'e.g., math, algebra, homework',
           ),
         ),
       ],
@@ -453,11 +464,12 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
   }
 
   Widget _buildPrivacySection() {
+    final l10n = AppLocalizations.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          'Privacy Settings',
+          l10n?.privacySettings ?? 'Privacy Settings',
           style: glassTextStyle(
             ResponsiveTypography.headline2(context),
             color: context.overlayTextColor,
@@ -465,8 +477,8 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         ),
         const SizedBox(height: 16),
         SwitchListTile(
-          title: const Text('Make Public'),
-          subtitle: const Text(
+          title: Text(l10n?.makePublic ?? 'Make Public'),
+          subtitle: Text(l10n?.makePublicDescription ??
               'Allow other students to discover and use this voice note'),
           value: _isPublic,
           onChanged: (value) {
@@ -480,18 +492,18 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
     );
   }
 
-  String _getTypeLabel(VoiceNoteType type) {
+  String _getTypeLabel(VoiceNoteType type, AppLocalizations? l10n) {
     switch (type) {
       case VoiceNoteType.studyNote:
-        return 'Study Note';
+        return l10n?.studyNote ?? 'Study Note';
       case VoiceNoteType.reminder:
-        return 'Reminder';
+        return l10n?.reminder ?? 'Reminder';
       case VoiceNoteType.lecture:
-        return 'Lecture';
+        return l10n?.lecture ?? 'Lecture';
       case VoiceNoteType.practice:
-        return 'Practice';
+        return l10n?.practice ?? 'Practice';
       case VoiceNoteType.summary:
-        return 'Summary';
+        return l10n?.summaryType ?? 'Summary';
     }
   }
 
@@ -538,8 +550,11 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
         }
       }
     } catch (e) {
+      final l10n = AppLocalizations.of(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error picking audio file: $e')),
+        SnackBar(
+            content: Text(
+                '${l10n?.errorPickingAudioFile ?? 'Error picking audio file'}: $e')),
       );
     }
   }
@@ -552,13 +567,16 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
   }
 
   void _saveVoiceNote() async {
+    final l10n = AppLocalizations.of(context);
     if (!_formKey.currentState!.validate()) {
       return;
     }
 
     if (_audioFilePath == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please record or upload an audio file')),
+        SnackBar(
+            content: Text(l10n?.pleaseRecordOrUploadAudio ??
+                'Please record or upload an audio file')),
       );
       return;
     }
@@ -618,14 +636,17 @@ class _CreateVoiceNoteScreenState extends State<CreateVoiceNoteScreen> {
 
       Navigator.pop(context);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Voice note created successfully!'),
+        SnackBar(
+          content: Text(l10n?.voiceNoteCreatedSuccessfully ??
+              'Voice note created successfully!'),
           backgroundColor: AppTheme.successColor,
         ),
       );
     } catch (e) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error creating voice note: $e')),
+        SnackBar(
+            content: Text(
+                '${l10n?.errorCreatingVoiceNote ?? 'Error creating voice note'}: $e')),
       );
     } finally {
       setState(() {

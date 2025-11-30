@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../services/auth_service.dart';
-import '../../services/email_service.dart';
+import '../../services/parental_consent_service.dart';
 
 /// Parental consent screen for users under 13 (COPPA compliance)
 class ParentalConsentScreen extends StatefulWidget {
@@ -25,6 +25,7 @@ class ParentalConsentScreen extends StatefulWidget {
 class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
   final _formKey = GlobalKey<FormState>();
   final _parentEmailController = TextEditingController();
+  final _parentalConsentService = ParentalConsentService();
   bool _isProcessing = false;
 
   @override
@@ -83,7 +84,7 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
                       ),
                       const SizedBox(height: 12),
                       Text(
-                        'Because you\'re under 13, we need your parent or guardian\'s permission before you can use FLAIRE.',
+                        "Because you're under 13, we need your parent or guardian's permission before you can use FLAIRE.",
                         style: TextStyle(
                           fontSize: 16,
                           color: Colors.grey[800],
@@ -98,7 +99,7 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
 
                 // Title
                 const Text(
-                  'Parent\'s Email',
+                  "Parent's Email",
                   style: TextStyle(
                     fontSize: 24,
                     fontWeight: FontWeight.bold,
@@ -108,7 +109,7 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
                 const SizedBox(height: 12),
 
                 Text(
-                  'We\'ll send your parent an email to ask for their permission.',
+                  "We'll send your parent an email to ask for their permission.",
                   style: TextStyle(
                     fontSize: 16,
                     color: Colors.grey[600],
@@ -123,7 +124,7 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
                   controller: _parentEmailController,
                   keyboardType: TextInputType.emailAddress,
                   decoration: InputDecoration(
-                    labelText: 'Parent\'s Email Address',
+                    labelText: "Parent's Email Address",
                     hintText: 'parent@example.com',
                     prefixIcon: const Icon(Icons.email_outlined),
                     border: OutlineInputBorder(
@@ -132,7 +133,7 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
                   ),
                   validator: (value) {
                     if (value == null || value.isEmpty) {
-                      return 'Please enter your parent\'s email';
+                      return "Please enter your parent's email";
                     }
                     if (!value.contains('@')) {
                       return 'Please enter a valid email';
@@ -347,62 +348,33 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
           'childSafeMode': true,
         });
 
-        // Send consent email to parent
-        await _sendEmail(userId);
+        // Create consent request and send email using ParentalConsentService
+        final consentToken = await _parentalConsentService.createConsentRequest(
+          userId: userId,
+          childName: widget.displayName,
+          childEmail: widget.email,
+          parentEmail: _parentEmailController.text.trim(),
+          birthdate: widget.birthdate,
+        );
+
+        // Launch email client for parent
+        await _parentalConsentService.sendConsentEmailViaMailto(
+          context: context,
+          parentEmail: _parentEmailController.text.trim(),
+          childName: widget.displayName,
+          consentToken: consentToken,
+          userId: userId,
+        );
 
         if (mounted) {
-          // Show success dialog
-          await showDialog(
-            context: context,
-            barrierDismissible: false,
-            builder: (context) => AlertDialog(
-              title: const Row(
-                children: [
-                  Icon(Icons.email, color: Colors.green),
-                  SizedBox(width: 12),
-                  Text('Email Sent!'),
-                ],
-              ),
-              content: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'We\'ve sent an email to ${_parentEmailController.text}',
-                    style: const TextStyle(fontSize: 16),
-                  ),
-                  const SizedBox(height: 16),
-                  const Text(
-                    'Your account will be activated once your parent gives permission.',
-                    style: TextStyle(fontSize: 14),
-                  ),
-                  const SizedBox(height: 16),
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.blue.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Text(
-                      '💡 Ask your parent to check their email (including spam folder)',
-                      style: TextStyle(fontSize: 13),
-                    ),
-                  ),
-                ],
-              ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Navigator.of(context).pop();
-                    Navigator.of(context).pushNamedAndRemoveUntil(
-                      '/login',
-                      (route) => false,
-                    );
-                  },
-                  child: const Text('OK'),
-                ),
-              ],
-            ),
+          // Navigate to pending consent screen
+          Navigator.of(context).pushNamedAndRemoveUntil(
+            '/pending-consent',
+            (route) => false,
+            arguments: {
+              'userId': userId,
+              'parentEmail': _parentEmailController.text.trim(),
+            },
           );
         }
       } else {
@@ -413,7 +385,7 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: Text('Error: $e'),
+          content: Text('Error: \$e'),
           backgroundColor: Colors.red,
         ),
       );
@@ -424,33 +396,6 @@ class _ParentalConsentScreenState extends State<ParentalConsentScreen> {
         });
       }
     }
-  }
-
-  Future<void> _sendEmail(String userId) async {
-    // Generate consent token
-    final consentToken = DateTime.now().millisecondsSinceEpoch.toString();
-
-    // Save consent token
-    await FirebaseFirestore.instance
-        .collection('parental_consent_requests')
-        .doc(userId)
-        .set({
-      'userId': userId,
-      'parentEmail': _parentEmailController.text.trim(),
-      'childName': widget.displayName,
-      'consentToken': consentToken,
-      'createdAt': FieldValue.serverTimestamp(),
-      'status': 'pending',
-    });
-
-    // Send email via EmailService
-    final emailService = EmailService();
-    await emailService.sendParentalConsentEmail(
-      parentEmail: _parentEmailController.text.trim(),
-      childName: widget.displayName,
-      consentToken: consentToken,
-      userId: userId,
-    );
   }
 
   int _calculateAge(DateTime birthdate) {

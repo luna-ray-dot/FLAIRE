@@ -477,19 +477,129 @@ class NotificationService {
 
   static String _getSound(NotificationType type) {
     switch (type) {
+      // Messages
       case NotificationType.groupMessage:
       case NotificationType.directMessage:
         return 'message_received';
       case NotificationType.groupMention:
       case NotificationType.directMention:
         return 'mention';
+
+      // Groups
+      case NotificationType.groupInvite:
+      case NotificationType.groupJoined:
+      case NotificationType.groupMemberJoined:
+      case NotificationType.groupMemberLeft:
+      case NotificationType.groupRoleChanged:
+        return 'notification';
+
+      // Study
+      case NotificationType.studySessionStarting:
+      case NotificationType.studySessionReminder:
+      case NotificationType.flashcardDue:
+      case NotificationType.quizAvailable:
+        return 'notification';
+
+      // Social
+      case NotificationType.friendRequest:
+      case NotificationType.friendRequestAccepted:
+        return 'notification';
       case NotificationType.achievementUnlocked:
+      case NotificationType.badgeEarned:
         return 'achievement';
       case NotificationType.levelUp:
+      case NotificationType.rankUp:
         return 'levelup';
+      case NotificationType.leaderboardUpdate:
+        return 'notification';
+
+      // Content
+      case NotificationType.documentShared:
+      case NotificationType.pollCreated:
+      case NotificationType.eventCreated:
+      case NotificationType.eventReminder:
+        return 'notification';
+
+      // AI
+      case NotificationType.aiTutorReady:
+      case NotificationType.aiInsightAvailable:
+      case NotificationType.aiSuggestion:
+      case NotificationType.aiImageGenerated:
+      case NotificationType.aiVideoGenerated:
+      case NotificationType.aiGenerationStarted:
+        return 'notification';
+      case NotificationType.aiGenerationError:
+        return 'alert';
+
+      // Marketplace
+      case NotificationType.itemPublished:
+      case NotificationType.itemPurchased:
+      case NotificationType.itemUnlocked:
+        return 'achievement';
+      case NotificationType.itemComment:
+      case NotificationType.itemRating:
+      case NotificationType.itemFollowed:
+      case NotificationType.itemWishlisted:
+      case NotificationType.itemVersionUpdate:
+      case NotificationType.itemPriceChanged:
+      case NotificationType.creatorNewItem:
+      case NotificationType.similarItemsAvailable:
+        return 'notification';
+      case NotificationType.revenueMilestone:
+      case NotificationType.itemTrending:
+        return 'achievement';
+      case NotificationType.qualityScoreUpdated:
+      case NotificationType.itemModerated:
+        return 'alert';
+
+      // Battles & Tournaments
+      case NotificationType.battleInvite:
+      case NotificationType.battleInviteAccepted:
+      case NotificationType.battleInviteDeclined:
+      case NotificationType.battleStarted:
+      case NotificationType.battleRematchRequested:
+        return 'alert';
+      case NotificationType.battleEnded:
+      case NotificationType.battleWon:
+      case NotificationType.tournamentWon:
+        return 'achievement';
+      case NotificationType.battleLost:
+      case NotificationType.battleTied:
+      case NotificationType.tournamentEliminated:
+        return 'notification';
+      case NotificationType.tournamentCreated:
+      case NotificationType.tournamentStarting:
+      case NotificationType.tournamentRoundStarted:
+      case NotificationType.tournamentUpdate:
+        return 'alert';
+
+      // Gamification & XP
+      case NotificationType.xpEarned:
+      case NotificationType.xpMilestone:
+      case NotificationType.streakAchieved:
+      case NotificationType.dailyRewardClaimed:
+      case NotificationType.weeklyChallengeComplete:
+      case NotificationType.questCompleted:
+      case NotificationType.seasonReward:
+        return 'achievement';
+      case NotificationType.streakAtRisk:
+      case NotificationType.streakLost:
+        return 'alert';
+      case NotificationType.dailyRewardAvailable:
+      case NotificationType.weeklyChallenge:
+      case NotificationType.questAssigned:
+      case NotificationType.questProgress:
+        return 'notification';
+
+      // System
+      case NotificationType.systemUpdate:
+      case NotificationType.maintenanceScheduled:
+        return 'system_update';
       case NotificationType.securityAlert:
         return 'alert';
-      default:
+
+      // Default
+      case NotificationType.general:
         return 'notification';
     }
   }

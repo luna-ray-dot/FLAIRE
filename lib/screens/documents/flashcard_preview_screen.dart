@@ -5,6 +5,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../models/flashcard.dart';
+import '../../l10n/app_localizations.dart';
 import '../marketplace/publish_screen.dart';
 
 /// Preview screen for generated flashcards from documents
@@ -51,11 +52,12 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     return Scaffold(
       backgroundColor: AppTheme.backgroundColor,
       appBar: AppBar(
         title: AppTheme.gradientText(
-          'Review Flashcards',
+          l10n?.reviewFlashcards ?? 'Review Flashcards',
           style: Theme.of(context).textTheme.titleLarge!,
         ),
         elevation: 0,
@@ -66,13 +68,13 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
             IconButton(
               icon: const Icon(Icons.delete_outline),
               onPressed: _selectedCards.isEmpty ? null : _deleteSelectedCards,
-              tooltip: 'Delete Selected',
+              tooltip: l10n?.deleteSelected ?? 'Delete Selected',
             )
           else
             IconButton(
               icon: const Icon(Icons.checklist),
               onPressed: () => setState(() => _selectMode = true),
-              tooltip: 'Select Cards',
+              tooltip: l10n?.selectCards ?? 'Select Cards',
             ),
           if (_selectMode)
             IconButton(
@@ -81,7 +83,7 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
                 _selectMode = false;
                 _selectedCards.clear();
               }),
-              tooltip: 'Cancel',
+              tooltip: l10n?.cancel ?? 'Cancel',
             ),
         ],
       ),
@@ -107,6 +109,7 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
   }
 
   Widget _buildHeaderStats() {
+    final l10n = AppLocalizations.of(context);
     return Container(
       margin: const EdgeInsets.all(AppTheme.spacingM),
       padding: const EdgeInsets.all(AppTheme.spacingL),
@@ -115,7 +118,8 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           AppTheme.gradientText(
-            'Generated from: ${widget.documentName}',
+            l10n?.generatedFrom(widget.documentName) ??
+                'Generated from: ${widget.documentName}',
             style: ResponsiveTypography.title2(context),
           ),
           const SizedBox(height: AppTheme.spacingM),
@@ -124,19 +128,19 @@ class _FlashcardPreviewScreenState extends State<FlashcardPreviewScreen> {
             children: [
               _buildStatItem(
                 icon: Icons.style,
-                label: 'Total Cards',
+                label: l10n?.totalCards ?? 'Total Cards',
                 value: '${_cards.length}',
                 color: AppTheme.primaryColor,
               ),
               _buildStatItem(
                 icon: Icons.check_circle_outline,
-                label: 'Selected',
+                label: l10n?.selected ?? 'Selected',
                 value: '${_selectMode ? _selectedCards.length : _cards.length}',
                 color: AppTheme.successColor,
               ),
               _buildStatItem(
                 icon: Icons.topic,
-                label: 'Topics',
+                label: l10n?.topics ?? 'Topics',
                 value: '${_getUniqueTopics().length}',
                 color: AppTheme.accentColor,
               ),

@@ -40,12 +40,30 @@ enum SoundEvent {
   streakMilestone,
   leaderboardRankUp,
   xpEarned,
+  badgeEarned,
+  questComplete,
+  dailyReward,
+
+  // Marketplace
+  addToCart,
+  removeFromCart,
+  addToWishlist,
+  purchase,
+  saleReceived,
+  itemUnlocked,
+
+  // Verification & Account
+  verificationApproved,
+  verificationSubmitted,
 
   // Notifications
   notificationHigh,
   notificationNormal,
   notificationLow,
   alert,
+  announcement,
+  systemUpdate,
+  promotion,
 
   // UI Interactions
   buttonPress,
@@ -100,6 +118,7 @@ class SoundManager {
   // Sound library - maps sound events to file paths by theme
   final Map<SoundTheme, Map<SoundEvent, String>> _soundLibrary = {
     SoundTheme.defaultTheme: {
+      // Messages
       SoundEvent.messageSent: 'sounds/default/message_sent.mp3',
       SoundEvent.messageReceived: 'sounds/default/message_received.mp3',
       SoundEvent.messageEdited: 'sounds/default/message_edited.mp3',
@@ -108,26 +127,65 @@ class SoundManager {
       SoundEvent.reaction: 'sounds/default/reaction.mp3',
       SoundEvent.replyReceived: 'sounds/default/reply.mp3',
       SoundEvent.pinned: 'sounds/default/pin.mp3',
+
+      // Groups
       SoundEvent.groupCreated: 'sounds/default/group_created.mp3',
       SoundEvent.groupJoined: 'sounds/default/group_joined.mp3',
       SoundEvent.memberJoined: 'sounds/default/member_joined.mp3',
       SoundEvent.memberLeft: 'sounds/default/member_left.mp3',
+      SoundEvent.roleChanged: 'sounds/default/role_changed.mp3',
+
+      // Study
       SoundEvent.flashcardFlip: 'sounds/default/card_flip.mp3',
       SoundEvent.flashcardCorrect: 'sounds/default/correct.mp3',
       SoundEvent.flashcardWrong: 'sounds/default/wrong.mp3',
+      SoundEvent.quizStarted: 'sounds/default/quiz_start.mp3',
       SoundEvent.quizCompleted: 'sounds/default/quiz_complete.mp3',
+      SoundEvent.studySessionStarted: 'sounds/default/session_start.mp3',
+      SoundEvent.studySessionCompleted: 'sounds/default/session_complete.mp3',
+      SoundEvent.timerTick: 'sounds/default/timer_tick.mp3',
+      SoundEvent.timerComplete: 'sounds/default/timer_complete.mp3',
+
+      // Achievements & Gamification
       SoundEvent.achievementUnlocked: 'sounds/default/achievement.mp3',
       SoundEvent.levelUp: 'sounds/default/levelup.mp3',
       SoundEvent.streakMilestone: 'sounds/default/streak.mp3',
+      SoundEvent.leaderboardRankUp: 'sounds/default/rank_up.mp3',
       SoundEvent.xpEarned: 'sounds/default/xp.mp3',
+      SoundEvent.badgeEarned: 'sounds/default/badge.mp3',
+      SoundEvent.questComplete: 'sounds/default/quest_complete.mp3',
+      SoundEvent.dailyReward: 'sounds/default/daily_reward.mp3',
+
+      // Marketplace
+      SoundEvent.addToCart: 'sounds/default/add_to_cart.mp3',
+      SoundEvent.removeFromCart: 'sounds/default/remove_from_cart.mp3',
+      SoundEvent.addToWishlist: 'sounds/default/wishlist.mp3',
+      SoundEvent.purchase: 'sounds/default/purchase.mp3',
+      SoundEvent.saleReceived: 'sounds/default/sale.mp3',
+      SoundEvent.itemUnlocked: 'sounds/default/unlock.mp3',
+
+      // Verification
+      SoundEvent.verificationApproved: 'sounds/default/verified.mp3',
+      SoundEvent.verificationSubmitted: 'sounds/default/submitted.mp3',
+
+      // Notifications
       SoundEvent.notificationHigh: 'sounds/default/notification_high.mp3',
       SoundEvent.notificationNormal: 'sounds/default/notification.mp3',
+      SoundEvent.notificationLow: 'sounds/default/notification_low.mp3',
       SoundEvent.alert: 'sounds/default/alert.mp3',
+      SoundEvent.announcement: 'sounds/default/announcement.mp3',
+      SoundEvent.systemUpdate: 'sounds/default/system_update.mp3',
+      SoundEvent.promotion: 'sounds/default/promotion.mp3',
+
+      // UI
       SoundEvent.buttonPress: 'sounds/default/click.mp3',
+      SoundEvent.buttonPressAlt: 'sounds/default/click_alt.mp3',
       SoundEvent.toggle: 'sounds/default/toggle.mp3',
+      SoundEvent.swipe: 'sounds/default/swipe.mp3',
       SoundEvent.success: 'sounds/default/success.mp3',
       SoundEvent.error: 'sounds/default/error.mp3',
       SoundEvent.warning: 'sounds/default/warning.mp3',
+      SoundEvent.pageTransition: 'sounds/default/page_turn.mp3',
     },
     SoundTheme.minimal: {
       SoundEvent.messageSent: 'sounds/minimal/tick.mp3',

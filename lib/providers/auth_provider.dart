@@ -121,6 +121,13 @@ class AuthProvider extends ChangeNotifier {
       if (result.isSuccess && result.data != null) {
         final userDataResult = await _authService.getUserData(result.data!.uid);
         _user = userDataResult.isSuccess ? userDataResult.data : null;
+
+        // Check if account is pending parental consent
+        if (_user?.accountStatus == 'pending_parental_consent') {
+          notifyListeners();
+          return 'PENDING_PARENTAL_CONSENT'; // Special status to redirect
+        }
+
         notifyListeners();
         return null; // Success
       }
@@ -146,6 +153,55 @@ class AuthProvider extends ChangeNotifier {
       return null; // Success
     } catch (e) {
       return e.toString();
+    }
+  }
+
+  /// Change password for authenticated user
+  /// Requires re-authentication with current password first
+  /// Returns null on success, error message on failure
+  Future<PasswordChangeResult> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    try {
+      final firebaseUser = fb_auth.FirebaseAuth.instance.currentUser;
+      if (firebaseUser == null || firebaseUser.email == null) {
+        return PasswordChangeResult.failure('No authenticated user found');
+      }
+
+      // Re-authenticate user with current password
+      final credential = fb_auth.EmailAuthProvider.credential(
+        email: firebaseUser.email!,
+        password: currentPassword,
+      );
+
+      try {
+        await firebaseUser.reauthenticateWithCredential(credential);
+      } on fb_auth.FirebaseAuthException catch (e) {
+        if (e.code == 'wrong-password' || e.code == 'invalid-credential') {
+          return PasswordChangeResult.failure('Current password is incorrect');
+        }
+        return PasswordChangeResult.failure(
+            'Authentication failed: ${e.message}');
+      }
+
+      // Update to new password
+      await firebaseUser.updatePassword(newPassword);
+
+      return PasswordChangeResult.success();
+    } on fb_auth.FirebaseAuthException catch (e) {
+      switch (e.code) {
+        case 'weak-password':
+          return PasswordChangeResult.failure('Password is too weak');
+        case 'requires-recent-login':
+          return PasswordChangeResult.failure(
+              'Please log out and log in again before changing password');
+        default:
+          return PasswordChangeResult.failure(
+              e.message ?? 'Failed to change password');
+      }
+    } catch (e) {
+      return PasswordChangeResult.failure('An error occurred: $e');
     }
   }
 
@@ -528,4 +584,23 @@ class AuthProvider extends ChangeNotifier {
     _authStateSubscription = null;
     super.dispose();
   }
+}
+
+/// Result class for password change operation
+class PasswordChangeResult {
+  PasswordChangeResult._({
+    required this.isSuccess,
+    this.error,
+  });
+
+  factory PasswordChangeResult.success() {
+    return PasswordChangeResult._(isSuccess: true);
+  }
+
+  factory PasswordChangeResult.failure(String error) {
+    return PasswordChangeResult._(isSuccess: false, error: error);
+  }
+
+  final bool isSuccess;
+  final String? error;
 }

@@ -331,8 +331,8 @@ Benchmark: ChatGPT mobile app
 ├───────────────────────────┼────────────────────────────────────┤
 │ API key protection       │ ✅ Environment variables           │
 │ User data protection     │ ✅ Firebase rules                  │
-│ Input sanitization       │ ⚠️ ResearchValidator exists        │
-│ Rate limiting            │ ⚠️ Need to verify                  │
+│ Input sanitization       │ ✅ InputValidator + ResearchValidator │
+│ Rate limiting            │ ✅ RateLimitService (full implementation) │
 └─────────────────────────────────────────────────────────────────┘
 ```
 
@@ -348,9 +348,9 @@ Benchmark: ChatGPT mobile app
 │ File upload              │ ✅      │ ✅      │ -              │
 │ Code execution           │ ✅      │ ⚠️      │ Limited        │
 │ Web browsing             │ ✅      │ ⚠️      │ Limited        │
-│ Conversation branching   │ ✅      │ ❌      │ Missing        │
+│ Conversation branching   │ ✅      │ ✅      │ IMPLEMENTED!   │
 │ Custom instructions      │ ✅      │ ⚠️      │ Partial        │
-│ Share conversations      │ ✅      │ ❌      │ Missing        │
+│ Share conversations      │ ✅      │ ✅      │ IMPLEMENTED!   │
 │ Offline mode             │ ❌      │ ❌      │ -              │
 └─────────────────────────────────────────────────────────────────┘
 ```

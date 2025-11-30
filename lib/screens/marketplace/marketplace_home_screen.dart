@@ -13,6 +13,7 @@ import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/marketplace/lp_balance_widget.dart';
 import '../../widgets/marketplace/marketplace_item_card.dart';
+import '../../l10n/app_localizations.dart';
 import 'item_detail_screen.dart';
 import 'publish_note_screen.dart';
 import 'my_earnings_screen.dart';
@@ -241,6 +242,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Scaffold(
       backgroundColor: const Color(0xFF0A1128),
       extendBodyBehindAppBar: true,
@@ -248,7 +251,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         backgroundColor: Colors.transparent,
         elevation: 0,
         title: Text(
-          'Marketplace',
+          l10n?.marketplace ?? 'Marketplace',
           style: TextStyle(
             fontSize: 24,
             fontWeight: FontWeight.bold,
@@ -318,7 +321,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                   children: [
                     Icon(Icons.add_circle_outline, color: context.warningColor),
                     const SizedBox(width: 12),
-                    Text('Publish Note',
+                    Text(l10n?.publishNote ?? 'Publish Note',
                         style: TextStyle(color: context.textPrimary)),
                   ],
                 ),
@@ -329,7 +332,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                   children: [
                     Icon(Icons.favorite, color: Colors.red),
                     const SizedBox(width: 12),
-                    Text('My Wishlist',
+                    Text(l10n?.myWishlist ?? 'My Wishlist',
                         style: TextStyle(color: context.textPrimary)),
                   ],
                 ),
@@ -340,7 +343,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                   children: [
                     Icon(Icons.library_books, color: context.infoColor),
                     const SizedBox(width: 12),
-                    Text('My Unlocked Notes',
+                    Text(l10n?.myUnlockedNotes ?? 'My Unlocked Notes',
                         style: TextStyle(color: context.textPrimary)),
                   ],
                 ),
@@ -352,7 +355,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                     Icon(Icons.account_balance_wallet,
                         color: AppTheme.successColor),
                     const SizedBox(width: 12),
-                    Text('My Earnings',
+                    Text(l10n?.myEarnings ?? 'My Earnings',
                         style: TextStyle(color: context.textPrimary)),
                   ],
                 ),
