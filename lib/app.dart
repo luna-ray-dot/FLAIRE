@@ -86,6 +86,16 @@ class FlaireApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MultiProvider(
       providers: OptimizedProviders.createProviders(),
+
+      // 🎯 ONE-SHOT LANGUAGE CHANGE MECHANISM:
+      // Consumer2 listens to both ThemeProvider and LanguageProvider changes
+      // When languageProvider.changeLanguage() is called anywhere in the app:
+      // 1. LanguageProvider updates _currentLocale
+      // 2. LanguageProvider calls notifyListeners()
+      // 3. Consumer2 detects the change and rebuilds MaterialApp
+      // 4. MaterialApp's locale property updates with new languageProvider.currentLocale
+      // 5. ALL screens automatically get new AppLocalizations context
+      // 6. UI updates instantly without app restart!
       child: Consumer2<ThemeProvider, LanguageProvider>(
         builder: (context, themeProvider, languageProvider, child) {
           return MaterialApp(
@@ -95,7 +105,8 @@ class FlaireApp extends StatelessWidget {
             darkTheme: AppTheme.darkTheme,
             themeMode: themeProvider.themeMode,
 
-            // Localization support
+            // 🌐 Dynamic locale that updates when languageProvider changes
+            // This is the KEY to instant language switching!
             locale: languageProvider.currentLocale,
             supportedLocales: AppLocalizations.supportedLocales,
             localizationsDelegates: const [

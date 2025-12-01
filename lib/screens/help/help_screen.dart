@@ -10,6 +10,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
+import '../../l10n/app_localizations.dart';
 
 class HelpScreen extends StatefulWidget {
   const HelpScreen({super.key});
@@ -35,13 +36,15 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
     return Stack(
       children: [
         Scaffold(
           backgroundColor: AppTheme.backgroundColor,
           appBar: AppBar(
             title: Text(
-              'Help & Support',
+              l10n?.helpAndSupport ?? 'Help & Support',
               style: glassTextStyle(
                 ResponsiveTypography.headline1(context),
                 color: Colors.white,
@@ -55,19 +58,19 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
               indicatorColor: Colors.white,
               labelColor: Colors.white,
               unselectedLabelColor: Colors.white.withValues(alpha: 0.7),
-              tabs: const [
-                Tab(text: 'FAQ'),
-                Tab(text: 'Guides'),
-                Tab(text: 'Contact'),
+              tabs: [
+                Tab(text: l10n?.faq ?? 'FAQ'),
+                Tab(text: l10n?.guides ?? 'Guides'),
+                Tab(text: l10n?.contact ?? 'Contact'),
               ],
             ),
           ),
           body: TabBarView(
             controller: _tabController,
             children: [
-              _buildFAQTab(),
-              _buildGuidesTab(),
-              _buildContactTab(),
+              _buildFAQTab(l10n),
+              _buildGuidesTab(l10n),
+              _buildContactTab(l10n),
             ],
           ),
         ),
@@ -84,7 +87,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildFAQTab() {
+  Widget _buildFAQTab(AppLocalizations? l10n) {
     final faqs = [
       {
         'question': 'How do I create flashcards?',
@@ -164,7 +167,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildGuidesTab() {
+  Widget _buildGuidesTab(AppLocalizations? l10n) {
     final guides = [
       {
         'title': 'Getting Started',
@@ -260,7 +263,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
     );
   }
 
-  Widget _buildContactTab() {
+  Widget _buildContactTab(AppLocalizations? l10n) {
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 116),
       child: Column(
@@ -273,13 +276,13 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Get in Touch',
+                    l10n?.getInTouch ?? 'Get in Touch',
                     style: ResponsiveTypography.headline2(context)
                         .copyWith(fontWeight: FontWeight.bold),
                   ),
                   const SizedBox(height: 16),
                   _buildContactOption(
-                    'Email Support',
+                    l10n?.emailSupport ?? 'Email Support',
                     'support@flaire.com',
                     'Get help via email',
                     Icons.email,
@@ -288,7 +291,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                   ),
                   const SizedBox(height: 12),
                   _buildContactOption(
-                    'Live Chat',
+                    l10n?.liveChat ?? 'Live Chat',
                     'Available 24/7',
                     'Chat with our support team',
                     Icons.chat,
@@ -297,7 +300,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                   ),
                   const SizedBox(height: 12),
                   _buildContactOption(
-                    'Community Forum',
+                    l10n?.communityForum ?? 'Community Forum',
                     'Ask the community',
                     'Get help from other users',
                     Icons.forum,
@@ -319,7 +322,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'Quick Actions',
+                    l10n?.quickActions ?? 'Quick Actions',
                     style: ResponsiveTypography.headline2(context)
                         .copyWith(fontWeight: FontWeight.bold),
                   ),
@@ -336,7 +339,8 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                         );
                       },
                       icon: const Icon(Icons.support_agent),
-                      label: const Text('Submit Support Ticket'),
+                      label: Text(
+                          l10n?.submitSupportTicket ?? 'Submit Support Ticket'),
                       style: ElevatedButton.styleFrom(
                         backgroundColor: AppTheme.primaryColor,
                         padding: const EdgeInsets.symmetric(vertical: 12),
@@ -349,7 +353,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                     child: OutlinedButton.icon(
                       onPressed: _rateApp,
                       icon: const Icon(Icons.star),
-                      label: const Text('Rate Flaire'),
+                      label: Text(l10n?.rateFlaire ?? 'Rate Flaire'),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         side: const BorderSide(color: AppTheme.primaryColor),
@@ -371,7 +375,7 @@ class _HelpScreenState extends State<HelpScreen> with TickerProviderStateMixin {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    'App Information',
+                    l10n?.appInformation ?? 'App Information',
                     style: Theme.of(context).textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),

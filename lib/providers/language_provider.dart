@@ -6,6 +6,18 @@ class LanguageProvider extends ChangeNotifier {
   Locale _currentLocale = const Locale('en', 'US');
   static const String _languagePreferenceKey = 'selected_language';
 
+  // 🌐 Supported locales - matches AppLocalizations.supportedLocales
+  static const List<Locale> supportedLocales = [
+    Locale('en', 'US'), // English
+    Locale('es', 'ES'), // Spanish
+    Locale('fr', 'FR'), // French
+    Locale('de', 'DE'), // German
+    Locale('zh', 'CN'), // Chinese
+    Locale('ja', 'JP'), // Japanese
+    Locale('pt', 'BR'), // Portuguese
+    Locale('ar', 'SA'), // Arabic
+  ];
+
   Locale get currentLocale => _currentLocale;
 
   String get currentLanguageCode => _currentLocale.languageCode;
@@ -51,7 +63,11 @@ class LanguageProvider extends ChangeNotifier {
     }
   }
 
-  /// Change the app language
+  /// 🎯 ONE-SHOT METHOD: Change the app language and force global rebuild
+  /// This method updates the locale, saves it to persistent storage,
+  /// and triggers a rebuild of all screens listening to this provider.
+  ///
+  /// Usage: `await context.read<LanguageProvider>().changeLanguage(newLocale);`
   Future<void> changeLanguage(Locale newLocale) async {
     if (_currentLocale == newLocale) return;
 
@@ -63,9 +79,15 @@ class LanguageProvider extends ChangeNotifier {
       );
 
       _currentLocale = newLocale;
+
+      // 🔥 FORCE GLOBAL REBUILD - This notifies ALL screens listening to this provider
+      // MaterialApp in app.dart uses Consumer2 which automatically rebuilds when this is called
       notifyListeners();
+
+      debugPrint(
+          '✅ Language changed to: ${newLocale.languageCode}_${newLocale.countryCode}');
     } catch (e) {
-      debugPrint('Error saving language preference: $e');
+      debugPrint('❌ Error saving language preference: $e');
       rethrow;
     }
   }
