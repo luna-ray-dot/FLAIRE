@@ -29,6 +29,7 @@ import '../../providers/learning_paths_provider.dart';
 import '../../providers/gamification_provider.dart';
 import '../../providers/model_selection_provider.dart';
 import '../../providers/super_admin_provider.dart'; // 🔐 Super Admin
+import '../../providers/observer_mode_provider.dart'; // 👨‍👩‍👦 Observer Mode
 
 // Service imports
 import '../../services/database_service.dart';
@@ -88,6 +89,12 @@ class OptimizedProviders {
       // 🔐 Super Admin (lazy - only needed for admin users)
       ChangeNotifierProvider(
         create: (_) => SuperAdminProvider(),
+        lazy: true,
+      ),
+
+      // 👨‍👩‍👦 Observer Mode (lazy - only for parents/teachers)
+      ChangeNotifierProvider(
+        create: (_) => ObserverModeProvider(),
         lazy: true,
       ),
 

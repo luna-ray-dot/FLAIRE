@@ -18,6 +18,7 @@ import '../../widgets/dashboard/xp_decay_warning_widget.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../widgets/gamification/gamification_dashboard.dart';
+import '../../widgets/observer/view_only_mode_widgets.dart';
 import '../../utils/logger.dart';
 import '../../config/payment_config.dart';
 import '../../services/marketplace/marketplace_service.dart';
@@ -264,6 +265,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         },
                       ),
                     ],
+                  ),
+
+                  // Observer Mode Banner
+                  const SliverToBoxAdapter(
+                    child: ViewOnlyModeBanner(),
                   ),
 
                   // Dashboard Content

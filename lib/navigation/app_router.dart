@@ -3,6 +3,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/gamification.dart';
 import '../models/ai_models.dart';
 import '../models/podcast/podcast.dart';
+import '../models/enhanced_battle.dart'; // For BattleDifficulty enum
+import '../models/exam.dart'; // For Exam model
 import '../screens/onboarding/optimized_onboarding_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/study/study_screen.dart';
@@ -15,6 +17,7 @@ import '../screens/auth/login_screen.dart';
 import '../screens/auth/signup_screen.dart';
 import '../screens/auth/phone_auth_screen.dart';
 import '../screens/auth/otp_verification_screen.dart';
+import '../screens/auth/two_factor_verification_screen.dart';
 import '../screens/auth/forgot_password_screen.dart';
 import '../screens/auth/email_verification_screen.dart';
 import '../screens/auth/age_gate_screen.dart';
@@ -152,6 +155,27 @@ import '../screens/tournament/create_tournament_screen.dart';
 import '../screens/settings/sound_settings_screen.dart';
 import '../screens/settings/visual_content_preferences_screen.dart';
 import '../screens/admin/super_admin_dashboard.dart'; // 🔐 Super Admin
+import '../screens/observer/parent_observer_dashboard_screen.dart'; // 👨‍👩‍👦 Observer Mode
+import '../screens/observer/observer_invitations_screen.dart'; // 👨‍👩‍👦 Observer Invitations
+
+// 🎮 Battle Feature Screens (NEW - Phase 2)
+import '../screens/battle/matchmaking_queue_screen.dart';
+
+// 📞 Communication Screens (NEW - Phase 1)
+import '../screens/groups/voice_call_screen.dart';
+import '../screens/groups/video_call_screen.dart';
+
+// 📚 Question Management Screens (NEW - Phase 3)
+import '../screens/exams/question_management_screen.dart';
+import '../screens/exams/add_edit_question_screen.dart';
+
+// ⚙️ Settings Screens (NEW - Phase 5)
+import '../screens/settings/ban_appeal_screen.dart';
+import '../screens/settings/cache_management_screen.dart';
+
+// 👥 Social Screens (NEW - Phase 4)
+import '../screens/friends/friend_requests_screen.dart';
+
 import '../models/journal_entry.dart';
 import '../models/marketplace/marketplace_item.dart';
 import '../models/admin/super_admin.dart'; // 🔐 Super Admin Config
@@ -169,6 +193,7 @@ class AppRouter {
   static const String signupRoute = '/signup';
   static const String phoneAuthRoute = '/phone-auth';
   static const String otpVerificationRoute = '/otp-verification';
+  static const String twoFactorVerificationRoute = '/two-factor-verification';
   static const String forgotPasswordRoute = '/forgot-password';
   static const String emailVerificationRoute = '/email-verification';
   static const String ageGateRoute = '/age-gate';
@@ -405,6 +430,55 @@ class AppRouter {
   static const String visualContentPreferencesRoute =
       '/settings/visual-content';
 
+  // 👨‍👩‍👦 Observer/Parent Mode Routes
+  static const String parentObserverDashboardRoute =
+      '/parent-observer-dashboard';
+  static const String observerInvitationsRoute = '/observer-invitations';
+
+  // 🎮 Battle Feature Routes (NEW - Phase 2)
+  static const String battleReplayRoute = '/battle/replay';
+  static const String battleReplaysListRoute = '/battle/replays';
+  static const String battleStatisticsRoute = '/battle/statistics';
+  static const String matchmakingQueueRoute = '/battle/matchmaking-queue';
+
+  // 📞 Communication Routes (NEW - Phase 1)
+  static const String voiceCallRoute = '/groups/voice-call';
+  static const String videoCallRoute = '/groups/video-call';
+  static const String directMessagesRoute = '/messages/direct';
+  static const String directMessageChatRoute = '/messages/dm-chat';
+
+  // 📚 Course & Question Management Routes (NEW - Phase 3)
+  static const String questionManagementRoute = '/admin/questions';
+  static const String addQuestionRoute = '/admin/questions/add';
+  static const String editQuestionRoute = '/admin/questions/edit';
+  static const String examEditingRoute = '/admin/exams/edit';
+  static const String courseManagementRoute = '/admin/courses';
+  static const String createCourseRoute = '/admin/courses/create';
+  static const String editCourseRoute = '/admin/courses/edit';
+
+  // ⚙️ Additional Settings Routes (NEW - Phase 5)
+  static const String banAppealRoute = '/settings/ban-appeal';
+  static const String cacheManagementRoute = '/settings/cache-management';
+  static const String verificationApplicationRoute = '/settings/verification';
+  static const String emailDigestPreferencesRoute = '/settings/email-digest';
+  static const String marketplaceNotificationPreferencesRoute =
+      '/settings/marketplace-notifications';
+
+  // 🎓 Learning Feature Routes (NEW - Phase 4)
+  static const String aiTimetableGenerationRoute = '/ai/timetable-generation';
+  static const String retentionReviewRoute = '/retention/review';
+  static const String dailyStudyRoute = '/study/daily';
+  static const String sessionReviewRoute = '/study/session-review';
+  static const String studySessionDetailRoute = '/study/session-detail';
+  static const String createLearningPathRoute = '/learning-paths/create';
+
+  // 🤝 Social Feature Routes (NEW - Phase 4)
+  static const String friendsRoute = '/social/friends';
+  static const String friendRequestsRoute = '/social/friend-requests';
+
+  // 📊 Analytics Routes (NEW - Phase 3)
+  static const String memberAnalyticsRoute = '/groups/member-analytics';
+
   /// 🔐 Check if an email is a super admin
   static bool isSuperAdmin(String? email) {
     if (email == null) return false;
@@ -479,6 +553,18 @@ class AppRouter {
             phoneNumber: args['phoneNumber'] as String,
             verificationId: args['verificationId'] as String,
             isSignUp: args['isSignUp'] as bool? ?? false,
+          ),
+          settings: settings,
+        );
+
+      case twoFactorVerificationRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => TwoFactorVerificationScreen(
+            userId: args['userId'] as String,
+            onVerificationSuccess:
+                args['onVerificationSuccess'] as VoidCallback,
+            onCancel: args['onCancel'] as VoidCallback?,
           ),
           settings: settings,
         );
@@ -723,6 +809,87 @@ class AppRouter {
           settings: settings,
         );
 
+      // 🎮 NEW Battle Feature Routes (Phase 2)
+      case matchmakingQueueRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final user = FirebaseAuth.instance.currentUser;
+        final difficultyStr = args?['difficulty'] ?? 'medium';
+        final difficulty = difficultyStr == 'easy'
+            ? BattleDifficulty.easy
+            : difficultyStr == 'hard'
+                ? BattleDifficulty.hard
+                : BattleDifficulty.medium;
+
+        return MaterialPageRoute(
+          builder: (_) => MatchmakingQueueScreen(
+            subject: args?['subject'] ?? 'Mathematics',
+            difficulty: difficulty,
+            userId: user?.uid ?? '',
+          ),
+          settings: settings,
+        );
+
+      case battleStatisticsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.bar_chart, size: 64),
+                  SizedBox(height: 16),
+                  Text('Battle Statistics Screen'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 2 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case battleReplayRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Battle Replay')),
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.replay, size: 64),
+                  const SizedBox(height: 16),
+                  const Text('Battle Replay Screen'),
+                  const SizedBox(height: 8),
+                  const Text('Coming soon - Phase 2 implementation'),
+                  const SizedBox(height: 16),
+                  Text('Battle ID: ${args?['battleId'] ?? 'N/A'}'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case battleReplaysListRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.list, size: 64),
+                  SizedBox(height: 16),
+                  Text('Battle Replays List'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 2 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
       // Team Battle Routes
       case teamFormationRoute:
         return MaterialPageRoute(
@@ -873,6 +1040,77 @@ class AppRouter {
       case groupStarredMessagesRoute:
         return MaterialPageRoute(
           builder: (_) => const StarredMessagesScreen(),
+          settings: settings,
+        );
+
+      // 📞 NEW Communication Routes (Phase 1)
+      case voiceCallRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => VoiceCallScreen(
+            recipientId: args?['recipientId'] ?? '',
+            recipientName: args?['recipientName'] ?? 'Unknown',
+            recipientAvatar: args?['recipientAvatar'],
+            isGroupCall: args?['isGroupCall'] ?? false,
+            participants: args?['participants'] as List<CallParticipant>?,
+            isIncoming: args?['isIncoming'] ?? false,
+          ),
+          settings: settings,
+        );
+
+      case videoCallRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => VideoCallScreen(
+            recipientId: args?['recipientId'] ?? '',
+            recipientName: args?['recipientName'] ?? 'Unknown',
+            recipientAvatar: args?['recipientAvatar'],
+            isGroupCall: args?['isGroupCall'] ?? false,
+            participants: args?['participants'] as List<VideoCallParticipant>?,
+            isIncoming: args?['isIncoming'] ?? false,
+          ),
+          settings: settings,
+        );
+
+      case directMessagesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.message, size: 64),
+                  SizedBox(height: 16),
+                  Text('Direct Messages'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 1 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case directMessageChatRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Direct Message')),
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.chat, size: 64),
+                  const SizedBox(height: 16),
+                  const Text('Direct Message Chat'),
+                  const SizedBox(height: 8),
+                  const Text('Coming soon - Phase 1 implementation'),
+                  const SizedBox(height: 16),
+                  Text('User ID: ${args?['userId'] ?? 'N/A'}'),
+                ],
+              ),
+            ),
+          ),
           settings: settings,
         );
 
@@ -1571,6 +1809,395 @@ class AppRouter {
         final userId = args?['userId'] as String? ?? '';
         return MaterialPageRoute(
           builder: (_) => VisualContentPreferencesScreen(userId: userId),
+          settings: settings,
+        );
+
+      // 👨‍👩‍👦 Observer/Parent Mode Routes
+      case parentObserverDashboardRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ParentObserverDashboardScreen(),
+          settings: settings,
+        );
+
+      case observerInvitationsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ObserverInvitationsScreen(),
+          settings: settings,
+        );
+
+      // 📚 NEW Question & Course Management Routes (Phase 3)
+      case questionManagementRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final exam = args?['exam'] as Exam?;
+        if (exam == null) {
+          return MaterialPageRoute(
+            builder: (_) => const Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.question_answer, size: 64),
+                    SizedBox(height: 16),
+                    Text('Question Management'),
+                    SizedBox(height: 8),
+                    Text('Please select an exam to manage questions'),
+                  ],
+                ),
+              ),
+            ),
+            settings: settings,
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => QuestionManagementScreen(exam: exam),
+          settings: settings,
+        );
+
+      case addQuestionRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final exam = args?['exam'] as Exam?;
+        if (exam == null) {
+          return MaterialPageRoute(
+            builder: (_) => const Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.add_circle, size: 64),
+                    SizedBox(height: 16),
+                    Text('Add Question'),
+                    SizedBox(height: 8),
+                    Text('Please select an exam to add questions'),
+                  ],
+                ),
+              ),
+            ),
+            settings: settings,
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => AddEditQuestionScreen(exam: exam),
+          settings: settings,
+        );
+
+      case editQuestionRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final exam = args?['exam'] as Exam?;
+        if (exam == null) {
+          return MaterialPageRoute(
+            builder: (_) => const Scaffold(
+              body: Center(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(Icons.edit, size: 64),
+                    SizedBox(height: 16),
+                    Text('Edit Question'),
+                    SizedBox(height: 8),
+                    Text('Please select an exam to edit questions'),
+                  ],
+                ),
+              ),
+            ),
+            settings: settings,
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => AddEditQuestionScreen(exam: exam),
+          settings: settings,
+        );
+
+      case examEditingRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.edit_note, size: 64),
+                  SizedBox(height: 16),
+                  Text('Exam Editing Screen'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 3 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case courseManagementRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.school, size: 64),
+                  SizedBox(height: 16),
+                  Text('Course Management'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 3 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case createCourseRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.add_circle, size: 64),
+                  SizedBox(height: 16),
+                  Text('Create Course'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 3 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case editCourseRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Edit Course')),
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.edit, size: 64),
+                  const SizedBox(height: 16),
+                  const Text('Edit Course'),
+                  const SizedBox(height: 8),
+                  const Text('Coming soon - Phase 3 implementation'),
+                  const SizedBox(height: 16),
+                  Text('Course ID: ${args?['courseId'] ?? 'N/A'}'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      // ⚙️ NEW Additional Settings Routes (Phase 5)
+      case banAppealRoute:
+        return MaterialPageRoute(
+          builder: (_) => const BanAppealScreen(),
+          settings: settings,
+        );
+
+      case cacheManagementRoute:
+        return MaterialPageRoute(
+          builder: (_) => const CacheManagementScreen(),
+          settings: settings,
+        );
+
+      case verificationApplicationRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.verified, size: 64),
+                  SizedBox(height: 16),
+                  Text('Verification Application'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 5 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case emailDigestPreferencesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.email, size: 64),
+                  SizedBox(height: 16),
+                  Text('Email Digest Preferences'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 5 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case marketplaceNotificationPreferencesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.notifications_active, size: 64),
+                  SizedBox(height: 16),
+                  Text('Marketplace Notifications'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 5 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      // 🎓 NEW Learning Feature Routes (Phase 4)
+      case aiTimetableGenerationRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.auto_awesome, size: 64),
+                  SizedBox(height: 16),
+                  Text('AI Timetable Generation'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 4 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case retentionReviewRoute:
+        return MaterialPageRoute(
+          builder: (_) => const RetentionReviewScreen(),
+          settings: settings,
+        );
+
+      case dailyStudyRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.today, size: 64),
+                  SizedBox(height: 16),
+                  Text('Daily Study'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 4 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case sessionReviewRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.rate_review, size: 64),
+                  SizedBox(height: 16),
+                  Text('Session Review'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 4 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case studySessionDetailRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Session Detail')),
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.article, size: 64),
+                  const SizedBox(height: 16),
+                  const Text('Study Session Detail'),
+                  const SizedBox(height: 8),
+                  const Text('Coming soon - Phase 4 implementation'),
+                  const SizedBox(height: 16),
+                  Text('Session ID: ${args?['sessionId'] ?? 'N/A'}'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      case createLearningPathRoute:
+        return MaterialPageRoute(
+          builder: (_) => const Scaffold(
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.route, size: 64),
+                  SizedBox(height: 16),
+                  Text('Create Learning Path'),
+                  SizedBox(height: 8),
+                  Text('Coming soon - Phase 4 implementation'),
+                ],
+              ),
+            ),
+          ),
+          settings: settings,
+        );
+
+      // 🤝 NEW Social Feature Routes (Phase 4)
+      case friendsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const FriendsScreen(),
+          settings: settings,
+        );
+
+      case friendRequestsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const FriendRequestsScreen(),
+          settings: settings,
+        );
+
+      // 📊 NEW Analytics Routes (Phase 3)
+      case memberAnalyticsRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => Scaffold(
+            appBar: AppBar(title: const Text('Member Analytics')),
+            body: Center(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  const Icon(Icons.analytics, size: 64),
+                  const SizedBox(height: 16),
+                  const Text('Member Analytics'),
+                  const SizedBox(height: 8),
+                  const Text('Coming soon - Phase 3 implementation'),
+                  const SizedBox(height: 16),
+                  Text('Group: ${args?['groupId'] ?? 'N/A'}'),
+                  Text('Member: ${args?['memberId'] ?? 'N/A'}'),
+                ],
+              ),
+            ),
+          ),
           settings: settings,
         );
 

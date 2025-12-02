@@ -247,6 +247,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               'Backup and restore your data',
                           onTap: _openDataBackup,
                         ),
+                        SettingsTileWidget(
+                          icon: Icons.family_restroom,
+                          title: 'Observer Access',
+                          subtitle:
+                              'Invite parents/teachers to view your progress',
+                          onTap: () => Navigator.pushNamed(
+                              context, AppRouter.observerInvitationsRoute),
+                        ),
                       ],
                     ),
 

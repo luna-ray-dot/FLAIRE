@@ -11,6 +11,7 @@ import '../../widgets/analytics/improvement_trends_card.dart';
 import '../../widgets/analytics/study_time_chart.dart';
 import '../../widgets/analytics/achievement_progress_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../widgets/observer/view_only_mode_widgets.dart';
 import '../../navigation/app_router.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -102,6 +103,11 @@ class _AnalyticsScreenState extends State<AnalyticsScreen>
                               'Insights'),
                     ],
                   ),
+                ),
+
+                // Observer Mode Banner
+                const SliverToBoxAdapter(
+                  child: ViewOnlyModeBanner(),
                 ),
 
                 // Content
