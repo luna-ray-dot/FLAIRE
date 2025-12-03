@@ -1,0 +1,31 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "TEAM_ID.com.flaire.app",
+        "paths": [
+          "/flashcard/*",
+          "/study/*",
+          "/battle/*",
+          "/course/*",
+          "/exam/*",
+          "/achievement/*",
+          "/invite/*",
+          "/share/*",
+          "/*"
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "TEAM_ID.com.flaire.app"
+    ]
+  },
+  "activitycontinuation": {
+    "apps": [
+      "TEAM_ID.com.flaire.app"
+    ]
+  }
+}

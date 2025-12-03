@@ -1,13 +1,38 @@
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 
+/// AI Configuration for FLAIRE
+///
+/// ⚠️ SECURITY WARNING ⚠️
+/// API keys should NOT be stored in client-side code in production!
+/// Use Firebase Cloud Functions (AIProxyService) to route all AI requests
+/// through the secure backend. This file provides fallback configuration
+/// for development only.
+///
+/// In production, set [useSecureProxy] = true and configure keys in Firebase Functions.
 class AIConfig {
+  // ============================================================================
+  // SECURITY CONFIGURATION
+  // ============================================================================
+
+  /// When true, all AI requests are routed through Firebase Cloud Functions.
+  /// This keeps API keys secure on the server. Recommended for production.
+  static bool useSecureProxy = false; // Set to true for production
+
+  /// Whether to allow direct API calls (development only).
+  /// Set to false in production to prevent accidental key exposure.
+  static bool allowDirectAPICalls = true; // Set to false for production
+
   // ============================================================================
   // PRIMARY AI CORE: Claude Sonnet 4.5
   // ============================================================================
-  static String get claudeAPIKey =>
-      const String.fromEnvironment('CLAUDE_API_KEY').isNotEmpty
-          ? const String.fromEnvironment('CLAUDE_API_KEY')
-          : dotenv.env['CLAUDE_API_KEY'] ?? '';
+  /// Get Claude API key from environment
+  /// Note: In production, use AIProxyService.claudeChat() for secure API access
+  static String get claudeAPIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('CLAUDE_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('CLAUDE_API_KEY')
+        : dotenv.env['CLAUDE_API_KEY'] ?? '';
+  }
 
   static const String claudeModel =
       'claude-sonnet-4-20250514'; // Latest Sonnet 4.5
@@ -17,10 +42,14 @@ class AIConfig {
   // ============================================================================
   // MEDIA GENERATION: Gemini (Imagen 3 + Veo 3)
   // ============================================================================
-  static String get geminiAPIKey =>
-      const String.fromEnvironment('GEMINI_API_KEY').isNotEmpty
-          ? const String.fromEnvironment('GEMINI_API_KEY')
-          : dotenv.env['GEMINI_API_KEY'] ?? '';
+  /// Get Gemini API key from environment
+  /// Note: In production, use AIProxyService.geminiChat() for secure API access
+  static String get geminiAPIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('GEMINI_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('GEMINI_API_KEY')
+        : dotenv.env['GEMINI_API_KEY'] ?? '';
+  }
 
   // Imagen 3 - Latest image generation model (Nov 2025)
   static const String geminiImageModel = 'imagen-3.0-generate-002'; // Imagen 3
@@ -33,18 +62,22 @@ class AIConfig {
   // ============================================================================
   // FALLBACK: OpenAI (ChatGPT)
   // ============================================================================
-  static String get openAIKey =>
-      const String.fromEnvironment('OPENAI_API_KEY').isNotEmpty
-          ? const String.fromEnvironment('OPENAI_API_KEY')
-          : dotenv.env['OPENAI_API_KEY'] ?? '';
+  /// Get OpenAI API key from environment
+  /// Note: In production, use AIProxyService.openaiChat() for secure API access
+  static String get openAIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('OPENAI_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('OPENAI_API_KEY')
+        : dotenv.env['OPENAI_API_KEY'] ?? '';
+  }
 
   static const String openAIModel = 'gpt-4-turbo-2024-04-09';
   static const String openAIBaseUrl = 'https://api.openai.com/v1';
 
   // ============================================================================
-  // DEPRECATED: HuggingFace (replaced by Gemini Veo 3)
+  // LEGACY: HuggingFace (Gemini Veo 3 preferred for video generation)
   // ============================================================================
-  @Deprecated('Use Gemini Veo 3 for video generation instead')
+  /// Get HuggingFace API key from environment
   static String get huggingFaceKey =>
       const String.fromEnvironment('HUGGINGFACE_API_KEY').isNotEmpty
           ? const String.fromEnvironment('HUGGINGFACE_API_KEY')

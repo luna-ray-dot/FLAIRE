@@ -417,3 +417,25 @@ export const api = functions.https.onRequest(app);
 // Import and export webhook handlers
 export { stripeWebhook } from './stripe-webhook';
 export { flutterwaveWebhook } from './flutterwave-webhook';
+
+// ============================================================================
+// AI PROXY FUNCTIONS (Secure backend for AI API calls)
+// ============================================================================
+export {
+  claudeChat,
+  openaiChat,
+  geminiChat,
+  geminiGenerateImage,
+  geminiGenerateVideo,
+  checkVideoStatus,
+  aiCompletion,
+  getAIUsageStats,
+} from './ai-proxy';
+
+// ============================================================================
+// CONTENT MODERATION FUNCTIONS (User safety)
+// ============================================================================
+export {
+  moderateContent,
+  reportContent,
+} from './content-moderation';

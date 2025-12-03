@@ -123,6 +123,15 @@
 				<string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
 			</array>
 		</dict>
+		<!-- FLAIRE Custom Deep Link Scheme -->
+		<dict>
+			<key>CFBundleTypeRole</key>
+			<string>Editor</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>flaire</string>
+			</array>
+		</dict>
 	</array>
 	
 	<!-- ========================================== -->

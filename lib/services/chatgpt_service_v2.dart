@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:async';
 import 'package:http/http.dart' as http;
+import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import '../config/environment_config.dart';
 import '../core/result/result.dart';
 import '../utils/error_handler.dart';
@@ -11,6 +12,10 @@ part 'chatgpt_functions.dart';
 
 /// Enterprise-ready ChatGPT service for Flaire adaptive learning platform
 /// Handles: Document analysis, course generation, daily lessons, timetables, exams, failed questions review
+///
+/// SECURITY NOTE: This service now routes all requests through Firebase Cloud Functions
+/// to keep API keys secure on the backend. The _apiKey field is kept for backward compatibility
+/// but should NOT be exposed to the client in production.
 class ChatGPTServiceV2 {
   ChatGPTServiceV2({required String apiKey})
       : _apiKey = apiKey,
@@ -18,6 +23,11 @@ class ChatGPTServiceV2 {
   static const String _baseUrl = 'https://api.openai.com/v1';
   final String _apiKey;
   final http.Client _client;
+  final FirebaseFunctions _functions = FirebaseFunctions.instance;
+
+  /// Whether to use secure backend proxy (recommended for production)
+  /// Set to true to route all AI calls through Firebase Functions
+  static bool useSecureProxy = true;
   final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
   final OpenAICacheService _cache = OpenAICacheService.instance;
 
@@ -94,6 +104,75 @@ class ChatGPTServiceV2 {
     _client.close();
   }
 
+  /// 🔒 SECURE: Make request through Firebase Functions proxy
+  /// This keeps API keys safe on the backend server
+  Future<Result<Map<String, dynamic>>> _makeSecureRequest(
+    List<Map<String, dynamic>> messages,
+    String model,
+    Map<String, dynamic> sanitizedBody,
+  ) async {
+    try {
+      final callable = _functions.httpsCallable('openaiChat');
+      final result = await callable.call<Map<String, dynamic>>({
+        'messages': messages,
+        'model': model,
+        'maxTokens': sanitizedBody['max_tokens'] ?? 1000,
+        'temperature': sanitizedBody['temperature'] ?? 0.7,
+      });
+
+      final data = result.data;
+
+      // Build response in the same format as direct API call
+      final responseBody = {
+        'choices': [
+          {
+            'message': {
+              'content': data['content'] ?? '',
+              'role': 'assistant',
+            },
+            'finish_reason': 'stop',
+          }
+        ],
+        'model': data['model'] ?? model,
+        'usage': data['usage'] ?? {},
+      };
+
+      // Cache the response
+      await _cache.set(
+        messages,
+        responseBody,
+        model: model,
+        duration: _aiResponseCacheTTL,
+      );
+
+      return Result.success(responseBody);
+    } on FirebaseFunctionsException catch (e) {
+      _errorHandler.handleAIError(
+        Exception('Firebase Functions error: ${e.code}'),
+        service: 'ChatGPT-Proxy',
+        model: model,
+      );
+
+      if (e.code == 'resource-exhausted') {
+        return Result.error(
+            'Rate limit exceeded. Please try again in a few minutes.');
+      } else if (e.code == 'unauthenticated') {
+        return Result.error('Please sign in to use AI features.');
+      } else {
+        return Result.error(
+            'AI service temporarily unavailable. Please try again.');
+      }
+    } catch (e) {
+      _errorHandler.handleNetworkError(
+        e,
+        endpoint: 'openaiChat',
+        method: 'CALL',
+        statusCode: 0,
+      );
+      return Result.error('Network error: ${e.toString()}');
+    }
+  }
+
   /// Check rate limits
   bool _checkRateLimit() {
     final now = DateTime.now();
@@ -121,6 +200,7 @@ class ChatGPTServiceV2 {
   }
 
   /// Make HTTP request to OpenAI API with proper error handling and security
+  /// When useSecureProxy is true, routes through Firebase Functions (recommended for production)
   Future<Result<Map<String, dynamic>>> _makeRequest(
       Map<String, dynamic> body) async {
     try {
@@ -152,6 +232,12 @@ class ChatGPTServiceV2 {
             'Rate limit exceeded. Please try again in a few minutes.');
       }
 
+      // 🔒 SECURITY: Use Firebase Functions proxy when enabled (RECOMMENDED)
+      if (useSecureProxy) {
+        return _makeSecureRequest(messages, model, sanitizedBody);
+      }
+
+      // ⚠️ DEPRECATED: Direct API call (only for development/testing)
       final url = Uri.parse('$_baseUrl/chat/completions');
 
       final response = await _client

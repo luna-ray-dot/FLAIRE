@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <!-- ========================================== -->
+    <!-- ASSOCIATED DOMAINS (Universal Links) -->
+    <!-- ========================================== -->
+    <key>com.apple.developer.associated-domains</key>
+    <array>
+        <string>applinks:app.flaire.io</string>
+        <string>applinks:flaire.io</string>
+        <string>webcredentials:app.flaire.io</string>
+    </array>
+    
+    <!-- ========================================== -->
+    <!-- PUSH NOTIFICATIONS -->
+    <!-- ========================================== -->
+    <key>aps-environment</key>
+    <string>development</string>
+    
+    <!-- ========================================== -->
+    <!-- SIGN IN WITH APPLE -->
+    <!-- ========================================== -->
+    <key>com.apple.developer.applesignin</key>
+    <array>
+        <string>Default</string>
+    </array>
+    
+    <!-- ========================================== -->
+    <!-- APP GROUPS (Shared data between app & extensions) -->
+    <!-- ========================================== -->
+    <!-- Uncomment if you need widget/extension data sharing -->
+    <!-- <key>com.apple.security.application-groups</key>
+    <array>
+        <string>group.com.flaire.app</string>
+    </array> -->
+    
+    <!-- ========================================== -->
+    <!-- KEYCHAIN ACCESS GROUPS -->
+    <!-- ========================================== -->
+    <!-- Uncomment if you need shared keychain access -->
+    <!-- <key>keychain-access-groups</key>
+    <array>
+        <string>$(AppIdentifierPrefix)com.flaire.app</string>
+    </array> -->
+    
+</dict>
+</plist>

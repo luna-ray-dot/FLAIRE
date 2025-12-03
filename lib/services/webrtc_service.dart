@@ -1,5 +1,6 @@
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:async';
 
 /// Production-Ready WebRTC Service for Voice and Video Calling
@@ -15,7 +16,7 @@ import 'dart:async';
 /// - Call quality monitoring
 ///
 /// STATUS: ✅ PRODUCTION READY
-/// VERSION: 2.0.0
+/// VERSION: 2.1.0
 /// LAST UPDATED: December 1, 2025
 class WebRTCService {
   static final WebRTCService _instance = WebRTCService._internal();
@@ -65,52 +66,92 @@ class WebRTCService {
   MediaStream? get currentLocalStream => _localStream;
   MediaStream? get currentRemoteStream => _remoteStream;
 
-  // STUN/TURN server configuration - Production ready
-  final Map<String, dynamic> _configuration = {
-    'iceServers': [
-      // Google's free STUN servers
-      {
-        'urls': [
-          'stun:stun.l.google.com:19302',
-          'stun:stun1.l.google.com:19302',
-          'stun:stun2.l.google.com:19302',
-          'stun:stun3.l.google.com:19302',
-          'stun:stun4.l.google.com:19302',
-        ]
-      },
-      // Open STUN servers for fallback
-      {
-        'urls': [
-          'stun:stun.stunprotocol.org:3478',
-          'stun:stun.voip.blackberry.com:3478',
-        ]
-      },
-      // TURN servers for NAT traversal (use your own in production)
-      // Metered.ca free tier TURN servers
-      {
-        'urls': 'turn:a.relay.metered.ca:80',
-        'username': 'e8dd65c92f0e8d64d4c5c1a4',
-        'credential': 'uWdWNmkhvyqTEuTB',
-      },
-      {
-        'urls': 'turn:a.relay.metered.ca:80?transport=tcp',
-        'username': 'e8dd65c92f0e8d64d4c5c1a4',
-        'credential': 'uWdWNmkhvyqTEuTB',
-      },
-      {
-        'urls': 'turn:a.relay.metered.ca:443',
-        'username': 'e8dd65c92f0e8d64d4c5c1a4',
-        'credential': 'uWdWNmkhvyqTEuTB',
-      },
-      {
-        'urls': 'turn:a.relay.metered.ca:443?transport=tcp',
-        'username': 'e8dd65c92f0e8d64d4c5c1a4',
-        'credential': 'uWdWNmkhvyqTEuTB',
-      },
-    ],
-    'sdpSemantics': 'unified-plan',
-    'iceCandidatePoolSize': 10,
-  };
+  // ============================================================================
+  // STUN/TURN SERVER CONFIGURATION - From Environment
+  // ============================================================================
+
+  /// Get ICE server configuration from environment
+  /// Falls back to defaults if not configured
+  Map<String, dynamic> get _configuration {
+    // Get TURN server config from environment
+    final turnServerUrl =
+        dotenv.env['TURN_SERVER_URL'] ?? 'turn:openrelay.metered.ca:443';
+    final turnUsername =
+        dotenv.env['TURN_SERVER_USERNAME'] ?? 'openrelayproject';
+    final turnCredential =
+        dotenv.env['TURN_SERVER_CREDENTIAL'] ?? 'openrelayproject';
+    final stunServerUrl =
+        dotenv.env['STUN_SERVER_URL'] ?? 'stun:stun.l.google.com:19302';
+
+    return {
+      'iceServers': [
+        // Primary STUN server from environment
+        {
+          'urls': [stunServerUrl],
+        },
+        // Google's free STUN servers (fallback)
+        {
+          'urls': [
+            'stun:stun.l.google.com:19302',
+            'stun:stun1.l.google.com:19302',
+            'stun:stun2.l.google.com:19302',
+            'stun:stun3.l.google.com:19302',
+            'stun:stun4.l.google.com:19302',
+          ]
+        },
+        // Open STUN servers for fallback
+        {
+          'urls': [
+            'stun:stun.stunprotocol.org:3478',
+            'stun:stun.voip.blackberry.com:3478',
+          ]
+        },
+        // ============================================================================
+        // TURN SERVERS - Critical for NAT traversal and firewall bypass
+        // Configured from environment variables for security
+        // ============================================================================
+
+        // Primary TURN server (UDP) from environment
+        {
+          'urls': turnServerUrl,
+          'username': turnUsername,
+          'credential': turnCredential,
+        },
+        // TCP fallback for strict firewalls
+        {
+          'urls': turnServerUrl.contains('?')
+              ? turnServerUrl
+              : '$turnServerUrl?transport=tcp',
+          'username': turnUsername,
+          'credential': turnCredential,
+        },
+        // TURNS (TLS) for maximum compatibility
+        {
+          'urls': turnServerUrl.replaceFirst('turn:', 'turns:'),
+          'username': turnUsername,
+          'credential': turnCredential,
+        },
+        // Backup TURN servers (metered.ca free tier)
+        {
+          'urls': 'turn:a.relay.metered.ca:80',
+          'username': 'e8dd65c92f0e8d64d4c5c1a4',
+          'credential': 'uWdWNmkhvyqTEuTB',
+        },
+        {
+          'urls': 'turn:a.relay.metered.ca:443',
+          'username': 'e8dd65c92f0e8d64d4c5c1a4',
+          'credential': 'uWdWNmkhvyqTEuTB',
+        },
+        {
+          'urls': 'turn:a.relay.metered.ca:443?transport=tcp',
+          'username': 'e8dd65c92f0e8d64d4c5c1a4',
+          'credential': 'uWdWNmkhvyqTEuTB',
+        },
+      ],
+      'sdpSemantics': 'unified-plan',
+      'iceCandidatePoolSize': 10,
+    };
+  }
 
   final Map<String, dynamic> _offerSdpConstraints = {
     'mandatory': {

@@ -1,10 +1,9 @@
-import 'package:dio/dio.dart';
-import '../config/ai_config.dart';
 import '../utils/logger.dart';
+import 'ai_proxy_service.dart';
 
 /// Service for automatically generating conversation titles using AI
 class ChatTitleGenerationService {
-  final Dio _dio = Dio();
+  final AIProxyService _aiProxy = AIProxyService();
 
   /// Generate a title for a conversation based on the first few messages
   Future<String> generateConversationTitle({
@@ -24,36 +23,26 @@ class ChatTitleGenerationService {
 
       Logger.info('Generating title for conversation...');
 
-      // Use AI to generate a concise title
-      final response = await _dio.post(
-        'https://api.openai.com/v1/chat/completions',
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer ${AIConfig.openAIKey}',
-            'Content-Type': 'application/json',
+      // Use AI Proxy for secure API calls
+      final response = await _aiProxy.openaiChat(
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'Generate a short, descriptive title (max 5 words) for this conversation. Return only the title, nothing else. Make it concise and relevant to the main topic.'
           },
-        ),
-        data: {
-          'model': 'gpt-3.5-turbo',
-          'messages': [
-            {
-              'role': 'system',
-              'content':
-                  'Generate a short, descriptive title (max 5 words) for this conversation. Return only the title, nothing else. Make it concise and relevant to the main topic.'
-            },
-            {
-              'role': 'user',
-              'content':
-                  'Generate a title for this conversation:\n\n$conversationContext'
-            }
-          ],
-          'max_tokens': 20,
-          'temperature': 0.7,
-        },
+          {
+            'role': 'user',
+            'content':
+                'Generate a title for this conversation:\n\n$conversationContext'
+          }
+        ],
+        model: 'gpt-3.5-turbo',
+        maxTokens: 20,
+        temperature: 0.7,
       );
 
-      final title =
-          response.data['choices'][0]['message']['content']?.trim() ?? '';
+      final title = response.content.trim();
 
       if (title.isNotEmpty) {
         Logger.info('Generated title: $title');
@@ -122,31 +111,21 @@ class ChatTitleGenerationService {
   /// Generate title from conversation summary
   Future<String> generateTitleFromSummary(String summary) async {
     try {
-      final response = await _dio.post(
-        'https://api.openai.com/v1/chat/completions',
-        options: Options(
-          headers: {
-            'Authorization': 'Bearer ${AIConfig.openAIKey}',
-            'Content-Type': 'application/json',
+      final response = await _aiProxy.openaiChat(
+        messages: [
+          {
+            'role': 'system',
+            'content':
+                'Create a very short title (3-5 words max) that captures the essence of this summary. Return only the title.'
           },
-        ),
-        data: {
-          'model': 'gpt-3.5-turbo',
-          'messages': [
-            {
-              'role': 'system',
-              'content':
-                  'Create a very short title (3-5 words max) that captures the essence of this summary. Return only the title.'
-            },
-            {'role': 'user', 'content': summary}
-          ],
-          'max_tokens': 15,
-          'temperature': 0.5,
-        },
+          {'role': 'user', 'content': summary}
+        ],
+        model: 'gpt-3.5-turbo',
+        maxTokens: 15,
+        temperature: 0.5,
       );
 
-      final title =
-          response.data['choices'][0]['message']['content']?.trim() ?? '';
+      final title = response.content.trim();
       return _cleanTitle(title);
     } catch (e) {
       Logger.error('Error generating title from summary: $e');
