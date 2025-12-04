@@ -1,4 +1,3 @@
-// ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
@@ -9,7 +8,6 @@ import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/custom_text_field.dart';
 import '../../widgets/common/social_login_button.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../../widgets/auth/password_strength_indicator.dart';
 import '../../utils/input_validator.dart';
 import '../../l10n/app_localizations.dart';
@@ -206,14 +204,18 @@ class _SignupScreenState extends State<SignupScreen> {
       extendBodyBehindAppBar: true,
       body: Container(
         decoration: BoxDecoration(
+          // 🎨 Rich gradient background matching onboarding/splash theme
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
-              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              const Color(0xFF1A1A2E), // Deep navy base
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.7),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.6),
+              const Color(0xFF16213E), // Rich dark blue
             ],
+            stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
           ),
         ),
         child: SafeArea(

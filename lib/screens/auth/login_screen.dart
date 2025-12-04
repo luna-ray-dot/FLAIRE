@@ -1,4 +1,3 @@
-// ignore_for_file: duplicate_import
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
@@ -11,7 +10,6 @@ import '../../widgets/common/social_login_button.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Login Screen for user authentication
@@ -249,14 +247,18 @@ class _LoginScreenState extends State<LoginScreen> {
     return Scaffold(
       body: Container(
         decoration: BoxDecoration(
+          // 🎨 Rich gradient background matching onboarding/splash theme
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
-              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              const Color(0xFF1A1A2E), // Deep navy base
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.8),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.7),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.6),
+              const Color(0xFF16213E), // Rich dark blue
             ],
+            stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
           ),
         ),
         child: SafeArea(
@@ -279,38 +281,49 @@ class _LoginScreenState extends State<LoginScreen> {
                         children: [
                           const SizedBox(height: AppTheme.spacingL),
 
-                          // Logo and Title
+                          // Logo and Title (simplified without heavy BackdropFilter)
                           Column(
                             children: [
-                              ClipRRect(
-                                borderRadius:
-                                    BorderRadius.circular(AppTheme.radiusXL),
-                                child: BackdropFilter(
-                                  filter:
-                                      ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                                  child: Container(
-                                    width: 80,
-                                    height: 80,
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        colors: [
-                                          Colors.white.withValues(alpha: 0.3),
-                                          Colors.white.withValues(alpha: 0.1),
-                                        ],
-                                      ),
-                                      borderRadius: BorderRadius.circular(
-                                          AppTheme.radiusXL),
-                                      border: Border.all(
-                                        color:
-                                            Colors.white.withValues(alpha: 0.3),
-                                        width: 2,
-                                      ),
+                              Container(
+                                width: 80,
+                                height: 80,
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Colors.white.withValues(alpha: 0.4),
+                                      Colors.white.withValues(alpha: 0.15),
+                                    ],
+                                  ),
+                                  borderRadius:
+                                      BorderRadius.circular(AppTheme.radiusXL),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.4),
+                                    width: 2,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .primary
+                                          .withValues(alpha: 0.3),
+                                      blurRadius: 20,
+                                      spreadRadius: 5,
                                     ),
-                                    child: const Icon(
-                                      Icons.school,
-                                      size: 40,
-                                      color: Colors.white,
-                                    ),
+                                  ],
+                                ),
+                                child: ShaderMask(
+                                  shaderCallback: (bounds) => LinearGradient(
+                                    colors: [
+                                      Theme.of(context).colorScheme.primary,
+                                      Theme.of(context).colorScheme.secondary,
+                                    ],
+                                  ).createShader(bounds),
+                                  child: const Icon(
+                                    Icons.school,
+                                    size: 40,
+                                    color: Colors.white,
                                   ),
                                 ),
                               ),

@@ -217,18 +217,21 @@ class _SplashScreenState extends State<SplashScreen>
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
-      body: DecoratedBox(
+      body: Container(
         decoration: BoxDecoration(
-          // 🎨 Onboarding-style 3-color gradient background
+          // 🎨 Rich gradient background matching onboarding theme
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              colorScheme.primary.withValues(alpha: 0.15),
-              colorScheme.secondary.withValues(alpha: 0.12),
-              colorScheme.tertiary.withValues(alpha: 0.1),
+              // Deep, vibrant colors for glassmorphic effect
+              const Color(0xFF1A1A2E), // Deep navy base
+              colorScheme.primary.withValues(alpha: 0.85),
+              colorScheme.secondary.withValues(alpha: 0.75),
+              colorScheme.tertiary.withValues(alpha: 0.65),
+              const Color(0xFF16213E), // Rich dark blue
             ],
-            stops: const [0.0, 0.5, 1.0],
+            stops: const [0.0, 0.25, 0.5, 0.75, 1.0],
           ),
         ),
         child: Stack(
@@ -314,60 +317,110 @@ class _SplashScreenState extends State<SplashScreen>
       builder: (context, child) {
         return Stack(
           children: [
-            // Large orb - top right
+            // Large orb - top right (more visible)
             Positioned(
               top: -50 + (_particleController.value * 20),
               right: -30,
               child: Container(
-                width: 200,
-                height: 200,
+                width: 220,
+                height: 220,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
+                      colorScheme.primary.withValues(alpha: 0.45),
                       colorScheme.primary.withValues(alpha: 0.2),
                       colorScheme.primary.withValues(alpha: 0.05),
                       Colors.transparent,
                     ],
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colorScheme.primary.withValues(alpha: 0.3),
+                      blurRadius: 50,
+                      spreadRadius: 10,
+                    ),
+                  ],
                 ),
               ),
             ),
-            // Medium orb - bottom left
+            // Medium orb - bottom left (more visible)
             Positioned(
               bottom: -30 + (_particleController.value * 15),
               left: -40,
               child: Container(
-                width: 150,
-                height: 150,
+                width: 180,
+                height: 180,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      colorScheme.secondary.withValues(alpha: 0.2),
+                      colorScheme.secondary.withValues(alpha: 0.4),
+                      colorScheme.secondary.withValues(alpha: 0.15),
                       colorScheme.secondary.withValues(alpha: 0.05),
                       Colors.transparent,
                     ],
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colorScheme.secondary.withValues(alpha: 0.25),
+                      blurRadius: 40,
+                      spreadRadius: 8,
+                    ),
+                  ],
                 ),
               ),
             ),
-            // Small orb - center right
+            // Small orb - center right (more visible)
             Positioned(
               top: MediaQuery.of(context).size.height * 0.4,
               right: 20 + (_particleController.value * 10),
               child: Container(
-                width: 80,
-                height: 80,
+                width: 100,
+                height: 100,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   gradient: RadialGradient(
                     colors: [
-                      colorScheme.tertiary.withValues(alpha: 0.25),
+                      colorScheme.tertiary.withValues(alpha: 0.5),
+                      colorScheme.tertiary.withValues(alpha: 0.2),
                       colorScheme.tertiary.withValues(alpha: 0.05),
                       Colors.transparent,
                     ],
                   ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colorScheme.tertiary.withValues(alpha: 0.3),
+                      blurRadius: 30,
+                      spreadRadius: 5,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Extra orb - top left for balance
+            Positioned(
+              top: 80 - (_particleController.value * 12),
+              left: 30,
+              child: Container(
+                width: 120,
+                height: 120,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      colorScheme.primary.withValues(alpha: 0.35),
+                      colorScheme.secondary.withValues(alpha: 0.15),
+                      Colors.transparent,
+                    ],
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: colorScheme.primary.withValues(alpha: 0.2),
+                      blurRadius: 35,
+                      spreadRadius: 5,
+                    ),
+                  ],
                 ),
               ),
             ),
@@ -397,36 +450,46 @@ class _SplashScreenState extends State<SplashScreen>
 
     return ClipOval(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
+        filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
-          width: 130,
-          height: 130,
+          width: 140,
+          height: 140,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
+            // Enhanced glassmorphic gradient
             gradient: LinearGradient(
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Colors.white.withValues(alpha: 0.35),
+                Colors.white.withValues(alpha: 0.45),
+                Colors.white.withValues(alpha: 0.25),
                 Colors.white.withValues(alpha: 0.15),
-                Colors.white.withValues(alpha: 0.08),
               ],
             ),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.5),
-              width: 2.5,
+              color: Colors.white.withValues(alpha: 0.6),
+              width: 3,
             ),
             boxShadow: [
+              // Primary color glow
               BoxShadow(
-                color: colorScheme.primary.withValues(alpha: 0.3),
-                blurRadius: 40,
-                spreadRadius: 10,
+                color: colorScheme.primary.withValues(alpha: 0.5),
+                blurRadius: 50,
+                spreadRadius: 15,
               ),
+              // Inner white highlight
               BoxShadow(
-                color: Colors.white.withValues(alpha: 0.2),
-                blurRadius: 20,
-                spreadRadius: -5,
-                offset: const Offset(-5, -5),
+                color: Colors.white.withValues(alpha: 0.3),
+                blurRadius: 25,
+                spreadRadius: -8,
+                offset: const Offset(-8, -8),
+              ),
+              // Secondary color accent
+              BoxShadow(
+                color: colorScheme.secondary.withValues(alpha: 0.3),
+                blurRadius: 30,
+                spreadRadius: 5,
+                offset: const Offset(8, 8),
               ),
             ],
           ),
@@ -442,7 +505,7 @@ class _SplashScreenState extends State<SplashScreen>
             ).createShader(bounds),
             child: const Icon(
               Icons.school,
-              size: 65,
+              size: 70,
               color: Colors.white,
             ),
           ),
@@ -450,7 +513,7 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     )
         .animate()
-        .shimmer(duration: 2500.ms, color: Colors.white.withValues(alpha: 0.6))
+        .shimmer(duration: 2500.ms, color: Colors.white.withValues(alpha: 0.7))
         .then()
         .scale(duration: 600.ms, curve: Curves.elasticOut);
   }
