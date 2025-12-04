@@ -6,7 +6,6 @@ import '../../models/ai_models.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/loading_widget.dart';
 import '../../widgets/ui/error_widget.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 
@@ -38,7 +37,7 @@ class _SmartStudySchedulingScreenState
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    // Uses onboarding gradient via Theme colorScheme directly
 
     return Scaffold(
       appBar: AppBar(
@@ -62,7 +61,15 @@ class _SmartStudySchedulingScreenState
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.08),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.08),
+            ],
+          ),
         ),
         child: Column(
           children: [

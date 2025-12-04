@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../navigation/app_router.dart';
@@ -58,7 +57,6 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
     final l10n = AppLocalizations.of(context);
 
     return Scaffold(
@@ -71,11 +69,21 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           icon: const Icon(Icons.arrow_back),
           onPressed: () => Navigator.of(context).pop(),
         ),
+        backgroundColor: Colors.transparent,
+        elevation: 0,
       ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+      extendBodyBehindAppBar: true,
+      body: Container(
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: SafeArea(
           child: Center(

@@ -34,7 +34,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
           child: Container(
-            height: 75,
+            height: 70,
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 begin: Alignment.topLeft,
@@ -135,8 +135,8 @@ class GlassmorphicBottomNav extends StatelessWidget {
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         curve: Curves.easeInOut,
-        width: isCenter ? 70 : 60,
-        height: isCenter ? 70 : 60,
+        width: isCenter ? 60 : 50,
+        height: isCenter ? 60 : 50,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: isActive ? gradient : null,
@@ -163,18 +163,20 @@ class GlassmorphicBottomNav extends StatelessWidget {
             Icon(
               icon,
               color: isActive ? Colors.white : Colors.white.withOpacity(0.6),
-              size: isCenter ? 32 : 26,
+              size: isCenter ? 28 : 22,
             ),
             if (!isCenter) const SizedBox(height: 2),
             if (!isCenter)
               Text(
                 label,
                 style: TextStyle(
-                  fontSize: 9,
+                  fontSize: 8,
                   fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
                   color:
                       isActive ? Colors.white : Colors.white.withOpacity(0.6),
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
           ],
         ),

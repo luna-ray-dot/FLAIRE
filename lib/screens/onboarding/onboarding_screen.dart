@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'dart:ui';
@@ -9,7 +10,7 @@ import '../../widgets/navigation/main_navigation_wrapper.dart';
 import '../../l10n/app_localizations.dart';
 
 /// Beautiful onboarding screen with card-based glassmorphism design
-/// Creates personalized learning profile through 20 comprehensive questions
+/// Creates personalized learning profile through 10 essential questions
 /// Shows ONLY on first login after signup, cannot be skipped
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({Key? key}) : super(key: key);
@@ -19,11 +20,16 @@ class OnboardingScreen extends StatefulWidget {
 }
 
 class _OnboardingScreenState extends State<OnboardingScreen>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _fadeAnimation;
   late Animation<Offset> _slideAnimation;
   late PageController _pageController;
+
+  // Celebration animation for after each question
+  late AnimationController _celebrationController;
+  late Animation<double> _scaleAnimation;
+  late Animation<double> _celebrationFadeAnimation;
 
   @override
   void initState() {
@@ -46,12 +52,33 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       CurvedAnimation(parent: _animationController, curve: Curves.easeOutCubic),
     );
 
+    // Celebration animation setup
+    _celebrationController = AnimationController(
+      duration: const Duration(milliseconds: 800),
+      vsync: this,
+    );
+
+    _scaleAnimation = Tween<double>(begin: 0.0, end: 1.2).animate(
+      CurvedAnimation(
+        parent: _celebrationController,
+        curve: Curves.elasticOut,
+      ),
+    );
+
+    _celebrationFadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(
+        parent: _celebrationController,
+        curve: const Interval(0.0, 0.5, curve: Curves.easeIn),
+      ),
+    );
+
     _animationController.forward();
   }
 
   @override
   void dispose() {
     _animationController.dispose();
+    _celebrationController.dispose();
     _pageController.dispose();
     super.dispose();
   }
@@ -71,59 +98,74 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     return ChangeNotifierProvider(
       create: (_) => OnboardingController(),
       child: Scaffold(
-        body: Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
-                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
-              ],
-            ),
-          ),
-          child: SafeArea(
-            child: Consumer<OnboardingController>(
-              builder: (context, controller, child) {
-                if (controller.isLoading) {
-                  return _buildLoadingScreen();
-                }
-
-                return Column(
-                  children: [
-                    _buildHeader(controller),
-                    _buildProgressBar(controller),
-                    Expanded(
-                      child: PageView.builder(
-                        physics: const NeverScrollableScrollPhysics(),
-                        controller: PageController(
-                          initialPage: controller.currentQuestionIndex,
-                        ),
-                        itemCount: controller.questions.length,
-                        itemBuilder: (context, index) {
-                          if (index != controller.currentQuestionIndex) {
-                            return const SizedBox.shrink();
-                          }
-                          return FadeTransition(
-                            opacity: _fadeAnimation,
-                            child: SlideTransition(
-                              position: _slideAnimation,
-                              child: _buildQuestionCard(
-                                controller,
-                                controller.currentQuestion,
-                              ),
-                            ),
-                          );
-                        },
-                      ),
-                    ),
-                    _buildNavigationButtons(controller),
+        body: Stack(
+          children: [
+            Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.1),
+                    Theme.of(context)
+                        .colorScheme
+                        .secondary
+                        .withValues(alpha: 0.1),
+                    Theme.of(context)
+                        .colorScheme
+                        .tertiary
+                        .withValues(alpha: 0.1),
                   ],
-                );
-              },
+                ),
+              ),
+              child: SafeArea(
+                child: Consumer<OnboardingController>(
+                  builder: (context, controller, child) {
+                    if (controller.isLoading) {
+                      return _buildLoadingScreen();
+                    }
+
+                    return Column(
+                      children: [
+                        _buildHeader(controller),
+                        _buildProgressBar(controller),
+                        Expanded(
+                          child: PageView.builder(
+                            physics: const NeverScrollableScrollPhysics(),
+                            controller: PageController(
+                              initialPage: controller.currentQuestionIndex,
+                            ),
+                            itemCount: controller.questions.length,
+                            itemBuilder: (context, index) {
+                              if (index != controller.currentQuestionIndex) {
+                                return const SizedBox.shrink();
+                              }
+                              return FadeTransition(
+                                opacity: _fadeAnimation,
+                                child: SlideTransition(
+                                  position: _slideAnimation,
+                                  child: _buildQuestionCard(
+                                    controller,
+                                    controller.currentQuestion,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                        _buildNavigationButtons(controller),
+                      ],
+                    );
+                  },
+                ),
+              ),
             ),
-          ),
+            // Celebration animation overlay
+            _buildCelebrationOverlay(),
+          ],
         ),
       ),
     );
@@ -308,6 +350,9 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           label: Text(option),
           selected: isSelected,
           onSelected: (selected) {
+            // Haptic feedback on selection
+            HapticFeedback.lightImpact();
+
             final newSelection = List<String>.from(selectedOptions);
             if (selected) {
               newSelection.add(option);
@@ -343,7 +388,11 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         return Padding(
           padding: const EdgeInsets.only(bottom: 12.0),
           child: InkWell(
-            onTap: () => controller.saveAnswer(option),
+            onTap: () {
+              // Haptic feedback on selection
+              HapticFeedback.lightImpact();
+              controller.saveAnswer(option);
+            },
             borderRadius: BorderRadius.circular(16),
             child: Container(
               padding: const EdgeInsets.all(16),
@@ -420,6 +469,8 @@ class _OnboardingScreenState extends State<OnboardingScreen>
           divisions: ((question.maxValue! - question.minValue!) / 5).toInt(),
           label: '${value.toInt()} min',
           onChanged: (newValue) {
+            // Haptic feedback on slider change
+            HapticFeedback.selectionClick();
             controller.saveAnswer(newValue);
           },
         ),
@@ -552,6 +603,12 @@ class _OnboardingScreenState extends State<OnboardingScreen>
   }
 
   Future<void> _handleNext(OnboardingController controller) async {
+    // Haptic feedback for button press
+    HapticFeedback.mediumImpact();
+
+    // Show celebration animation
+    await _celebrationController.forward();
+
     if (controller.isLastQuestion) {
       // Submit onboarding
       final userId = FirebaseAuth.instance.currentUser?.uid;
@@ -579,6 +636,10 @@ class _OnboardingScreenState extends State<OnboardingScreen>
         );
       }
     } else {
+      // Reset celebration for next question
+      await Future.delayed(const Duration(milliseconds: 300));
+      _celebrationController.reset();
+
       controller.nextQuestion();
       _onQuestionChanged(controller.currentQuestionIndex);
     }
@@ -642,6 +703,63 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// Celebration animation that appears after each question is answered
+  Widget _buildCelebrationOverlay() {
+    return IgnorePointer(
+      child: AnimatedBuilder(
+        animation: _celebrationController,
+        builder: (context, child) {
+          if (_celebrationController.value == 0) {
+            return const SizedBox.shrink();
+          }
+
+          return Center(
+            child: FadeTransition(
+              opacity: _celebrationFadeAnimation,
+              child: ScaleTransition(
+                scale: _scaleAnimation,
+                child: Container(
+                  width: 120,
+                  height: 120,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.8),
+                        Theme.of(context)
+                            .colorScheme
+                            .secondary
+                            .withValues(alpha: 0.6),
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .primary
+                            .withValues(alpha: 0.5),
+                        blurRadius: 40,
+                        spreadRadius: 10,
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    Icons.check_circle,
+                    size: 60,
+                    color: Colors.white,
+                  ),
+                ),
+              ),
+            ),
+          );
+        },
       ),
     );
   }

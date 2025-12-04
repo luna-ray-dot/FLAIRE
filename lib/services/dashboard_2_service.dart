@@ -165,13 +165,139 @@ class Dashboard2Service implements Disposable {
     }
   }
 
-  /// Get real-time mastery snapshot
+  /// Get real-time mastery snapshot with comprehensive Firebase data
   Future<MasterySnapshot> _getMasterySnapshot(String userId) async {
     debugPrint('Dashboard2Service: Getting mastery snapshot');
 
-    // Get user data
-    final userDoc = await _firestore.collection('users').doc(userId).get();
-    if (!userDoc.exists) {
+    try {
+      // Get user data
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      if (!userDoc.exists) {
+        return MasterySnapshot(
+          subjectMastery: {},
+          subjectXP: {},
+          subjectLevels: {},
+          overallMastery: 0.0,
+          improvingSubjects: [],
+          decliningSubjects: [],
+          timestamp: DateTime.now(),
+        );
+      }
+
+      final userData = userDoc.data()!;
+      final subjectXP = Map<String, int>.from(userData['subjectXP'] ?? {});
+      final subjectLevels =
+          Map<String, int>.from(userData['subjectLevels'] ?? {});
+
+      // Calculate mastery for each subject from spaced repetition data
+      final subjectMastery = <String, double>{};
+
+      for (final subject in subjectXP.keys) {
+        // Query spaced repetition data for this subject
+        final srQuery = await _firestore
+            .collection('users')
+            .doc(userId)
+            .collection('spaced_repetition')
+            .where('subject', isEqualTo: subject)
+            .get();
+
+        if (srQuery.docs.isNotEmpty) {
+          // Calculate average mastery from spaced repetition cards
+          double totalMastery = 0;
+          for (final doc in srQuery.docs) {
+            final data = doc.data();
+            totalMastery += (data['masteryLevel'] as num?)?.toDouble() ?? 0.0;
+          }
+          subjectMastery[subject] = totalMastery / srQuery.docs.length;
+        } else {
+          // Fallback: estimate from XP
+          subjectMastery[subject] =
+              (subjectXP[subject]! / 5000.0).clamp(0.0, 1.0);
+        }
+      }
+
+      // Calculate overall mastery
+      final overallMastery = subjectMastery.isEmpty
+          ? 0.0
+          : subjectMastery.values.reduce((a, b) => a + b) /
+              subjectMastery.length;
+
+      // Detect improving/declining subjects from historical data
+      final improvingSubjects = <String>[];
+      final decliningSubjects = <String>[];
+
+      // Query mastery history (last 7 days vs previous 7 days)
+      final twoWeeksAgo = DateTime.now().subtract(const Duration(days: 14));
+      final oneWeekAgo = DateTime.now().subtract(const Duration(days: 7));
+
+      final historyQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('mastery_history')
+          .where('timestamp', isGreaterThan: Timestamp.fromDate(twoWeeksAgo))
+          .orderBy('timestamp')
+          .get();
+
+      if (historyQuery.docs.isNotEmpty) {
+        // Group by subject and calculate trends
+        final subjectHistory = <String, List<Map<String, dynamic>>>{};
+
+        for (final doc in historyQuery.docs) {
+          final data = doc.data();
+          final subject = data['subject'] as String?;
+          if (subject != null) {
+            subjectHistory.putIfAbsent(subject, () => []);
+            subjectHistory[subject]!.add({
+              'mastery': (data['mastery'] as num?)?.toDouble() ?? 0.0,
+              'timestamp': (data['timestamp'] as Timestamp).toDate(),
+            });
+          }
+        }
+
+        for (final entry in subjectHistory.entries) {
+          final subject = entry.key;
+          final history = entry.value;
+
+          // Calculate average for each week
+          final lastWeek = history
+              .where((h) => (h['timestamp'] as DateTime).isAfter(oneWeekAgo))
+              .toList();
+          final previousWeek = history
+              .where((h) =>
+                  (h['timestamp'] as DateTime).isBefore(oneWeekAgo) &&
+                  (h['timestamp'] as DateTime).isAfter(twoWeeksAgo))
+              .toList();
+
+          if (lastWeek.isNotEmpty && previousWeek.isNotEmpty) {
+            final lastWeekAvg = lastWeek
+                    .map((h) => h['mastery'] as double)
+                    .reduce((a, b) => a + b) /
+                lastWeek.length;
+            final prevWeekAvg = previousWeek
+                    .map((h) => h['mastery'] as double)
+                    .reduce((a, b) => a + b) /
+                previousWeek.length;
+
+            if (lastWeekAvg > prevWeekAvg + 0.05) {
+              improvingSubjects.add(subject);
+            } else if (lastWeekAvg < prevWeekAvg - 0.05) {
+              decliningSubjects.add(subject);
+            }
+          }
+        }
+      }
+
+      return MasterySnapshot(
+        subjectMastery: subjectMastery,
+        subjectXP: subjectXP,
+        subjectLevels: subjectLevels,
+        overallMastery: overallMastery,
+        improvingSubjects: improvingSubjects,
+        decliningSubjects: decliningSubjects,
+        timestamp: DateTime.now(),
+      );
+    } catch (e) {
+      Logger.error('Error getting mastery snapshot: $e');
       return MasterySnapshot(
         subjectMastery: {},
         subjectXP: {},
@@ -182,60 +308,99 @@ class Dashboard2Service implements Disposable {
         timestamp: DateTime.now(),
       );
     }
-
-    final userData = userDoc.data()!;
-    final subjectXP = Map<String, int>.from(userData['subjectXP'] ?? {});
-    final subjectLevels =
-        Map<String, int>.from(userData['subjectLevels'] ?? {});
-
-    // Calculate mastery for each subject from spaced repetition data
-    final subjectMastery = <String, double>{};
-    for (final subject in subjectXP.keys) {
-      // This would query spaced repetition data
-      // For now, estimate from XP: mastery = min(XP / 5000, 1.0)
-      subjectMastery[subject] = (subjectXP[subject]! / 5000.0).clamp(0.0, 1.0);
-    }
-
-    // Calculate overall mastery
-    final overallMastery = subjectMastery.isEmpty
-        ? 0.0
-        : subjectMastery.values.reduce((a, b) => a + b) / subjectMastery.length;
-
-    // Detect improving/declining subjects
-    // This would compare with historical data
-    final improvingSubjects = <String>[];
-    final decliningSubjects = <String>[];
-
-    return MasterySnapshot(
-      subjectMastery: subjectMastery,
-      subjectXP: subjectXP,
-      subjectLevels: subjectLevels,
-      overallMastery: overallMastery,
-      improvingSubjects: improvingSubjects,
-      decliningSubjects: decliningSubjects,
-      timestamp: DateTime.now(),
-    );
   }
 
-  /// Get weak spot alerts
+  /// Get weak spot alerts from real spaced repetition data
   Future<List<WeakSpotAlert>> _getWeakSpotAlerts(String userId) async {
     debugPrint('Dashboard2Service: Getting weak spot alerts');
 
-    // Query spaced repetition data for low mastery items
     final weakSpots = <WeakSpotAlert>[];
 
-    // This would query Firestore for spaced repetition items
-    // where mastery < 0.5 and sort by lastReviewed
+    try {
+      // Query spaced repetition items with low mastery
+      final spacedRepQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .where('masteryLevel', isLessThan: 0.5)
+          .orderBy('masteryLevel')
+          .limit(10)
+          .get();
 
-    // Example weak spots
-    weakSpots.add(WeakSpotAlert(
-      subject: 'Mathematics',
-      topic: 'Calculus - Integration by Parts',
-      masteryLevel: 0.35,
-      daysSinceReview: 8,
-      urgency: 'critical',
-      hasDecayed: true,
-    ));
+      for (final doc in spacedRepQuery.docs) {
+        final data = doc.data();
+        final lastReviewed = (data['lastReviewed'] as Timestamp?)?.toDate();
+        final daysSinceReview = lastReviewed != null
+            ? DateTime.now().difference(lastReviewed).inDays
+            : 30;
+
+        final masteryLevel = (data['masteryLevel'] as num?)?.toDouble() ?? 0.0;
+
+        // Determine urgency based on mastery and days since review
+        String urgency;
+        if (masteryLevel < 0.25 || daysSinceReview > 14) {
+          urgency = 'critical';
+        } else if (masteryLevel < 0.4 || daysSinceReview > 7) {
+          urgency = 'high';
+        } else {
+          urgency = 'medium';
+        }
+
+        weakSpots.add(WeakSpotAlert(
+          subject: data['subject'] ?? 'General',
+          topic: data['topic'] ?? data['cardTitle'] ?? 'Unknown Topic',
+          masteryLevel: masteryLevel,
+          daysSinceReview: daysSinceReview,
+          urgency: urgency,
+          hasDecayed: daysSinceReview > 7,
+        ));
+      }
+
+      // Also check flashcard_progress for additional weak spots
+      final flashcardQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('flashcard_progress')
+          .where('accuracy', isLessThan: 0.5)
+          .orderBy('accuracy')
+          .limit(5)
+          .get();
+
+      for (final doc in flashcardQuery.docs) {
+        final data = doc.data();
+        final accuracy = (data['accuracy'] as num?)?.toDouble() ?? 0.0;
+        final lastStudied = (data['lastStudied'] as Timestamp?)?.toDate();
+        final daysSinceStudy = lastStudied != null
+            ? DateTime.now().difference(lastStudied).inDays
+            : 30;
+
+        // Avoid duplicates
+        final existingSpot = weakSpots.firstWhere(
+          (ws) => ws.topic == (data['topic'] ?? data['deckName']),
+          orElse: () => WeakSpotAlert(
+            subject: '',
+            topic: '',
+            masteryLevel: 0,
+            daysSinceReview: 0,
+            urgency: '',
+          ),
+        );
+
+        if (existingSpot.topic.isEmpty) {
+          weakSpots.add(WeakSpotAlert(
+            subject: data['subject'] ?? 'General',
+            topic: data['topic'] ?? data['deckName'] ?? 'Unknown Topic',
+            masteryLevel: accuracy,
+            daysSinceReview: daysSinceStudy,
+            urgency: accuracy < 0.3 ? 'critical' : 'high',
+            hasDecayed: daysSinceStudy > 7,
+          ));
+        }
+      }
+    } catch (e) {
+      Logger.error('Error fetching weak spots: $e');
+      // Return empty list on error - no fake data
+    }
 
     return weakSpots;
   }
@@ -246,134 +411,503 @@ class Dashboard2Service implements Disposable {
 
     final suggestions = <BattleSuggestion>[];
 
-    // Get weak spots
-    final weakSpots = await _getWeakSpotAlerts(userId);
+    try {
+      // Get weak spots
+      final weakSpots = await _getWeakSpotAlerts(userId);
 
-    // Generate battle suggestions for weak spots
-    for (final weakSpot in weakSpots) {
-      if (weakSpot.urgency == 'critical' || weakSpot.urgency == 'high') {
-        suggestions.add(BattleSuggestion(
-          subject: weakSpot.subject,
-          reason: 'Address weak spot: ${weakSpot.topic}',
-          targetTopics: [weakSpot.topic],
-          battleMode: 'accuracyDuel', // Quality-based for weak spots
-          estimatedXP: 100,
-          masteryImpact: 0.15,
-        ));
+      // Generate battle suggestions for weak spots
+      for (final weakSpot in weakSpots) {
+        if (weakSpot.urgency == 'critical' || weakSpot.urgency == 'high') {
+          // Calculate estimated XP based on topic difficulty
+          final estimatedXP = weakSpot.masteryLevel < 0.3 ? 150 : 100;
+
+          suggestions.add(BattleSuggestion(
+            subject: weakSpot.subject,
+            reason: 'Improve weak spot: ${weakSpot.topic}',
+            targetTopics: [weakSpot.topic],
+            battleMode: 'accuracyDuel', // Quality-based for weak spots
+            estimatedXP: estimatedXP,
+            masteryImpact: 0.15 + (0.1 * (1 - weakSpot.masteryLevel)),
+          ));
+        }
       }
+
+      // Also suggest battles based on friends' recent activity
+      final friendBattles = await _firestore
+          .collection('battles')
+          .where('participants', arrayContains: userId)
+          .orderBy('createdAt', descending: true)
+          .limit(5)
+          .get();
+
+      // Get subjects user hasn't battled in recently
+      final battledSubjects =
+          friendBattles.docs.map((d) => d.data()['subject'] as String?).toSet();
+
+      // Query user's subjects
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userData = userDoc.data();
+      if (userData != null) {
+        final subjectXP = Map<String, int>.from(userData['subjectXP'] ?? {});
+
+        for (final subject in subjectXP.keys) {
+          if (!battledSubjects.contains(subject) && suggestions.length < 5) {
+            suggestions.add(BattleSuggestion(
+              subject: subject,
+              reason: 'Practice $subject with a battle',
+              targetTopics: [],
+              battleMode: 'speedRace',
+              estimatedXP: 100,
+              masteryImpact: 0.1,
+            ));
+          }
+        }
+      }
+    } catch (e) {
+      Logger.error('Error fetching battle suggestions: $e');
     }
 
-    return suggestions;
+    return suggestions.take(5).toList();
   }
 
-  /// Get friend activity feed
+  /// Get friend activity feed from Firebase
   Future<List<Map<String, dynamic>>> _getFriendActivityFeed(
       String userId) async {
     debugPrint('Dashboard2Service: Getting friend activity feed');
 
-    // Query friend activities from last 7 days
     final activities = <Map<String, dynamic>>[];
 
-    // This would query Firestore for friend activities
-    activities.add({
-      'id': 'act1',
-      'type': 'battle_won',
-      'friendId': 'friend123',
-      'friendUsername': 'MathWhiz23',
-      'description': 'won a battle in Physics',
-      'timestamp': DateTime.now().subtract(const Duration(hours: 2)),
-      'xpEarned': 250,
-    });
+    try {
+      // First get user's friends list
+      final friendsQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('friends')
+          .where('status', isEqualTo: 'accepted')
+          .limit(50)
+          .get();
 
-    activities.add({
-      'id': 'act2',
-      'type': 'study_session',
-      'friendId': 'friend456',
-      'friendUsername': 'PhysicsGenius',
-      'description': 'completed a study session',
-      'timestamp': DateTime.now().subtract(const Duration(hours: 5)),
-      'subject': 'Mathematics',
-    });
+      if (friendsQuery.docs.isEmpty) {
+        return activities;
+      }
+
+      final friendIds = friendsQuery.docs.map((d) => d.id).toList();
+
+      // Query activity feed for friends (last 7 days)
+      final sevenDaysAgo = DateTime.now().subtract(const Duration(days: 7));
+
+      final activityQuery = await _firestore
+          .collection('activity_feed')
+          .where('userId', whereIn: friendIds.take(10).toList())
+          .where('timestamp', isGreaterThan: Timestamp.fromDate(sevenDaysAgo))
+          .orderBy('timestamp', descending: true)
+          .limit(20)
+          .get();
+
+      for (final doc in activityQuery.docs) {
+        final data = doc.data();
+
+        // Get friend's display name
+        final friendId = data['userId'] as String;
+        final friendDoc =
+            await _firestore.collection('users').doc(friendId).get();
+        final friendName = friendDoc.data()?['displayName'] ??
+            friendDoc.data()?['username'] ??
+            'Friend';
+
+        activities.add({
+          'id': doc.id,
+          'type': data['type'] ?? 'activity',
+          'friendId': friendId,
+          'friendUsername': friendName,
+          'description': data['description'] ?? _getActivityDescription(data),
+          'timestamp':
+              (data['timestamp'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          'xpEarned': data['xpEarned'] ?? 0,
+          'subject': data['subject'],
+          'metadata': data['metadata'],
+        });
+      }
+
+      // If no activity feed collection, check battles
+      if (activities.isEmpty) {
+        final battleQuery = await _firestore
+            .collection('battles')
+            .where('participants',
+                arrayContainsAny: friendIds.take(10).toList())
+            .where('status', isEqualTo: 'completed')
+            .orderBy('completedAt', descending: true)
+            .limit(10)
+            .get();
+
+        for (final doc in battleQuery.docs) {
+          final data = doc.data();
+          final winnerId = data['winnerId'] as String?;
+
+          if (winnerId != null && friendIds.contains(winnerId)) {
+            final friendDoc =
+                await _firestore.collection('users').doc(winnerId).get();
+            final friendName = friendDoc.data()?['displayName'] ??
+                friendDoc.data()?['username'] ??
+                'Friend';
+
+            activities.add({
+              'id': doc.id,
+              'type': 'battle_won',
+              'friendId': winnerId,
+              'friendUsername': friendName,
+              'description':
+                  'won a battle in ${data['subject'] ?? 'a subject'}',
+              'timestamp': (data['completedAt'] as Timestamp?)?.toDate() ??
+                  DateTime.now(),
+              'xpEarned': data['winnerXP'] ?? 100,
+              'subject': data['subject'],
+            });
+          }
+        }
+      }
+    } catch (e) {
+      Logger.error('Error fetching friend activity: $e');
+    }
 
     return activities;
   }
 
-  /// Get group activity updates
+  /// Helper to generate activity description
+  String _getActivityDescription(Map<String, dynamic> data) {
+    final type = data['type'] as String? ?? '';
+    final subject = data['subject'] as String? ?? '';
+
+    switch (type) {
+      case 'battle_won':
+        return 'won a battle${subject.isNotEmpty ? ' in $subject' : ''}';
+      case 'battle_lost':
+        return 'competed in a battle${subject.isNotEmpty ? ' in $subject' : ''}';
+      case 'study_session':
+        return 'completed a study session${subject.isNotEmpty ? ' in $subject' : ''}';
+      case 'level_up':
+        return 'leveled up${subject.isNotEmpty ? ' in $subject' : ''}!';
+      case 'achievement':
+        return 'earned an achievement';
+      case 'streak':
+        return 'extended their study streak';
+      default:
+        return 'was active';
+    }
+  }
+
+  /// Get group activity updates from Firebase
   Future<List<Map<String, dynamic>>> _getGroupActivity(String userId) async {
     debugPrint('Dashboard2Service: Getting group activity');
 
     final activities = <Map<String, dynamic>>[];
 
-    // Query groups user is member of
-    // Get recent activities from each group
+    try {
+      // Query groups user is a member of
+      final groupsQuery = await _firestore
+          .collection('groups')
+          .where('members', arrayContains: userId)
+          .limit(10)
+          .get();
 
-    activities.add({
-      'id': 'grp1',
-      'groupId': 'group123',
-      'groupName': 'Calculus Study Group',
-      'type': 'material_uploaded',
-      'description': 'New material: Integration Techniques',
-      'timestamp': DateTime.now().subtract(const Duration(hours: 3)),
-      'uploadedBy': 'user789',
-    });
+      if (groupsQuery.docs.isEmpty) {
+        return activities;
+      }
 
-    activities.add({
-      'id': 'grp2',
-      'groupId': 'group123',
-      'groupName': 'Calculus Study Group',
-      'type': 'session_scheduled',
-      'description': 'Study session scheduled for tomorrow',
-      'timestamp': DateTime.now().subtract(const Duration(hours: 1)),
-      'scheduledFor': DateTime.now().add(const Duration(days: 1)),
-    });
+      final groupIds = groupsQuery.docs.map((d) => d.id).toList();
+      final groupNames = <String, String>{};
+      for (final doc in groupsQuery.docs) {
+        groupNames[doc.id] = doc.data()['name'] ?? 'Study Group';
+      }
 
-    return activities;
+      // Query recent group activities (last 7 days)
+      final sevenDaysAgo = DateTime.now().subtract(const Duration(days: 7));
+
+      for (final groupId in groupIds.take(5)) {
+        // Check for new materials
+        final materialsQuery = await _firestore
+            .collection('groups')
+            .doc(groupId)
+            .collection('materials')
+            .where('uploadedAt',
+                isGreaterThan: Timestamp.fromDate(sevenDaysAgo))
+            .orderBy('uploadedAt', descending: true)
+            .limit(3)
+            .get();
+
+        for (final doc in materialsQuery.docs) {
+          final data = doc.data();
+          activities.add({
+            'id': doc.id,
+            'groupId': groupId,
+            'groupName': groupNames[groupId],
+            'type': 'material_uploaded',
+            'description': 'New material: ${data['title'] ?? 'Untitled'}',
+            'timestamp':
+                (data['uploadedAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+            'uploadedBy': data['uploadedBy'],
+          });
+        }
+
+        // Check for scheduled sessions
+        final sessionsQuery = await _firestore
+            .collection('groups')
+            .doc(groupId)
+            .collection('study_sessions')
+            .where('scheduledAt',
+                isGreaterThan: Timestamp.fromDate(DateTime.now()))
+            .orderBy('scheduledAt')
+            .limit(3)
+            .get();
+
+        for (final doc in sessionsQuery.docs) {
+          final data = doc.data();
+          activities.add({
+            'id': doc.id,
+            'groupId': groupId,
+            'groupName': groupNames[groupId],
+            'type': 'session_scheduled',
+            'description':
+                'Study session: ${data['topic'] ?? data['subject'] ?? 'General'}',
+            'timestamp':
+                (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+            'scheduledFor': (data['scheduledAt'] as Timestamp?)?.toDate(),
+          });
+        }
+
+        // Check for group messages/announcements
+        final announcementsQuery = await _firestore
+            .collection('groups')
+            .doc(groupId)
+            .collection('announcements')
+            .where('createdAt', isGreaterThan: Timestamp.fromDate(sevenDaysAgo))
+            .orderBy('createdAt', descending: true)
+            .limit(2)
+            .get();
+
+        for (final doc in announcementsQuery.docs) {
+          final data = doc.data();
+          activities.add({
+            'id': doc.id,
+            'groupId': groupId,
+            'groupName': groupNames[groupId],
+            'type': 'announcement',
+            'description': data['title'] ?? 'New announcement',
+            'timestamp':
+                (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+          });
+        }
+      }
+
+      // Sort by timestamp
+      activities.sort((a, b) =>
+          (b['timestamp'] as DateTime).compareTo(a['timestamp'] as DateTime));
+    } catch (e) {
+      Logger.error('Error fetching group activity: $e');
+    }
+
+    return activities.take(10).toList();
   }
 
-  /// Get upcoming study sessions
+  /// Get upcoming study sessions from Firebase
   Future<List<Map<String, dynamic>>> _getUpcomingStudySessions(
       String userId) async {
     debugPrint('Dashboard2Service: Getting upcoming study sessions');
 
     final sessions = <Map<String, dynamic>>[];
 
-    // Query scheduled study sessions where user is participant
-    // Filter for next 7 days
+    try {
+      // Query user's personal scheduled sessions
+      final personalSessionsQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('scheduled_sessions')
+          .where('scheduledAt',
+              isGreaterThan: Timestamp.fromDate(DateTime.now()))
+          .where('scheduledAt',
+              isLessThan: Timestamp.fromDate(
+                  DateTime.now().add(const Duration(days: 7))))
+          .orderBy('scheduledAt')
+          .limit(5)
+          .get();
 
-    sessions.add({
-      'id': 'session1',
-      'groupId': 'group123',
-      'groupName': 'Calculus Study Group',
-      'subject': 'Mathematics',
-      'topic': 'Integration Techniques',
-      'scheduledAt': DateTime.now().add(const Duration(days: 1, hours: 14)),
-      'durationMinutes': 60,
-      'participantCount': 5,
-    });
+      for (final doc in personalSessionsQuery.docs) {
+        final data = doc.data();
+        sessions.add({
+          'id': doc.id,
+          'type': 'personal',
+          'subject': data['subject'] ?? 'General',
+          'topic': data['topic'] ?? data['title'] ?? 'Study Session',
+          'scheduledAt': (data['scheduledAt'] as Timestamp?)?.toDate(),
+          'durationMinutes': data['durationMinutes'] ?? 30,
+          'isRecurring': data['isRecurring'] ?? false,
+        });
+      }
 
-    return sessions;
+      // Query group sessions
+      final groupsQuery = await _firestore
+          .collection('groups')
+          .where('members', arrayContains: userId)
+          .limit(10)
+          .get();
+
+      for (final groupDoc in groupsQuery.docs) {
+        final groupData = groupDoc.data();
+
+        final groupSessionsQuery = await _firestore
+            .collection('groups')
+            .doc(groupDoc.id)
+            .collection('study_sessions')
+            .where('scheduledAt',
+                isGreaterThan: Timestamp.fromDate(DateTime.now()))
+            .where('scheduledAt',
+                isLessThan: Timestamp.fromDate(
+                    DateTime.now().add(const Duration(days: 7))))
+            .orderBy('scheduledAt')
+            .limit(3)
+            .get();
+
+        for (final doc in groupSessionsQuery.docs) {
+          final data = doc.data();
+          final participants = data['participants'] as List<dynamic>? ?? [];
+
+          sessions.add({
+            'id': doc.id,
+            'type': 'group',
+            'groupId': groupDoc.id,
+            'groupName': groupData['name'] ?? 'Study Group',
+            'subject': data['subject'] ?? 'General',
+            'topic': data['topic'] ?? data['title'] ?? 'Group Study',
+            'scheduledAt': (data['scheduledAt'] as Timestamp?)?.toDate(),
+            'durationMinutes': data['durationMinutes'] ?? 60,
+            'participantCount': participants.length,
+            'hostId': data['hostId'],
+          });
+        }
+      }
+
+      // Sort by scheduled time
+      sessions.sort((a, b) {
+        final aTime = a['scheduledAt'] as DateTime?;
+        final bTime = b['scheduledAt'] as DateTime?;
+        if (aTime == null) return 1;
+        if (bTime == null) return -1;
+        return aTime.compareTo(bTime);
+      });
+    } catch (e) {
+      Logger.error('Error fetching study sessions: $e');
+    }
+
+    return sessions.take(10).toList();
   }
 
-  /// Get XP decay warnings
+  /// Get XP decay warnings based on real activity data
   Future<List<Map<String, dynamic>>> _getXPDecayWarnings(String userId) async {
     debugPrint('Dashboard2Service: Getting XP decay warnings');
 
     final warnings = <Map<String, dynamic>>[];
 
-    // Check for subjects with:
-    // - No activity in 7+ days (imminent decay)
-    // - Declining mastery
-    // - Failed exams recently
+    try {
+      // Get user's subject data
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      if (!userDoc.exists) return warnings;
 
-    warnings.add({
-      'subject': 'Physics',
-      'reason': 'No activity in 8 days',
-      'decayAmount': -50, // -5% decay imminent
-      'urgency': 'high',
-      'recommendation': 'Complete a study session or battle',
-    });
+      final userData = userDoc.data()!;
+      final subjectXP = Map<String, int>.from(userData['subjectXP'] ?? {});
+      final lastActivityBySubject =
+          Map<String, dynamic>.from(userData['lastActivityBySubject'] ?? {});
 
-    return warnings;
+      // XP decay threshold: 7 days of inactivity
+      const decayThresholdDays = 7;
+      const criticalThresholdDays = 14;
+
+      for (final subject in subjectXP.keys) {
+        final lastActivityData = lastActivityBySubject[subject];
+        DateTime? lastActivity;
+
+        if (lastActivityData is Timestamp) {
+          lastActivity = lastActivityData.toDate();
+        } else if (lastActivityData is String) {
+          lastActivity = DateTime.tryParse(lastActivityData);
+        }
+
+        if (lastActivity == null) {
+          // Check spaced repetition for last activity
+          final srQuery = await _firestore
+              .collection('users')
+              .doc(userId)
+              .collection('spaced_repetition')
+              .where('subject', isEqualTo: subject)
+              .orderBy('lastReviewed', descending: true)
+              .limit(1)
+              .get();
+
+          if (srQuery.docs.isNotEmpty) {
+            final srData = srQuery.docs.first.data();
+            lastActivity = (srData['lastReviewed'] as Timestamp?)?.toDate();
+          }
+        }
+
+        if (lastActivity != null) {
+          final daysSinceActivity =
+              DateTime.now().difference(lastActivity).inDays;
+
+          if (daysSinceActivity >= decayThresholdDays) {
+            // Calculate decay amount (5% per week after threshold)
+            final weeksOverdue =
+                (daysSinceActivity - decayThresholdDays) ~/ 7 + 1;
+            final decayPercentage = weeksOverdue * 5;
+            final xpAmount = subjectXP[subject] ?? 0;
+            final decayAmount = (xpAmount * decayPercentage / 100).round();
+
+            final urgency = daysSinceActivity >= criticalThresholdDays
+                ? 'critical'
+                : 'high';
+
+            warnings.add({
+              'subject': subject,
+              'reason': 'No activity in $daysSinceActivity days',
+              'daysSinceActivity': daysSinceActivity,
+              'decayAmount': -decayAmount,
+              'decayPercentage': decayPercentage,
+              'urgency': urgency,
+              'recommendation': urgency == 'critical'
+                  ? 'Study now to prevent XP loss!'
+                  : 'Complete a study session or battle',
+              'currentXP': xpAmount,
+              'lastActivity': lastActivity.toIso8601String(),
+            });
+          }
+        } else {
+          // No activity record found - show warning for subjects with XP
+          final xpAmount = subjectXP[subject] ?? 0;
+          if (xpAmount > 0) {
+            warnings.add({
+              'subject': subject,
+              'reason': 'No recent activity tracked',
+              'daysSinceActivity': 30,
+              'decayAmount': -(xpAmount * 0.1).round(),
+              'decayPercentage': 10,
+              'urgency': 'high',
+              'recommendation': 'Start a study session to track progress',
+              'currentXP': xpAmount,
+            });
+          }
+        }
+      }
+
+      // Sort by urgency (critical first)
+      warnings.sort((a, b) {
+        if (a['urgency'] == 'critical' && b['urgency'] != 'critical') return -1;
+        if (b['urgency'] == 'critical' && a['urgency'] != 'critical') return 1;
+        return (b['daysSinceActivity'] as int)
+            .compareTo(a['daysSinceActivity'] as int);
+      });
+    } catch (e) {
+      Logger.error('Error fetching XP decay warnings: $e');
+    }
+
+    return warnings.take(5).toList();
   }
 
   /// Generate dashboard cards from data

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
+import 'package:flutter/foundation.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:google_sign_in/google_sign_in.dart';
@@ -138,8 +139,10 @@ class AuthService {
       );
 
       // Set user context for error reporting
-      _errorHandler.setUserContext(userId: user.uid,
-          email: sanitizedEmail, userData: {'displayName': sanitizedDisplayName});
+      _errorHandler.setUserContext(
+          userId: user.uid,
+          email: sanitizedEmail,
+          userData: {'displayName': sanitizedDisplayName});
 
       // Update last login via callable function
       try {
@@ -229,8 +232,10 @@ class AuthService {
       );
 
       // Set user context for error reporting
-      _errorHandler.setUserContext(userId: user.uid,
-          email: sanitizedEmail, userData: {'displayName': user.displayName});
+      _errorHandler.setUserContext(
+          userId: user.uid,
+          email: sanitizedEmail,
+          userData: {'displayName': user.displayName});
 
       // Update last login via callable function
       try {
@@ -422,32 +427,51 @@ class AuthService {
         }
       }
 
+      // Define scopes needed for authentication
+      const List<String> scopes = [
+        'email',
+        'https://www.googleapis.com/auth/userinfo.profile'
+      ];
+
       // Authenticate with Google (shows sign-in UI)
       final googleUser = await _googleSignIn.authenticate(
-        scopeHint: [
-          'email',
-          'https://www.googleapis.com/auth/userinfo.profile'
-        ],
+        scopeHint: scopes,
       );
 
       // Get ID token from authentication
       final GoogleSignInAuthentication authentication =
           googleUser.authentication;
 
-      // Get access token from authorization
-      final GoogleSignInClientAuthorization? authorization =
-          await googleUser.authorizationClient.authorizationForScopes([
-        'email',
-        'https://www.googleapis.com/auth/userinfo.profile',
-      ]);
+      // Try to get access token from authorization (may fail if scopes not granted)
+      String? accessToken;
+      try {
+        // First try to get authorization silently
+        final GoogleSignInClientAuthorization? authorization =
+            await googleUser.authorizationClient.authorizationForScopes(scopes);
 
-      if (authorization == null) {
-        throw Exception('Failed to get authorization');
+        if (authorization != null) {
+          accessToken = authorization.accessToken;
+        } else {
+          // If silent authorization fails, request with user interaction
+          final GoogleSignInClientAuthorization authorizationWithPrompt =
+              await googleUser.authorizationClient.authorizeScopes(scopes);
+          accessToken = authorizationWithPrompt.accessToken;
+        }
+      } catch (authError) {
+        // Authorization failed - continue with ID token only if available
+        // Firebase can still authenticate with just the ID token
+        debugPrint(
+            'Authorization error (continuing with ID token): $authError');
       }
 
-      // Create Firebase credential with both tokens
+      // Create Firebase credential - accessToken is optional, idToken is required
+      if (authentication.idToken == null) {
+        throw Exception(
+            'Failed to get ID token from Google. Please check your Firebase and Google Cloud Console configuration.');
+      }
+
       final credential = firebase_auth.GoogleAuthProvider.credential(
-        accessToken: authorization.accessToken,
+        accessToken: accessToken,
         idToken: authentication.idToken,
       );
 
@@ -518,31 +542,84 @@ class AuthService {
         }
 
         // Set user context for error reporting
-        _errorHandler.setUserContext(userId: user.uid,
-            email: user.email, userData: {'displayName': user.displayName});
+        _errorHandler.setUserContext(
+            userId: user.uid,
+            email: user.email,
+            userData: {'displayName': user.displayName});
       }
 
       return user;
     } on GoogleSignInException catch (e) {
       _errorHandler.handleAuthError(e, authMethod: 'google_signin');
 
-      // Provide user-friendly error messages
+      // Provide user-friendly error messages based on error code
       if (e.code == GoogleSignInExceptionCode.canceled) {
         throw Exception('Google Sign-In was canceled. Please try again.');
+      } else if (e.code == GoogleSignInExceptionCode.interrupted) {
+        throw Exception('Google Sign-In was interrupted. Please try again.');
+      } else if (e.code == GoogleSignInExceptionCode.clientConfigurationError ||
+          e.code == GoogleSignInExceptionCode.providerConfigurationError) {
+        throw Exception(
+            'Google Sign-In configuration error. Please contact support.');
+      } else if (e.code == GoogleSignInExceptionCode.uiUnavailable) {
+        throw Exception('Unable to show Google Sign-In. Please try again.');
+      } else if (e.code == GoogleSignInExceptionCode.userMismatch) {
+        // Clear cached credentials and retry
+        try {
+          await _googleSignIn.disconnect();
+        } catch (_) {}
+        throw Exception('User mismatch. Please try signing in again.');
       } else if (e.toString().contains('Account reauth failed') ||
-          e.toString().contains('[16]')) {
-        // Account reauth failed - clear cached credentials aggressively
+          e.toString().contains('[16]') ||
+          e.toString().contains('DEVELOPER_ERROR') ||
+          e.toString().contains('10:')) {
+        // DEVELOPER_ERROR (code 10) - SHA-1 or OAuth configuration issue
         try {
           await _googleSignIn.disconnect();
         } catch (_) {}
         throw Exception(
-            'Google account authentication failed. Please try again or use a different account.');
+            'Google Sign-In configuration error. Please contact support if this persists.');
+      } else if (e.toString().contains('12500') ||
+          e.toString().contains('sign_in_required')) {
+        throw Exception('Please sign in to your Google account first.');
+      } else if (e.toString().contains('12501')) {
+        throw Exception('Google Sign-In was canceled.');
+      } else if (e.toString().contains('12502')) {
+        throw Exception('Google Sign-In is already in progress. Please wait.');
+      } else if (e.toString().contains('network') ||
+          e.toString().contains('connection')) {
+        throw Exception(
+            'Network error. Please check your internet connection and try again.');
       }
 
-      throw Exception('Google Sign-In failed: ${e.code}');
+      throw Exception('Google Sign-In failed. Please try again. (${e.code})');
+    } on firebase_auth.FirebaseAuthException catch (e) {
+      _errorHandler.handleAuthError(e, authMethod: 'google_signin_firebase');
+
+      // Handle Firebase-specific auth errors
+      if (e.code == 'account-exists-with-different-credential') {
+        throw Exception(
+            'An account already exists with this email using a different sign-in method.');
+      } else if (e.code == 'invalid-credential') {
+        throw Exception('Invalid credentials. Please try again.');
+      } else if (e.code == 'user-disabled') {
+        throw Exception('This account has been disabled.');
+      }
+
+      throw Exception('Authentication failed: ${e.message}');
     } catch (e) {
       _errorHandler.handleAuthError(e, authMethod: 'google_signin');
-      throw Exception('Google Sign-In failed: $e');
+
+      // Provide more context for generic errors
+      final errorStr = e.toString().toLowerCase();
+      if (errorStr.contains('network') || errorStr.contains('connection')) {
+        throw Exception(
+            'Network error. Please check your internet connection.');
+      } else if (errorStr.contains('timeout')) {
+        throw Exception('Request timed out. Please try again.');
+      }
+
+      throw Exception('Google Sign-In failed. Please try again.');
     }
   }
 
@@ -782,8 +859,10 @@ class AuthService {
         }
 
         // Set user context for error reporting
-        _errorHandler.setUserContext(userId: user.uid,
-            email: user.email, userData: {'displayName': user.displayName});
+        _errorHandler.setUserContext(
+            userId: user.uid,
+            email: user.email,
+            userData: {'displayName': user.displayName});
       }
 
       return user;

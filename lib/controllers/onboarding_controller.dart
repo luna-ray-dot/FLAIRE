@@ -32,7 +32,7 @@ class OnboardingController extends ChangeNotifier {
   bool get isLastQuestion => _currentQuestionIndex == questions.length - 1;
   double get progress => (_currentQuestionIndex + 1) / questions.length;
 
-  /// 20 comprehensive onboarding questions for deep AI understanding of user
+  /// 10 essential onboarding questions for personalized learning
   final List<OnboardingQuestion> questions = [
     OnboardingQuestion(
       id: 1,
@@ -125,56 +125,6 @@ class OnboardingController extends ChangeNotifier {
     ),
     OnboardingQuestion(
       id: 7,
-      question: 'How do you prefer to study?',
-      type: QuestionType.singleSelect,
-      options: [
-        'Solo study sessions',
-        'Group study with peers',
-        'With a tutor/mentor',
-        'Mix of solo and group',
-      ],
-    ),
-    OnboardingQuestion(
-      id: 8,
-      question: 'How often do you want study reminders?',
-      type: QuestionType.singleSelect,
-      options: [
-        'Daily reminders',
-        'Every 2 days',
-        'Weekly only',
-        'Before exams only',
-        'No reminders',
-      ],
-    ),
-    OnboardingQuestion(
-      id: 9,
-      question: 'How do you handle difficult topics?',
-      type: QuestionType.singleSelect,
-      options: [
-        'Break them into smaller parts',
-        'Seek help immediately',
-        'Practice more problems',
-        'Watch videos/tutorials',
-        'Read multiple sources',
-      ],
-    ),
-    OnboardingQuestion(
-      id: 10,
-      question: 'What motivates you to study?',
-      type: QuestionType.multiSelect,
-      options: [
-        'Achieving high grades',
-        'Understanding the subject',
-        'Competition with peers',
-        'Personal satisfaction',
-        'Career goals',
-        'Parental/Family expectations',
-        'Future opportunities',
-      ],
-      hint: 'Select all that motivate you',
-    ),
-    OnboardingQuestion(
-      id: 11,
       question: 'How much time can you dedicate to studying daily?',
       type: QuestionType.singleSelect,
       options: [
@@ -187,7 +137,7 @@ class OnboardingController extends ChangeNotifier {
       hint: 'Be realistic about your daily availability',
     ),
     OnboardingQuestion(
-      id: 12,
+      id: 8,
       question: 'What\'s your biggest challenge in studying?',
       type: QuestionType.singleSelect,
       options: [
@@ -201,98 +151,19 @@ class OnboardingController extends ChangeNotifier {
       ],
     ),
     OnboardingQuestion(
-      id: 13,
-      question: 'How do you prefer to take notes?',
+      id: 9,
+      question: 'How do you prefer to review material?',
       type: QuestionType.singleSelect,
       options: [
-        'Handwritten notes',
-        'Digital typing',
-        'Mind maps and diagrams',
-        'Audio recordings',
-        'Combination of methods',
-        'I don\'t take notes',
-      ],
-    ),
-    OnboardingQuestion(
-      id: 14,
-      question: 'How often do you review material you\'ve already studied?',
-      type: QuestionType.singleSelect,
-      options: [
-        'Daily',
+        'Daily reviews',
         'Every few days',
-        'Weekly',
+        'Weekly summaries',
         'Before exams only',
-        'Rarely or never',
+        'I need help planning reviews',
       ],
     ),
     OnboardingQuestion(
-      id: 15,
-      question: 'What type of exam questions challenge you most?',
-      type: QuestionType.multiSelect,
-      options: [
-        'Multiple choice questions',
-        'True/False questions',
-        'Short answer questions',
-        'Essay questions',
-        'Problem-solving/Calculations',
-        'Case studies/Scenarios',
-        'Practical demonstrations',
-      ],
-      hint: 'Select all that apply',
-    ),
-    OnboardingQuestion(
-      id: 16,
-      question: 'How do you feel about using AI for learning?',
-      type: QuestionType.singleSelect,
-      options: [
-        'Very excited - I want AI help constantly',
-        'Interested - I\'ll use it when needed',
-        'Neutral - I\'ll try it out',
-        'Cautious - I prefer traditional methods',
-        'Uncertain - Need to see how it works',
-      ],
-    ),
-    OnboardingQuestion(
-      id: 17,
-      question: 'What learning resources do you use most?',
-      type: QuestionType.multiSelect,
-      options: [
-        'Textbooks and printed materials',
-        'Online courses and videos',
-        'Flashcards and study apps',
-        'Study groups and tutoring',
-        'Practice tests and quizzes',
-        'Educational podcasts',
-        'Interactive simulations',
-      ],
-      hint: 'Select all you regularly use',
-    ),
-    OnboardingQuestion(
-      id: 18,
-      question: 'How do you track your study progress?',
-      type: QuestionType.singleSelect,
-      options: [
-        'Detailed planner/journal',
-        'Digital apps and tools',
-        'Simple to-do lists',
-        'Mental tracking only',
-        'I don\'t track my progress',
-      ],
-    ),
-    OnboardingQuestion(
-      id: 19,
-      question: 'What\'s your approach to breaks during study sessions?',
-      type: QuestionType.singleSelect,
-      options: [
-        'Scheduled breaks (e.g., Pomodoro)',
-        'Take breaks when I feel tired',
-        'Short breaks every hour',
-        'Rarely take breaks',
-        'I need help planning breaks',
-      ],
-    ),
-    OnboardingQuestion(
-      id: 20,
+      id: 10,
       question: 'What do you want AI to help you with most?',
       type: QuestionType.multiSelect,
       options: [

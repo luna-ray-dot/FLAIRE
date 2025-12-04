@@ -148,8 +148,8 @@ import '../screens/marketplace/shopping_cart_screen.dart';
 import '../screens/marketplace/bundle_detail_screen.dart';
 import '../screens/marketplace/refund_request_screen.dart';
 import '../screens/ai_coach/ai_coach_hub_screen.dart';
-import '../screens/ai_tutor/image_analysis_screen.dart';
-import '../screens/ai_tutor/problem_solving_screen.dart';
+// Removed: image_analysis_screen.dart - consolidated into unified AI tutor
+// Removed: problem_solving_screen.dart - consolidated into unified AI tutor
 import '../screens/tournament/tournament_home_screen.dart';
 import '../screens/tournament/create_tournament_screen.dart';
 import '../screens/settings/sound_settings_screen.dart';
@@ -1773,14 +1773,16 @@ class AppRouter {
         );
 
       case imageAnalysisRoute:
+        // Redirects to unified AI tutor (image upload available in chat)
         return MaterialPageRoute(
-          builder: (_) => const ImageAnalysisScreen(),
+          builder: (_) => const AITutorMainScreen(),
           settings: settings,
         );
 
       case problemSolvingRoute:
+        // Redirects to unified AI tutor (Solve mode tab)
         return MaterialPageRoute(
-          builder: (_) => const ProblemSolvingScreen(),
+          builder: (_) => const AITutorMainScreen(),
           settings: settings,
         );
 

@@ -3,7 +3,6 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/custom_text_field.dart';
@@ -202,14 +201,20 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
     final l10n = AppLocalizations.of(context);
 
     return Scaffold(
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+      body: Container(
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient, // Use time-based gradient
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: SafeArea(
           child: Stack(
@@ -556,10 +561,10 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                 ),
               ),
-              // 🌐 Glassmorphic Language Selector Button
+              // 🌐 Glassmorphic Language Selector Button - Bottom Left Position
               Positioned(
-                top: 12,
-                right: 12,
+                bottom: 24,
+                left: 24,
                 child: _buildGlassmorphicLanguageButton(context, l10n),
               ),
             ],

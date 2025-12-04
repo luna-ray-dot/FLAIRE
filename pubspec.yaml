@@ -103,7 +103,9 @@ dependencies:
   docx_to_text: ^1.0.1  # DOCX text extraction
   
   # Audio Processing
-  ffmpeg_kit_flutter_min: ^6.0.3  # FFmpeg for professional audio processing (minimal build)
+  # Use local stub during development to avoid native artifact resolution issues
+  ffmpeg_kit_flutter_min:
+    path: packages/ffmpeg_stub
 
   # Voice & Speech
   speech_to_text: ^7.0.0

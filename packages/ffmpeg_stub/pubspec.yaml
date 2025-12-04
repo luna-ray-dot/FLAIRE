@@ -1,0 +1,9 @@
+name: ffmpeg_kit_flutter_min
+description: Local stub for ffmpeg_kit_flutter_min used during development builds.
+version: 0.0.1
+environment:
+  sdk: '>=3.0.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter

@@ -88,7 +88,8 @@ class _PendingConsentScreenState extends State<PendingConsentScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(
-            content: Text('Consent is still pending. Please ask your parent to check their email.'),
+            content: Text(
+                'Consent is still pending. Please ask your parent to check their email.'),
           ),
         );
       }
@@ -128,7 +129,9 @@ class _PendingConsentScreenState extends State<PendingConsentScreen> {
 
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Email client opened. Please send the email to your parent.')),
+            const SnackBar(
+                content: Text(
+                    'Email client opened. Please send the email to your parent.')),
           );
         }
       }
@@ -164,196 +167,212 @@ class _PendingConsentScreenState extends State<PendingConsentScreen> {
             tooltip: 'Sign Out',
           ),
         ],
+        backgroundColor: Colors.transparent,
+        elevation: 0,
       ),
-      body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              const SizedBox(height: 20),
+      extendBodyBehindAppBar: true,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
+        ),
+        child: SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [
+                const SizedBox(height: 20),
 
-              // Icon
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: Colors.orange.withValues(alpha: 0.1),
-                  shape: BoxShape.circle,
-                ),
-                child: Icon(
-                  Icons.hourglass_empty,
-                  size: 64,
-                  color: Colors.orange[700],
-                ),
-              ),
-
-              const SizedBox(height: 32),
-
-              // Title
-              const Text(
-                'Waiting for Parent Approval',
-                style: TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-                textAlign: TextAlign.center,
-              ),
-
-              const SizedBox(height: 16),
-
-              // Description
-              Text(
-                "We've sent an email to your parent asking for permission. Once they approve, you can start using FLAIRE!",
-                style: TextStyle(
-                  fontSize: 16,
-                  color: Colors.grey[600],
-                  height: 1.5,
-                ),
-                textAlign: TextAlign.center,
-              ),
-
-              const SizedBox(height: 32),
-
-              // Status card
-              if (_consentStatus != null || _currentParentEmail != null)
+                // Icon
                 Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
+                  padding: const EdgeInsets.all(24),
                   decoration: BoxDecoration(
-                    color: Colors.grey[100],
-                    borderRadius: BorderRadius.circular(16),
+                    color: Colors.orange.withValues(alpha: 0.1),
+                    shape: BoxShape.circle,
                   ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Request Status',
-                        style: TextStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      _buildStatusRow(
-                        'Parent Email',
-                        _currentParentEmail ?? 'Unknown',
-                      ),
-                      const SizedBox(height: 8),
-                      _buildStatusRow(
-                        'Status',
-                        _getStatusText(_consentStatus?['status'] as String?),
-                      ),
-                      if (_consentStatus?['createdAt'] != null) ...[
-                        const SizedBox(height: 8),
-                        _buildStatusRow(
-                          'Requested On',
-                          _formatDate(_consentStatus!['createdAt']),
-                        ),
-                      ],
-                    ],
+                  child: Icon(
+                    Icons.hourglass_empty,
+                    size: 64,
+                    color: Colors.orange[700],
                   ),
                 ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 32),
 
-              // Check status button
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: ElevatedButton.icon(
-                  onPressed: _isChecking ? null : _checkStatus,
-                  icon: _isChecking
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh),
-                  label: Text(_isChecking ? 'Checking...' : 'Check Status'),
-                  style: ElevatedButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                // Title
+                const Text(
+                  'Waiting for Parent Approval',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+
+                const SizedBox(height: 16),
+
+                // Description
+                Text(
+                  "We've sent an email to your parent asking for permission. Once they approve, you can start using FLAIRE!",
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: Colors.grey[600],
+                    height: 1.5,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+
+                const SizedBox(height: 32),
+
+                // Status card
+                if (_consentStatus != null || _currentParentEmail != null)
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(20),
+                    decoration: BoxDecoration(
+                      color: Colors.grey[100],
+                      borderRadius: BorderRadius.circular(16),
                     ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 16),
-
-              // Resend email button
-              SizedBox(
-                width: double.infinity,
-                height: 56,
-                child: OutlinedButton.icon(
-                  onPressed: _isResending ? null : _resendEmail,
-                  icon: _isResending
-                      ? const SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.email_outlined),
-                  label: Text(
-                      _isResending ? 'Opening...' : 'Resend Email to Parent'),
-                  style: OutlinedButton.styleFrom(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                ),
-              ),
-
-              const SizedBox(height: 32),
-
-              // Tips section
-              Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(20),
-                decoration: BoxDecoration(
-                  color: Colors.blue.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Row(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Icon(Icons.lightbulb_outline, color: Colors.blue),
-                        SizedBox(width: 8),
-                        Text(
-                          'Tips',
+                        const Text(
+                          'Request Status',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
+                        const SizedBox(height: 16),
+                        _buildStatusRow(
+                          'Parent Email',
+                          _currentParentEmail ?? 'Unknown',
+                        ),
+                        const SizedBox(height: 8),
+                        _buildStatusRow(
+                          'Status',
+                          _getStatusText(_consentStatus?['status'] as String?),
+                        ),
+                        if (_consentStatus?['createdAt'] != null) ...[
+                          const SizedBox(height: 8),
+                          _buildStatusRow(
+                            'Requested On',
+                            _formatDate(_consentStatus!['createdAt']),
+                          ),
+                        ],
                       ],
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      '• Ask your parent to check their email (including spam folder)\n'
-                      '• The email was sent from FLAIRE\n'
-                      '• Your parent needs to click the approval link\n'
-                      '• Come back here and tap "Check Status" after they approve',
-                      style: TextStyle(
-                        fontSize: 14,
-                        color: Colors.grey[700],
-                        height: 1.6,
+                  ),
+
+                const SizedBox(height: 24),
+
+                // Check status button
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: ElevatedButton.icon(
+                    onPressed: _isChecking ? null : _checkStatus,
+                    icon: _isChecking
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh),
+                    label: Text(_isChecking ? 'Checking...' : 'Check Status'),
+                    style: ElevatedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                  ],
+                  ),
                 ),
-              ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 16),
 
-              // Sign out / use different account
-              TextButton.icon(
-                onPressed: _signOut,
-                icon: const Icon(Icons.person_outline),
-                label: const Text('Use a Different Account'),
-              ),
-            ],
+                // Resend email button
+                SizedBox(
+                  width: double.infinity,
+                  height: 56,
+                  child: OutlinedButton.icon(
+                    onPressed: _isResending ? null : _resendEmail,
+                    icon: _isResending
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.email_outlined),
+                    label: Text(
+                        _isResending ? 'Opening...' : 'Resend Email to Parent'),
+                    style: OutlinedButton.styleFrom(
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 32),
+
+                // Tips section
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(20),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.05),
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.lightbulb_outline, color: Colors.blue),
+                          SizedBox(width: 8),
+                          Text(
+                            'Tips',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        '• Ask your parent to check their email (including spam folder)\n'
+                        '• The email was sent from FLAIRE\n'
+                        '• Your parent needs to click the approval link\n'
+                        '• Come back here and tap "Check Status" after they approve',
+                        style: TextStyle(
+                          fontSize: 14,
+                          color: Colors.grey[700],
+                          height: 1.6,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(height: 24),
+
+                // Sign out / use different account
+                TextButton.icon(
+                  onPressed: _signOut,
+                  icon: const Icon(Icons.person_outline),
+                  label: const Text('Use a Different Account'),
+                ),
+              ],
+            ),
           ),
         ),
       ),

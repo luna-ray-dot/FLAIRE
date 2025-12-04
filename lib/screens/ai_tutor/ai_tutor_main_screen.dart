@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
+import 'dart:ui';
 import 'unified_ai_chat_screen.dart'; // 🎯 Updated to use unified screen
-import '../../providers/gradient_theme_provider.dart';
 import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
-import '../../theme/app_theme.dart';
 import '../../widgets/journal/floating_journal_button.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
 
 class AITutorMainScreen extends StatefulWidget {
   const AITutorMainScreen({super.key});
@@ -17,7 +17,7 @@ class AITutorMainScreen extends StatefulWidget {
 class _AITutorMainScreenState extends State<AITutorMainScreen> {
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Stack(
       children: [
@@ -25,37 +25,102 @@ class _AITutorMainScreenState extends State<AITutorMainScreen> {
           canPop: true,
           onPopInvokedWithResult: (bool didPop, dynamic result) async {
             if (didPop) {
-              // Clean up when navigating back
               return;
             }
           },
           child: Scaffold(
+            extendBodyBehindAppBar: true,
             appBar: AppBar(
-              title: AppTheme.gradientText(
-                'AI Assistant',
-                style: ResponsiveTypography.headline2(context),
-              ),
+              backgroundColor: Colors.transparent,
               elevation: 0,
+              flexibleSpace: ClipRRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: [
+                          colorScheme.primary.withValues(alpha: 0.15),
+                          colorScheme.secondary.withValues(alpha: 0.1),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              title: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        colors: [
+                          colorScheme.primary.withValues(alpha: 0.2),
+                          colorScheme.secondary.withValues(alpha: 0.2),
+                        ],
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Icon(
+                      Icons.psychology_rounded,
+                      color: colorScheme.primary,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Text(
+                    'AI Tutor',
+                    style: ResponsiveTypography.headline2(context).copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                ],
+              ),
               iconTheme: IconThemeData(color: context.overlayIconColor),
               leading: IconButton(
-                icon: const Icon(Icons.arrow_back),
+                icon: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.2),
+                    ),
+                  ),
+                  child: const Icon(Icons.arrow_back, size: 20),
+                ),
                 onPressed: () {
-                  // Navigate back to dashboard
                   Navigator.of(context).pushNamedAndRemoveUntil(
                     '/dashboard',
                     (route) => false,
                   );
                 },
               ),
-              // Removed TabBar - using single chat screen only
             ),
-            body: AnimatedContainer(
-              duration: const Duration(milliseconds: 500),
+            body: Container(
               decoration: BoxDecoration(
-                gradient: gradientProvider.currentGradient,
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    colorScheme.primary.withValues(alpha: 0.08),
+                    colorScheme.secondary.withValues(alpha: 0.08),
+                    colorScheme.tertiary.withValues(alpha: 0.08),
+                  ],
+                ),
               ),
-              child:
-                  UnifiedAIChatScreen(), // 🎯 Unified AI chat with modes (remove const due to state)
+              child: const SafeArea(
+                child: UnifiedAIChatScreen(),
+              ),
+            ),
+            bottomNavigationBar: const GlassmorphicBottomNav(
+              currentRoute: AppRouter.aiTutorMainRoute,
             ),
           ),
         ),

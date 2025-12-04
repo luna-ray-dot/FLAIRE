@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -24,7 +25,6 @@ import '../../models/groups/group_message.dart';
 import '../../utils/logger.dart';
 import '../profile/live_chat_screen.dart';
 import 'live_voice_chat_screen.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
 import '../../services/conversation_service.dart';
@@ -2107,36 +2107,48 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
+      extendBodyBehindAppBar: true,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
         toolbarHeight: 60,
-        flexibleSpace: Container(
-          decoration: BoxDecoration(
-            gradient: gradientProvider.currentGradient,
-            border: Border(
-              bottom: BorderSide(
-                color: Colors.white.withValues(alpha: 0.1),
-                width: 1,
+        flexibleSpace: ClipRRect(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    colorScheme.primary.withValues(alpha: 0.15),
+                    colorScheme.secondary.withValues(alpha: 0.1),
+                  ],
+                ),
               ),
             ),
           ),
         ),
         leading: IconButton(
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: Container(
+            padding: const EdgeInsets.all(8),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+            ),
+            child: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
+          ),
           onPressed: () async {
-            // Stop any ongoing TTS
             try {
               await _flutterTts.stop();
             } catch (e) {
               Logger.error('Error stopping TTS: $e');
             }
-
-            // Stop speech recognition if active
             if (_speechToText.isListening) {
               try {
                 await _speechToText.stop();
@@ -2144,11 +2156,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 Logger.error('Error stopping speech recognition: $e');
               }
             }
-
-            // Pop the screen
-            if (mounted) {
-              Navigator.of(context).pop();
-            }
+            if (mounted) Navigator.of(context).pop();
           },
         ),
         title: Row(
@@ -2156,14 +2164,17 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                gradient: AppTheme.primaryGradient,
+                gradient: LinearGradient(
+                  colors: [
+                    colorScheme.primary.withValues(alpha: 0.3),
+                    colorScheme.secondary.withValues(alpha: 0.3),
+                  ],
+                ),
                 shape: BoxShape.circle,
+                border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
               ),
-              child: const Icon(
-                Icons.auto_awesome,
-                color: Colors.white,
-                size: 20,
-              ),
+              child:
+                  const Icon(Icons.auto_awesome, color: Colors.white, size: 20),
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -2172,145 +2183,130 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 child: Text(
                   _conversationTitle,
                   style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 16,
-                    fontWeight: FontWeight.w600,
-                  ),
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
             ),
             const SizedBox(width: 8),
-            // AI Model Selector
             Container(
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.15),
+                color: Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
                 border: Border.all(
-                  color: Colors.white.withValues(alpha: 0.2),
-                  width: 1,
-                ),
+                    color: Colors.white.withValues(alpha: 0.2), width: 1),
               ),
               child: ModelSelectionWidget(
-                conversationId: _currentConversationId,
-                showConversationOption: true,
-              ),
+                  conversationId: _currentConversationId,
+                  showConversationOption: true),
             ),
           ],
         ),
         actions: [
-          // Pause Streaming Button (visible only when streaming)
           if (_isStreaming)
             IconButton(
-              icon: const Icon(Icons.pause_circle_outline, color: Colors.white),
-              tooltip: 'Pause Response',
-              onPressed: _pauseStreaming,
-            ),
-          // Rename Conversation Button
+                icon:
+                    const Icon(Icons.pause_circle_outline, color: Colors.white),
+                tooltip: 'Pause Response',
+                onPressed: _pauseStreaming),
           IconButton(
-            icon: const Icon(Icons.edit, color: Colors.white),
-            tooltip: 'Rename Conversation',
-            onPressed: _showRenameDialog,
-          ),
-          // History Sidebar Toggle Button
+              icon: const Icon(Icons.edit, color: Colors.white),
+              tooltip: 'Rename Conversation',
+              onPressed: _showRenameDialog),
           IconButton(
-            icon: Icon(
-              _sidebarOpen ? Icons.history_toggle_off : Icons.history,
-              color: Colors.white,
-            ),
-            tooltip: _sidebarOpen ? 'Close History' : 'Open History',
-            onPressed: _toggleSidebar,
-          ),
-          // Voice Chat Button
+              icon: Icon(
+                  _sidebarOpen ? Icons.history_toggle_off : Icons.history,
+                  color: Colors.white),
+              tooltip: _sidebarOpen ? 'Close History' : 'Open History',
+              onPressed: _toggleSidebar),
           IconButton(
-            icon: const Icon(Icons.mic, color: Colors.white),
-            tooltip: 'Start Voice Chat',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const LiveVoiceChatScreen(),
-                ),
-              );
-            },
-          ),
+              icon: const Icon(Icons.mic, color: Colors.white),
+              tooltip: 'Start Voice Chat',
+              onPressed: () {
+                Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                        builder: (c) => const LiveVoiceChatScreen()));
+              }),
           PopupMenuButton(
-            icon: const Icon(Icons.more_vert, color: Colors.white),
-            itemBuilder: (context) => [
-              const PopupMenuItem(
-                value: 'new',
-                child: Text('New Conversation'),
-              ),
-              const PopupMenuItem(
-                value: 'history',
-                child: Text('Chat History'),
-              ),
-              const PopupMenuItem(value: 'export', child: Text('Export Chat')),
-              const PopupMenuItem(
-                value: 'support',
-                child: Text('Contact Support'),
-              ),
-              const PopupMenuItem(value: 'delete', child: Text('Delete Chat')),
-            ],
-            onSelected: (value) {
-              switch (value) {
-                case 'new':
-                  _startNewConversation();
-                  break;
-                case 'history':
-                  _navigateToHistory();
-                  break;
-                case 'export':
-                  _exportChat();
-                  break;
-                case 'support':
-                  _contactSupport();
-                  break;
-                case 'delete':
-                  _showDeleteDialog();
-                  break;
-              }
-            },
-          ),
+              icon: const Icon(Icons.more_vert, color: Colors.white),
+              itemBuilder: (context) => [
+                    const PopupMenuItem(
+                        value: 'new', child: Text('New Conversation')),
+                    const PopupMenuItem(
+                        value: 'history', child: Text('Chat History')),
+                    const PopupMenuItem(
+                        value: 'export', child: Text('Export Chat')),
+                    const PopupMenuItem(
+                        value: 'support', child: Text('Contact Support')),
+                    const PopupMenuItem(
+                        value: 'delete', child: Text('Delete Chat')),
+                  ],
+              onSelected: (value) {
+                switch (value) {
+                  case 'new':
+                    _startNewConversation();
+                    break;
+                  case 'history':
+                    _navigateToHistory();
+                    break;
+                  case 'export':
+                    _exportChat();
+                    break;
+                  case 'support':
+                    _contactSupport();
+                    break;
+                  case 'delete':
+                    _showDeleteDialog();
+                    break;
+                }
+              }),
         ],
       ),
       body: Container(
-        decoration: BoxDecoration(gradient: gradientProvider.currentGradient),
-        child: Row(
-          children: [
-            // Sidebar (animated width)
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 300),
-              curve: Curves.easeInOut,
-              width: _sidebarOpen ? 280 : 0,
-              child: _sidebarOpen
-                  ? _loadingConversations
-                      ? const Center(child: CircularProgressIndicator())
-                      : ChatHistorySidebar(
-                          conversations: _conversations,
-                          currentConversationId: _currentConversationId,
-                          onConversationSelected: _onConversationSelected,
-                          onNewConversation: _onNewConversation,
-                          onDeleteConversation: _onDeleteConversation,
-                          onPinConversation: _onPinConversation,
-                          onClose: _toggleSidebar,
-                        )
-                  : const SizedBox.shrink(),
-            ),
-
-            // Main content
-            Expanded(
-              child: Column(
-                children: [
-                  // Mode selector tabs
-                  _buildModeSelector(),
-
-                  // Chat content - mode-specific
-                  Expanded(child: _buildModeContent()),
-                ],
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                colorScheme.primary.withValues(alpha: 0.08),
+                colorScheme.secondary.withValues(alpha: 0.08),
+                colorScheme.tertiary.withValues(alpha: 0.08),
+              ]),
+        ),
+        child: SafeArea(
+          child: Row(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 300),
+                curve: Curves.easeInOut,
+                width: _sidebarOpen ? 280 : 0,
+                child: _sidebarOpen
+                    ? (_loadingConversations
+                        ? const Center(child: CircularProgressIndicator())
+                        : ChatHistorySidebar(
+                            conversations: _conversations,
+                            currentConversationId: _currentConversationId,
+                            onConversationSelected: _onConversationSelected,
+                            onNewConversation: _onNewConversation,
+                            onDeleteConversation: _onDeleteConversation,
+                            onPinConversation: _onPinConversation,
+                            onClose: _toggleSidebar,
+                          ))
+                    : const SizedBox.shrink(),
               ),
-            ),
-          ],
+              Expanded(
+                child: Column(
+                  children: [
+                    _buildModeSelector(),
+                    Expanded(child: _buildModeContent()),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -3983,8 +3979,9 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
 
   Widget _buildModeSelector() {
     return Container(
+      height: 48,
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.2),
+        color: Colors.black.withValues(alpha: 0.15),
         border: Border(
           bottom: BorderSide(
             color: Colors.white.withValues(alpha: 0.1),
@@ -3995,19 +3992,17 @@ ${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}')
       child: TabBar(
         controller: _modeTabController,
         indicatorColor: Colors.white,
-        indicatorWeight: 3,
+        indicatorWeight: 2,
         labelColor: Colors.white,
-        unselectedLabelColor: Colors.white.withValues(alpha: 0.6),
-        labelStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: const TextStyle(
-          fontSize: 13,
-          fontWeight: FontWeight.normal,
-        ),
+        unselectedLabelColor: Colors.white.withValues(alpha: 0.5),
+        labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        unselectedLabelStyle: const TextStyle(fontSize: 11),
+        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
         tabs: const [
-          Tab(text: 'General'),
-          Tab(text: 'Voice'),
-          Tab(text: 'Problem Solving'),
-          Tab(text: 'Practice'),
+          Tab(icon: Icon(Icons.chat_bubble_outline, size: 18), text: 'Chat'),
+          Tab(icon: Icon(Icons.mic_none, size: 18), text: 'Voice'),
+          Tab(icon: Icon(Icons.calculate_outlined, size: 18), text: 'Solve'),
+          Tab(icon: Icon(Icons.quiz_outlined, size: 18), text: 'Practice'),
         ],
       ),
     );

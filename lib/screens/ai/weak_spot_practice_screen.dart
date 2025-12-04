@@ -191,7 +191,7 @@ Focus on common misconceptions, key concepts, and practical applications.
     final question = _questions[_currentQuestionIndex];
     final progress = (_currentQuestionIndex + 1) / _questions.length;
 
-    return GradientScaffold(
+    return Scaffold(
       appBar: AppBar(
         title: Text(
           widget.topic,
@@ -227,29 +227,46 @@ Focus on common misconceptions, key concepts, and practical applications.
           ),
         ],
       ),
-      body: Column(
-        children: [
-          _buildProgressHeader(progress),
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildQuestionCard(question),
-                  const SizedBox(height: 16),
-                  _buildOptionsSection(question),
-                  if (_showExplanation) ...[
-                    const SizedBox(height: 16),
-                    _buildExplanationCard(question),
-                  ],
-                  const SizedBox(height: 100), // Bottom padding for button
-                ],
-              ),
-            ),
+      body: AnimatedContainer(
+        duration: const Duration(milliseconds: 500),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.08),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.08),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.08),
+            ],
           ),
-          _buildActionButton(question),
-        ],
+        ),
+        child: Padding(
+          padding: const EdgeInsets.all(12.0),
+          child: Column(
+            children: [
+              _buildProgressHeader(progress),
+              Expanded(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildQuestionCard(question),
+                      const SizedBox(height: 16),
+                      _buildOptionsSection(question),
+                      if (_showExplanation) ...[
+                        const SizedBox(height: 16),
+                        _buildExplanationCard(question),
+                      ],
+                      const SizedBox(height: 100), // Bottom padding for button
+                    ],
+                  ),
+                ),
+              ),
+              _buildActionButton(question),
+            ],
+          ),
+        ),
       ),
     );
   }

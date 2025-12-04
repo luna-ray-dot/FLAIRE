@@ -5,7 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:provider/provider.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
@@ -188,15 +187,20 @@ class _EmailVerificationScreenState extends State<EmailVerificationScreen> {
   Widget build(BuildContext context) {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
     final email = user?.email ?? 'your email';
-    final gradientProvider = context.watch<GradientThemeProvider>();
     final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+      body: Container(
         decoration: BoxDecoration(
-          gradient:
-              gradientProvider.currentGradient, // Match login screen gradient
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: SafeArea(
           child: SingleChildScrollView(
