@@ -265,358 +265,368 @@ class _LoginScreenState extends State<LoginScreen> {
           child: Stack(
             children: [
               // Main content
-              Center(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.all(AppTheme.spacingL),
-                  child: GlassCard(
-                    margin: const EdgeInsets.symmetric(
-                        vertical: AppTheme.spacingXL),
-                    padding: const EdgeInsets.all(AppTheme.spacingXL),
-                    borderRadius: 28,
-                    child: Form(
-                      key: _formKey,
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          const SizedBox(height: AppTheme.spacingL),
+              Padding(
+                padding: const EdgeInsets.only(
+                    bottom: 80), // Space for language button
+                child: Center(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(AppTheme.spacingL),
+                    child: GlassCard(
+                      margin: const EdgeInsets.symmetric(
+                          vertical: AppTheme.spacingXL),
+                      padding: const EdgeInsets.all(AppTheme.spacingXL),
+                      borderRadius: 28,
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const SizedBox(height: AppTheme.spacingL),
 
-                          // Logo and Title (simplified without heavy BackdropFilter)
-                          Column(
-                            children: [
-                              Container(
-                                width: 80,
-                                height: 80,
-                                decoration: BoxDecoration(
-                                  gradient: LinearGradient(
-                                    begin: Alignment.topLeft,
-                                    end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.white.withValues(alpha: 0.4),
-                                      Colors.white.withValues(alpha: 0.15),
+                            // Logo and Title (simplified without heavy BackdropFilter)
+                            Column(
+                              children: [
+                                Container(
+                                  width: 80,
+                                  height: 80,
+                                  decoration: BoxDecoration(
+                                    gradient: LinearGradient(
+                                      begin: Alignment.topLeft,
+                                      end: Alignment.bottomRight,
+                                      colors: [
+                                        Colors.white.withValues(alpha: 0.4),
+                                        Colors.white.withValues(alpha: 0.15),
+                                      ],
+                                    ),
+                                    borderRadius: BorderRadius.circular(
+                                        AppTheme.radiusXL),
+                                    border: Border.all(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.4),
+                                      width: 2,
+                                    ),
+                                    boxShadow: [
+                                      BoxShadow(
+                                        color: Theme.of(context)
+                                            .colorScheme
+                                            .primary
+                                            .withValues(alpha: 0.3),
+                                        blurRadius: 20,
+                                        spreadRadius: 5,
+                                      ),
                                     ],
                                   ),
-                                  borderRadius:
-                                      BorderRadius.circular(AppTheme.radiusXL),
-                                  border: Border.all(
-                                    color: Colors.white.withValues(alpha: 0.4),
-                                    width: 2,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .primary
-                                          .withValues(alpha: 0.3),
-                                      blurRadius: 20,
-                                      spreadRadius: 5,
-                                    ),
-                                  ],
-                                ),
-                                child: ShaderMask(
-                                  shaderCallback: (bounds) => LinearGradient(
-                                    colors: [
-                                      Theme.of(context).colorScheme.primary,
-                                      Theme.of(context).colorScheme.secondary,
-                                    ],
-                                  ).createShader(bounds),
-                                  child: const Icon(
-                                    Icons.school,
-                                    size: 40,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: AppTheme.spacingL),
-                              AppTheme.gradientText(
-                                l10n?.welcomeToFlaire ?? 'Welcome to Flaire',
-                                style: ResponsiveTypography.headline1(context),
-                              ),
-                              const SizedBox(height: AppTheme.spacingS),
-                              Text(
-                                l10n?.aiStudyCompanion ??
-                                    'Your AI-powered study companion',
-                                style: glassTextStyle(
-                                  ResponsiveTypography.body1(context),
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                ),
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: AppTheme.spacingXXL),
-
-                          // Email Field
-                          CustomTextField(
-                            controller: _emailController,
-                            label: l10n?.email ?? 'Email',
-                            hint:
-                                l10n?.enterEmail ?? 'Enter your email address',
-                            keyboardType: TextInputType.emailAddress,
-                            prefixIcon: Icons.email_outlined,
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return l10n?.pleaseEnterEmail ??
-                                    'Please enter your email';
-                              }
-                              if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
-                                  .hasMatch(value)) {
-                                return l10n?.pleaseEnterValidEmail ??
-                                    'Please enter a valid email';
-                              }
-                              return null;
-                            },
-                          ),
-
-                          const SizedBox(height: AppTheme.spacingL),
-
-                          // Password Field
-                          CustomTextField(
-                            controller: _passwordController,
-                            label: l10n?.password ?? 'Password',
-                            hint: l10n?.enterPassword ?? 'Enter your password',
-                            obscureText: _obscurePassword,
-                            prefixIcon: Icons.lock_outlined,
-                            suffixIcon: IconButton(
-                              icon: Icon(
-                                _obscurePassword
-                                    ? Icons.visibility_outlined
-                                    : Icons.visibility_off_outlined,
-                              ),
-                              onPressed: () {
-                                setState(() {
-                                  _obscurePassword = !_obscurePassword;
-                                });
-                              },
-                            ),
-                            validator: (value) {
-                              if (value == null || value.isEmpty) {
-                                return l10n?.pleaseEnterPassword ??
-                                    'Please enter your password';
-                              }
-                              if (value.length < 6) {
-                                return l10n?.passwordMinLength ??
-                                    'Password must be at least 6 characters';
-                              }
-                              return null;
-                            },
-                          ),
-
-                          const SizedBox(height: AppTheme.spacingM),
-
-                          // Remember Me and Forgot Password
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Flexible(
-                                child: Row(
-                                  children: [
-                                    MicroInteractions.smoothToggle(
-                                      value: _rememberMe,
-                                      onChanged: (value) {
-                                        setState(() {
-                                          _rememberMe = value;
-                                        });
-                                      },
-                                    ),
-                                    const SizedBox(width: AppTheme.spacingS),
-                                    Flexible(
-                                      child: Text(
-                                        l10n?.rememberMe ?? 'Remember me',
-                                        style: glassTextStyle(
-                                          ResponsiveTypography.body2(context),
-                                          color: Colors.white
-                                              .withValues(alpha: 0.9),
-                                        ),
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              MicroInteractions.pressableScale(
-                                onPressed: () {
-                                  AppRouter.pushNamed(
-                                      context, AppRouter.forgotPasswordRoute);
-                                },
-                                child: Text(
-                                  l10n?.forgotPassword ?? 'Forgot Password?',
-                                  style: glassTextStyle(
-                                    ResponsiveTypography.body2(context),
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: AppTheme.spacingXL),
-
-                          // Login Button with Glass Design
-                          GlassButton(
-                            onPressed: _isAuthenticating ? () {} : _handleLogin,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: AppTheme.spacingM,
-                            ),
-                            child: _isAuthenticating
-                                ? SizedBox(
-                                    height: 24,
-                                    width: 24,
-                                    child: CircularProgressIndicator(
-                                      strokeWidth: 2,
-                                      valueColor: AlwaysStoppedAnimation<Color>(
-                                        Colors.white,
-                                      ),
-                                    ),
-                                  )
-                                : Text(
-                                    l10n?.signIn ?? 'Sign In',
-                                    style: glassTextStyle(
-                                      ResponsiveTypography.label1(context),
+                                  child: ShaderMask(
+                                    shaderCallback: (bounds) => LinearGradient(
+                                      colors: [
+                                        Theme.of(context).colorScheme.primary,
+                                        Theme.of(context).colorScheme.secondary,
+                                      ],
+                                    ).createShader(bounds),
+                                    child: const Icon(
+                                      Icons.school,
+                                      size: 40,
                                       color: Colors.white,
                                     ),
                                   ),
-                          ),
-
-                          const SizedBox(height: AppTheme.spacingL),
-
-                          // Divider
-                          Row(
-                            children: [
-                              Expanded(
-                                child: Divider(
-                                  color: Colors.white.withValues(alpha: 0.3),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                    horizontal: AppTheme.spacingM),
-                                child: Text(
-                                  l10n?.orText ?? 'OR',
+                                const SizedBox(height: AppTheme.spacingL),
+                                AppTheme.gradientText(
+                                  l10n?.welcomeToFlaire ?? 'Welcome to Flaire',
+                                  style:
+                                      ResponsiveTypography.headline1(context),
+                                ),
+                                const SizedBox(height: AppTheme.spacingS),
+                                Text(
+                                  l10n?.aiStudyCompanion ??
+                                      'Your AI-powered study companion',
                                   style: glassTextStyle(
-                                    ResponsiveTypography.body2(context),
-                                    color: Colors.white.withValues(alpha: 0.7),
+                                    ResponsiveTypography.body1(context),
+                                    color: Colors.white.withValues(alpha: 0.9),
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: AppTheme.spacingXXL),
+
+                            // Email Field
+                            CustomTextField(
+                              controller: _emailController,
+                              label: l10n?.email ?? 'Email',
+                              hint: l10n?.enterEmail ??
+                                  'Enter your email address',
+                              keyboardType: TextInputType.emailAddress,
+                              prefixIcon: Icons.email_outlined,
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return l10n?.pleaseEnterEmail ??
+                                      'Please enter your email';
+                                }
+                                if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
+                                    .hasMatch(value)) {
+                                  return l10n?.pleaseEnterValidEmail ??
+                                      'Please enter a valid email';
+                                }
+                                return null;
+                              },
+                            ),
+
+                            const SizedBox(height: AppTheme.spacingL),
+
+                            // Password Field
+                            CustomTextField(
+                              controller: _passwordController,
+                              label: l10n?.password ?? 'Password',
+                              hint:
+                                  l10n?.enterPassword ?? 'Enter your password',
+                              obscureText: _obscurePassword,
+                              prefixIcon: Icons.lock_outlined,
+                              suffixIcon: IconButton(
+                                icon: Icon(
+                                  _obscurePassword
+                                      ? Icons.visibility_outlined
+                                      : Icons.visibility_off_outlined,
+                                ),
+                                onPressed: () {
+                                  setState(() {
+                                    _obscurePassword = !_obscurePassword;
+                                  });
+                                },
+                              ),
+                              validator: (value) {
+                                if (value == null || value.isEmpty) {
+                                  return l10n?.pleaseEnterPassword ??
+                                      'Please enter your password';
+                                }
+                                if (value.length < 6) {
+                                  return l10n?.passwordMinLength ??
+                                      'Password must be at least 6 characters';
+                                }
+                                return null;
+                              },
+                            ),
+
+                            const SizedBox(height: AppTheme.spacingM),
+
+                            // Remember Me and Forgot Password
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Row(
+                                    children: [
+                                      MicroInteractions.smoothToggle(
+                                        value: _rememberMe,
+                                        onChanged: (value) {
+                                          setState(() {
+                                            _rememberMe = value;
+                                          });
+                                        },
+                                      ),
+                                      const SizedBox(width: AppTheme.spacingS),
+                                      Flexible(
+                                        child: Text(
+                                          l10n?.rememberMe ?? 'Remember me',
+                                          style: glassTextStyle(
+                                            ResponsiveTypography.body2(context),
+                                            color: Colors.white
+                                                .withValues(alpha: 0.9),
+                                          ),
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ),
-                              Expanded(
-                                child: Divider(
-                                  color: Colors.white.withValues(alpha: 0.3),
-                                ),
-                              ),
-                            ],
-                          ),
-
-                          const SizedBox(height: AppTheme.spacingL),
-
-                          // Google Login Button
-                          Opacity(
-                            opacity: _isAuthenticating ? 0.5 : 1.0,
-                            child: SocialLoginButton(
-                              onPressed: () {
-                                if (!_isAuthenticating) {
-                                  _handleGoogleLogin();
-                                }
-                              },
-                              text: _isAuthenticating
-                                  ? l10n?.signingIn ?? 'Signing in...'
-                                  : l10n?.continueWithGoogle ??
-                                      'Continue with Google',
-                              icon: Icons.g_mobiledata,
-                              backgroundColor: Colors.white,
-                              textColor: AppTheme.textPrimary,
-                              borderColor: AppTheme.borderColor,
-                            ),
-                          ),
-
-                          const SizedBox(height: AppTheme.spacingM),
-
-                          // Apple Sign-In Button
-                          FutureBuilder<bool>(
-                            future: context
-                                .read<AuthProvider>()
-                                .isAppleSignInAvailable(),
-                            builder: (context, snapshot) {
-                              if (snapshot.data == true) {
-                                return Column(
-                                  children: [
-                                    SocialLoginButton(
-                                      onPressed: _handleAppleLogin,
-                                      text: l10n?.continueWithApple ??
-                                          'Continue with Apple',
-                                      icon: Icons.apple,
-                                      backgroundColor: Colors.black,
-                                      textColor: Colors.white,
-                                      borderColor: Colors.black,
+                                MicroInteractions.pressableScale(
+                                  onPressed: () {
+                                    AppRouter.pushNamed(
+                                        context, AppRouter.forgotPasswordRoute);
+                                  },
+                                  child: Text(
+                                    l10n?.forgotPassword ?? 'Forgot Password?',
+                                    style: glassTextStyle(
+                                      ResponsiveTypography.body2(context),
+                                      color: Colors.white,
                                     ),
-                                    const SizedBox(height: AppTheme.spacingM),
-                                  ],
-                                );
-                              }
-                              return const SizedBox.shrink();
-                            },
-                          ),
+                                  ),
+                                ),
+                              ],
+                            ),
 
-                          // Phone Authentication Button
-                          Opacity(
-                            opacity: _isAuthenticating ? 0.5 : 1.0,
-                            child: SocialLoginButton(
-                              onPressed: () {
-                                if (!_isAuthenticating) {
-                                  AppRouter.pushNamed(
-                                    context,
-                                    AppRouter.phoneAuthRoute,
-                                    arguments: {'isSignUp': false},
+                            const SizedBox(height: AppTheme.spacingXL),
+
+                            // Login Button with Glass Design
+                            GlassButton(
+                              onPressed:
+                                  _isAuthenticating ? () {} : _handleLogin,
+                              padding: const EdgeInsets.symmetric(
+                                vertical: AppTheme.spacingM,
+                              ),
+                              child: _isAuthenticating
+                                  ? SizedBox(
+                                      height: 24,
+                                      width: 24,
+                                      child: CircularProgressIndicator(
+                                        strokeWidth: 2,
+                                        valueColor:
+                                            AlwaysStoppedAnimation<Color>(
+                                          Colors.white,
+                                        ),
+                                      ),
+                                    )
+                                  : Text(
+                                      l10n?.signIn ?? 'Sign In',
+                                      style: glassTextStyle(
+                                        ResponsiveTypography.label1(context),
+                                        color: Colors.white,
+                                      ),
+                                    ),
+                            ),
+
+                            const SizedBox(height: AppTheme.spacingL),
+
+                            // Divider
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Divider(
+                                    color: Colors.white.withValues(alpha: 0.3),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: AppTheme.spacingM),
+                                  child: Text(
+                                    l10n?.orText ?? 'OR',
+                                    style: glassTextStyle(
+                                      ResponsiveTypography.body2(context),
+                                      color:
+                                          Colors.white.withValues(alpha: 0.7),
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Divider(
+                                    color: Colors.white.withValues(alpha: 0.3),
+                                  ),
+                                ),
+                              ],
+                            ),
+
+                            const SizedBox(height: AppTheme.spacingL),
+
+                            // Google Login Button
+                            Opacity(
+                              opacity: _isAuthenticating ? 0.5 : 1.0,
+                              child: SocialLoginButton(
+                                onPressed: () {
+                                  if (!_isAuthenticating) {
+                                    _handleGoogleLogin();
+                                  }
+                                },
+                                text: _isAuthenticating
+                                    ? l10n?.signingIn ?? 'Signing in...'
+                                    : l10n?.continueWithGoogle ??
+                                        'Continue with Google',
+                                icon: Icons.g_mobiledata,
+                                backgroundColor: Colors.white,
+                                textColor: AppTheme.textPrimary,
+                                borderColor: AppTheme.borderColor,
+                              ),
+                            ),
+
+                            const SizedBox(height: AppTheme.spacingM),
+
+                            // Apple Sign-In Button
+                            FutureBuilder<bool>(
+                              future: context
+                                  .read<AuthProvider>()
+                                  .isAppleSignInAvailable(),
+                              builder: (context, snapshot) {
+                                if (snapshot.data == true) {
+                                  return Column(
+                                    children: [
+                                      SocialLoginButton(
+                                        onPressed: _handleAppleLogin,
+                                        text: l10n?.continueWithApple ??
+                                            'Continue with Apple',
+                                        icon: Icons.apple,
+                                        backgroundColor: Colors.black,
+                                        textColor: Colors.white,
+                                        borderColor: Colors.black,
+                                      ),
+                                      const SizedBox(height: AppTheme.spacingM),
+                                    ],
                                   );
                                 }
+                                return const SizedBox.shrink();
                               },
-                              text: _isAuthenticating
-                                  ? l10n?.signingIn ?? 'Signing in...'
-                                  : l10n?.continueWithPhone ??
-                                      'Continue with Phone',
-                              icon: Icons.phone_android,
-                              backgroundColor: AppTheme.primaryColor,
-                              textColor: Colors.white,
-                              borderColor: AppTheme.primaryColor,
                             ),
-                          ),
 
-                          const SizedBox(height: AppTheme.spacingXL),
-
-                          // Sign Up Link
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Text(
-                                l10n?.dontHaveAccount ??
-                                    "Don't have an account? ",
-                                style: glassTextStyle(
-                                  ResponsiveTypography.body2(context),
-                                  color: Colors.white.withValues(alpha: 0.9),
-                                ),
-                              ),
-                              GlassTextButton(
+                            // Phone Authentication Button
+                            Opacity(
+                              opacity: _isAuthenticating ? 0.5 : 1.0,
+                              child: SocialLoginButton(
                                 onPressed: () {
-                                  AppRouter.pushNamed(
-                                      context, AppRouter.signupRoute);
+                                  if (!_isAuthenticating) {
+                                    AppRouter.pushNamed(
+                                      context,
+                                      AppRouter.phoneAuthRoute,
+                                      arguments: {'isSignUp': false},
+                                    );
+                                  }
                                 },
-                                child: Text(
-                                  l10n?.signup ?? 'Sign Up',
+                                text: _isAuthenticating
+                                    ? l10n?.signingIn ?? 'Signing in...'
+                                    : l10n?.continueWithPhone ??
+                                        'Continue with Phone',
+                                icon: Icons.phone_android,
+                                backgroundColor: AppTheme.primaryColor,
+                                textColor: Colors.white,
+                                borderColor: AppTheme.primaryColor,
+                              ),
+                            ),
+
+                            const SizedBox(height: AppTheme.spacingXL),
+
+                            // Sign Up Link
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  l10n?.dontHaveAccount ??
+                                      "Don't have an account? ",
                                   style: glassTextStyle(
                                     ResponsiveTypography.body2(context),
-                                    color: Colors.white,
+                                    color: Colors.white.withValues(alpha: 0.9),
                                   ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        ],
+                                GlassTextButton(
+                                  onPressed: () {
+                                    AppRouter.pushNamed(
+                                        context, AppRouter.signupRoute);
+                                  },
+                                  child: Text(
+                                    l10n?.signup ?? 'Sign Up',
+                                    style: glassTextStyle(
+                                      ResponsiveTypography.body2(context),
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              ),
+                ), // Close SingleChildScrollView
+              ), // Close Padding
               // 🌐 Glassmorphic Language Selector Button - Bottom Left Position
               Positioned(
                 bottom: 24,
@@ -633,83 +643,89 @@ class _LoginScreenState extends State<LoginScreen> {
   /// Build a beautiful glassmorphic language selector button
   Widget _buildGlassmorphicLanguageButton(
       BuildContext context, AppLocalizations? l10n) {
-    return GestureDetector(
-      onTap: () {
-        AppRouter.pushNamed(context, AppRouter.languageSettingsRoute);
-      },
-      child: ClipRRect(
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          debugPrint('🌐 Language button tapped!');
+          AppRouter.pushNamed(context, AppRouter.languageSettingsRoute);
+        },
         borderRadius: BorderRadius.circular(16),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  Colors.white.withValues(alpha: 0.25),
-                  Colors.white.withValues(alpha: 0.1),
+        splashColor: Colors.white.withValues(alpha: 0.2),
+        highlightColor: Colors.white.withValues(alpha: 0.1),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.25),
+                    Colors.white.withValues(alpha: 0.1),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.3),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.black.withValues(alpha: 0.1),
+                    blurRadius: 20,
+                    spreadRadius: 2,
+                  ),
+                  BoxShadow(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    blurRadius: 10,
+                    spreadRadius: -2,
+                    offset: const Offset(-2, -2),
+                  ),
                 ],
               ),
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.3),
-                width: 1.5,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Animated globe icon with gradient
+                  ShaderMask(
+                    shaderCallback: (bounds) => const LinearGradient(
+                      colors: [
+                        Color(0xFF6366F1), // Indigo
+                        Color(0xFF8B5CF6), // Violet
+                        Color(0xFFEC4899), // Pink
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ).createShader(bounds),
+                    child: const Icon(
+                      Icons.language_rounded,
+                      color: Colors.white,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  // Current language code
+                  Text(
+                    _getCurrentLanguageCode(context),
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.95),
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                      letterSpacing: 0.5,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  Icon(
+                    Icons.keyboard_arrow_down_rounded,
+                    color: Colors.white.withValues(alpha: 0.7),
+                    size: 18,
+                  ),
+                ],
               ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.1),
-                  blurRadius: 20,
-                  spreadRadius: 2,
-                ),
-                BoxShadow(
-                  color: Colors.white.withValues(alpha: 0.1),
-                  blurRadius: 10,
-                  spreadRadius: -2,
-                  offset: const Offset(-2, -2),
-                ),
-              ],
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Animated globe icon with gradient
-                ShaderMask(
-                  shaderCallback: (bounds) => const LinearGradient(
-                    colors: [
-                      Color(0xFF6366F1), // Indigo
-                      Color(0xFF8B5CF6), // Violet
-                      Color(0xFFEC4899), // Pink
-                    ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ).createShader(bounds),
-                  child: const Icon(
-                    Icons.language_rounded,
-                    color: Colors.white,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                // Current language code
-                Text(
-                  _getCurrentLanguageCode(context),
-                  style: TextStyle(
-                    color: Colors.white.withValues(alpha: 0.95),
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    letterSpacing: 0.5,
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  Icons.keyboard_arrow_down_rounded,
-                  color: Colors.white.withValues(alpha: 0.7),
-                  size: 18,
-                ),
-              ],
             ),
           ),
         ),
