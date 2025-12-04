@@ -264,14 +264,31 @@ class AuthProvider extends ChangeNotifier {
   }
 
   Future<void> refreshUser() async {
-    if (_user == null) return;
-
     try {
-      final result = await _authService.getUserData(_user!.id);
-      _user = result.isSuccess ? result.data : _user;
-      notifyListeners();
+      // First check if there's a Firebase user (handles phone auth case)
+      final firebaseUser = _authService.currentUser;
+
+      if (firebaseUser != null) {
+        // Reload to get latest user data
+        await firebaseUser.reload();
+        _isEmailVerified = firebaseUser.emailVerified;
+
+        final result = await _authService.getUserData(firebaseUser.uid);
+        if (result.isSuccess && result.data != null) {
+          _user = result.data;
+          notifyListeners();
+          return;
+        }
+      }
+
+      // Fallback: if we already have a user, refresh their data
+      if (_user != null) {
+        final result = await _authService.getUserData(_user!.id);
+        _user = result.isSuccess ? result.data : _user;
+        notifyListeners();
+      }
     } catch (e) {
-      // Handle error if needed
+      // Handle error gracefully
     }
   }
 

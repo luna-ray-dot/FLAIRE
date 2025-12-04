@@ -101,6 +101,7 @@ class _OTPVerificationScreenState extends State<OTPVerificationScreen> {
       final userCredential = await _phoneAuthService.verifyOTP(
         verificationId: _currentVerificationId!,
         otpCode: code,
+        isSignUp: widget.isSignUp, // Pass isSignUp flag to create user profile
       );
 
       if (userCredential != null && mounted) {

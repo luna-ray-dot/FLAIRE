@@ -47,10 +47,11 @@ class PhoneAuthService {
     }
   }
 
-  /// Verify OTP code
+  /// Verify OTP code and create/update user profile
   Future<UserCredential?> verifyOTP({
     required String verificationId,
     required String otpCode,
+    bool isSignUp = false,
   }) async {
     try {
       final credential = PhoneAuthProvider.credential(
@@ -60,16 +61,58 @@ class PhoneAuthService {
 
       final userCredential = await _auth.signInWithCredential(credential);
 
-      // Update user phone number in Firestore
       if (userCredential.user != null) {
-        await _firestore
-            .collection('users')
-            .doc(userCredential.user!.uid)
-            .update({
-          'phoneNumber': userCredential.user!.phoneNumber,
-          'phoneVerified': true,
-          'phoneVerifiedAt': FieldValue.serverTimestamp(),
-        });
+        final user = userCredential.user!;
+        final userDoc = _firestore.collection('users').doc(user.uid);
+
+        // Check if user document exists
+        final docSnapshot = await userDoc.get();
+
+        if (!docSnapshot.exists || isSignUp) {
+          // CREATE new user profile for phone sign-up
+          await userDoc.set({
+            'id': user.uid,
+            'email': user.email ?? '',
+            'displayName': user.displayName ?? 'User',
+            'phoneNumber': user.phoneNumber,
+            'phoneVerified': true,
+            'phoneVerifiedAt': FieldValue.serverTimestamp(),
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+            'onboardingCompleted': false,
+            'emailVerified': user.emailVerified,
+            'photoUrl': user.photoURL ?? '',
+            'authProvider': 'phone',
+            'isActive': true,
+            'role': 'user',
+            // Study settings defaults
+            'studyStreak': 0,
+            'totalStudyTime': 0,
+            'totalCardsStudied': 0,
+            'level': 1,
+            'xp': 0,
+            // Notification preferences
+            'notificationSettings': {
+              'pushEnabled': true,
+              'emailEnabled': true,
+              'studyReminders': true,
+              'achievementAlerts': true,
+            },
+          }, SetOptions(merge: true));
+
+          Logger.info(
+              'New user profile created for phone sign-up: ${user.uid}');
+        } else {
+          // UPDATE existing user with phone verification
+          await userDoc.update({
+            'phoneNumber': user.phoneNumber,
+            'phoneVerified': true,
+            'phoneVerifiedAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+
+          Logger.info('Existing user phone verified: ${user.uid}');
+        }
       }
 
       Logger.info('OTP verified successfully');
