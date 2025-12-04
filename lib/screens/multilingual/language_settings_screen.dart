@@ -5,7 +5,6 @@ import '../../services/multilingual_service.dart';
 import '../../core/services/service_registry.dart';
 import '../../models/multilingual.dart';
 import '../../widgets/animations/animated_card.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../providers/language_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
@@ -160,7 +159,23 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
   Widget build(BuildContext context) {
     debugPrint(
         '🌐 LanguageSettingsScreen: build called, isLoading: $_isLoading');
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    final theme = Theme.of(context);
+    final primary = theme.colorScheme.primary;
+    final secondary = theme.colorScheme.secondary;
+    final tertiary = theme.colorScheme.tertiary;
+
+    // Dark gradient theme matching onboarding/splash screens
+    final darkGradient = LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [
+        const Color(0xFF1A1A2E), // Deep navy
+        primary.withValues(alpha: 0.85),
+        secondary.withValues(alpha: 0.75),
+        tertiary.withValues(alpha: 0.65),
+        const Color(0xFF16213E), // Dark blue
+      ],
+    );
 
     if (_isLoading) {
       debugPrint('🌐 LanguageSettingsScreen: Showing loading indicator');
@@ -168,7 +183,7 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
         body: AnimatedContainer(
           duration: const Duration(milliseconds: 500),
           decoration: BoxDecoration(
-            gradient: gradientProvider.currentGradient,
+            gradient: darkGradient,
           ),
           child: const Center(
               child: CircularProgressIndicator(color: Colors.white)),
@@ -201,7 +216,7 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+          gradient: darkGradient,
         ),
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(16),
