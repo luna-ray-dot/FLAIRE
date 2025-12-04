@@ -5,7 +5,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../auth/login_screen.dart';
 import '../auth/email_verification_screen.dart';
 import '../onboarding/optimized_onboarding_screen.dart';
@@ -215,23 +214,30 @@ class _SplashScreenState extends State<SplashScreen>
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return Scaffold(
       body: DecoratedBox(
         decoration: BoxDecoration(
+          // 🎨 Onboarding-style 3-color gradient background
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              Theme.of(context).primaryColor,
-              Theme.of(context).primaryColor.withValues(alpha: 0.8),
-              Theme.of(context).colorScheme.secondary,
+              colorScheme.primary.withValues(alpha: 0.15),
+              colorScheme.secondary.withValues(alpha: 0.12),
+              colorScheme.tertiary.withValues(alpha: 0.1),
             ],
+            stops: const [0.0, 0.5, 1.0],
           ),
         ),
         child: Stack(
           children: [
             // Animated background particles
             _buildAnimatedBackground(),
+
+            // Floating glassmorphic orbs for depth
+            _buildFloatingOrbs(context),
 
             // Main content
             Center(
@@ -246,7 +252,7 @@ class _SplashScreenState extends State<SplashScreen>
                         scale: _logoScale.value,
                         child: Opacity(
                           opacity: _logoOpacity.value,
-                          child: _buildLogo(),
+                          child: _buildLogo(context),
                         ),
                       );
                     },
@@ -260,7 +266,7 @@ class _SplashScreenState extends State<SplashScreen>
                     builder: (context, child) {
                       return Opacity(
                         opacity: _textOpacity.value,
-                        child: _buildAppName(),
+                        child: _buildAppName(context),
                       );
                     },
                   ),
@@ -273,15 +279,15 @@ class _SplashScreenState extends State<SplashScreen>
                     builder: (context, child) {
                       return Opacity(
                         opacity: _textOpacity.value,
-                        child: _buildTagline(),
+                        child: _buildTagline(context),
                       );
                     },
                   ),
 
                   const SizedBox(height: 50),
 
-                  // Loading indicator
-                  _buildLoadingIndicator(),
+                  // Loading indicator with glassmorphic card
+                  _buildLoadingIndicator(context),
                 ],
               ),
             ),
@@ -291,11 +297,83 @@ class _SplashScreenState extends State<SplashScreen>
               bottom: 30,
               left: 0,
               right: 0,
-              child: _buildVersionInfo(),
+              child: _buildVersionInfo(context),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// Build floating glassmorphic orbs for depth effect
+  Widget _buildFloatingOrbs(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return AnimatedBuilder(
+      animation: _particleController,
+      builder: (context, child) {
+        return Stack(
+          children: [
+            // Large orb - top right
+            Positioned(
+              top: -50 + (_particleController.value * 20),
+              right: -30,
+              child: Container(
+                width: 200,
+                height: 200,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      colorScheme.primary.withValues(alpha: 0.2),
+                      colorScheme.primary.withValues(alpha: 0.05),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // Medium orb - bottom left
+            Positioned(
+              bottom: -30 + (_particleController.value * 15),
+              left: -40,
+              child: Container(
+                width: 150,
+                height: 150,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      colorScheme.secondary.withValues(alpha: 0.2),
+                      colorScheme.secondary.withValues(alpha: 0.05),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            // Small orb - center right
+            Positioned(
+              top: MediaQuery.of(context).size.height * 0.4,
+              right: 20 + (_particleController.value * 10),
+              child: Container(
+                width: 80,
+                height: 80,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: [
+                      colorScheme.tertiary.withValues(alpha: 0.25),
+                      colorScheme.tertiary.withValues(alpha: 0.05),
+                      Colors.transparent,
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+        );
+      },
     );
   }
 
@@ -304,7 +382,7 @@ class _SplashScreenState extends State<SplashScreen>
       animation: _particleController,
       builder: (context, child) {
         return Opacity(
-          opacity: _particleOpacity.value * 0.3,
+          opacity: _particleOpacity.value * 0.4,
           child: CustomPaint(
             painter: ParticlePainter(_particleController.value),
             size: Size.infinite,
@@ -314,59 +392,97 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
-  Widget _buildLogo() {
+  Widget _buildLogo(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
     return ClipOval(
       child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        filter: ImageFilter.blur(sigmaX: 15, sigmaY: 15),
         child: Container(
-          width: 120,
-          height: 120,
+          width: 130,
+          height: 130,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
             gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
               colors: [
-                Colors.white.withValues(alpha: 0.3),
-                Colors.white.withValues(alpha: 0.1),
+                Colors.white.withValues(alpha: 0.35),
+                Colors.white.withValues(alpha: 0.15),
+                Colors.white.withValues(alpha: 0.08),
               ],
             ),
             border: Border.all(
-              color: Colors.white.withValues(alpha: 0.4),
-              width: 2,
+              color: Colors.white.withValues(alpha: 0.5),
+              width: 2.5,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.2),
-                blurRadius: 30,
-                spreadRadius: 5,
+                color: colorScheme.primary.withValues(alpha: 0.3),
+                blurRadius: 40,
+                spreadRadius: 10,
+              ),
+              BoxShadow(
+                color: Colors.white.withValues(alpha: 0.2),
+                blurRadius: 20,
+                spreadRadius: -5,
+                offset: const Offset(-5, -5),
               ),
             ],
           ),
-          child: const Icon(
-            Icons.school,
-            size: 60,
-            color: Colors.white,
+          child: ShaderMask(
+            shaderCallback: (bounds) => LinearGradient(
+              colors: [
+                colorScheme.primary,
+                colorScheme.secondary,
+                colorScheme.tertiary,
+              ],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ).createShader(bounds),
+            child: const Icon(
+              Icons.school,
+              size: 65,
+              color: Colors.white,
+            ),
           ),
         ),
       ),
     )
         .animate()
-        .shimmer(duration: 2000.ms, color: Colors.white.withValues(alpha: 0.5))
+        .shimmer(duration: 2500.ms, color: Colors.white.withValues(alpha: 0.6))
         .then()
-        .scale(duration: 500.ms, curve: Curves.elasticOut);
+        .scale(duration: 600.ms, curve: Curves.elasticOut);
   }
 
-  Widget _buildAppName() {
-    return Text(
-      'Flaire',
-      style: glassTextStyle(
-        Theme.of(context).textTheme.headlineLarge?.copyWith(
-              fontWeight: FontWeight.bold,
-              fontSize: 42,
-              letterSpacing: 2,
+  Widget _buildAppName(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return ShaderMask(
+      shaderCallback: (bounds) => LinearGradient(
+        colors: [
+          colorScheme.primary,
+          colorScheme.secondary,
+          colorScheme.tertiary,
+        ],
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+      ).createShader(bounds),
+      child: Text(
+        'Flaire',
+        style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+          fontWeight: FontWeight.bold,
+          fontSize: 48,
+          letterSpacing: 3,
+          color: Colors.white,
+          shadows: [
+            Shadow(
+              color: colorScheme.primary.withValues(alpha: 0.5),
+              blurRadius: 20,
+              offset: const Offset(0, 4),
             ),
-        color: Colors.white,
-        shadowOpacity: 0.4,
-        shadowBlur: 8,
+          ],
+        ),
       ),
     )
         .animate()
@@ -374,18 +490,36 @@ class _SplashScreenState extends State<SplashScreen>
         .slideY(begin: 0.3, end: 0, duration: 1000.ms, delay: 500.ms);
   }
 
-  Widget _buildTagline() {
+  Widget _buildTagline(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Text(
-      l10n?.aiPoweredStudyPlatform ?? 'AI-Powered Study Platform',
-      style: glassTextStyle(
-        Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w300,
-              letterSpacing: 1,
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.white.withValues(alpha: 0.2),
+                Colors.white.withValues(alpha: 0.1),
+              ],
             ),
-        color: Colors.white.withValues(alpha: 0.95),
-        shadowOpacity: 0.3,
-        shadowBlur: 6,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.3),
+              width: 1,
+            ),
+          ),
+          child: Text(
+            l10n?.aiPoweredStudyPlatform ?? 'AI-Powered Study Platform',
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  letterSpacing: 1.5,
+                  color: Colors.white.withValues(alpha: 0.95),
+                ),
+          ),
+        ),
       ),
     )
         .animate()
@@ -393,15 +527,53 @@ class _SplashScreenState extends State<SplashScreen>
         .slideY(begin: 0.3, end: 0, duration: 1000.ms, delay: 800.ms);
   }
 
-  Widget _buildLoadingIndicator() {
-    return SizedBox(
-      width: 40,
-      height: 40,
-      child: CircularProgressIndicator(
-        valueColor: AlwaysStoppedAnimation<Color>(
-          Colors.white.withValues(alpha: 0.8),
+  Widget _buildLoadingIndicator(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.white.withValues(alpha: 0.2),
+                Colors.white.withValues(alpha: 0.1),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.3),
+              width: 1,
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 24,
+                height: 24,
+                child: CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(
+                    colorScheme.primary,
+                  ),
+                  strokeWidth: 2.5,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Text(
+                'Initializing Flaire...',
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: Colors.white.withValues(alpha: 0.9),
+                      fontWeight: FontWeight.w500,
+                      letterSpacing: 0.5,
+                    ),
+              ),
+            ],
+          ),
         ),
-        strokeWidth: 3,
       ),
     )
         .animate()
@@ -409,16 +581,15 @@ class _SplashScreenState extends State<SplashScreen>
         .scale(duration: 500.ms, delay: 1200.ms);
   }
 
-  Widget _buildVersionInfo() {
+  Widget _buildVersionInfo(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return Text(
       '${l10n?.version ?? 'Version'} 1.0.0',
       textAlign: TextAlign.center,
-      style: glassTextStyle(
-        Theme.of(context).textTheme.bodySmall,
-        color: Colors.white.withValues(alpha: 0.7),
-        shadowOpacity: 0.2,
-      ),
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            color: Colors.white.withValues(alpha: 0.6),
+            letterSpacing: 1,
+          ),
     ).animate().fadeIn(duration: 1000.ms, delay: 1500.ms);
   }
 }
@@ -429,24 +600,45 @@ class ParticlePainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final paint = Paint()
-      ..color = Colors.white.withValues(alpha: 0.1)
-      ..style = PaintingStyle.fill;
+    // Create multiple layers of floating particles with varying sizes and opacities
+    for (int layer = 0; layer < 3; layer++) {
+      final paint = Paint()
+        ..color = Colors.white.withValues(alpha: 0.08 + (layer * 0.03))
+        ..style = PaintingStyle.fill;
 
-    // Create floating particles
-    for (int i = 0; i < 20; i++) {
-      final x = (size.width * (i / 20.0) +
-              (animationValue * 50 * (i % 2 == 0 ? 1 : -1))) %
-          size.width;
-      final y = (size.height * (i / 20.0) +
-              (animationValue * 30 * (i % 3 == 0 ? 1 : -1))) %
-          size.height;
+      final particleCount = 15 - (layer * 3);
+      final baseSize = 2.0 + (layer * 1.5);
 
-      canvas.drawCircle(
-        Offset(x, y),
-        2 + (animationValue * 3),
-        paint,
-      );
+      for (int i = 0; i < particleCount; i++) {
+        final progress = (i / particleCount.toDouble());
+        final xOffset =
+            (animationValue * (40 + layer * 20) * (i % 2 == 0 ? 1 : -1));
+        final yOffset =
+            (animationValue * (25 + layer * 15) * (i % 3 == 0 ? 1 : -1));
+
+        final x = (size.width * progress + xOffset) % size.width;
+        final y = (size.height * (1 - progress) +
+                yOffset +
+                (layer * size.height * 0.2)) %
+            size.height;
+
+        // Draw particle with subtle glow
+        final glowPaint = Paint()
+          ..color = Colors.white.withValues(alpha: 0.03)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8);
+
+        canvas.drawCircle(
+          Offset(x, y),
+          baseSize + 4,
+          glowPaint,
+        );
+
+        canvas.drawCircle(
+          Offset(x, y),
+          baseSize + (animationValue * 2),
+          paint,
+        );
+      }
     }
   }
 

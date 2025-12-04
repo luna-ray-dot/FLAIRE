@@ -2,6 +2,7 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/auth_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
@@ -29,6 +30,45 @@ class _LoginScreenState extends State<LoginScreen> {
   bool _rememberMe = false;
   bool _isAuthenticating = false;
 
+  // SharedPreferences keys for Remember Me
+  static const String _rememberMeKey = 'remember_me';
+  static const String _savedEmailKey = 'saved_email';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadSavedCredentials();
+  }
+
+  /// Load saved email if "Remember Me" was previously checked
+  Future<void> _loadSavedCredentials() async {
+    final prefs = await SharedPreferences.getInstance();
+    final rememberMe = prefs.getBool(_rememberMeKey) ?? false;
+    final savedEmail = prefs.getString(_savedEmailKey) ?? '';
+
+    if (rememberMe && savedEmail.isNotEmpty) {
+      setState(() {
+        _rememberMe = true;
+        _emailController.text = savedEmail;
+      });
+    }
+  }
+
+  /// Save or clear credentials based on Remember Me selection
+  Future<void> _saveCredentials() async {
+    final prefs = await SharedPreferences.getInstance();
+
+    if (_rememberMe) {
+      // Save email for auto-fill on next login
+      await prefs.setBool(_rememberMeKey, true);
+      await prefs.setString(_savedEmailKey, _emailController.text.trim());
+    } else {
+      // Clear saved credentials
+      await prefs.setBool(_rememberMeKey, false);
+      await prefs.remove(_savedEmailKey);
+    }
+  }
+
   @override
   void dispose() {
     _emailController.dispose();
@@ -42,6 +82,9 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isAuthenticating = true);
 
     try {
+      // Save/clear credentials based on Remember Me state
+      await _saveCredentials();
+
       final authProvider = context.read<AuthProvider>();
 
       final result = await authProvider.signIn(
