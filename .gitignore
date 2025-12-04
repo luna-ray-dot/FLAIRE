@@ -51,6 +51,12 @@ app.*.map.json
 /android/app/profile
 /android/app/release
 
+# Gradle build cache (large files)
+.gradle/
+android/.gradle/
+**/android/.gradle/
+**/.gradle/
+
 # Firebase
 firebase-debug.log
 firestore-debug.log
