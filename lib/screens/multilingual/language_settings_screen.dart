@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../services/multilingual_service.dart';
+import '../../core/services/service_registry.dart';
 import '../../models/multilingual.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../providers/gradient_theme_provider.dart';
@@ -28,19 +29,36 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _multilingualService = context.read<MultilingualService>();
-    _loadData();
+    debugPrint('🌐 LanguageSettingsScreen: initState called');
+    try {
+      // Get service from ServiceRegistry instead of Provider
+      _multilingualService = ServiceRegistry().get<MultilingualService>();
+      debugPrint('🌐 LanguageSettingsScreen: MultilingualService obtained');
+      _loadData();
+    } catch (e, stackTrace) {
+      debugPrint('❌ LanguageSettingsScreen: Error in initState: $e');
+      debugPrint('❌ Stack trace: $stackTrace');
+      setState(() {
+        _isLoading = false;
+      });
+    }
   }
 
   Future<void> _loadData() async {
+    debugPrint('🌐 LanguageSettingsScreen: _loadData called');
     try {
       // Ensure service is initialized before accessing data
+      debugPrint('🌐 LanguageSettingsScreen: Initializing service...');
       await _multilingualService.initialize();
+      debugPrint('🌐 LanguageSettingsScreen: Service initialized');
 
       final languages = _multilingualService.getSupportedLanguages();
       final currentLang = _multilingualService.getCurrentLanguage();
       final learningSettings =
           _multilingualService.getLanguageLearningSettings();
+
+      debugPrint(
+          '🌐 LanguageSettingsScreen: Got ${languages.length} languages, current: $currentLang');
 
       setState(() {
         _supportedLanguages = languages;
@@ -48,7 +66,10 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
         _learningSettings = learningSettings;
         _isLoading = false;
       });
-    } catch (e) {
+      debugPrint('🌐 LanguageSettingsScreen: State updated, loading complete');
+    } catch (e, stackTrace) {
+      debugPrint('❌ LanguageSettingsScreen: Error in _loadData: $e');
+      debugPrint('❌ Stack trace: $stackTrace');
       // Fallback to default languages if initialization fails
       setState(() {
         _supportedLanguages = _multilingualService.getSupportedLanguages();
@@ -56,7 +77,9 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
         _learningSettings = LanguageLearningSettings.defaultSettings();
         _isLoading = false;
       });
-      _showErrorSnackBar('Failed to load language settings');
+      if (mounted) {
+        _showErrorSnackBar('Failed to load language settings: $e');
+      }
     }
   }
 
@@ -135,9 +158,12 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
+    debugPrint(
+        '🌐 LanguageSettingsScreen: build called, isLoading: $_isLoading');
     final gradientProvider = context.watch<GradientThemeProvider>();
 
     if (_isLoading) {
+      debugPrint('🌐 LanguageSettingsScreen: Showing loading indicator');
       return Scaffold(
         body: AnimatedContainer(
           duration: const Duration(milliseconds: 500),
@@ -150,6 +176,8 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
       );
     }
 
+    debugPrint(
+        '🌐 LanguageSettingsScreen: Showing main content with ${_supportedLanguages.length} languages');
     return Scaffold(
       appBar: AppBar(
         title: Text(

@@ -229,7 +229,6 @@ class _AppInitializerState extends State<AppInitializer> {
     if (_hasError) {
       return AppLoadingScreen(
         message: 'Failed to initialize app: $_errorMessage',
-        backgroundColor: Colors.red,
         onRetry: () {
           setState(() {
             _hasError = false;
@@ -244,7 +243,6 @@ class _AppInitializerState extends State<AppInitializer> {
     if (!_isInitialized) {
       return const AppLoadingScreen(
         message: 'Initializing Flaire...',
-        backgroundColor: Colors.blue,
       );
     }
 
@@ -271,7 +269,6 @@ class _AppNavigatorState extends State<AppNavigator> {
         if (authProvider.isLoading) {
           return const AppLoadingScreen(
             message: 'Checking authentication...',
-            backgroundColor: Colors.blue,
           );
         }
 
@@ -306,7 +303,6 @@ class _AppNavigatorState extends State<AppNavigator> {
             if (snapshot.connectionState == ConnectionState.waiting) {
               return const AppLoadingScreen(
                 message: 'Loading your profile...',
-                backgroundColor: Colors.blue,
               );
             }
 

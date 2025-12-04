@@ -11,6 +11,7 @@ import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import '../../l10n/app_localizations.dart';
+import '../multilingual/language_settings_screen.dart';
 
 /// Login Screen for user authentication
 class LoginScreen extends StatefulWidget {
@@ -646,9 +647,33 @@ class _LoginScreenState extends State<LoginScreen> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () {
+        onTap: () async {
           debugPrint('🌐 Language button tapped!');
-          AppRouter.pushNamed(context, AppRouter.languageSettingsRoute);
+          try {
+            debugPrint('🌐 Attempting to navigate to language settings...');
+            debugPrint('🌐 Using direct MaterialPageRoute navigation');
+
+            // Use direct navigation instead of named route
+            await Navigator.of(context).push(
+              MaterialPageRoute(
+                builder: (context) => const LanguageSettingsScreen(),
+              ),
+            );
+
+            debugPrint('🌐 Navigation completed or dismissed');
+          } catch (e, stackTrace) {
+            debugPrint('❌ Navigation error: $e');
+            debugPrint('❌ Stack trace: $stackTrace');
+            if (context.mounted) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text('Error opening language settings: $e'),
+                  backgroundColor: Colors.red,
+                  duration: const Duration(seconds: 5),
+                ),
+              );
+            }
+          }
         },
         borderRadius: BorderRadius.circular(16),
         splashColor: Colors.white.withValues(alpha: 0.2),
