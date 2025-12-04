@@ -34,6 +34,9 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
 
   Future<void> _loadData() async {
     try {
+      // Ensure service is initialized before accessing data
+      await _multilingualService.initialize();
+
       final languages = _multilingualService.getSupportedLanguages();
       final currentLang = _multilingualService.getCurrentLanguage();
       final learningSettings =
@@ -46,7 +49,11 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
         _isLoading = false;
       });
     } catch (e) {
+      // Fallback to default languages if initialization fails
       setState(() {
+        _supportedLanguages = _multilingualService.getSupportedLanguages();
+        _currentLanguage = 'en';
+        _learningSettings = LanguageLearningSettings.defaultSettings();
         _isLoading = false;
       });
       _showErrorSnackBar('Failed to load language settings');

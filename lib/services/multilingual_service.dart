@@ -414,7 +414,81 @@ class MultilingualService {
 
   /// Get supported languages
   List<SupportedLanguage> getSupportedLanguages() {
+    // If not initialized, return default languages
+    if (!_isInitialized || _supportedLanguages.isEmpty) {
+      return _getDefaultSupportedLanguages();
+    }
     return _supportedLanguages.where((lang) => lang.isAvailable).toList();
+  }
+
+  /// Get default supported languages (fallback when not initialized)
+  List<SupportedLanguage> _getDefaultSupportedLanguages() {
+    return [
+      SupportedLanguage(
+        code: 'en',
+        name: 'English',
+        nativeName: 'English',
+        flag: '🇺🇸',
+        isRTL: false,
+        isAvailable: true,
+      ),
+      SupportedLanguage(
+        code: 'es',
+        name: 'Spanish',
+        nativeName: 'Español',
+        flag: '🇪🇸',
+        isRTL: false,
+        isAvailable: true,
+      ),
+      SupportedLanguage(
+        code: 'fr',
+        name: 'French',
+        nativeName: 'Français',
+        flag: '🇫🇷',
+        isRTL: false,
+        isAvailable: true,
+      ),
+      SupportedLanguage(
+        code: 'de',
+        name: 'German',
+        nativeName: 'Deutsch',
+        flag: '🇩🇪',
+        isRTL: false,
+        isAvailable: true,
+      ),
+      SupportedLanguage(
+        code: 'zh',
+        name: 'Chinese',
+        nativeName: '中文',
+        flag: '🇨🇳',
+        isRTL: false,
+        isAvailable: true,
+      ),
+      SupportedLanguage(
+        code: 'ja',
+        name: 'Japanese',
+        nativeName: '日本語',
+        flag: '🇯🇵',
+        isRTL: false,
+        isAvailable: true,
+      ),
+      SupportedLanguage(
+        code: 'pt',
+        name: 'Portuguese',
+        nativeName: 'Português',
+        flag: '🇧🇷',
+        isRTL: false,
+        isAvailable: true,
+      ),
+      SupportedLanguage(
+        code: 'ar',
+        name: 'Arabic',
+        nativeName: 'العربية',
+        flag: '🇸🇦',
+        isRTL: true,
+        isAvailable: true,
+      ),
+    ];
   }
 
   /// Get current language

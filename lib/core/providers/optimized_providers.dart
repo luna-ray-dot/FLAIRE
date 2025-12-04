@@ -277,15 +277,15 @@ class OptimizedProviders {
 
       // Other Services (no ChangeNotifier - use Provider)
       Provider<AccessibilityService>(
-        create: (_) => AccessibilityService(),
+        create: (_) => ServiceRegistry().get<AccessibilityService>(),
         lazy: true,
       ),
       Provider<MultilingualService>(
-        create: (_) => MultilingualService(),
+        create: (_) => ServiceRegistry().get<MultilingualService>(),
         lazy: true,
       ),
       Provider<OfflineModeService>(
-        create: (_) => OfflineModeService(),
+        create: (_) => ServiceRegistry().get<OfflineModeService>(),
         lazy: true,
       ),
       Provider<AdvancedStudyToolsService>(
