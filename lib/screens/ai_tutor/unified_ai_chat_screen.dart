@@ -33,7 +33,6 @@ import '../../services/code_highlight_service.dart' as code;
 import '../../widgets/code_block_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
-import '../../services/chatgpt_service.dart';
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
@@ -62,8 +61,6 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Service instances for premium features
   final GmailService _gmailService = GmailService();
   final GeminiService _geminiService = GeminiService();
-  final ChatGPTService _chatGPTService =
-      ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey);
 
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
@@ -262,52 +259,48 @@ User Question: $message
 
     try {
       // Build message history for context
-      final conversationHistory = <Map<String, dynamic>>[
+      final conversationHistory = <Map<String, String>>[
         {
           'role': 'user',
           'content': contextualMessage,
         }
       ];
 
-      // Stream response token by token
-      final stream = provider.chatGPTService.streamRequest(
+      // Stream response token by token using Gemini
+      final streamResult = provider.geminiService.sendMessageStream(
         messages: conversationHistory,
-        model: provider.selectedModel ?? 'gpt-4',
       );
 
       String accumulatedContent = '';
-      _streamSubscription = stream.listen(
-        (token) {
-          if (!_isPaused) {
-            accumulatedContent += token;
-            provider.updateStreamingMessage(aiMessageId, accumulatedContent);
-          }
-        },
-        onDone: () async {
-          // Save final message to Firestore
-          final finalMessage = aiMessage.copyWith(content: accumulatedContent);
-          await provider.saveMessageToFirestore(
-              _currentConversationId, finalMessage);
+      await for (final result in streamResult) {
+        if (_isPaused) continue;
 
-          setState(() {
-            _currentStreamingMessageId = '';
-          });
-
-          // 🆕 Show marketplace recommendations based on conversation topic
-          await _showMarketplaceRecommendations(
-            originalMessage,
-            accumulatedContent,
-          );
-        },
-        onError: (error) {
+        if (result.isSuccess) {
+          accumulatedContent += result.data!;
+          provider.updateStreamingMessage(aiMessageId, accumulatedContent);
+        } else {
+          // Handle error
           provider.updateStreamingMessage(
             aiMessageId,
-            'Error: ${error.toString()}',
+            'Error: ${result.errorMessage}',
           );
-          setState(() {
-            _currentStreamingMessageId = '';
-          });
-        },
+          break;
+        }
+      }
+
+      // Save final message to Firestore
+      final finalMessage = aiMessage.copyWith(content: accumulatedContent);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, finalMessage);
+
+      setState(() {
+        _currentStreamingMessageId = '';
+      });
+
+      // 🆕 Show marketplace recommendations based on conversation topic
+      await _showMarketplaceRecommendations(
+        originalMessage,
+        accumulatedContent,
       );
     } catch (e) {
       provider.updateStreamingMessage(
@@ -4053,16 +4046,16 @@ STEP 2: [step description]
 ANSWER: [final answer]
 ''';
 
-      final response = await _chatGPTService.getChatCompletion(
+      final result = await _geminiService.sendMessage(
         messages: [
-          {
-            'role': 'system',
-            'content':
-                'You are an expert tutor who provides clear, step-by-step solutions to problems. Use LaTeX for mathematical expressions when appropriate.',
-          },
           {'role': 'user', 'content': prompt},
         ],
+        systemInstruction:
+            'You are an expert tutor who provides clear, step-by-step solutions to problems. Use LaTeX for mathematical expressions when appropriate.',
       );
+
+      final response =
+          result.isSuccess ? result.data! : 'Error: ${result.errorMessage}';
 
       // Parse the response into steps and answer
       final lines = response.split('\n');
@@ -4784,16 +4777,17 @@ Make questions educational and appropriate for the difficulty level.
 Return ONLY valid JSON array, no other text.
 ''';
 
-      final response = await _chatGPTService.getChatCompletion(
+      final result = await _geminiService.sendMessage(
         messages: [
-          {
-            'role': 'system',
-            'content':
-                'You are an educational quiz generator. Generate clear, well-structured multiple choice questions. Return only valid JSON.',
-          },
           {'role': 'user', 'content': prompt},
         ],
+        systemInstruction:
+            'You are an educational quiz generator. Generate clear, well-structured multiple choice questions. Return only valid JSON.',
       );
+
+      final response = result.isSuccess
+          ? result.data!
+          : throw Exception(result.errorMessage);
 
       // Parse JSON response
       final jsonString =
