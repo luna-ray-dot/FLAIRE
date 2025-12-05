@@ -25,6 +25,12 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
       LanguageLearningSettings.defaultSettings();
   bool _isLoading = true;
 
+  // Translation feature state
+  final TextEditingController _translationController = TextEditingController();
+  String _sourceLanguage = 'auto'; // Auto-detect by default
+  String _targetLanguage = 'en';
+  String _translatedText = '';
+
   @override
   void initState() {
     super.initState();
@@ -41,6 +47,12 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
         _isLoading = false;
       });
     }
+  }
+
+  @override
+  void dispose() {
+    _translationController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadData() async {
@@ -159,21 +171,17 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
   Widget build(BuildContext context) {
     debugPrint(
         '🌐 LanguageSettingsScreen: build called, isLoading: $_isLoading');
-    final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
-    final secondary = theme.colorScheme.secondary;
-    final tertiary = theme.colorScheme.tertiary;
 
-    // Dark gradient theme matching onboarding/splash screens
+    // Pure dark gradient theme matching onboarding/splash screens
     final darkGradient = LinearGradient(
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
       colors: [
+        const Color(0xFF0A0E27), // Very dark navy
         const Color(0xFF1A1A2E), // Deep navy
-        primary.withValues(alpha: 0.85),
-        secondary.withValues(alpha: 0.75),
-        tertiary.withValues(alpha: 0.65),
         const Color(0xFF16213E), // Dark blue
+        const Color(0xFF1A237E), // Deep indigo
+        const Color(0xFF0D1B2A), // Darkest blue
       ],
     );
 
@@ -248,6 +256,16 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
     return AnimatedCard(
       child: GlassCard(
         padding: const EdgeInsets.all(16),
+        opacity: 0.35, // Much higher opacity for dark background
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF1A1A2E)
+                .withValues(alpha: 0.95), // Very dark navy, almost solid
+            const Color(0xFF16213E).withValues(alpha: 0.90), // Dark blue
+          ],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -266,16 +284,17 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
               ),
               title: Text(
                 currentLang.name,
-                style: glassTextStyle(
-                  Theme.of(context).textTheme.bodyLarge,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
                   color: Colors.white,
                 ),
               ),
               subtitle: Text(
                 currentLang.nativeName,
-                style: glassTextStyle(
-                  Theme.of(context).textTheme.bodySmall,
-                  color: Colors.white.withValues(alpha: 0.9),
+                style: const TextStyle(
+                  fontSize: 14,
+                  color: Colors.white70,
                 ),
               ),
               trailing: Icon(
@@ -295,15 +314,26 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
     return AnimatedCard(
       child: GlassCard(
         padding: const EdgeInsets.all(16),
+        opacity: 0.35, // Much higher opacity for dark background
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF1A1A2E)
+                .withValues(alpha: 0.95), // Very dark navy, almost solid
+            const Color(0xFF16213E).withValues(alpha: 0.90), // Dark blue
+          ],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Select Language',
-              style: glassTextStyle(
-                const TextStyle(fontSize: 18),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
                 color: Colors.white,
-              ).copyWith(fontWeight: FontWeight.bold),
+              ),
             ),
             const SizedBox(height: 16),
             SegmentedButton<String>(
@@ -332,20 +362,33 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
     return AnimatedCard(
       child: GlassCard(
         padding: const EdgeInsets.all(16),
+        opacity: 0.35, // Much higher opacity for dark background
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF1A1A2E)
+                .withValues(alpha: 0.95), // Very dark navy, almost solid
+            const Color(0xFF16213E).withValues(alpha: 0.90), // Dark blue
+          ],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Language Learning',
-              style: glassTextStyle(
-                const TextStyle(fontSize: 18),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
                 color: Colors.white,
-              ).copyWith(fontWeight: FontWeight.bold),
+              ),
             ),
             const SizedBox(height: 16),
             SwitchListTile(
-              title: const Text('Enable Language Learning'),
-              subtitle: const Text('Learn new languages while studying'),
+              title: const Text('Enable Language Learning',
+                  style: TextStyle(color: Colors.white)),
+              subtitle: const Text('Learn new languages while studying',
+                  style: TextStyle(color: Colors.white70)),
               value: _learningSettings.isEnabled,
               onChanged: (value) {
                 setState(() {
@@ -474,77 +517,221 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
     return AnimatedCard(
       child: GlassCard(
         padding: const EdgeInsets.all(16),
+        opacity: 0.35, // Much higher opacity for dark background
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            const Color(0xFF1A1A2E)
+                .withValues(alpha: 0.95), // Very dark navy, almost solid
+            const Color(0xFF16213E).withValues(alpha: 0.90), // Dark blue
+          ],
+        ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Translation Features',
-              style: glassTextStyle(
-                const TextStyle(fontSize: 18),
+              style: const TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
                 color: Colors.white,
-              ).copyWith(fontWeight: FontWeight.bold),
+              ),
             ),
             const SizedBox(height: 16),
+
+            // Source Language Selector
+            Row(
+              children: [
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _sourceLanguage,
+                    dropdownColor: const Color(0xFF1A1A2E),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      labelText: 'From',
+                      labelStyle: TextStyle(color: Colors.white70),
+                      border: OutlineInputBorder(),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: Colors.white30),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: Colors.white),
+                      ),
+                    ),
+                    items: [
+                      const DropdownMenuItem(
+                        value: 'auto',
+                        child: Text('Auto-Detect',
+                            style: TextStyle(color: Colors.white)),
+                      ),
+                      ..._supportedLanguages.map((lang) {
+                        return DropdownMenuItem(
+                          value: lang.code,
+                          child: Text('${lang.flag} ${lang.name}',
+                              style: const TextStyle(color: Colors.white)),
+                        );
+                      }),
+                    ],
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() {
+                          _sourceLanguage = value;
+                        });
+                      }
+                    },
+                  ),
+                ),
+                const SizedBox(width: 8),
+                IconButton(
+                  icon: const Icon(Icons.swap_horiz, color: Colors.white),
+                  onPressed: () {
+                    if (_sourceLanguage != 'auto') {
+                      setState(() {
+                        final temp = _sourceLanguage;
+                        _sourceLanguage = _targetLanguage;
+                        _targetLanguage = temp;
+                      });
+                    }
+                  },
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: DropdownButtonFormField<String>(
+                    initialValue: _targetLanguage,
+                    dropdownColor: const Color(0xFF1A1A2E),
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(
+                      labelText: 'To',
+                      labelStyle: TextStyle(color: Colors.white70),
+                      border: OutlineInputBorder(),
+                      enabledBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: Colors.white30),
+                      ),
+                      focusedBorder: OutlineInputBorder(
+                        borderSide: BorderSide(color: Colors.white),
+                      ),
+                    ),
+                    items: _supportedLanguages.map((lang) {
+                      return DropdownMenuItem(
+                        value: lang.code,
+                        child: Text('${lang.flag} ${lang.name}',
+                            style: const TextStyle(color: Colors.white)),
+                      );
+                    }).toList(),
+                    onChanged: (value) {
+                      if (value != null) {
+                        setState(() {
+                          _targetLanguage = value;
+                        });
+                      }
+                    },
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Input Text Field
             TextField(
+              controller: _translationController,
+              style: const TextStyle(color: Colors.white),
               decoration: const InputDecoration(
                 labelText: 'Text to Translate',
+                labelStyle: TextStyle(color: Colors.white70),
                 border: OutlineInputBorder(),
+                enabledBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.white30),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderSide: BorderSide(color: Colors.white),
+                ),
                 hintText: 'Enter text to translate...',
+                hintStyle: TextStyle(color: Colors.white38),
               ),
               maxLines: 3,
-              onSubmitted: (text) async {
-                if (text.isNotEmpty) {
-                  final translation = await _multilingualService.translateText(
-                    text: text,
-                    targetLanguage: _currentLanguage,
-                  );
-                  _showTranslationResult(text, translation);
-                }
-              },
             ),
             const SizedBox(height: 16),
-            ElevatedButton.icon(
-              onPressed: () async {
-                const text = 'Hello, how are you?';
-                final translation = await _multilingualService.translateText(
-                  text: text,
-                  targetLanguage: _currentLanguage,
-                );
-                _showTranslationResult(text, translation);
-              },
-              icon: const Icon(Icons.translate),
-              label: const Text('Test Translation'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
 
-  void _showTranslationResult(String original, String translation) {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Translation Result'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text('Original:',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            Text(original),
-            const SizedBox(height: 16),
-            const Text('Translation:',
-                style: TextStyle(fontWeight: FontWeight.bold)),
-            Text(translation),
+            // Translate Button
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () async {
+                  final text = _translationController.text.trim();
+                  if (text.isEmpty) {
+                    _showErrorSnackBar('Please enter text to translate');
+                    return;
+                  }
+
+                  try {
+                    // Show loading indicator
+                    setState(() {
+                      _translatedText = 'Translating...';
+                    });
+
+                    final translation =
+                        await _multilingualService.translateText(
+                      text: text,
+                      targetLanguage: _targetLanguage,
+                      sourceLanguage:
+                          _sourceLanguage == 'auto' ? null : _sourceLanguage,
+                    );
+
+                    setState(() {
+                      _translatedText = translation;
+                    });
+                  } catch (e) {
+                    setState(() {
+                      _translatedText = '';
+                    });
+                    _showErrorSnackBar('Translation failed: $e');
+                  }
+                },
+                icon: const Icon(Icons.translate),
+                label: const Text('Translate'),
+                style: ElevatedButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                ),
+              ),
+            ),
+
+            // Translation Result
+            if (_translatedText.isNotEmpty) ...[
+              const SizedBox(height: 16),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: Colors.white30),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Translation:',
+                      style: TextStyle(
+                        color: Colors.white70,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      _translatedText,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: const Text('Close'),
-          ),
-        ],
       ),
     );
   }
