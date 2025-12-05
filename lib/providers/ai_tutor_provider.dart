@@ -4,11 +4,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:io';
-import 'dart:convert';
 import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
 import '../models/groups/group_message.dart';
-import '../services/chatgpt_service_v2.dart';
+import '../services/gemini_service.dart';
+import '../config/ai_config.dart';
 import '../utils/logger.dart';
 import '../utils/error_messages.dart';
 
@@ -16,13 +16,15 @@ import '../utils/error_messages.dart';
 ///
 /// Enterprise-grade provider with proper resource management.
 /// Stream subscriptions are tracked and properly disposed.
+/// Now powered by Gemini 2.0 Flash for 50% cost savings!
 class AITutorProvider extends ChangeNotifier {
-  AITutorProvider({required ChatGPTServiceV2 chatGPTService})
-      : _chatGPTService = chatGPTService {
+  AITutorProvider({GeminiService? geminiService})
+      : _geminiService =
+            geminiService ?? GeminiService(apiKey: AIConfig.geminiAPIKey) {
     _loadSettings();
     _initializeUser();
   }
-  final ChatGPTServiceV2 _chatGPTService;
+  final GeminiService _geminiService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -55,8 +57,8 @@ class AITutorProvider extends ChangeNotifier {
   bool get isLoading => _isLoading;
   String get currentConversationId => _currentConversationId;
 
-  // Expose ChatGPT service for advanced use cases (like voice chat)
-  ChatGPTServiceV2 get chatGPTService => _chatGPTService;
+  // Expose Gemini service for advanced use cases (like voice chat)
+  GeminiService get geminiService => _geminiService;
 
   // Settings getters
   bool get isDarkMode => _isDarkMode;
@@ -185,19 +187,17 @@ class AITutorProvider extends ChangeNotifier {
       notifyListeners();
 
       // Generate AI response using contextual message for better responses
-      final aiResponseText = await _chatGPTService.sendChatMessage(
+      final result = await _geminiService.sendMessage(
         messages: [
-          {
-            'role': 'system',
-            'content':
-                'You are an expert AI tutor for the FLAIRE learning platform. You have access to the student\'s learning materials including flashcards, subjects, and documents. Provide clear, helpful, and encouraging responses based on the provided context. Adapt your teaching style based on student needs.'
-          },
           {'role': 'user', 'content': contextualMessage}
         ],
-        model: 'gpt-4o', // Use better model for contextual understanding
-        temperature: 0.7,
-        maxTokens: 800, // Allow longer responses for contextual answers
+        systemInstruction:
+            'You are an expert AI tutor for the FLAIRE learning platform. You have access to the student\'s learning materials including flashcards, subjects, and documents. Provide clear, helpful, and encouraging responses based on the provided context. Adapt your teaching style based on student needs.',
       );
+
+      final aiResponseText = result.isSuccess
+          ? result.data!
+          : 'Sorry, I encountered an error: ${result.errorMessage}';
 
       // Add AI message
       final aiMessage = ChatMessage(
@@ -265,20 +265,18 @@ class AITutorProvider extends ChangeNotifier {
       _messages.add(userMessage);
       notifyListeners();
 
-      // Generate AI response using the correct method
-      final aiResponseText = await _chatGPTService.sendChatMessage(
+      // Generate AI response using Gemini
+      final result = await _geminiService.sendMessage(
         messages: [
-          {
-            'role': 'system',
-            'content':
-                'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.'
-          },
           {'role': 'user', 'content': content}
         ],
-        model: 'gpt-4o-mini', // Use cost-effective model for chat
-        temperature: 0.7,
-        maxTokens: 500,
+        systemInstruction:
+            'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.',
       );
+
+      final aiResponseText = result.isSuccess
+          ? result.data!
+          : 'Sorry, I encountered an error: ${result.errorMessage}';
 
       // Add AI message
       final aiMessage = ChatMessage(
@@ -356,7 +354,6 @@ class AITutorProvider extends ChangeNotifier {
       // Convert image to base64
       final imageFile = File(imagePath);
       final imageBytes = await imageFile.readAsBytes();
-      final base64Image = base64Encode(imageBytes);
 
       // Determine the prompt to use
       final analysisPrompt = customPrompt ??
@@ -371,14 +368,15 @@ Please provide:
 
 Be detailed and helpful for a student trying to learn from this image.''';
 
-      // Analyze image using OpenAI Vision API
-      final analysisText = await _chatGPTService.analyzeImage(
-        base64Image: base64Image,
-        prompt: analysisPrompt,
-        model: 'gpt-4o', // Vision-capable model
-        temperature: 0.7,
-        maxTokens: 800,
+      // Analyze image using Gemini Vision
+      final result = await _geminiService.analyzeImageWithQuestion(
+        imageBytes: imageBytes,
+        question: analysisPrompt,
       );
+
+      final analysisText = result.isSuccess
+          ? result.data!
+          : 'Sorry, I could not analyze the image: ${result.errorMessage}';
 
       // Add AI analysis message
       final aiMessage = ChatMessage(
@@ -442,20 +440,18 @@ Be detailed and helpful for a student trying to learn from this image.''';
         }
       }
 
-      // Generate new response using the correct method
-      final newResponseText = await _chatGPTService.sendChatMessage(
+      // Generate new response using Gemini
+      final result = await _geminiService.sendMessage(
         messages: [
-          {
-            'role': 'system',
-            'content':
-                'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.'
-          },
           {'role': 'user', 'content': userPrompt}
         ],
-        model: 'gpt-4o-mini',
-        temperature: 0.8, // Higher temperature for variety
-        maxTokens: 500,
+        systemInstruction:
+            'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.',
       );
+
+      final newResponseText = result.isSuccess
+          ? result.data!
+          : 'Sorry, I could not regenerate the response: ${result.errorMessage}';
 
       // Update message
       _messages[messageIndex] = message.copyWith(

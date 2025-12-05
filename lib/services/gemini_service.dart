@@ -274,14 +274,14 @@ class GeminiService {
   // MULTIMODAL CHAT & VISION
   // =========================================================================
 
-  /// Chat with Gemini Pro for general queries
+  /// Chat with Gemini 2.0 Flash for general queries
   Future<Result<String>> chat({
     required String message,
     List<String>? conversationHistory,
   }) async {
     try {
       final model = GenerativeModel(
-        model: 'gemini-pro',
+        model: 'gemini-2.0-flash-exp',
         apiKey: _apiKey,
       );
 
@@ -292,6 +292,178 @@ class GeminiService {
     } catch (e, stackTrace) {
       debugPrint('❌ Gemini chat error: $e\n$stackTrace');
       return Result.error('Chat failed: ${e.toString()}');
+    }
+  }
+
+  /// Send message with full conversation history (for AI Tutor)
+  Future<Result<String>> sendMessage({
+    required List<Map<String, String>> messages,
+    String? context,
+    String? systemInstruction,
+  }) async {
+    try {
+      final model = GenerativeModel(
+        model: 'gemini-2.0-flash-exp',
+        apiKey: _apiKey,
+        generationConfig: GenerationConfig(
+          temperature: 0.7,
+          topK: 40,
+          topP: 0.95,
+          maxOutputTokens: 2048,
+        ),
+        systemInstruction: systemInstruction != null
+            ? Content.system(systemInstruction)
+            : Content.system('''
+You are an expert AI tutor for the FLAIRE learning platform.
+
+Your teaching style:
+- Patient and encouraging
+- Use Socratic method when appropriate
+- Provide clear explanations with examples
+- Break down complex topics into simple steps
+- Encourage critical thinking
+- Adapt to student's level
+
+Guidelines:
+- Be concise but thorough
+- Use markdown for formatting
+- Include code examples when relevant
+- Ask clarifying questions
+- Provide step-by-step solutions
+- Celebrate progress
+
+Remember: Your goal is to help students learn, not just provide answers.
+'''),
+      );
+
+      // Convert message history to Gemini format
+      final chatHistory = <Content>[];
+
+      for (final msg in messages) {
+        final role = msg['role'] == 'user' ? 'user' : 'model';
+        chatHistory.add(Content(role, [TextPart(msg['content']!)]));
+      }
+
+      // Add context if provided
+      if (context != null && context.isNotEmpty) {
+        chatHistory.insert(
+            0,
+            Content.model([
+              TextPart(
+                  'Context: $context\n\nUse this context to answer questions.')
+            ]));
+      }
+
+      // Start chat session
+      final chat = model.startChat(history: chatHistory);
+
+      // Get last user message
+      final lastMessage = messages.last['content']!;
+
+      // Send message and get response
+      final response = await chat.sendMessage(Content.text(lastMessage));
+
+      return Result.success(response.text ?? 'No response generated');
+    } catch (e, stackTrace) {
+      debugPrint('❌ Gemini tutoring error: $e\n$stackTrace');
+      return Result.error('Failed to get AI response: ${e.toString()}');
+    }
+  }
+
+  /// Stream message for real-time response (for AI Tutor)
+  Stream<Result<String>> sendMessageStream({
+    required List<Map<String, String>> messages,
+    String? context,
+    String? systemInstruction,
+  }) async* {
+    try {
+      final model = GenerativeModel(
+        model: 'gemini-2.0-flash-exp',
+        apiKey: _apiKey,
+        generationConfig: GenerationConfig(
+          temperature: 0.7,
+          topK: 40,
+          topP: 0.95,
+          maxOutputTokens: 2048,
+        ),
+        systemInstruction: systemInstruction != null
+            ? Content.system(systemInstruction)
+            : Content.system('''
+You are an expert AI tutor for the FLAIRE learning platform.
+
+Your teaching style:
+- Patient and encouraging
+- Use Socratic method when appropriate
+- Provide clear explanations with examples
+- Break down complex topics into simple steps
+- Encourage critical thinking
+- Adapt to student's level
+
+Guidelines:
+- Be concise but thorough
+- Use markdown for formatting
+- Include code examples when relevant
+- Ask clarifying questions
+- Provide step-by-step solutions
+- Celebrate progress
+
+Remember: Your goal is to help students learn, not just provide answers.
+'''),
+      );
+
+      final chatHistory = <Content>[];
+
+      for (final msg in messages) {
+        final role = msg['role'] == 'user' ? 'user' : 'model';
+        chatHistory.add(Content(role, [TextPart(msg['content']!)]));
+      }
+
+      if (context != null && context.isNotEmpty) {
+        chatHistory.insert(0, Content.model([TextPart('Context: $context')]));
+      }
+
+      final chat = model.startChat(history: chatHistory);
+      final lastMessage = messages.last['content']!;
+
+      final responseStream = chat.sendMessageStream(Content.text(lastMessage));
+
+      await for (final chunk in responseStream) {
+        if (chunk.text != null) {
+          yield Result.success(chunk.text!);
+        }
+      }
+    } catch (e, stackTrace) {
+      debugPrint('❌ Gemini streaming error: $e\n$stackTrace');
+      yield Result.error('Error: ${e.toString()}');
+    }
+  }
+
+  /// Analyze image with question (for AI Tutor image uploads)
+  Future<Result<String>> analyzeImageWithQuestion({
+    required Uint8List imageBytes,
+    String? question,
+    String mimeType = 'image/jpeg',
+  }) async {
+    try {
+      final model = GenerativeModel(
+        model: 'gemini-2.0-flash-exp',
+        apiKey: _apiKey,
+      );
+
+      final prompt = question ?? 'Analyze this image and explain what you see.';
+
+      final content = [
+        Content.multi([
+          TextPart(prompt),
+          DataPart(mimeType, imageBytes),
+        ])
+      ];
+
+      final response = await model.generateContent(content);
+      return Result.success(response.text ?? 'Could not analyze image');
+    } catch (e, stackTrace) {
+      debugPrint('❌ Gemini image analysis error: $e\n$stackTrace');
+      return Result.error('Failed to analyze image: ${e.toString()}');
     }
   }
 
