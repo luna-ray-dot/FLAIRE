@@ -12,7 +12,7 @@ import '../../widgets/study/subject_selection_card.dart';
 import '../../widgets/study/study_session_card.dart';
 import '../../widgets/study/recent_sessions_list.dart';
 import '../../widgets/common/loading_button.dart';
-import '../../widgets/universal/gradient_scaffold.dart';
+import '../../widgets/common/glassmorphic_background.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../l10n/app_localizations.dart';
@@ -43,73 +43,93 @@ class _StudyScreenState extends State<StudyScreen> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
 
-    return Stack(
-      children: [
-        GradientScaffold(
-          body: CustomScrollView(
-            slivers: [
-              // App Bar
-              SliverAppBar(
-                expandedHeight: 120,
-                floating: false,
-                pinned: true,
-                backgroundColor: Colors.transparent,
-                flexibleSpace: FlexibleSpaceBar(
-                  title: Text(
-                    l10n?.study ?? 'Study',
-                    style: glassTextStyle(
-                      ResponsiveTypography.headline2(context),
-                      color: Colors.white,
+    return GlassmorphicScrollableScreen(
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            body: CustomScrollView(
+              slivers: [
+                // App Bar
+                SliverAppBar(
+                  expandedHeight: 120,
+                  floating: false,
+                  pinned: true,
+                  backgroundColor: Colors.black.withValues(alpha: 0.3),
+                  flexibleSpace: FlexibleSpaceBar(
+                    title: Text(
+                      l10n?.study ?? 'Study',
+                      style: glassTextStyle(
+                        ResponsiveTypography.headline2(context),
+                        color: Colors.white,
+                      ),
+                    ),
+                    background: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.2),
+                            Theme.of(context)
+                                .colorScheme
+                                .secondary
+                                .withValues(alpha: 0.2),
+                          ],
+                        ),
+                      ),
                     ),
                   ),
-                  background: const SizedBox.shrink(),
+                  actions: [
+                    IconButton(
+                      icon: const Icon(Icons.refresh, color: Colors.white),
+                      onPressed: _loadData,
+                    ),
+                  ],
                 ),
-                actions: [
-                  IconButton(
-                    icon: const Icon(Icons.refresh, color: Colors.white),
-                    onPressed: _loadData,
+
+                // Content
+                SliverPadding(
+                  padding: const EdgeInsets.all(AppTheme.spacingM),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
+                      // Quick Start Section
+                      _buildQuickStartSection(),
+
+                      const SizedBox(height: AppTheme.spacingL),
+
+                      // Subject Selection
+                      _buildSubjectSelection(),
+
+                      const SizedBox(height: AppTheme.spacingL),
+
+                      // Recent Sessions
+                      _buildRecentSessions(),
+
+                      // Bottom padding for glassmorphic nav bar
+                      const SizedBox(height: 100),
+                    ]),
                   ),
-                ],
-              ),
-
-              // Content
-              SliverPadding(
-                padding: const EdgeInsets.all(AppTheme.spacingM),
-                sliver: SliverList(
-                  delegate: SliverChildListDelegate([
-                    // Quick Start Section
-                    _buildQuickStartSection(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Subject Selection
-                    _buildSubjectSelection(),
-
-                    const SizedBox(height: AppTheme.spacingL),
-
-                    // Recent Sessions
-                    _buildRecentSessions(),
-
-                    // Bottom padding for glassmorphic nav bar
-                    const SizedBox(height: 100),
-                  ]),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
-        // Glassmorphic Bottom Navigation
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: GlassmorphicBottomNav(
-            currentRoute: AppRouter.studyRoute,
+          // Glassmorphic Bottom Navigation
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.studyRoute,
+            ),
           ),
-        ),
-        // Floating Journal Button
-        const FloatingJournalButton(),
-      ],
+          // Floating Journal Button
+          const FloatingJournalButton(),
+        ],
+      ),
     );
   }
 

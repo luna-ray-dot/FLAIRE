@@ -286,8 +286,8 @@ class PodcastService {
     // Estimate characters based on length (approx 150 words per minute, 5 chars per word)
     final estimatedChars = length.estimatedMinutes * 150 * 5;
 
-    // Cost per 1K characters
-    final costPer1K = quality == PodcastQuality.premium ? 0.30 : 0.015;
+    // Google Cloud TTS Neural2 voices: $16 per 1M characters ($0.016 per 1K)
+    const costPer1K = 0.016;
 
     return (estimatedChars / 1000) * costPer1K;
   }

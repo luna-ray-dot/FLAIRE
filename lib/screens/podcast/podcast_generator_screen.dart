@@ -6,6 +6,7 @@ import '../../models/podcast/podcast.dart';
 import '../../services/podcast/podcast_service.dart';
 import '../../utils/logger.dart';
 import '../../navigation/app_router.dart';
+import '../../widgets/common/glassmorphic_background.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 
 class PodcastGeneratorScreen extends StatefulWidget {
@@ -127,48 +128,65 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Stack(
+    return GlassmorphicScrollableScreen(
+      child: Stack(
         children: [
-          Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
-                colors: [
-                  const Color(0xFF1A237E), // Deep indigo
-                  const Color(0xFF4A148C), // Purple
-                  const Color(0xFF880E4F), // Pink
-                ],
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.black.withValues(alpha: 0.3),
+              elevation: 0,
+              iconTheme: const IconThemeData(color: Colors.white),
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back, color: Colors.white),
+                onPressed: () => Navigator.pop(context),
               ),
-            ),
-            child: SafeArea(
-              child: CustomScrollView(
-                slivers: [
-                  // Header
-                  SliverToBoxAdapter(child: _buildHeader()),
-
-                  // Main content
-                  SliverPadding(
-                    padding: const EdgeInsets.all(16),
-                    sliver: SliverList(
-                      delegate: SliverChildListDelegate([
-                        _buildDocumentUploadCard(),
-                        const SizedBox(height: 16),
-                        _buildQualitySelectionCard(),
-                        const SizedBox(height: 16),
-                        _buildLengthSelectionCard(),
-                        const SizedBox(height: 16),
-                        _buildCostEstimate(),
-                        const SizedBox(height: 24),
-                        _buildGenerateButton(),
-                        const SizedBox(height: 32),
-                        const SizedBox(height: 100), // Space for bottom nav
-                      ]),
-                    ),
+              title: const Text(
+                'Create AI Podcast',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              actions: [
+                IconButton(
+                  onPressed: () {
+                    Navigator.pushNamed(
+                      context,
+                      AppRouter.podcastLibraryRoute,
+                    );
+                  },
+                  icon: const Icon(
+                    Icons.library_music_rounded,
+                    color: Colors.white,
                   ),
-                ],
-              ),
+                  tooltip: 'My Podcasts',
+                ),
+              ],
+            ),
+            body: CustomScrollView(
+              slivers: [
+                // Header
+                SliverToBoxAdapter(child: _buildHeader()),
+
+                // Main content
+                SliverPadding(
+                  padding: const EdgeInsets.all(16),
+                  sliver: SliverList(
+                    delegate: SliverChildListDelegate([
+                      _buildDocumentUploadCard(),
+                      const SizedBox(height: 16),
+                      _buildLengthSelectionCard(),
+                      const SizedBox(height: 16),
+                      _buildCostEstimate(),
+                      const SizedBox(height: 24),
+                      _buildGenerateButton(),
+                      const SizedBox(height: 32),
+                      const SizedBox(height: 100), // Space for bottom nav
+                    ]),
+                  ),
+                ),
+              ],
             ),
           ),
           // Glassmorphic bottom navigation
@@ -190,42 +208,6 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
       padding: const EdgeInsets.all(24),
       child: Column(
         children: [
-          // Library button (top right)
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.2),
-                      ),
-                    ),
-                    child: IconButton(
-                      onPressed: () {
-                        Navigator.pushNamed(
-                          context,
-                          AppRouter.podcastLibraryRoute,
-                        );
-                      },
-                      icon: const Icon(
-                        Icons.library_music_rounded,
-                        color: Colors.white,
-                      ),
-                      tooltip: 'My Podcasts',
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 16),
-
           // Animated microphone icon
           ScaleTransition(
             scale: _pulseAnimation,
@@ -423,136 +405,6 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
     );
   }
 
-  Widget _buildQualitySelectionCard() {
-    return _GlassmorphicCard(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Text(
-            'Voice Quality',
-            style: TextStyle(
-              fontSize: 18,
-              fontWeight: FontWeight.bold,
-              color: Colors.white,
-            ),
-          ),
-          const SizedBox(height: 16),
-          Row(
-            children: [
-              Expanded(
-                child: _buildQualityOption(
-                  quality: PodcastQuality.standard,
-                  icon: Icons.bolt_rounded,
-                  color: const Color(0xFF3F51B5),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: _buildQualityOption(
-                  quality: PodcastQuality.premium,
-                  icon: Icons.auto_awesome_rounded,
-                  color: const Color(0xFF7B1FA2),
-                  isPremium: true,
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildQualityOption({
-    required PodcastQuality quality,
-    required IconData icon,
-    required Color color,
-    bool isPremium = false,
-  }) {
-    final isSelected = _selectedQuality == quality;
-
-    return InkWell(
-      onTap: () => setState(() => _selectedQuality = quality),
-      borderRadius: BorderRadius.circular(16),
-      child: Container(
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-          color: isSelected
-              ? color.withValues(alpha: 0.3)
-              : Colors.white.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(16),
-          border: Border.all(
-            color: isSelected ? color : Colors.white.withValues(alpha: 0.3),
-            width: 2,
-          ),
-        ),
-        child: Column(
-          children: [
-            if (isPremium)
-              Align(
-                alignment: Alignment.topRight,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Colors.amber[400]!, Colors.orange[600]!],
-                    ),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: const Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(Icons.workspace_premium,
-                          size: 12, color: Colors.white),
-                      SizedBox(width: 4),
-                      Text(
-                        'PREMIUM',
-                        style: TextStyle(
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                          color: Colors.white,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            Icon(icon, size: 32, color: Colors.white),
-            const SizedBox(height: 8),
-            Text(
-              quality.displayName,
-              style: const TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.bold,
-                color: Colors.white,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              quality.description,
-              style: TextStyle(
-                fontSize: 11,
-                color: Colors.white.withValues(alpha: 0.7),
-              ),
-              textAlign: TextAlign.center,
-            ),
-            if (isSelected)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Icon(
-                  Icons.check_circle,
-                  color: color,
-                  size: 24,
-                ),
-              ),
-          ],
-        ),
-      ),
-    );
-  }
-
   Widget _buildLengthSelectionCard() {
     return _GlassmorphicCard(
       child: Column(
@@ -689,9 +541,8 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
 
   Widget _buildGenerateButton() {
     final canGenerate = _selectedFile != null && !_isUploading;
-    final gradientColors = _selectedQuality == PodcastQuality.premium
-        ? [const Color(0xFF7B1FA2), const Color(0xFFE91E63)]
-        : [const Color(0xFF3F51B5), const Color(0xFF1A237E)];
+    // Use consistent gradient colors
+    const gradientColors = [Color(0xFF7B1FA2), Color(0xFFE91E63)];
 
     return AnimatedBuilder(
       animation: _pulseAnimation,
@@ -732,15 +583,13 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
                 : Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
-                      Icon(
-                        _selectedQuality == PodcastQuality.premium
-                            ? Icons.auto_awesome_rounded
-                            : Icons.play_circle_filled_rounded,
+                      const Icon(
+                        Icons.mic_rounded,
                         color: Colors.white,
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        'Generate ${_selectedQuality.displayName} Podcast',
+                        'Generate Podcast',
                         style: const TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.bold,

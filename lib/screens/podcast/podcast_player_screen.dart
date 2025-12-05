@@ -763,40 +763,6 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
             ),
             const SizedBox(height: 8),
 
-            // Premium badge if applicable
-            if (_podcast!.quality == PodcastQuality.premium)
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Colors.purple[400]!, Colors.pink[400]!],
-                  ),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.auto_awesome_rounded,
-                      size: 16,
-                      color: Colors.white,
-                    ),
-                    SizedBox(width: 6),
-                    Text(
-                      'Premium Quality',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-
             const SizedBox(height: 16),
             const Divider(color: Colors.white24),
             const SizedBox(height: 16),
@@ -882,17 +848,12 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
               height: 72,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                gradient: LinearGradient(
-                  colors: _podcast!.quality == PodcastQuality.premium
-                      ? [const Color(0xFF7B1FA2), const Color(0xFFE91E63)]
-                      : [const Color(0xFF3F51B5), const Color(0xFF1A237E)],
+                gradient: const LinearGradient(
+                  colors: [Color(0xFF7B1FA2), Color(0xFFE91E63)],
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: (_podcast!.quality == PodcastQuality.premium
-                            ? const Color(0xFFE91E63)
-                            : const Color(0xFF3F51B5))
-                        .withValues(alpha: 0.5),
+                    color: const Color(0xFFE91E63).withValues(alpha: 0.5),
                     blurRadius: 20,
                     spreadRadius: 2,
                   ),
@@ -919,9 +880,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
                   overlayShape: const RoundSliderOverlayShape(
                     overlayRadius: 16,
                   ),
-                  activeTrackColor: _podcast!.quality == PodcastQuality.premium
-                      ? const Color(0xFFE91E63)
-                      : const Color(0xFF3F51B5),
+                  activeTrackColor: const Color(0xFFE91E63),
                   inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
                   thumbColor: Colors.white,
                   overlayColor: Colors.white.withValues(alpha: 0.2),

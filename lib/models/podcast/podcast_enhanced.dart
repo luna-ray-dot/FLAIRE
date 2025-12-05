@@ -307,6 +307,15 @@ class VoiceProfile {
       'sampleUrl': sampleUrl,
     };
   }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    return other is VoiceProfile && other.id == id;
+  }
+
+  @override
+  int get hashCode => id.hashCode;
 }
 
 enum VoiceGender { male, female, neutral }

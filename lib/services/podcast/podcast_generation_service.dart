@@ -21,13 +21,13 @@ import 'voice_library.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 
-/// Enterprise-grade podcast generation service powered by Google Gemini
-/// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS for audio
-/// Matches NotebookLM quality with conversational podcast format
+/// Enterprise-grade podcast generation service powered by Google Gemini & Google Cloud
+/// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS for audio synthesis
+/// 100% Google AI ecosystem - no OpenAI or ElevenLabs dependencies
 ///
 /// Features:
 /// - Multi-voice conversational podcasts (NotebookLM style)
-/// - Voice selection from 16+ premium voices
+/// - Voice selection from 16+ Google Cloud TTS voices
 /// - Background music mixing (7 moods)
 /// - AI-generated chapters and show notes
 /// - Transcript export (TXT, SRT, PDF)
@@ -958,17 +958,12 @@ Match dialogue style to these voice characteristics.''';
     String quality,
   ) async {
     try {
-      // Select voice based on speaker and quality
-      // Using Neural2 (premium) or Standard voices
-      final voiceName = quality == 'premium'
-          ? (speaker == 'host1'
-              ? 'en-US-Neural2-F'
-              : 'en-US-Neural2-D') // Neural2 voices (high quality)
-          : (speaker == 'host1'
-              ? 'en-US-Standard-F'
-              : 'en-US-Standard-D'); // Standard voices
+      // Always use high-quality Neural2 voices
+      final voiceName = speaker == 'host1'
+          ? 'en-US-Neural2-F' // Female voice (WaveNet Neural2)
+          : 'en-US-Neural2-D'; // Male voice (WaveNet Neural2)
 
-      // Prepare request body
+      // Prepare request body for Google Cloud TTS
       final requestBody = {
         'input': {'text': text},
         'voice': {
@@ -977,14 +972,14 @@ Match dialogue style to these voice characteristics.''';
         },
         'audioConfig': {
           'audioEncoding': 'MP3',
-          'speakingRate': 1.0,
-          'pitch': 0.0,
-          'volumeGainDb': 0.0,
-          'sampleRateHertz': quality == 'premium' ? 24000 : 16000,
+          'speakingRate': 1.0, // Natural speaking speed
+          'pitch': 0.0, // Natural pitch
+          'volumeGainDb': 0.0, // Natural volume
+          'sampleRateHertz': 24000, // High quality audio
         },
       };
 
-      // Make API request
+      // Make API request to Google Cloud TTS
       final response = await http.post(
         Uri.parse('$_googleTtsUrl?key=$_googleCloudApiKey'),
         headers: {'Content-Type': 'application/json'},
@@ -996,11 +991,11 @@ Match dialogue style to these voice characteristics.''';
             'Google Cloud TTS error: ${response.statusCode} - ${response.body}');
       }
 
-      // Parse response
+      // Parse response and extract audio
       final responseData = jsonDecode(response.body);
       final audioContent = responseData['audioContent'] as String;
 
-      // Decode base64 audio and save to file
+      // Decode base64 audio and save to temporary file
       final audioBytes = base64Decode(audioContent);
       final tempDir = await getTemporaryDirectory();
       final audioPath = '${tempDir.path}/${_uuid.v4()}.mp3';

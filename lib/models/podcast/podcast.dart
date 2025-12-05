@@ -3,35 +3,13 @@ import 'podcast_enhanced.dart';
 
 /// Podcast quality options
 enum PodcastQuality {
-  standard,
-  premium;
+  standard;
 
-  String get displayName {
-    switch (this) {
-      case PodcastQuality.standard:
-        return 'Standard';
-      case PodcastQuality.premium:
-        return 'Premium';
-    }
-  }
+  String get displayName => 'High Quality';
 
-  String get description {
-    switch (this) {
-      case PodcastQuality.standard:
-        return 'OpenAI TTS - Fast & Affordable';
-      case PodcastQuality.premium:
-        return 'ElevenLabs - Ultra Realistic';
-    }
-  }
+  String get description => 'Gemini AI with Google Cloud Neural2 Voices';
 
-  String get provider {
-    switch (this) {
-      case PodcastQuality.standard:
-        return 'OpenAI TTS';
-      case PodcastQuality.premium:
-        return 'ElevenLabs';
-    }
-  }
+  String get provider => 'Gemini AI + Google Cloud TTS';
 }
 
 /// Podcast length options
@@ -91,7 +69,7 @@ enum PodcastStatus {
       case PodcastStatus.processing:
         return 'Extracting document content...';
       case PodcastStatus.generatingScript:
-        return 'Generating podcast script with Claude AI...';
+        return 'Generating podcast script with Gemini AI...';
       case PodcastStatus.synthesizingSpeech:
         return 'Converting to speech...';
       case PodcastStatus.combiningAudio:

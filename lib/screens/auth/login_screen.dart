@@ -81,9 +81,6 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _isAuthenticating = true);
 
     try {
-      // Save/clear credentials based on Remember Me state
-      await _saveCredentials();
-
       final authProvider = context.read<AuthProvider>();
 
       final result = await authProvider.signIn(
@@ -92,6 +89,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 
       if (result == null) {
+        // ✅ Login successful - save credentials based on Remember Me state
+        await _saveCredentials();
+
         if (mounted) {
           // 🔐 Check if user is super admin
           final userEmail = _emailController.text.trim();
@@ -417,29 +417,46 @@ class _LoginScreenState extends State<LoginScreen> {
                               mainAxisAlignment: MainAxisAlignment.spaceBetween,
                               children: [
                                 Flexible(
-                                  child: Row(
-                                    children: [
-                                      MicroInteractions.smoothToggle(
-                                        value: _rememberMe,
-                                        onChanged: (value) {
-                                          setState(() {
-                                            _rememberMe = value;
-                                          });
-                                        },
+                                  child: InkWell(
+                                    onTap: () {
+                                      setState(() {
+                                        _rememberMe = !_rememberMe;
+                                      });
+                                    },
+                                    borderRadius: BorderRadius.circular(8),
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 8,
+                                        horizontal: 4,
                                       ),
-                                      const SizedBox(width: AppTheme.spacingS),
-                                      Flexible(
-                                        child: Text(
-                                          l10n?.rememberMe ?? 'Remember me',
-                                          style: glassTextStyle(
-                                            ResponsiveTypography.body2(context),
-                                            color: Colors.white
-                                                .withValues(alpha: 0.9),
+                                      child: Row(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          MicroInteractions.smoothToggle(
+                                            value: _rememberMe,
+                                            onChanged: (value) {
+                                              setState(() {
+                                                _rememberMe = value;
+                                              });
+                                            },
                                           ),
-                                          overflow: TextOverflow.ellipsis,
-                                        ),
+                                          const SizedBox(
+                                              width: AppTheme.spacingS),
+                                          Flexible(
+                                            child: Text(
+                                              l10n?.rememberMe ?? 'Remember me',
+                                              style: glassTextStyle(
+                                                ResponsiveTypography.body2(
+                                                    context),
+                                                color: Colors.white
+                                                    .withValues(alpha: 0.9),
+                                              ),
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        ],
                                       ),
-                                    ],
+                                    ),
                                   ),
                                 ),
                                 MicroInteractions.pressableScale(

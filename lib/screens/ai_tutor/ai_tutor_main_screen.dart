@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'unified_ai_chat_screen.dart'; // 🎯 Updated to use unified screen
 import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/common/glassmorphic_background.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
@@ -103,18 +104,8 @@ class _AITutorMainScreenState extends State<AITutorMainScreen> {
                 },
               ),
             ),
-            body: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    colorScheme.primary.withValues(alpha: 0.08),
-                    colorScheme.secondary.withValues(alpha: 0.08),
-                    colorScheme.tertiary.withValues(alpha: 0.08),
-                  ],
-                ),
-              ),
+            body: GlassmorphicBackground(
+              opacityLevel: 0.08,
               child: const SafeArea(
                 child: UnifiedAIChatScreen(),
               ),

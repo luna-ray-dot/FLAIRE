@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/onboarding/onboarding_question.dart';
@@ -253,33 +254,190 @@ class OnboardingController extends ChangeNotifier {
         return false;
       }
 
-      // Send to Claude for analysis
-      final profileData =
-          await _claudeService.analyzeOnboardingResponses(_answers);
+      Map<String, dynamic> profileData;
+
+      try {
+        // Try to send to Claude for analysis (with timeout)
+        print('🤖 Sending responses to Claude for analysis...');
+        profileData =
+            await _claudeService.analyzeOnboardingResponses(_answers).timeout(
+          const Duration(seconds: 30),
+          onTimeout: () {
+            print('⏱️ Claude analysis timed out after 30 seconds');
+            throw TimeoutException('AI analysis timed out');
+          },
+        );
+        print('✅ Claude analysis completed successfully');
+      } catch (e) {
+        // If Claude fails, create profile from answers directly
+        print('⚠️ Claude analysis failed, creating profile from answers: $e');
+        profileData = _createProfileFromAnswers();
+        print('✅ Fallback profile created successfully');
+      }
 
       // Create learning profile
+      print('🔨 Creating LearningProfile from data...');
       _profile = LearningProfile.fromJson({
         ...profileData,
         'createdAt': DateTime.now().toIso8601String(),
       });
+      print('✅ LearningProfile created successfully');
 
       // Save to Firestore
+      print('💾 Saving profile to Firestore...');
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('profile')
           .doc('learning_profile')
           .set(_profile!.toJson());
+      print('✅ Profile saved to Firestore successfully');
 
       _isLoading = false;
       notifyListeners();
       return true;
     } catch (e, stackTrace) {
-      _errorMessage = 'Failed to create learning profile. Please try again.';
+      print('❌ Error in submitOnboarding: $e');
+      print('📋 Stack trace: $stackTrace');
+      _errorMessage = 'Failed to create learning profile: ${e.toString()}';
       _isLoading = false;
       ErrorHandler.handleError(e, stackTrace);
       notifyListeners();
       return false;
+    }
+  }
+
+  /// Create profile directly from answers if AI fails
+  Map<String, dynamic> _createProfileFromAnswers() {
+    try {
+      print('📝 Creating profile from answers...');
+      print('📊 Total answers: ${_answers.length}');
+
+      // Extract answers with safe type conversion
+      final subjectsRaw = _answers[1];
+      final subjects = subjectsRaw is List
+          ? subjectsRaw.map((e) => e.toString()).toList()
+          : <String>[];
+      print('✅ Subjects: $subjects');
+
+      final focusDurationRaw = _answers[2];
+      final focusDuration =
+          (focusDurationRaw is num) ? focusDurationRaw.toDouble() : 60.0;
+      print('✅ Focus duration: $focusDuration');
+
+      final learningStyle =
+          (_answers[3] as String?) ?? 'Mixed (combination of styles)';
+      print('✅ Learning style: $learningStyle');
+
+      final studyTime = (_answers[4] as String?) ?? 'Afternoon (12 PM - 5 PM)';
+      print('✅ Study time: $studyTime');
+
+      final academicLevel =
+          (_answers[5] as String?) ?? 'Undergraduate (Bachelor\'s)';
+      print('✅ Academic level: $academicLevel');
+
+      final goalsRaw = _answers[6];
+      final goals = goalsRaw is List
+          ? goalsRaw.map((e) => e.toString()).toList()
+          : <String>[];
+      print('✅ Goals: $goals');
+
+      final challenge = (_answers[8] as String?) ??
+          'Staying focused and avoiding distractions';
+      print('✅ Challenge: $challenge');
+
+      final reviewPreference = (_answers[9] as String?) ?? 'Daily reviews';
+      print('✅ Review preference: $reviewPreference');
+
+      final aiHelpRaw = _answers[10];
+      final aiHelp = aiHelpRaw is List
+          ? aiHelpRaw.map((e) => e.toString()).toList()
+          : <String>[];
+      print('✅ AI help: $aiHelp');
+
+      // Map learning style
+      String mappedLearningStyle = 'mixed';
+      if (learningStyle.contains('Visual')) {
+        mappedLearningStyle = 'visual';
+      } else if (learningStyle.contains('Auditory')) {
+        mappedLearningStyle = 'auditory';
+      } else if (learningStyle.contains('Reading')) {
+        mappedLearningStyle = 'reading';
+      } else if (learningStyle.contains('Kinesthetic')) {
+        mappedLearningStyle = 'kinesthetic';
+      }
+
+      // Map study time
+      String mappedStudyTime = 'afternoon';
+      if (studyTime.contains('Early Morning')) {
+        mappedStudyTime = 'morning';
+      } else if (studyTime.contains('Evening')) {
+        mappedStudyTime = 'evening';
+      } else if (studyTime.contains('Late Night')) {
+        mappedStudyTime = 'night';
+      }
+
+      // Map academic level
+      String mappedAcademicLevel = 'undergraduate';
+      if (academicLevel.contains('High School')) {
+        mappedAcademicLevel = 'high_school';
+      } else if (academicLevel.contains('Graduate')) {
+        mappedAcademicLevel = 'graduate';
+      } else if (academicLevel.contains('Doctoral')) {
+        mappedAcademicLevel = 'doctoral';
+      } else if (academicLevel.contains('Professional')) {
+        mappedAcademicLevel = 'professional';
+      }
+
+      // Map review preference to reminder frequency
+      String reminderFrequency = 'daily';
+      if (reviewPreference.contains('few days')) {
+        reminderFrequency = 'every_2_days';
+      } else if (reviewPreference.contains('Weekly')) {
+        reminderFrequency = 'weekly';
+      } else if (reviewPreference.contains('exam')) {
+        reminderFrequency = 'exam_only';
+      } else if (reviewPreference.contains('help')) {
+        reminderFrequency = 'daily';
+      }
+
+      final profile = {
+        'focusDuration': focusDuration.toInt(),
+        'learningStyle': mappedLearningStyle,
+        'preferredStudyTime': mappedStudyTime,
+        'academicLevel': mappedAcademicLevel,
+        'goals': goals,
+        'studyPreferences': {
+          'studyMode': 'mixed',
+          'reminderFrequency': reminderFrequency,
+          'difficultyHandling': challenge,
+          'motivations': aiHelp,
+        },
+        'optimalSessionLength': (focusDuration * 0.9).toInt(),
+        'subjects': subjects,
+      };
+
+      print('✅ Profile created successfully: $profile');
+      return profile;
+    } catch (e, stackTrace) {
+      print('❌ Error creating profile from answers: $e');
+      print('📋 Stack trace: $stackTrace');
+      // Return a minimal valid profile
+      return {
+        'focusDuration': 60,
+        'learningStyle': 'mixed',
+        'preferredStudyTime': 'afternoon',
+        'academicLevel': 'undergraduate',
+        'goals': <String>['Improve grades'],
+        'studyPreferences': {
+          'studyMode': 'mixed',
+          'reminderFrequency': 'daily',
+          'difficultyHandling': 'Break down into smaller parts',
+          'motivations': <String>['Track progress'],
+        },
+        'optimalSessionLength': 50,
+        'subjects': <String>['General Studies'],
+      };
     }
   }
 

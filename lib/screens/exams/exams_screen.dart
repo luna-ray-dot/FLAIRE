@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/exam_provider.dart';
 import '../../providers/document_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -11,6 +10,7 @@ import '../../widgets/exams/exam_card.dart';
 import '../../widgets/exams/upcoming_exams_list.dart';
 import '../../widgets/exams/exam_history_list.dart';
 import '../../widgets/common/loading_button.dart';
+import '../../widgets/common/glassmorphic_background.dart';
 import '../../widgets/loading/skeleton_loader.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -54,25 +54,19 @@ class _ExamsScreenState extends State<ExamsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
-    return Stack(
-      children: [
-        Scaffold(
-          backgroundColor: AppTheme.backgroundColor,
-          body: AnimatedContainer(
-            duration: const Duration(milliseconds: 500),
-            decoration: BoxDecoration(
-              gradient: gradientProvider.getGradientForType(GradientType.exam),
-            ),
-            child: CustomScrollView(
+    return GlassmorphicScrollableScreen(
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            body: CustomScrollView(
               slivers: [
                 // App Bar
                 SliverAppBar(
                   expandedHeight: 120,
                   floating: false,
                   pinned: true,
-                  backgroundColor: Colors.transparent,
+                  backgroundColor: Colors.black.withValues(alpha: 0.3),
                   flexibleSpace: FlexibleSpaceBar(
                     titlePadding: const EdgeInsets.only(left: 16, bottom: 56),
                     title: Text(
@@ -81,14 +75,26 @@ class _ExamsScreenState extends State<ExamsScreen>
                         const TextStyle(
                           fontSize: 20,
                           fontWeight: FontWeight.bold,
+                          color: Colors.white,
                         ),
-                        color: Colors.white,
                       ),
                     ),
                     background: Container(
                       decoration: BoxDecoration(
-                        gradient: gradientProvider
-                            .getGradientForType(GradientType.exam),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.2),
+                            Theme.of(context)
+                                .colorScheme
+                                .secondary
+                                .withValues(alpha: 0.2),
+                          ],
+                        ),
                       ),
                     ),
                   ),
@@ -131,19 +137,19 @@ class _ExamsScreenState extends State<ExamsScreen>
               ],
             ),
           ),
-        ),
-        // Glassmorphic Bottom Navigation
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: GlassmorphicBottomNav(
-            currentRoute: AppRouter.examsRoute,
+          // Glassmorphic Bottom Navigation
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.examsRoute,
+            ),
           ),
-        ),
-        // Floating Journal Button
-        const FloatingJournalButton(),
-      ],
+          // Floating Journal Button
+          const FloatingJournalButton(),
+        ],
+      ),
     );
   }
 

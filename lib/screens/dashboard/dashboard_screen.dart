@@ -1,11 +1,8 @@
 // ignore_for_file: duplicate_import
 import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
-import '../../providers/gradient_theme_provider.dart';
 import '../../navigation/app_router.dart';
-import '../../theme/app_theme.dart';
 import '../../services/dashboard_2_service.dart';
 import '../../services/analytics_service.dart';
 import '../../models/dashboard_widget_data.dart';
@@ -161,16 +158,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
     // Show loading screen while checking subscription
     if (_isCheckingSubscription || _isLoading) {
       return Scaffold(
-        backgroundColor: AppTheme.backgroundColor,
-        body: AnimatedContainer(
-          duration: const Duration(milliseconds: 500),
+        body: Container(
           decoration: BoxDecoration(
-            gradient: gradientProvider.currentGradient,
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
           ),
           child: const Center(
             child: Column(
@@ -191,222 +192,243 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Stack(
       children: [
-        Scaffold(
-          backgroundColor: AppTheme.backgroundColor,
-          body: AnimatedContainer(
-            duration: const Duration(milliseconds: 500),
-            decoration: BoxDecoration(
-              gradient: gradientProvider.currentGradient,
+        // Fixed background to prevent glitches
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
             ),
-            child: RefreshIndicator(
-              onRefresh: _loadDashboardData,
-              child: CustomScrollView(
-                slivers: [
-                  // App Bar
-                  SliverAppBar(
-                    expandedHeight: 120,
-                    floating: false,
-                    pinned: true,
-                    backgroundColor: Colors.transparent,
-                    leading: IconButton(
-                      icon: const Icon(Icons.menu, color: Colors.white),
-                      onPressed: () {
-                        Scaffold.of(context).openDrawer();
-                      },
-                    ),
-                    flexibleSpace: FlexibleSpaceBar(
-                      title: AppTheme.gradientText(
-                        'Dashboard',
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      background: Container(
-                        decoration: BoxDecoration(
-                          gradient: gradientProvider.currentGradient,
-                        ),
-                      ),
-                    ),
-                    actions: [
-                      // Battle Arena
-                      IconButton(
-                        icon: const Icon(Icons.sports_esports,
-                            color: Colors.white),
-                        tooltip: 'Battle Arena',
-                        onPressed: () {
-                          AppRouter.pushNamed(context, AppRouter.battleRoute);
-                        },
-                      ),
-                      // Friends
-                      IconButton(
-                        icon: const Icon(Icons.people_outline,
-                            color: Colors.white),
-                        tooltip: 'Friends',
-                        onPressed: () {
-                          AppRouter.pushNamed(context, '/social/friends');
-                        },
-                      ),
-                      // Groups
-                      IconButton(
-                        icon: const Icon(Icons.groups_outlined,
-                            color: Colors.white),
-                        tooltip: 'Groups',
-                        onPressed: () {
-                          AppRouter.pushNamed(context, '/social/groups');
-                        },
-                      ),
-                      // Settings
-                      IconButton(
-                        icon: const Icon(Icons.settings_outlined,
-                            color: Colors.white),
-                        onPressed: () {
-                          AppRouter.pushNamed(context, AppRouter.settingsRoute);
-                        },
-                      ),
-                    ],
+          ),
+        ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          body: RefreshIndicator(
+            onRefresh: _loadDashboardData,
+            child: CustomScrollView(
+              slivers: [
+                // App Bar
+                SliverAppBar(
+                  expandedHeight: 120,
+                  floating: false,
+                  pinned: true,
+                  backgroundColor: Colors.black.withValues(alpha: 0.3),
+                  leading: IconButton(
+                    icon: const Icon(Icons.menu, color: Colors.white),
+                    onPressed: () {
+                      Scaffold.of(context).openDrawer();
+                    },
                   ),
-
-                  // Observer Mode Banner
-                  const SliverToBoxAdapter(
-                    child: ViewOnlyModeBanner(),
-                  ),
-
-                  // Dashboard Content
-                  if (_error != null)
-                    SliverFillRemaining(
-                      child: Center(
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(Icons.error_outline,
-                                color: Colors.red, size: 64),
-                            const SizedBox(height: 16),
-                            Text(
-                              AppLocalizations.of(context)
-                                      ?.errorLoadingDashboard ??
-                                  'Error loading dashboard',
-                              style: const TextStyle(
-                                  color: Colors.white, fontSize: 18),
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _error!,
-                              style: const TextStyle(
-                                  color: Colors.white70, fontSize: 14),
-                              textAlign: TextAlign.center,
-                            ),
-                            const SizedBox(height: 24),
-                            ElevatedButton(
-                              onPressed: _loadDashboardData,
-                              child: Text(
-                                  AppLocalizations.of(context)?.tryAgain ??
-                                      'Retry'),
-                            ),
+                  flexibleSpace: FlexibleSpaceBar(
+                    title: Text(
+                      'Dashboard',
+                      style: const TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.bold,
+                        color: Colors.white,
+                      ),
+                    ),
+                    background: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Theme.of(context)
+                                .colorScheme
+                                .primary
+                                .withValues(alpha: 0.2),
+                            Theme.of(context)
+                                .colorScheme
+                                .secondary
+                                .withValues(alpha: 0.2),
                           ],
                         ),
                       ),
-                    )
-                  else
-                    SliverList(
-                      delegate: SliverChildListDelegate([
-                        const SizedBox(height: 16),
+                    ),
+                  ),
+                  actions: [
+                    // Battle Arena
+                    IconButton(
+                      icon:
+                          const Icon(Icons.sports_esports, color: Colors.white),
+                      tooltip: 'Battle Arena',
+                      onPressed: () {
+                        AppRouter.pushNamed(context, AppRouter.battleRoute);
+                      },
+                    ),
+                    // Friends
+                    IconButton(
+                      icon:
+                          const Icon(Icons.people_outline, color: Colors.white),
+                      tooltip: 'Friends',
+                      onPressed: () {
+                        AppRouter.pushNamed(context, '/social/friends');
+                      },
+                    ),
+                    // Groups
+                    IconButton(
+                      icon: const Icon(Icons.groups_outlined,
+                          color: Colors.white),
+                      tooltip: 'Groups',
+                      onPressed: () {
+                        AppRouter.pushNamed(context, '/social/groups');
+                      },
+                    ),
+                    // Settings
+                    IconButton(
+                      icon: const Icon(Icons.settings_outlined,
+                          color: Colors.white),
+                      onPressed: () {
+                        AppRouter.pushNamed(context, AppRouter.settingsRoute);
+                      },
+                    ),
+                  ],
+                ),
 
-                        // Testing Mode Banner
-                        if (!PaymentConfig.isPaymentsEnabled)
-                          Container(
-                            margin: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 8),
-                            padding: const EdgeInsets.all(16),
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                colors: [
-                                  Colors.deepOrange.shade600,
-                                  Colors.orange.shade500,
-                                ],
-                              ),
-                              borderRadius: BorderRadius.circular(12),
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.orange.withValues(alpha: 0.3),
-                                  blurRadius: 8,
-                                  offset: const Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            child: Row(
-                              children: [
-                                const Icon(Icons.science_outlined,
-                                    color: Colors.white, size: 32),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: const [
-                                      Text(
-                                        '🧪 TESTING MODE',
-                                        style: TextStyle(
-                                          color: Colors.white,
-                                          fontSize: 16,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                      SizedBox(height: 4),
-                                      Text(
-                                        'No payments required • Free premium access for testing',
-                                        style: TextStyle(
-                                          color: Colors.white70,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
+                // Observer Mode Banner
+                const SliverToBoxAdapter(
+                  child: ViewOnlyModeBanner(),
+                ),
+
+                // Dashboard Content
+                if (_error != null)
+                  SliverFillRemaining(
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          const Icon(Icons.error_outline,
+                              color: Colors.red, size: 64),
+                          const SizedBox(height: 16),
+                          Text(
+                            AppLocalizations.of(context)
+                                    ?.errorLoadingDashboard ??
+                                'Error loading dashboard',
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 18),
                           ),
+                          const SizedBox(height: 8),
+                          Text(
+                            _error!,
+                            style: const TextStyle(
+                                color: Colors.white70, fontSize: 14),
+                            textAlign: TextAlign.center,
+                          ),
+                          const SizedBox(height: 24),
+                          ElevatedButton(
+                            onPressed: _loadDashboardData,
+                            child: Text(
+                                AppLocalizations.of(context)?.tryAgain ??
+                                    'Retry'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else
+                  SliverList(
+                    delegate: SliverChildListDelegate([
+                      const SizedBox(height: 16),
 
-                        // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===
+                      // Testing Mode Banner
+                      if (!PaymentConfig.isPaymentsEnabled)
                         Container(
                           margin: const EdgeInsets.symmetric(
                               horizontal: 16, vertical: 8),
-                          child: const GamificationDashboard(isCompact: true),
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.deepOrange.shade600,
+                                Colors.orange.shade500,
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                            boxShadow: [
+                              BoxShadow(
+                                color: Colors.orange.withValues(alpha: 0.3),
+                                blurRadius: 8,
+                                offset: const Offset(0, 4),
+                              ),
+                            ],
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.science_outlined,
+                                  color: Colors.white, size: 32),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: const [
+                                    Text(
+                                      '🧪 TESTING MODE',
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontSize: 16,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                    SizedBox(height: 4),
+                                    Text(
+                                      'No payments required • Free premium access for testing',
+                                      style: TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 14,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
 
-                        // === PRIORITY 1: XP DECAY WARNINGS (CRITICAL) ===
-                        ..._buildXPDecayWarnings(),
+                      // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const GamificationDashboard(isCompact: true),
+                      ),
 
-                        // === PRIORITY 2: WEAK SPOT ALERTS (HIGH) ===
-                        ..._buildWeakSpotAlerts(),
+                      // === PRIORITY 1: XP DECAY WARNINGS (CRITICAL) ===
+                      ..._buildXPDecayWarnings(),
 
-                        // === PRIORITY 3: MASTERY VISUALIZATION (CORE) ===
-                        _buildMasteryVisualization(),
+                      // === PRIORITY 2: WEAK SPOT ALERTS (HIGH) ===
+                      ..._buildWeakSpotAlerts(),
 
-                        const SizedBox(height: 16),
+                      // === PRIORITY 3: MASTERY VISUALIZATION (CORE) ===
+                      _buildMasteryVisualization(),
 
-                        // === PRIORITY 4: BATTLE SUGGESTIONS (HIGH) ===
-                        ..._buildBattleSuggestions(),
+                      const SizedBox(height: 16),
 
-                        // === PRIORITY 5: SUBJECT XP CARDS (MEDIUM) ===
-                        ..._buildSubjectXPCards(),
+                      // === PRIORITY 4: BATTLE SUGGESTIONS (HIGH) ===
+                      ..._buildBattleSuggestions(),
 
-                        const SizedBox(height: 16),
+                      // === PRIORITY 5: SUBJECT XP CARDS (MEDIUM) ===
+                      ..._buildSubjectXPCards(),
 
-                        // === PRIORITY 6: FRIEND ACTIVITY (MEDIUM) ===
-                        _buildFriendActivity(),
+                      const SizedBox(height: 16),
 
-                        const SizedBox(height: 16),
+                      // === PRIORITY 6: FRIEND ACTIVITY (MEDIUM) ===
+                      _buildFriendActivity(),
 
-                        // === PRIORITY 7: MARKETPLACE EARNINGS (NEW) ===
-                        _buildMarketplaceEarnings(),
+                      const SizedBox(height: 16),
 
-                        // Bottom padding for nav bar
-                        const SizedBox(height: 100),
-                      ]),
-                    ),
-                ],
-              ),
+                      // === PRIORITY 7: MARKETPLACE EARNINGS (NEW) ===
+                      _buildMarketplaceEarnings(),
+
+                      // Bottom padding for nav bar
+                      const SizedBox(height: 100),
+                    ]),
+                  ),
+              ],
             ),
           ),
         ),

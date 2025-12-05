@@ -6,6 +6,7 @@ import 'dart:ui';
 import '../../controllers/onboarding_controller.dart';
 import '../../models/onboarding/onboarding_question.dart';
 import '../../services/user_session_service.dart';
+import '../../services/sound_service.dart';
 import '../../widgets/navigation/main_navigation_wrapper.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -135,21 +136,16 @@ class _OnboardingScreenState extends State<OnboardingScreen>
                         Expanded(
                           child: PageView.builder(
                             physics: const NeverScrollableScrollPhysics(),
-                            controller: PageController(
-                              initialPage: controller.currentQuestionIndex,
-                            ),
+                            controller: _pageController,
                             itemCount: controller.questions.length,
                             itemBuilder: (context, index) {
-                              if (index != controller.currentQuestionIndex) {
-                                return const SizedBox.shrink();
-                              }
                               return FadeTransition(
                                 opacity: _fadeAnimation,
                                 child: SlideTransition(
                                   position: _slideAnimation,
                                   child: _buildQuestionCard(
                                     controller,
-                                    controller.currentQuestion,
+                                    controller.questions[index],
                                   ),
                                 ),
                               );
@@ -606,6 +602,14 @@ class _OnboardingScreenState extends State<OnboardingScreen>
     // Haptic feedback for button press
     HapticFeedback.mediumImpact();
 
+    // Play motivational completion sound
+    try {
+      await SoundService().playSound('achievement_unlock');
+    } catch (e) {
+      // Fallback to haptic if sound fails
+      await HapticFeedback.heavyImpact();
+    }
+
     // Show celebration animation
     await _celebrationController.forward();
 
@@ -623,7 +627,17 @@ class _OnboardingScreenState extends State<OnboardingScreen>
       }
 
       final success = await controller.submitOnboarding(userId);
-      if (success && mounted) {
+
+      if (!mounted) return;
+
+      if (success) {
+        // Play completion sound
+        try {
+          await SoundService().playSound('level_up');
+        } catch (e) {
+          // Ignore sound errors
+        }
+
         // Mark onboarding as completed in session
         await UserSessionService().markOnboardingCompleted();
 
@@ -633,6 +647,20 @@ class _OnboardingScreenState extends State<OnboardingScreen>
             builder: (context) => const MainNavigationWrapper(),
           ),
           (route) => false, // Remove all previous routes
+        );
+      } else {
+        // Show error message and allow retry
+        final l10n = AppLocalizations.of(context);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(controller.errorMessage ??
+                'Failed to create learning profile. Please try again.'),
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: l10n?.retry ?? 'Retry',
+              onPressed: () => _handleNext(controller),
+            ),
+          ),
         );
       }
     } else {

@@ -1,6 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 
 /// GradientScaffold
 /// A reusable Scaffold wrapper that applies the app's animated gradient
@@ -34,20 +32,6 @@ class GradientScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // Sync gradient provider with theme brightness
-    if (gradientProvider.isDarkMode != isDark) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        try {
-          gradientProvider.setDarkMode(isDark);
-        } catch (e) {
-          // Ignore errors during hot reload
-        }
-      });
-    }
-
     Widget content = body;
 
     // Constrain content width on large screens if requested
@@ -81,7 +65,15 @@ class GradientScaffold extends StatelessWidget {
       body: AnimatedContainer(
         duration: const Duration(milliseconds: 500),
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: content,
       ),

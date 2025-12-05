@@ -547,10 +547,12 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
                   child: DropdownButtonFormField<String>(
                     initialValue: _sourceLanguage,
                     dropdownColor: const Color(0xFF1A1A2E),
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    isDense: true,
                     decoration: const InputDecoration(
                       labelText: 'From',
-                      labelStyle: TextStyle(color: Colors.white70),
+                      labelStyle:
+                          TextStyle(color: Colors.white70, fontSize: 11),
                       border: OutlineInputBorder(),
                       enabledBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: Colors.white30),
@@ -558,18 +560,22 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
                       focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: Colors.white),
                       ),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                     ),
                     items: [
                       const DropdownMenuItem(
                         value: 'auto',
-                        child: Text('Auto-Detect',
-                            style: TextStyle(color: Colors.white)),
+                        child: Text('Auto',
+                            style:
+                                TextStyle(color: Colors.white, fontSize: 12)),
                       ),
                       ..._supportedLanguages.map((lang) {
                         return DropdownMenuItem(
                           value: lang.code,
                           child: Text('${lang.flag} ${lang.name}',
-                              style: const TextStyle(color: Colors.white)),
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 12)),
                         );
                       }),
                     ],
@@ -584,6 +590,10 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
                 ),
                 const SizedBox(width: 8),
                 IconButton(
+                  iconSize: 20,
+                  padding: EdgeInsets.zero,
+                  constraints:
+                      const BoxConstraints(minWidth: 40, minHeight: 40),
                   icon: const Icon(Icons.swap_horiz, color: Colors.white),
                   onPressed: () {
                     if (_sourceLanguage != 'auto') {
@@ -600,10 +610,12 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
                   child: DropdownButtonFormField<String>(
                     initialValue: _targetLanguage,
                     dropdownColor: const Color(0xFF1A1A2E),
-                    style: const TextStyle(color: Colors.white),
+                    style: const TextStyle(color: Colors.white, fontSize: 12),
+                    isDense: true,
                     decoration: const InputDecoration(
                       labelText: 'To',
-                      labelStyle: TextStyle(color: Colors.white70),
+                      labelStyle:
+                          TextStyle(color: Colors.white70, fontSize: 11),
                       border: OutlineInputBorder(),
                       enabledBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: Colors.white30),
@@ -611,12 +623,15 @@ class _LanguageSettingsScreenState extends State<LanguageSettingsScreen> {
                       focusedBorder: OutlineInputBorder(
                         borderSide: BorderSide(color: Colors.white),
                       ),
+                      contentPadding:
+                          EdgeInsets.symmetric(horizontal: 8, vertical: 8),
                     ),
                     items: _supportedLanguages.map((lang) {
                       return DropdownMenuItem(
                         value: lang.code,
                         child: Text('${lang.flag} ${lang.name}',
-                            style: const TextStyle(color: Colors.white)),
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 12)),
                       );
                     }).toList(),
                     onChanged: (value) {

@@ -60,10 +60,17 @@ class _JournalListScreenState extends State<JournalListScreen>
     final journalService = context.watch<JournalService>();
 
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
       body: Container(
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: SafeArea(
           child: Column(
@@ -104,9 +111,10 @@ class _JournalListScreenState extends State<JournalListScreen>
             ),
           );
         },
-        icon: const Icon(Icons.add),
-        label: const Text('New Entry'),
-        backgroundColor: gradientProvider.currentGradient.colors.first,
+        icon: const Icon(Icons.add, color: Colors.white),
+        label: const Text('New Entry', style: TextStyle(color: Colors.white)),
+        backgroundColor: Theme.of(context).colorScheme.primary,
+        elevation: 8,
       ),
     );
   }

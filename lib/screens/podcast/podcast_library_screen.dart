@@ -170,30 +170,6 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
           ),
           const SizedBox(width: 8),
           _buildFilterChip(
-            label: 'Standard',
-            isSelected: _filterQuality == PodcastQuality.standard,
-            onTap: () {
-              setState(() {
-                _filterQuality = _filterQuality == PodcastQuality.standard
-                    ? null
-                    : PodcastQuality.standard;
-              });
-            },
-          ),
-          const SizedBox(width: 8),
-          _buildFilterChip(
-            label: 'Premium',
-            isSelected: _filterQuality == PodcastQuality.premium,
-            onTap: () {
-              setState(() {
-                _filterQuality = _filterQuality == PodcastQuality.premium
-                    ? null
-                    : PodcastQuality.premium;
-              });
-            },
-          ),
-          const SizedBox(width: 8),
-          _buildFilterChip(
             label: 'Short',
             isSelected: _filterLength == PodcastLength.short,
             onTap: () {
@@ -410,21 +386,6 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
                                     ),
                                   ),
                                 ],
-                                const Spacer(),
-                                if (podcast.quality == PodcastQuality.premium)
-                                  Container(
-                                    padding: const EdgeInsets.all(4),
-                                    decoration: BoxDecoration(
-                                      color:
-                                          Colors.amber.withValues(alpha: 0.3),
-                                      borderRadius: BorderRadius.circular(6),
-                                    ),
-                                    child: Icon(
-                                      Icons.workspace_premium,
-                                      size: 14,
-                                      color: Colors.amber[300],
-                                    ),
-                                  ),
                               ],
                             ),
                           ],
@@ -529,11 +490,8 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
   }
 
   List<Color> _getThumbnailColors(Podcast podcast) {
-    if (podcast.quality == PodcastQuality.premium) {
-      return [const Color(0xFF7B1FA2), const Color(0xFFE91E63)];
-    } else {
-      return [const Color(0xFF3F51B5), const Color(0xFF1A237E)];
-    }
+    // Use consistent gradient for all podcasts
+    return [const Color(0xFF7B1FA2), const Color(0xFFE91E63)];
   }
 
   Color _getProgressColor(double progress) {

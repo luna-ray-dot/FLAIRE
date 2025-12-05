@@ -32,7 +32,7 @@ class _EnhancedPodcastGeneratorScreenState
 
   // Basic options
   PodcastLength _length = PodcastLength.average;
-  PodcastQuality _quality = PodcastQuality.premium;
+  PodcastQuality _quality = PodcastQuality.standard;
 
   // Advanced options
   PodcastVoiceStyle _voiceStyle = PodcastVoiceStyle.dualConversation;

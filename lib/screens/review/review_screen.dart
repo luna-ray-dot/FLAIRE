@@ -7,7 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/universal/universal_flashcard_deck.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
-import '../../widgets/universal/gradient_scaffold.dart';
+import '../../widgets/common/glassmorphic_background.dart';
 import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
@@ -44,118 +44,121 @@ class _ReviewScreenState extends State<ReviewScreen> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Stack(
-      children: [
-        GradientScaffold(
-          appBar: AppBar(
-            title: Text(
-              l10n?.reviewFailedQuestions ?? 'Review Failed Questions',
-              style: glassTextStyle(
-                ResponsiveTypography.headline1(context),
-                color: Colors.white,
-              ),
-            ),
+    return GlassmorphicScrollableScreen(
+      child: Stack(
+        children: [
+          Scaffold(
             backgroundColor: Colors.transparent,
-            elevation: 0,
-            iconTheme: const IconThemeData(color: Colors.white),
-            actions: [
-              IconButton(
-                icon: const Icon(Icons.refresh, color: Colors.white),
-                onPressed: _loadFailedQuestions,
+            appBar: AppBar(
+              title: Text(
+                l10n?.reviewFailedQuestions ?? 'Review Failed Questions',
+                style: glassTextStyle(
+                  ResponsiveTypography.headline1(context),
+                  color: Colors.white,
+                ),
               ),
-            ],
-          ),
-          body: Center(
-            child: Padding(
-              padding: const EdgeInsets.all(AppTheme.spacingL),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 1000),
-                child: Consumer<ReviewProvider>(
-                  builder: (context, reviewProvider, child) {
-                    if (reviewProvider.isLoading) {
-                      return const Center(child: CircularProgressIndicator());
-                    }
+              backgroundColor: Colors.black.withValues(alpha: 0.3),
+              elevation: 0,
+              iconTheme: const IconThemeData(color: Colors.white),
+              actions: [
+                IconButton(
+                  icon: const Icon(Icons.refresh, color: Colors.white),
+                  onPressed: _loadFailedQuestions,
+                ),
+              ],
+            ),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppTheme.spacingL),
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 1000),
+                  child: Consumer<ReviewProvider>(
+                    builder: (context, reviewProvider, child) {
+                      if (reviewProvider.isLoading) {
+                        return const Center(child: CircularProgressIndicator());
+                      }
 
-                    if (reviewProvider.failedQuestions.isEmpty) {
-                      return _buildNoFailedQuestions();
-                    }
+                      if (reviewProvider.failedQuestions.isEmpty) {
+                        return _buildNoFailedQuestions();
+                      }
 
-                    return GlassCard(
-                      child: Padding(
-                        padding: const EdgeInsets.all(AppTheme.spacingM),
-                        child: UniversalFlashcardDeck(
-                          questions: reviewProvider.failedQuestions
-                              .map((fq) => {
-                                    'id': fq.id,
-                                    'question': fq.question,
-                                    'options': <String>[],
-                                    'correctAnswer': fq.correctAnswer,
-                                    'explanation': fq.explanation,
-                                  })
-                              .toList(),
-                          timePerQuestion:
-                              null, // No time limit for review sessions
-                          onAnswerSubmitted: (answer, questionIndex) {
-                            final question =
-                                reviewProvider.failedQuestions[questionIndex];
-                            setState(() {
-                              _reviewAnswers[question.id] = answer;
-                            });
-                            // ignore: unawaited_futures
-                            _analytics.logEvent(
-                                eventName:
-                                    AnalyticsEvents.flashcardAnswerSubmitted,
-                                parameters: {
-                                  'context': 'review',
-                                  'question_index': questionIndex + 1,
-                                  'question_id': question.id,
-                                });
-                          },
-                          onDeckCompleted: () {
-                            // ignore: unawaited_futures
-                            _analytics.logEvent(
-                                eventName:
-                                    AnalyticsEvents.reviewSessionCompleted,
-                                parameters: {
-                                  'cards_reviewed':
-                                      reviewProvider.failedQuestions.length,
-                                });
-                            _completeReview();
-                          },
-                          showExplanations:
-                              true, // Show explanations in review mode
-                          allowFlip: true, // Allow flipping in review mode
-                          mode: 'study', // Use study mode styling for review
-                          autoAdvance: true, // Auto-advance in review mode
-                          onQuestionChanged: (i) {
-                            // ignore: unawaited_futures
-                            _analytics.logEvent(
-                                eventName:
-                                    AnalyticsEvents.flashcardQuestionChanged,
-                                parameters: {
-                                  'context': 'review',
-                                  'question_index': i,
-                                });
-                          },
+                      return GlassCard(
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppTheme.spacingM),
+                          child: UniversalFlashcardDeck(
+                            questions: reviewProvider.failedQuestions
+                                .map((fq) => {
+                                      'id': fq.id,
+                                      'question': fq.question,
+                                      'options': <String>[],
+                                      'correctAnswer': fq.correctAnswer,
+                                      'explanation': fq.explanation,
+                                    })
+                                .toList(),
+                            timePerQuestion:
+                                null, // No time limit for review sessions
+                            onAnswerSubmitted: (answer, questionIndex) {
+                              final question =
+                                  reviewProvider.failedQuestions[questionIndex];
+                              setState(() {
+                                _reviewAnswers[question.id] = answer;
+                              });
+                              // ignore: unawaited_futures
+                              _analytics.logEvent(
+                                  eventName:
+                                      AnalyticsEvents.flashcardAnswerSubmitted,
+                                  parameters: {
+                                    'context': 'review',
+                                    'question_index': questionIndex + 1,
+                                    'question_id': question.id,
+                                  });
+                            },
+                            onDeckCompleted: () {
+                              // ignore: unawaited_futures
+                              _analytics.logEvent(
+                                  eventName:
+                                      AnalyticsEvents.reviewSessionCompleted,
+                                  parameters: {
+                                    'cards_reviewed':
+                                        reviewProvider.failedQuestions.length,
+                                  });
+                              _completeReview();
+                            },
+                            showExplanations:
+                                true, // Show explanations in review mode
+                            allowFlip: true, // Allow flipping in review mode
+                            mode: 'study', // Use study mode styling for review
+                            autoAdvance: true, // Auto-advance in review mode
+                            onQuestionChanged: (i) {
+                              // ignore: unawaited_futures
+                              _analytics.logEvent(
+                                  eventName:
+                                      AnalyticsEvents.flashcardQuestionChanged,
+                                  parameters: {
+                                    'context': 'review',
+                                    'question_index': i,
+                                  });
+                            },
+                          ),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
               ),
             ),
           ),
-        ),
-        // Glassmorphic Bottom Navigation
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: GlassmorphicBottomNav(
-            currentRoute: AppRouter.reviewRoute,
+          // Glassmorphic Bottom Navigation
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.reviewRoute,
+            ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 

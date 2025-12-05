@@ -1,9 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
-import 'dart:ui';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -19,12 +17,9 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/ai_tutor_provider.dart';
 import '../../providers/auth_provider.dart';
-import '../../providers/study_provider.dart';
 import '../../models/chat_message.dart';
 import '../../models/groups/group_message.dart';
 import '../../utils/logger.dart';
-import '../profile/live_chat_screen.dart';
-import 'live_voice_chat_screen.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
 import '../../services/conversation_service.dart';
@@ -36,7 +31,6 @@ import '../../services/latex_service.dart' as latex;
 import '../../widgets/latex_renderer.dart';
 import '../../services/code_highlight_service.dart' as code;
 import '../../widgets/code_block_widget.dart';
-import '../../widgets/model_selection_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../services/chatgpt_service.dart';
@@ -80,7 +74,6 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   bool _isGeneratingMedia = false;
   String _currentConversationId = '';
   String _conversationTitle = 'New Chat';
-  bool _canRename = false;
 
   // Context selection state
   String? _selectedContextId; // Will be used for Firestore queries
@@ -110,7 +103,6 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Streaming support for real-time AI responses
   StreamSubscription<String>? _streamSubscription;
   String _currentStreamingMessageId = '';
-  bool _isStreaming = false;
   bool _isPaused = false;
 
   // Title generation service
@@ -185,7 +177,6 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   void _createNewConversation() {
     _currentConversationId = DateTime.now().millisecondsSinceEpoch.toString();
     _conversationTitle = 'New Chat';
-    _canRename = true;
     context.read<AITutorProvider>().startNewConversation(
           _currentConversationId,
         );
@@ -265,7 +256,6 @@ User Question: $message
 
     // Start streaming
     setState(() {
-      _isStreaming = true;
       _isPaused = false;
       _currentStreamingMessageId = aiMessageId;
     });
@@ -300,7 +290,6 @@ User Question: $message
               _currentConversationId, finalMessage);
 
           setState(() {
-            _isStreaming = false;
             _currentStreamingMessageId = '';
           });
 
@@ -316,7 +305,6 @@ User Question: $message
             'Error: ${error.toString()}',
           );
           setState(() {
-            _isStreaming = false;
             _currentStreamingMessageId = '';
           });
         },
@@ -327,20 +315,9 @@ User Question: $message
         'Error: ${e.toString()}',
       );
       setState(() {
-        _isStreaming = false;
         _currentStreamingMessageId = '';
       });
     }
-  }
-
-  /// Pause/stop streaming response
-  void _pauseStreaming() {
-    _streamSubscription?.cancel();
-    setState(() {
-      _isStreaming = false;
-      _isPaused = true;
-      _currentStreamingMessageId = '';
-    });
   }
 
   /// 🆕 Show marketplace recommendations based on conversation topic
@@ -541,55 +518,6 @@ User Question: $message
         debugPrint('Failed to generate title: $e');
       }
     }
-  }
-
-  /// Show dialog to manually rename conversation
-  void _showRenameDialog() {
-    final authProvider = context.read<AuthProvider>();
-    final userId = authProvider.user?.id ?? '';
-    final controller = TextEditingController(text: _conversationTitle);
-
-    showDialog(
-      context: context,
-      builder: (dialogCtx) => AlertDialog(
-        title: const Text('Rename Conversation'),
-        content: TextField(
-          controller: controller,
-          decoration: const InputDecoration(
-            labelText: 'Conversation Title',
-            hintText: 'Enter a new title',
-          ),
-          autofocus: true,
-          maxLength: 50,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () async {
-              final newTitle = controller.text.trim();
-              if (newTitle.isNotEmpty) {
-                setState(() {
-                  _conversationTitle = newTitle;
-                });
-
-                // Save to Firestore
-                await ConversationService().updateConversationTitle(
-                  userId,
-                  _currentConversationId,
-                  newTitle,
-                );
-
-                Navigator.pop(dialogCtx);
-              }
-            },
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
   }
 
   /// Handle special feature requests (Gmail, Maps, Image/Video generation)
@@ -2066,205 +1994,12 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     });
   }
 
-  void _renameConversation() {
-    showDialog(
-      context: context,
-      builder: (context) {
-        final controller = TextEditingController(text: _conversationTitle);
-        return AlertDialog(
-          title: const Text('Rename Chat'),
-          content: TextField(
-            controller: controller,
-            decoration: const InputDecoration(
-              hintText: 'Enter chat title',
-              border: OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-            TextButton(
-              onPressed: () {
-                setState(() {
-                  _conversationTitle = controller.text.trim();
-                  _canRename = false;
-                });
-                context.read<AITutorProvider>().renameConversation(
-                      _currentConversationId,
-                      _conversationTitle,
-                    );
-                Navigator.pop(context);
-              },
-              child: const Text('Rename'),
-            ),
-          ],
-        );
-      },
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
     return Scaffold(
       resizeToAvoidBottomInset: true,
-      extendBodyBehindAppBar: true,
-      appBar: AppBar(
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        toolbarHeight: 60,
-        flexibleSpace: ClipRRect(
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topLeft,
-                  end: Alignment.bottomRight,
-                  colors: [
-                    colorScheme.primary.withValues(alpha: 0.15),
-                    colorScheme.secondary.withValues(alpha: 0.1),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-        leading: IconButton(
-          icon: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.1),
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
-            ),
-            child: const Icon(Icons.arrow_back, color: Colors.white, size: 20),
-          ),
-          onPressed: () async {
-            try {
-              await _flutterTts.stop();
-            } catch (e) {
-              Logger.error('Error stopping TTS: $e');
-            }
-            if (_speechToText.isListening) {
-              try {
-                await _speechToText.stop();
-              } catch (e) {
-                Logger.error('Error stopping speech recognition: $e');
-              }
-            }
-            if (mounted) Navigator.of(context).pop();
-          },
-        ),
-        title: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(6),
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  colors: [
-                    colorScheme.primary.withValues(alpha: 0.3),
-                    colorScheme.secondary.withValues(alpha: 0.3),
-                  ],
-                ),
-                shape: BoxShape.circle,
-                border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
-              ),
-              child:
-                  const Icon(Icons.auto_awesome, color: Colors.white, size: 20),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: GestureDetector(
-                onTap: _canRename ? _renameConversation : null,
-                child: Text(
-                  _conversationTitle,
-                  style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600),
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.2), width: 1),
-              ),
-              child: ModelSelectionWidget(
-                  conversationId: _currentConversationId,
-                  showConversationOption: true),
-            ),
-          ],
-        ),
-        actions: [
-          if (_isStreaming)
-            IconButton(
-                icon:
-                    const Icon(Icons.pause_circle_outline, color: Colors.white),
-                tooltip: 'Pause Response',
-                onPressed: _pauseStreaming),
-          IconButton(
-              icon: const Icon(Icons.edit, color: Colors.white),
-              tooltip: 'Rename Conversation',
-              onPressed: _showRenameDialog),
-          IconButton(
-              icon: Icon(
-                  _sidebarOpen ? Icons.history_toggle_off : Icons.history,
-                  color: Colors.white),
-              tooltip: _sidebarOpen ? 'Close History' : 'Open History',
-              onPressed: _toggleSidebar),
-          IconButton(
-              icon: const Icon(Icons.mic, color: Colors.white),
-              tooltip: 'Start Voice Chat',
-              onPressed: () {
-                Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                        builder: (c) => const LiveVoiceChatScreen()));
-              }),
-          PopupMenuButton(
-              icon: const Icon(Icons.more_vert, color: Colors.white),
-              itemBuilder: (context) => [
-                    const PopupMenuItem(
-                        value: 'new', child: Text('New Conversation')),
-                    const PopupMenuItem(
-                        value: 'history', child: Text('Chat History')),
-                    const PopupMenuItem(
-                        value: 'export', child: Text('Export Chat')),
-                    const PopupMenuItem(
-                        value: 'support', child: Text('Contact Support')),
-                    const PopupMenuItem(
-                        value: 'delete', child: Text('Delete Chat')),
-                  ],
-              onSelected: (value) {
-                switch (value) {
-                  case 'new':
-                    _startNewConversation();
-                    break;
-                  case 'history':
-                    _navigateToHistory();
-                    break;
-                  case 'export':
-                    _exportChat();
-                    break;
-                  case 'support':
-                    _contactSupport();
-                    break;
-                  case 'delete':
-                    _showDeleteDialog();
-                    break;
-                }
-              }),
-        ],
-      ),
       body: Container(
         decoration: BoxDecoration(
           gradient: LinearGradient(
@@ -2942,32 +2677,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
-  void _showDeleteDialog() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Delete Chat'),
-        content: const Text('Are you sure you want to delete this chat?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          TextButton(
-            onPressed: () {
-              context.read<AITutorProvider>().deleteConversation(
-                    _currentConversationId,
-                  );
-              Navigator.pop(context);
-              _createNewConversation();
-            },
-            child: const Text('Delete'),
-          ),
-        ],
-      ),
-    );
-  }
-
   String _formatTime(DateTime timestamp) {
     final now = DateTime.now();
     final difference = now.difference(timestamp);
@@ -3004,7 +2713,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
-  Future<void> _exportChat() async {
+  void _showContextSelectionDialog() {
     try {
       final aiTutorProvider = Provider.of<AITutorProvider>(
         context,
@@ -3287,685 +2996,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 Expanded(child: Text('Error sharing chat: ${e.toString()}')),
               ],
             ),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _contactSupport() async {
-    try {
-      // Show contact support dialog
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Contact AI Tutor Support'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text(
-                'Need help with the AI Tutor? Choose how you\'d like to contact us:',
-              ),
-              const SizedBox(height: 16),
-              ListTile(
-                leading: const Icon(Icons.email),
-                title: const Text('Email Support'),
-                subtitle: const Text('support@flaire.ai'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _sendEmailSupport();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.chat),
-                title: const Text('Live Chat'),
-                subtitle: const Text('Get instant help'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _openLiveChat();
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.bug_report),
-                title: const Text('Report Bug'),
-                subtitle: const Text('Report an issue with AI Tutor'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _reportBug();
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error opening support: ${e.toString()}')),
-        );
-      }
-    }
-  }
-
-  Future<void> _sendEmailSupport() async {
-    try {
-      final aiTutorProvider = Provider.of<AITutorProvider>(
-        context,
-        listen: false,
-      );
-      final messages = aiTutorProvider.messages;
-
-      // Create support email content
-      final emailSubject = Uri.encodeComponent(
-        'AI Tutor Support - $_conversationTitle',
-      );
-      final emailBody = Uri.encodeComponent('''Hi Flaire Support Team,
-
-I need help with the AI Tutor feature. Here are some details:
-
-Current Conversation: $_conversationTitle
-Total Messages: ${messages.length}
-Issue Description: [Please describe your issue here]
-
-Recent Messages:
-${messages.take(5).map((msg) => '${msg.sender == MessageSender.user ? 'User' : 'AI'}: ${msg.content}').join('\n')}
-
-Please help me resolve this issue.
-
-Best regards,
-[Your Name]
-''');
-
-      // Open email client
-      final Uri emailUri = Uri(
-        scheme: 'mailto',
-        path: 'support@flaire.ai',
-        query: 'subject=$emailSubject&body=$emailBody',
-      );
-
-      if (await canLaunchUrl(emailUri)) {
-        await launchUrl(emailUri);
-      } else {
-        // Fallback: Copy to clipboard
-        await Clipboard.setData(
-          ClipboardData(
-            text:
-                'To: support@flaire.ai\nSubject: ${Uri.decodeComponent(emailSubject)}\n\n${Uri.decodeComponent(emailBody)}',
-          ),
-        );
-
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Email content copied to clipboard. Please paste in your email app.',
-              ),
-              duration: Duration(seconds: 4),
-            ),
-          );
-        }
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error preparing email: ${e.toString()}')),
-        );
-      }
-    }
-  }
-
-  Future<void> _openLiveChat() async {
-    try {
-      // Navigate to live chat screen
-      Navigator.of(
-        context,
-      ).push(MaterialPageRoute(builder: (context) => const LiveChatScreen()));
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error opening live chat: ${e.toString()}')),
-        );
-      }
-    }
-  }
-
-  Future<void> _reportBug() async {
-    try {
-      final aiTutorProvider = Provider.of<AITutorProvider>(
-        context,
-        listen: false,
-      );
-      final messages = aiTutorProvider.messages;
-
-      // Create bug report content
-      final bugReport = '''
-Bug Report - AI Tutor
-
-Conversation: $_conversationTitle
-Messages Count: ${messages.length}
-Timestamp: ${DateTime.now().toIso8601String()}
-
-Bug Description:
-[Please describe the bug you encountered]
-
-Steps to Reproduce:
-1. [Step 1]
-2. [Step 2]
-3. [Step 3]
-
-Expected Behavior:
-[What should have happened]
-
-Actual Behavior:
-[What actually happened]
-
-Recent Messages:
-${messages.take(3).map((msg) => '${msg.isUser ? 'User' : 'AI'}: ${msg.content}').join('\n')}
-''';
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              'Bug report prepared (first 200 chars):\n${bugReport.substring(0, bugReport.length.clamp(0, 200))}...',
-            ),
-            duration: const Duration(seconds: 5),
-          ),
-        );
-      }
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Bug report prepared. Please send to: bugs@flaire.ai',
-            ),
-            duration: Duration(seconds: 5),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error preparing bug report: ${e.toString()}'),
-          ),
-        );
-      }
-    }
-  }
-
-  void _startNewConversation() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Start New Conversation'),
-        content: const Text(
-          'This will start a new conversation. Your current chat will be saved in history.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          FilledButton(
-            onPressed: () {
-              Navigator.pop(context);
-
-              // Create new conversation
-              final newConversationId =
-                  DateTime.now().millisecondsSinceEpoch.toString();
-
-              setState(() {
-                _currentConversationId = newConversationId;
-                _conversationTitle = 'New Chat';
-                _canRename = true;
-              });
-
-              // The conversation will be automatically created when first message is sent
-
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Row(
-                    children: [
-                      Icon(Icons.check_circle, color: Colors.white),
-                      SizedBox(width: 12),
-                      Text('New conversation started!'),
-                    ],
-                  ),
-                  backgroundColor: Colors.green,
-                  duration: Duration(seconds: 2),
-                ),
-              );
-            },
-            child: const Text('Start New'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _navigateToHistory() {
-    // History screen removed - duplicate feature
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Chat history is available in the main AI Tutor screen'),
-      ),
-    );
-  }
-
-  void _showContextSelectionDialog() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => Container(
-        height: MediaQuery.of(context).size.height * 0.6,
-        decoration: BoxDecoration(
-          color: Theme.of(context).colorScheme.surface,
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
-        ),
-        child: Column(
-          children: [
-            // Handle bar
-            Container(
-              margin: const EdgeInsets.symmetric(vertical: 12),
-              width: 40,
-              height: 4,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.outlineVariant,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-
-            // Header
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: AppTheme.gradientText(
-                'Select Context',
-                style: ResponsiveTypography.title1(context),
-              ),
-            ),
-
-            const SizedBox(height: 20),
-
-            // Context options
-            Expanded(
-              child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                children: [
-                  _buildContextOption(
-                    icon: Icons.clear,
-                    title: 'No Context',
-                    subtitle: 'General AI conversation',
-                    onTap: () {
-                      setState(() {
-                        _selectedContextType = 'none';
-                        _selectedContextName = 'No context';
-                        _selectedContextId = null;
-                      });
-                      Navigator.pop(context);
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _buildContextOption(
-                    icon: Icons.book,
-                    title: 'Subject',
-                    subtitle: 'Focus on a specific subject',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showSubjectSelection();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _buildContextOption(
-                    icon: Icons.style,
-                    title: 'Flashcard Deck',
-                    subtitle: 'Study specific flashcards',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showDeckSelection();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  _buildContextOption(
-                    icon: Icons.description,
-                    title: 'Document',
-                    subtitle: 'Discuss uploaded documents',
-                    onTap: () {
-                      Navigator.pop(context);
-                      _showDocumentSelection();
-                    },
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildContextOption({
-    required IconData icon,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-  }) {
-    return Container(
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.15),
-            Colors.white.withValues(alpha: 0.08),
-          ],
-        ),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.3),
-          width: 1.5,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 10,
-            offset: const Offset(0, 4),
-          ),
-        ],
-      ),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(16),
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Row(
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    gradient: AppTheme.primaryGradient,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.4),
-                        blurRadius: 8,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  ),
-                  child: Icon(icon, color: Colors.white, size: 24),
-                ),
-                const SizedBox(width: 16),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        title,
-                        style: ResponsiveTypography.body1(context).copyWith(
-                          fontWeight: FontWeight.w700,
-                          color: Colors.white,
-                        ),
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        subtitle,
-                        style: ResponsiveTypography.caption1(
-                          context,
-                        ).copyWith(color: Colors.white.withValues(alpha: 0.8)),
-                      ),
-                    ],
-                  ),
-                ),
-                Icon(
-                  Icons.arrow_forward_ios_rounded,
-                  size: 18,
-                  color: Colors.white.withValues(alpha: 0.8),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-
-  void _showSubjectSelection() async {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final studyProvider = Provider.of<StudyProvider>(context, listen: false);
-
-    if (authProvider.user == null) return;
-
-    // Fetch subjects from Firestore
-    await studyProvider.fetchSubjects(userId: authProvider.user!.id);
-    final subjects = studyProvider.subjects;
-
-    if (!mounted) return;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Select Subject'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: subjects.isEmpty
-              ? const Text('No subjects found. Create a subject first.')
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: subjects.length,
-                  itemBuilder: (context, index) {
-                    final subject = subjects[index];
-                    return ListTile(
-                      title: Text(subject.name),
-                      subtitle: Text('${subject.totalCards} cards'),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _messageController.text =
-                            'I want to study ${subject.name}. Can you help me?';
-                        _sendMessage();
-                      },
-                    );
-                  },
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showDeckSelection() async {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-    final studyProvider = Provider.of<StudyProvider>(context, listen: false);
-
-    if (authProvider.user == null) return;
-
-    // Fetch subjects first (decks are per-subject in this app's design)
-    await studyProvider.fetchSubjects(userId: authProvider.user!.id);
-    final subjects = studyProvider.subjects;
-
-    if (!mounted) return;
-
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Select Subject/Deck'),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: subjects.isEmpty
-              ? const Text('No subjects found. Create a subject/deck first.')
-              : ListView.builder(
-                  shrinkWrap: true,
-                  itemCount: subjects.length,
-                  itemBuilder: (context, index) {
-                    final subject = subjects[index];
-                    return ListTile(
-                      title: Text(subject.name),
-                      subtitle: Text('${subject.totalCards} flashcards'),
-                      onTap: () {
-                        Navigator.pop(context);
-                        _messageController.text =
-                            'Quiz me on ${subject.name} flashcards.';
-                        _sendMessage();
-                      },
-                    );
-                  },
-                ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  void _showDocumentSelection() async {
-    final authProvider = Provider.of<AuthProvider>(context, listen: false);
-
-    if (authProvider.user == null) return;
-
-    // Fetch user's documents from Firestore
-    try {
-      final firestore = FirebaseFirestore.instance;
-      final documentsSnapshot = await firestore
-          .collection('documents')
-          .where('userId', isEqualTo: authProvider.user!.id)
-          .orderBy('uploadedAt', descending: true)
-          .limit(50)
-          .get();
-
-      if (!mounted) return;
-
-      final documents = documentsSnapshot.docs;
-
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Select Document'),
-          content: SizedBox(
-            width: double.maxFinite,
-            child: documents.isEmpty
-                ? Column(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        Icons.description_outlined,
-                        size: 64,
-                        color: Colors.grey[400],
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'No documents found.',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Upload documents via the Upload screen first, then they will appear here for AI analysis.',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(fontSize: 14, color: Colors.grey[600]),
-                      ),
-                    ],
-                  )
-                : ListView.builder(
-                    shrinkWrap: true,
-                    itemCount: documents.length,
-                    itemBuilder: (context, index) {
-                      final doc = documents[index];
-                      final data = doc.data();
-                      final fileName = data['fileName'] ?? 'Unknown';
-                      final totalPages = data['totalPages'] ?? 0;
-                      final status = data['processingStatus'] ?? 'pending';
-                      final topics =
-                          (data['extractedTopics'] as List?)?.join(', ') ??
-                              'No topics';
-
-                      return ListTile(
-                        leading: Container(
-                          padding: const EdgeInsets.all(8),
-                          decoration: BoxDecoration(
-                            color: status == 'completed'
-                                ? Colors.green.withValues(alpha: 0.2)
-                                : Colors.orange.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(8),
-                          ),
-                          child: Icon(
-                            status == 'completed'
-                                ? Icons.check_circle
-                                : Icons.pending,
-                            color: status == 'completed'
-                                ? Colors.green
-                                : Colors.orange,
-                          ),
-                        ),
-                        title: Text(
-                          fileName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        subtitle: Text(
-                          '$totalPages pages • $topics',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        trailing: status == 'completed'
-                            ? const Icon(Icons.arrow_forward_ios, size: 16)
-                            : const Text(
-                                'Processing...',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                        enabled: status == 'completed',
-                        onTap: status == 'completed'
-                            ? () {
-                                Navigator.pop(context);
-                                setState(() {
-                                  _selectedContextType = 'document';
-                                  _selectedContextName = fileName;
-                                  _selectedContextId = doc.id;
-                                });
-                                _messageController.text =
-                                    'Please help me understand the content of "$fileName".';
-                                _sendMessage();
-                              }
-                            : null,
-                      );
-                    },
-                  ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error loading documents: ${e.toString()}'),
             backgroundColor: Colors.red,
           ),
         );
@@ -5874,7 +4904,6 @@ Return ONLY valid JSON array, no other text.
     setState(() {
       _currentConversationId = conversationId;
       _conversationTitle = conversation.title;
-      _canRename = false;
     });
 
     // Close sidebar on mobile
@@ -5902,7 +4931,6 @@ Return ONLY valid JSON array, no other text.
           _conversations.insert(0, conversation);
           _currentConversationId = conversation.id;
           _conversationTitle = conversation.title;
-          _canRename = true;
         });
       }
     } catch (e) {
