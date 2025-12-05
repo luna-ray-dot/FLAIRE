@@ -20,6 +20,7 @@ import 'chapter_generation_service.dart';
 import 'voice_library.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
+import '../../config/ai_config.dart';
 
 /// Enterprise-grade podcast generation service powered by Google Gemini & Google Cloud
 /// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS for audio synthesis
@@ -61,8 +62,8 @@ class PodcastGenerationService {
     if (_geminiApiKey.isNotEmpty) {
       // Initialize Gemini model
       _geminiModel = GenerativeModel(
-        model:
-            'gemini-2.0-flash-exp', // Latest Gemini model for podcast generation
+        model: AIConfig
+            .geminiTextModel, // Stable Gemini model for podcast generation
         apiKey: _geminiApiKey,
         generationConfig: GenerationConfig(
           temperature: 0.8, // Creative but coherent

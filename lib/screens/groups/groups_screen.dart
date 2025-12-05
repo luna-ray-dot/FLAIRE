@@ -2,9 +2,6 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../providers/group_chat_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
-import '../../config/responsive_typography.dart';
-import '../../theme/app_theme.dart';
 import '../../models/group.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
@@ -41,28 +38,48 @@ class _GroupsScreenState extends State<GroupsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
     return Stack(
       children: [
+        // 🎨 Onboarding-style gradient background
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
+          ),
+        ),
         Scaffold(
+          backgroundColor: Colors.transparent,
           appBar: AppBar(
-            title: AppTheme.gradientText(
+            title: Text(
               'Study Groups',
-              style: ResponsiveTypography.headline1(context),
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
             ),
             backgroundColor: Colors.transparent,
             elevation: 0,
-            iconTheme: const IconThemeData(color: Colors.white),
+            iconTheme:
+                IconThemeData(color: Theme.of(context).colorScheme.onSurface),
             actions: [
               IconButton(
-                icon: const Icon(Icons.search, color: Colors.white),
+                icon: Icon(Icons.search,
+                    color: Theme.of(context).colorScheme.onSurface),
                 onPressed: () {
                   _showSearchDialog(context);
                 },
               ),
               IconButton(
-                icon: const Icon(Icons.add, color: Colors.white),
+                icon: Icon(Icons.add,
+                    color: Theme.of(context).colorScheme.onSurface),
                 onPressed: () {
                   Navigator.of(context).push(
                     MaterialPageRoute(
@@ -74,24 +91,24 @@ class _GroupsScreenState extends State<GroupsScreen>
             ],
             bottom: TabBar(
               controller: _tabController,
+              indicatorColor: Theme.of(context).colorScheme.primary,
+              labelColor: Theme.of(context).colorScheme.onSurface,
+              unselectedLabelColor: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.6),
               tabs: const [
                 Tab(text: 'My Groups'),
                 Tab(text: 'Discover'),
               ],
             ),
           ),
-          body: AnimatedContainer(
-            duration: const Duration(milliseconds: 500),
-            decoration: BoxDecoration(
-              gradient: gradientProvider.currentGradient,
-            ),
-            child: TabBarView(
-              controller: _tabController,
-              children: [
-                _buildMyGroupsTab(),
-                _buildDiscoverTab(),
-              ],
-            ),
+          body: TabBarView(
+            controller: _tabController,
+            children: [
+              _buildMyGroupsTab(),
+              _buildDiscoverTab(),
+            ],
           ),
         ),
         // Glassmorphic Bottom Navigation

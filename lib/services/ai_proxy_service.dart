@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/logger.dart';
+import '../config/ai_config.dart';
 
 /// Secure AI Proxy Service
 ///
@@ -150,7 +151,7 @@ class AIProxyService {
       final callable = _functions.httpsCallable('geminiChat');
       final result = await callable.call<Map<String, dynamic>>({
         'contents': contents,
-        'model': model ?? 'gemini-2.0-flash-exp',
+        'model': model ?? AIConfig.geminiTextModel,
         'maxTokens': maxTokens,
         'temperature': temperature,
       });

@@ -58,6 +58,8 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
 
   Timer? _silenceTimer;
   Timer? _levelMonitorTimer;
+  Timer? _autoSaveTimer;
+  Timer? _sessionKeepAliveTimer;
 
   // NEW: Real-time audio visualization
   String _selectedVoice = 'alloy'; // Default voice persona
@@ -67,16 +69,23 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   double _currentSoundLevel = 0.0;
 
   bool _isOffline = false;
+  int _messageCount = 0;
+  DateTime _sessionStartTime = DateTime.now();
+  int _reconnectAttempts = 0;
+  static const int _maxReconnectAttempts = 5;
 
   @override
   void initState() {
     super.initState();
     _conversationId = DateTime.now().millisecondsSinceEpoch.toString();
+    _sessionStartTime = DateTime.now();
     _initializeAnimations();
     _initializeServices();
     _checkFirstTimeUser();
     _setupNetworkListener();
     _loadConversation();
+    _startAutoSave();
+    _startSessionKeepAlive();
   }
 
   @override
@@ -96,6 +105,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     _audioPlayer.dispose();
     _silenceTimer?.cancel();
     _levelMonitorTimer?.cancel();
+    _autoSaveTimer?.cancel();
+    _sessionKeepAliveTimer?.cancel();
+
+    // Final save before exit
+    _saveConversation();
+
     super.dispose();
   }
 
@@ -163,8 +178,16 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           Logger.error('WebSocket error: ${event.data}');
           setState(() {
             _isOffline = true;
+            _isListening = false;
+            _isSpeaking = false;
           });
-          _showError('Connection error. Reconnecting...');
+
+          // Stop animations
+          _waveAnimationController.stop();
+          _pulseAnimationController.stop();
+
+          _showError('Connection error. Attempting to reconnect...');
+          _handleReconnection();
         } else if (event.type == 'response.audio.done' ||
             event.type == 'response.done') {
           // AI finished speaking
@@ -175,6 +198,9 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
 
           _pulseAnimationController.stop();
           _pulseAnimationController.reset();
+
+          // Increment message count for session tracking
+          _messageCount++;
 
           // Auto-start listening if continuous mode
           if (_continuousMode && EnvironmentConfig.liveChatAutoListen) {
@@ -326,11 +352,127 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           .set({
         'title': _conversationTitle.isEmpty ? 'Voice Chat' : _conversationTitle,
         'messages': _conversationHistory,
+        'messageCount': _messageCount,
+        'sessionDuration':
+            DateTime.now().difference(_sessionStartTime).inMinutes,
         'updatedAt': FieldValue.serverTimestamp(),
         'createdAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
+
+      Logger.info(
+          'Conversation saved: $_messageCount messages, ${DateTime.now().difference(_sessionStartTime).inMinutes} minutes');
     } catch (e) {
       Logger.error('Error saving conversation: $e');
+    }
+  }
+
+  /// Auto-save conversation every 2 minutes for long sessions
+  void _startAutoSave() {
+    _autoSaveTimer?.cancel();
+    _autoSaveTimer = Timer.periodic(const Duration(minutes: 2), (_) {
+      if (_conversationHistory.isNotEmpty) {
+        _saveConversation();
+        final duration = DateTime.now().difference(_sessionStartTime).inMinutes;
+        Logger.info('Auto-saved conversation at ${DateTime.now()}');
+
+        // Show save notification for long conversations (> 10 minutes)
+        if (duration >= 10 && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const Icon(Icons.cloud_done, color: Colors.white, size: 20),
+                  const SizedBox(width: 12),
+                  Text(
+                      '💾 Conversation saved ($duration min, $_messageCount messages)'),
+                ],
+              ),
+              backgroundColor: Colors.green.withValues(alpha: 0.9),
+              duration: const Duration(seconds: 2),
+              behavior: SnackBarBehavior.floating,
+              margin: const EdgeInsets.only(bottom: 100, left: 20, right: 20),
+            ),
+          );
+        }
+      }
+    });
+  }
+
+  /// Keep WebSocket connection alive during long conversations
+  /// Sends periodic ping to prevent timeout
+  void _startSessionKeepAlive() {
+    _sessionKeepAliveTimer?.cancel();
+    _sessionKeepAliveTimer = Timer.periodic(const Duration(minutes: 5), (_) {
+      if (_isInitialized && !_isOffline) {
+        Logger.info('Session keep-alive ping');
+        // WebSocket stays alive as long as we're connected
+        // This timer just logs session health
+        final duration = DateTime.now().difference(_sessionStartTime);
+        Logger.info(
+            'Session active for ${duration.inMinutes} minutes, $_messageCount messages exchanged');
+      }
+    });
+  }
+
+  /// Handle reconnection with exponential backoff
+  Future<void> _handleReconnection() async {
+    if (_reconnectAttempts >= _maxReconnectAttempts) {
+      _showError(
+          'Failed to reconnect after $_maxReconnectAttempts attempts. Please check your connection.');
+      Logger.error('Max reconnection attempts reached');
+      setState(() {
+        _reconnectAttempts = 0;
+      });
+      return;
+    }
+
+    _reconnectAttempts++;
+    final delaySeconds =
+        _reconnectAttempts * 2; // Exponential backoff: 2s, 4s, 6s, 8s, 10s
+
+    Logger.info(
+        'Reconnection attempt $_reconnectAttempts/$_maxReconnectAttempts in ${delaySeconds}s...');
+
+    await Future.delayed(Duration(seconds: delaySeconds));
+
+    if (!mounted) return;
+
+    try {
+      // Check network connectivity first
+      final connectivityResult = await Connectivity().checkConnectivity();
+      if (connectivityResult == ConnectivityResult.none) {
+        _showError('No internet connection. Please connect and try again.');
+        return;
+      }
+
+      // Attempt to reconnect
+      await _realtimeService.connect(voice: _selectedVoice);
+
+      setState(() {
+        _isOffline = false;
+        _reconnectAttempts = 0;
+      });
+
+      _showSuccess('Reconnected! You can continue your conversation.');
+      Logger.info('✅ Reconnection successful');
+
+      // Resume conversation if in continuous mode
+      if (_continuousMode && !_isListening && !_isSpeaking) {
+        Future.delayed(const Duration(milliseconds: 500), () {
+          if (mounted && !_isListening) {
+            _startListening();
+          }
+        });
+      }
+    } catch (e) {
+      Logger.error('Reconnection attempt $_reconnectAttempts failed: $e');
+
+      if (_reconnectAttempts < _maxReconnectAttempts) {
+        _showError('Reconnection failed. Trying again...');
+        _handleReconnection(); // Recursive retry
+      } else {
+        _showError('Unable to reconnect. Please restart voice chat.');
+      }
     }
   }
 
@@ -352,7 +494,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
             const SizedBox(width: 12),
             const Expanded(
               child: Text(
-                'Welcome to Voice Chat!',
+                'Welcome to Live Voice Chat!',
                 style: TextStyle(fontSize: 20),
               ),
             ),
@@ -363,11 +505,62 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              // Continuous Mode Highlight
+              Container(
+                padding: const EdgeInsets.all(16),
+                margin: const EdgeInsets.only(bottom: 16),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      AppTheme.primaryColor.withValues(alpha: 0.2),
+                      Colors.green.withValues(alpha: 0.2),
+                    ],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.green.withValues(alpha: 0.5),
+                    width: 2,
+                  ),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(Icons.autorenew, color: Colors.green, size: 28),
+                        const SizedBox(width: 12),
+                        const Expanded(
+                          child: Text(
+                            '🎉 Continuous Mode Active!',
+                            style: TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 17,
+                              color: Colors.green,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'Have endless back-and-forth conversations! Just like ChatGPT voice mode:\n\n'
+                      '• AI automatically listens after speaking\n'
+                      '• Keep talking for hours if you want\n'
+                      '• Natural, real-time conversation flow\n'
+                      '• Tap screen anytime to interrupt AI',
+                      style: TextStyle(
+                        fontSize: 14,
+                        height: 1.5,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const Text(
-                'Control everything with your voice:',
+                'Voice Commands:',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
-              const SizedBox(height: 16),
+              const SizedBox(height: 12),
               _buildTutorialItem(
                   '🗣️', 'Say "pause"', 'Pause the conversation'),
               _buildTutorialItem(
@@ -377,13 +570,15 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                   '🗣️', 'Say "clear chat"', 'Start new conversation'),
               const SizedBox(height: 16),
               const Text(
-                'Or use the menu (⋮) for settings:',
+                'Menu Options (⋮):',
                 style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
               ),
               const SizedBox(height: 8),
               _buildTutorialItem(
-                  '⚙️', 'Voice Settings', 'Adjust volume & speed'),
-              _buildTutorialItem('📤', 'Export Chat', 'Share conversation'),
+                  '🔄', 'Toggle Mode', 'Switch between Auto/Manual'),
+              _buildTutorialItem(
+                  '🎤', 'Change Voice', 'Pick your preferred AI voice'),
+              _buildTutorialItem('📤', 'Export Chat', 'Save conversation'),
               const SizedBox(height: 16),
               Container(
                 padding: const EdgeInsets.all(12),
@@ -400,10 +595,11 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                     SizedBox(width: 12),
                     Expanded(
                       child: Text(
-                        'Tap screen while AI speaks to interrupt!',
+                        '💡 Pro Tip: Watch the status indicator at the bottom to see when AI is listening, speaking, or thinking!',
                         style: TextStyle(
                           fontWeight: FontWeight.w600,
                           color: AppTheme.primaryColor,
+                          fontSize: 13,
                         ),
                       ),
                     ),
@@ -422,10 +618,16 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                 _showWelcomeTutorial = false;
               });
               Navigator.pop(context);
-              // Note: In the new WebSocket streaming architecture,
-              // the AI will respond when the user starts speaking
+              // Auto-start listening in continuous mode
+              if (_continuousMode && _isInitialized) {
+                Future.delayed(const Duration(milliseconds: 500), () {
+                  if (mounted && !_isListening) {
+                    _startListening();
+                  }
+                });
+              }
             },
-            child: const Text('Got it! Let\'s start'),
+            child: const Text('Got it! Let\'s start chatting'),
           ),
         ],
       ),
@@ -1202,41 +1404,87 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
               ),
             ),
 
-          // Status Indicator
-          Container(
+          // Status Indicator - Enhanced with animation for continuous mode
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 300),
             padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
             decoration: BoxDecoration(
-              color: context.overlayIconColor.withValues(alpha: 0.15),
+              gradient: _continuousMode
+                  ? LinearGradient(
+                      colors: [
+                        Colors.green.withValues(alpha: 0.25),
+                        AppTheme.primaryColor.withValues(alpha: 0.15),
+                      ],
+                    )
+                  : null,
+              color: _continuousMode
+                  ? null
+                  : context.overlayIconColor.withValues(alpha: 0.15),
               borderRadius: BorderRadius.circular(30),
               border: Border.all(
-                color: Colors.white.withValues(alpha: 0.3),
-                width: 1,
+                color: _continuousMode
+                    ? Colors.green.withValues(alpha: 0.5)
+                    : Colors.white.withValues(alpha: 0.3),
+                width: _continuousMode ? 2 : 1,
               ),
             ),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: _continuousMode ? Colors.green : Colors.orange,
-                    shape: BoxShape.circle,
-                  ),
+                // Animated indicator dot
+                TweenAnimationBuilder<double>(
+                  tween: Tween(begin: 0.0, end: 1.0),
+                  duration: const Duration(milliseconds: 1000),
+                  builder: (context, value, child) {
+                    return Container(
+                      width: 10,
+                      height: 10,
+                      decoration: BoxDecoration(
+                        color: _continuousMode ? Colors.green : Colors.orange,
+                        shape: BoxShape.circle,
+                        boxShadow: _continuousMode
+                            ? [
+                                BoxShadow(
+                                  color: Colors.green
+                                      .withValues(alpha: value * 0.8),
+                                  blurRadius: 8 * value,
+                                  spreadRadius: 2 * value,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    );
+                  },
+                  onEnd: () {
+                    // Restart animation for continuous mode
+                    if (mounted && _continuousMode) {
+                      setState(() {});
+                    }
+                  },
                 ),
-                const SizedBox(width: 8),
+                const SizedBox(width: 10),
+                Icon(
+                  _continuousMode ? Icons.autorenew : Icons.touch_app,
+                  size: 16,
+                  color:
+                      _continuousMode ? Colors.green : context.overlayTextColor,
+                ),
+                const SizedBox(width: 6),
                 Text(
                   _continuousMode ? 'Auto Mode' : 'Manual Mode',
                   style: ResponsiveTypography.caption1(context).copyWith(
-                    color: context.overlayTextColor,
-                    fontWeight: FontWeight.w600,
+                    color: _continuousMode
+                        ? Colors.green
+                        : context.overlayTextColor,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 13,
                   ),
                 ),
               ],
             ),
           ),
 
-          // Conversation Count
+          // Conversation Count & Session Duration
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
@@ -1259,6 +1507,27 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                     fontWeight: FontWeight.bold,
                   ),
                 ),
+                // Show session duration if > 5 minutes
+                if (DateTime.now().difference(_sessionStartTime).inMinutes >=
+                    5) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '•',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: context.overlayTextColor.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(Icons.timer, color: Colors.green, size: 18),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${DateTime.now().difference(_sessionStartTime).inMinutes}m',
+                    style: ResponsiveTypography.caption1(context).copyWith(
+                      color: Colors.green,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

@@ -1295,9 +1295,10 @@ service cloud.firestore {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
       
       // Users can create their own podcasts
+      // Required fields: userId, title, status (createdAt is auto-set as Timestamp)
       allow create: if isAuthenticated() && 
         request.resource.data.userId == request.auth.uid &&
-        request.resource.data.keys().hasAll(['userId', 'title', 'status', 'createdAt']);
+        request.resource.data.keys().hasAll(['userId', 'title', 'status']);
       
       // Users can update their own podcasts
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
@@ -1312,7 +1313,11 @@ service cloud.firestore {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
       
       // Users can create/update their own analytics
-      allow create, update: if isAuthenticated() && 
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid;
+      
+      // Allow update without checking resource (for new analytics records)
+      allow update: if isAuthenticated() && 
         request.resource.data.userId == request.auth.uid;
       
       // Users can delete their own analytics

@@ -6,7 +6,7 @@ import '../utils/logger.dart';
 
 class SocialProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
-  
+
   List<Friend> _friends = [];
   List<StudyBuddy> _studyBuddies = [];
   bool _isLoading = false;
@@ -28,9 +28,7 @@ class SocialProvider extends ChangeNotifier {
           .where('userId', isEqualTo: userId)
           .get();
 
-      _friends = snapshot.docs
-          .map((doc) => Friend.fromFirestore(doc))
-          .toList();
+      _friends = snapshot.docs.map((doc) => Friend.fromFirestore(doc)).toList();
 
       Logger.info('Loaded ${_friends.length} friends for user: $userId');
     } catch (e) {
@@ -52,11 +50,11 @@ class SocialProvider extends ChangeNotifier {
           .where('userId', isEqualTo: userId)
           .get();
 
-      _studyBuddies = snapshot.docs
-          .map((doc) => StudyBuddy.fromFirestore(doc))
-          .toList();
+      _studyBuddies =
+          snapshot.docs.map((doc) => StudyBuddy.fromFirestore(doc)).toList();
 
-      Logger.info('Loaded ${_studyBuddies.length} study buddies for user: $userId');
+      Logger.info(
+          'Loaded ${_studyBuddies.length} study buddies for user: $userId');
     } catch (e) {
       Logger.error('Error loading study buddies: $e');
       _setError('Failed to load study buddies');
@@ -65,7 +63,86 @@ class SocialProvider extends ChangeNotifier {
     }
   }
 
-  // Send friend request
+  // Send friend request by username (privacy-friendly)
+  Future<void> sendFriendRequestByUsername({
+    required String userId,
+    required String friendUsername,
+    required String userDisplayName,
+    required String? userProfilePhotoUrl,
+  }) async {
+    try {
+      _setLoading(true);
+      _clearError();
+
+      // First, find the friend by username
+      final friendSnapshot = await _firestore
+          .collection('users')
+          .where('username', isEqualTo: friendUsername.toLowerCase())
+          .limit(1)
+          .get();
+
+      if (friendSnapshot.docs.isEmpty) {
+        throw Exception('User not found with username: @$friendUsername');
+      }
+
+      final friendDoc = friendSnapshot.docs.first;
+      final friendId = friendDoc.id;
+      final friendData = friendDoc.data();
+
+      // Check if user is trying to add themselves
+      if (friendId == userId) {
+        throw Exception('You cannot send a friend request to yourself');
+      }
+
+      // Check if friendship already exists
+      final existingFriendship = await _firestore
+          .collection('friends')
+          .where('userId', isEqualTo: userId)
+          .where('friendId', isEqualTo: friendId)
+          .limit(1)
+          .get();
+
+      if (existingFriendship.docs.isNotEmpty) {
+        throw Exception('Friend request already sent or friendship exists');
+      }
+
+      // Check reverse direction too
+      final reverseFriendship = await _firestore
+          .collection('friends')
+          .where('userId', isEqualTo: friendId)
+          .where('friendId', isEqualTo: userId)
+          .limit(1)
+          .get();
+
+      if (reverseFriendship.docs.isNotEmpty) {
+        throw Exception('This user has already sent you a friend request');
+      }
+
+      // Create friend request
+      final friendRequest = Friend(
+        id: '',
+        userId: userId,
+        friendId: friendId,
+        friendDisplayName: friendData['displayName'] ?? 'Unknown',
+        friendProfilePhotoUrl: friendData['profilePhotoUrl'],
+        status: FriendStatus.pending,
+        createdAt: DateTime.now(),
+      );
+
+      await _firestore.collection('friends').add(friendRequest.toFirestore());
+
+      Logger.info(
+          'Friend request sent from $userId to $friendId (via username)');
+    } catch (e) {
+      Logger.error('Error sending friend request by username: $e');
+      _setError('Failed to send friend request');
+      rethrow;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  // Send friend request by email (legacy)
   Future<void> sendFriendRequest({
     required String userId,
     required String friendEmail,
@@ -114,9 +191,7 @@ class SocialProvider extends ChangeNotifier {
         createdAt: DateTime.now(),
       );
 
-      await _firestore
-          .collection('friends')
-          .add(friendRequest.toFirestore());
+      await _firestore.collection('friends').add(friendRequest.toFirestore());
 
       Logger.info('Friend request sent from $userId to $friendId');
     } catch (e) {
@@ -134,10 +209,7 @@ class SocialProvider extends ChangeNotifier {
       _setLoading(true);
       _clearError();
 
-      await _firestore
-          .collection('friends')
-          .doc(friendId)
-          .update({
+      await _firestore.collection('friends').doc(friendId).update({
         'status': FriendStatus.accepted.toString().split('.').last,
         'acceptedAt': FieldValue.serverTimestamp(),
       });
@@ -168,10 +240,7 @@ class SocialProvider extends ChangeNotifier {
       _setLoading(true);
       _clearError();
 
-      await _firestore
-          .collection('friends')
-          .doc(friendId)
-          .delete();
+      await _firestore.collection('friends').doc(friendId).delete();
 
       // Remove from local list
       _friends.removeWhere((f) => f.id == friendId);
@@ -193,10 +262,7 @@ class SocialProvider extends ChangeNotifier {
       _setLoading(true);
       _clearError();
 
-      await _firestore
-          .collection('friends')
-          .doc(friendId)
-          .delete();
+      await _firestore.collection('friends').doc(friendId).delete();
 
       // Remove from local list
       _friends.removeWhere((f) => f.id == friendId);
@@ -218,10 +284,7 @@ class SocialProvider extends ChangeNotifier {
       _setLoading(true);
       _clearError();
 
-      await _firestore
-          .collection('friends')
-          .doc(friendId)
-          .update({
+      await _firestore.collection('friends').doc(friendId).update({
         'status': FriendStatus.blocked.toString().split('.').last,
       });
 
@@ -284,15 +347,13 @@ class SocialProvider extends ChangeNotifier {
   }
 
   // Update study buddy
-  Future<void> updateStudyBuddy(String buddyId, Map<String, dynamic> updates) async {
+  Future<void> updateStudyBuddy(
+      String buddyId, Map<String, dynamic> updates) async {
     try {
       _setLoading(true);
       _clearError();
 
-      await _firestore
-          .collection('study_buddies')
-          .doc(buddyId)
-          .update(updates);
+      await _firestore.collection('study_buddies').doc(buddyId).update(updates);
 
       // Update local list
       final index = _studyBuddies.indexWhere((b) => b.id == buddyId);
@@ -303,7 +364,9 @@ class SocialProvider extends ChangeNotifier {
           notes: updates['notes'],
           preferredSessionType: updates['preferredSessionType'] != null
               ? StudySessionType.values.firstWhere(
-                  (e) => e.toString().split('.').last == updates['preferredSessionType'],
+                  (e) =>
+                      e.toString().split('.').last ==
+                      updates['preferredSessionType'],
                   orElse: () => StudySessionType.collaborative,
                 )
               : null,
@@ -328,10 +391,7 @@ class SocialProvider extends ChangeNotifier {
       _setLoading(true);
       _clearError();
 
-      await _firestore
-          .collection('study_buddies')
-          .doc(buddyId)
-          .delete();
+      await _firestore.collection('study_buddies').doc(buddyId).delete();
 
       // Remove from local list
       _studyBuddies.removeWhere((b) => b.id == buddyId);
@@ -359,7 +419,7 @@ class SocialProvider extends ChangeNotifier {
 
       // Get users with similar subjects
       final potentialBuddies = <Map<String, dynamic>>[];
-      
+
       for (final subject in subjects) {
         final query = await _firestore
             .collection('student_profiles')
@@ -371,7 +431,7 @@ class SocialProvider extends ChangeNotifier {
         for (final doc in query.docs) {
           final data = doc.data();
           final buddyUserId = data['userId'] as String;
-          
+
           // Skip if already in list
           if (potentialBuddies.any((buddy) => buddy['id'] == buddyUserId)) {
             continue;
@@ -379,14 +439,13 @@ class SocialProvider extends ChangeNotifier {
 
           // Calculate compatibility score based on shared subjects and study patterns
           final buddySubjects = List<String>.from(data['subjects'] ?? []);
-          final sharedSubjects = subjects.where((s) => buddySubjects.contains(s)).length;
+          final sharedSubjects =
+              subjects.where((s) => buddySubjects.contains(s)).length;
           final compatibilityScore = sharedSubjects / subjects.length;
 
           // Get user profile
-          final userDoc = await _firestore
-              .collection('users')
-              .doc(buddyUserId)
-              .get();
+          final userDoc =
+              await _firestore.collection('users').doc(buddyUserId).get();
 
           if (userDoc.exists) {
             final userData = userDoc.data()!;
@@ -404,8 +463,8 @@ class SocialProvider extends ChangeNotifier {
       }
 
       // Sort by compatibility score
-      potentialBuddies.sort((a, b) => 
-          (b['compatibilityScore'] as double).compareTo(a['compatibilityScore'] as double));
+      potentialBuddies.sort((a, b) => (b['compatibilityScore'] as double)
+          .compareTo(a['compatibilityScore'] as double));
 
       Logger.info('Found ${potentialBuddies.length} potential study buddies');
       return potentialBuddies;
@@ -418,40 +477,94 @@ class SocialProvider extends ChangeNotifier {
     }
   }
 
-  // Get friend suggestions
+  // Get friend suggestions based on similar interests/subjects
   Future<List<Map<String, dynamic>>> getFriendSuggestions(String userId) async {
     try {
       _setLoading(true);
       _clearError();
 
-      // This would typically involve complex recommendation algorithms
-      // For now, we'll return mock data
-      final suggestions = [
-        {
-          'id': 'suggestion1',
-          'displayName': 'David Wilson',
-          'email': 'david@example.com',
-          'profilePhotoUrl': null,
-          'compatibilityScore': 0.88,
-          'reason': 'Similar study patterns',
-        },
-        {
-          'id': 'suggestion2',
-          'displayName': 'Emma Brown',
-          'email': 'emma@example.com',
-          'profilePhotoUrl': null,
-          'compatibilityScore': 0.82,
-          'reason': 'Same subjects',
-        },
-        {
-          'id': 'suggestion3',
-          'displayName': 'Frank Miller',
-          'email': 'frank@example.com',
-          'profilePhotoUrl': null,
-          'compatibilityScore': 0.75,
-          'reason': 'Mutual friends',
-        },
-      ];
+      // Get current user's data to find their subjects/interests
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      if (!userDoc.exists) {
+        return [];
+      }
+
+      final userData = userDoc.data()!;
+      List<String> userSubjects = [];
+
+      // Try to get subjects from onboardingAnswers
+      if (userData['onboardingAnswers'] != null) {
+        final onboarding =
+            userData['onboardingAnswers'] as Map<String, dynamic>;
+        if (onboarding['1'] != null && onboarding['1'] is List) {
+          userSubjects = List<String>.from(onboarding['1']);
+        }
+      }
+
+      // Fallback to subjects field
+      if (userSubjects.isEmpty && userData['subjects'] != null) {
+        userSubjects = List<String>.from(userData['subjects']);
+      }
+
+      // Get existing friend IDs to exclude from suggestions
+      final friendIds = _friends.map((f) => f.friendId).toSet();
+      friendIds.add(userId); // Exclude self
+
+      // Query users with similar subjects
+      List<Map<String, dynamic>> suggestions = [];
+
+      if (userSubjects.isNotEmpty) {
+        // Find users with overlapping subjects
+        final querySnapshot = await _firestore
+            .collection('users')
+            .where('onboardingCompleted', isEqualTo: true)
+            .limit(50) // Limit to reduce cost
+            .get();
+
+        for (final doc in querySnapshot.docs) {
+          if (friendIds.contains(doc.id)) continue;
+
+          final data = doc.data();
+          List<String> theirSubjects = [];
+
+          // Get their subjects
+          if (data['onboardingAnswers'] != null) {
+            final onboarding =
+                data['onboardingAnswers'] as Map<String, dynamic>;
+            if (onboarding['1'] != null && onboarding['1'] is List) {
+              theirSubjects = List<String>.from(onboarding['1']);
+            }
+          }
+          if (theirSubjects.isEmpty && data['subjects'] != null) {
+            theirSubjects = List<String>.from(data['subjects']);
+          }
+
+          // Calculate compatibility based on shared subjects
+          final sharedSubjects =
+              userSubjects.where((s) => theirSubjects.contains(s)).toList();
+          if (sharedSubjects.isNotEmpty) {
+            final compatibilityScore =
+                sharedSubjects.length / userSubjects.length;
+
+            suggestions.add({
+              'id': doc.id,
+              'displayName': data['displayName'] ?? 'User',
+              'email': data['email'] ?? '',
+              'profilePhotoUrl': data['profilePhoto'],
+              'compatibilityScore': compatibilityScore,
+              'reason': 'Studies ${sharedSubjects.take(2).join(", ")}',
+              'sharedSubjects': sharedSubjects,
+            });
+          }
+        }
+
+        // Sort by compatibility score
+        suggestions.sort((a, b) => (b['compatibilityScore'] as double)
+            .compareTo(a['compatibilityScore'] as double));
+
+        // Limit to top 10
+        suggestions = suggestions.take(10).toList();
+      }
 
       Logger.info('Found ${suggestions.length} friend suggestions');
       return suggestions;
@@ -467,12 +580,18 @@ class SocialProvider extends ChangeNotifier {
   // Get social statistics
   Future<Map<String, dynamic>> getSocialStats(String userId) async {
     try {
-      final friends = _friends.where((f) => f.status == FriendStatus.accepted).length;
-      final pendingRequests = _friends.where((f) => f.status == FriendStatus.pending).length;
-      final studyBuddies = _studyBuddies.where((b) => b.status == StudyBuddyStatus.active).length;
-      
-      final totalStudySessions = _studyBuddies.fold(0, (total, buddy) => total + buddy.totalStudySessions);
-      final totalStudyTime = _studyBuddies.fold(0, (total, buddy) => total + buddy.totalStudyTimeMinutes);
+      final friends =
+          _friends.where((f) => f.status == FriendStatus.accepted).length;
+      final pendingRequests =
+          _friends.where((f) => f.status == FriendStatus.pending).length;
+      final studyBuddies = _studyBuddies
+          .where((b) => b.status == StudyBuddyStatus.active)
+          .length;
+
+      final totalStudySessions = _studyBuddies.fold(
+          0, (total, buddy) => total + buddy.totalStudySessions);
+      final totalStudyTime = _studyBuddies.fold(
+          0, (total, buddy) => total + buddy.totalStudyTimeMinutes);
 
       return {
         'friends': friends,
@@ -481,7 +600,10 @@ class SocialProvider extends ChangeNotifier {
         'totalStudySessions': totalStudySessions,
         'totalStudyTime': totalStudyTime,
         'averageCompatibility': _studyBuddies.isNotEmpty
-            ? _studyBuddies.map((b) => b.compatibilityScore).reduce((a, b) => a + b) / _studyBuddies.length
+            ? _studyBuddies
+                    .map((b) => b.compatibilityScore)
+                    .reduce((a, b) => a + b) /
+                _studyBuddies.length
             : 0.0,
       };
     } catch (e) {

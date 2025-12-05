@@ -281,7 +281,7 @@ class GeminiService {
   }) async {
     try {
       final model = GenerativeModel(
-        model: 'gemini-2.0-flash-exp',
+        model: AIConfig.geminiTextModel,
         apiKey: _apiKey,
       );
 
@@ -303,7 +303,7 @@ class GeminiService {
   }) async {
     try {
       final model = GenerativeModel(
-        model: 'gemini-2.0-flash-exp',
+        model: AIConfig.geminiTextModel,
         apiKey: _apiKey,
         generationConfig: GenerationConfig(
           temperature: 0.7,
@@ -379,7 +379,7 @@ Remember: Your goal is to help students learn, not just provide answers.
   }) async* {
     try {
       final model = GenerativeModel(
-        model: 'gemini-2.0-flash-exp',
+        model: AIConfig.geminiTextModel,
         apiKey: _apiKey,
         generationConfig: GenerationConfig(
           temperature: 0.7,
@@ -452,7 +452,7 @@ Remember: Your goal is to help students learn, not just provide answers.
   }) async {
     try {
       final model = GenerativeModel(
-        model: 'gemini-2.0-flash-exp',
+        model: AIConfig.geminiTextModel,
         apiKey: _apiKey,
       );
 

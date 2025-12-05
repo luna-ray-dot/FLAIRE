@@ -1,15 +1,11 @@
 // Removed unnecessary dart:ui import
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
-import '../../providers/gradient_theme_provider.dart';
-// duplicate import removed
-import '../../config/responsive_typography.dart';
 import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../models/friend.dart';
 import '../../widgets/animations/animated_card.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 import '../../navigation/app_router.dart';
@@ -66,32 +62,35 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
     return Scaffold(
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
         title: Text(
           'Friends',
-          style: glassTextStyle(
-            ResponsiveTypography.headline1(context),
-            color: context.overlayTextColor,
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: Theme.of(context).colorScheme.onSurface,
           ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: IconThemeData(color: context.overlayIconColor),
+        iconTheme:
+            IconThemeData(color: Theme.of(context).colorScheme.onSurface),
         actions: [
           IconButton(
-            icon: Icon(Icons.person_add, color: context.overlayIconColor),
+            icon: Icon(Icons.person_add,
+                color: Theme.of(context).colorScheme.onSurface),
             onPressed: _addFriend,
             tooltip: 'Add Friend',
           ),
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: context.overlayTextColor,
-          labelColor: context.overlayTextColor,
-          unselectedLabelColor: context.overlayTextColor.withValues(alpha: 0.7),
+          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: Theme.of(context).colorScheme.onSurface,
+          unselectedLabelColor:
+              Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
           tabs: const [
             Tab(icon: Icon(Icons.people), text: 'All Friends'),
             Tab(icon: Icon(Icons.pending), text: 'Pending'),
@@ -99,10 +98,17 @@ class _FriendsScreenState extends State<FriendsScreen>
           ],
         ),
       ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+      body: Container(
         decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: TabBarView(
           controller: _tabController,
@@ -663,11 +669,11 @@ class _FriendsScreenState extends State<FriendsScreen>
     showDialog(
       context: context,
       builder: (context) => _AddFriendDialog(
-        onAddFriend: (email) async {
+        onAddFriend: (username) async {
           try {
-            await _socialProvider.sendFriendRequest(
+            await _socialProvider.sendFriendRequestByUsername(
               userId: authProvider.user!.id,
-              friendEmail: email,
+              friendUsername: username,
               userDisplayName: authProvider.user!.displayName,
               userProfilePhotoUrl:
                   authProvider.user!.additionalData['photoURL'] as String?,
@@ -675,7 +681,7 @@ class _FriendsScreenState extends State<FriendsScreen>
             if (!mounted) return;
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
-                content: Text('Friend request sent to $email'),
+                content: Text('Friend request sent to @$username'),
                 backgroundColor: AppTheme.successColor,
               ),
             );
@@ -800,20 +806,20 @@ class _FriendsScreenState extends State<FriendsScreen>
 class _AddFriendDialog extends StatefulWidget {
   const _AddFriendDialog({required this.onAddFriend});
 
-  final Future<void> Function(String email) onAddFriend;
+  final Future<void> Function(String username) onAddFriend;
 
   @override
   State<_AddFriendDialog> createState() => _AddFriendDialogState();
 }
 
 class _AddFriendDialogState extends State<_AddFriendDialog> {
-  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _usernameController = TextEditingController();
   final _formKey = GlobalKey<FormState>();
   bool _isLoading = false;
 
   @override
   void dispose() {
-    _emailController.dispose();
+    _usernameController.dispose();
     super.dispose();
   }
 
@@ -827,27 +833,29 @@ class _AddFriendDialogState extends State<_AddFriendDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             const Text(
-              'Enter your friend\'s email address to send them a friend request',
+              'Enter your friend\'s username to send them a friend request',
               style: TextStyle(fontSize: 14),
             ),
             const SizedBox(height: 16),
             TextFormField(
-              controller: _emailController,
-              keyboardType: TextInputType.emailAddress,
+              controller: _usernameController,
+              keyboardType: TextInputType.text,
               decoration: const InputDecoration(
-                labelText: 'Email Address',
-                hintText: 'friend@example.com',
-                prefixIcon: Icon(Icons.email),
+                labelText: 'Username',
+                hintText: '@username',
+                prefixIcon: Icon(Icons.person),
                 border: OutlineInputBorder(),
               ),
               validator: (value) {
                 if (value == null || value.isEmpty) {
-                  return 'Please enter an email address';
+                  return 'Please enter a username';
                 }
-                // Basic email validation
-                final emailRegex = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
-                if (!emailRegex.hasMatch(value)) {
-                  return 'Please enter a valid email address';
+                // Username validation - alphanumeric and underscores only
+                final usernameRegex = RegExp(r'^[a-zA-Z0-9_]{3,30}$');
+                final cleanUsername =
+                    value.startsWith('@') ? value.substring(1) : value;
+                if (!usernameRegex.hasMatch(cleanUsername)) {
+                  return 'Username must be 3-30 characters (letters, numbers, underscore)';
                 }
                 return null;
               },
@@ -882,7 +890,10 @@ class _AddFriendDialogState extends State<_AddFriendDialog> {
       });
 
       try {
-        await widget.onAddFriend(_emailController.text.trim());
+        final username = _usernameController.text.trim();
+        final cleanUsername =
+            username.startsWith('@') ? username.substring(1) : username;
+        await widget.onAddFriend(cleanUsername);
         if (mounted) {
           Navigator.pop(context);
         }

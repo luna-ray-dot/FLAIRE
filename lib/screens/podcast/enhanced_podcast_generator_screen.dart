@@ -9,6 +9,9 @@ import '../../services/podcast/podcast_notification_service.dart';
 import '../../services/podcast/voice_library.dart';
 import '../../services/pdf_processing_service.dart';
 import '../../services/podcast/chapter_generation_service.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
+import '../../widgets/common/glassmorphic_background.dart';
 
 /// Enhanced Podcast Generator Screen with all enterprise features
 /// Supports: Multi-document, voice selection, tone/style/pacing, music, chapters, show notes
@@ -363,34 +366,53 @@ class _EnhancedPodcastGeneratorScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Create AI Podcast'),
-        elevation: 0,
-      ),
-      body: _isGenerating
-          ? _buildGeneratingView()
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildDocumentSection(),
-                  const SizedBox(height: 24),
-                  _buildVoiceStyleSection(),
-                  const SizedBox(height: 24),
-                  _buildLengthSection(),
-                  const SizedBox(height: 24),
-                  _buildAdvancedOptionsToggle(),
-                  if (_showAdvancedOptions) ...[
-                    const SizedBox(height: 16),
-                    _buildAdvancedOptions(),
-                  ],
-                  const SizedBox(height: 32),
-                  _buildGenerateButton(),
-                ],
-              ),
+    return GlassmorphicScrollableScreen(
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              title: const Text('Create AI Podcast'),
+              elevation: 0,
+              backgroundColor: Colors.black.withValues(alpha: 0.3),
+              iconTheme: const IconThemeData(color: Colors.white),
             ),
+            body: _isGenerating
+                ? _buildGeneratingView()
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildDocumentSection(),
+                        const SizedBox(height: 24),
+                        _buildVoiceStyleSection(),
+                        const SizedBox(height: 24),
+                        _buildLengthSection(),
+                        const SizedBox(height: 24),
+                        _buildAdvancedOptionsToggle(),
+                        if (_showAdvancedOptions) ...[
+                          const SizedBox(height: 16),
+                          _buildAdvancedOptions(),
+                        ],
+                        const SizedBox(height: 32),
+                        _buildGenerateButton(),
+                        const SizedBox(height: 100), // Space for bottom nav
+                      ],
+                    ),
+                  ),
+          ),
+          // Glassmorphic Bottom Navigation
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.podcastGeneratorRoute,
+            ),
+          ),
+        ],
+      ),
     );
   }
 

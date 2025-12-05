@@ -3,6 +3,7 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:convert';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
+import '../../config/ai_config.dart';
 
 /// Enterprise-grade chapter generation service using Gemini AI
 /// Automatically identifies logical sections and creates chapter markers
@@ -13,7 +14,7 @@ class ChapterGenerationService {
   ChapterGenerationService() {
     if (_geminiApiKey.isNotEmpty) {
       _geminiModel = GenerativeModel(
-        model: 'gemini-2.0-flash-exp',
+        model: AIConfig.geminiTextModel,
         apiKey: _geminiApiKey,
         generationConfig: GenerationConfig(
           temperature: 0.7,

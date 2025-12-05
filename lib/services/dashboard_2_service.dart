@@ -4,6 +4,17 @@ import '../core/services/service_registry.dart';
 import '../utils/logger.dart';
 import '../services/analytics_service.dart';
 
+/// 🆕 Cache entry with timestamp for TTL
+class _CacheEntry {
+  final Map<String, dynamic> data;
+  final DateTime timestamp;
+
+  _CacheEntry({
+    required this.data,
+    required this.timestamp,
+  });
+}
+
 /// Dashboard card type
 enum DashboardCardType {
   masteryOverview,
@@ -115,11 +126,61 @@ class Dashboard2Service implements Disposable {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final AnalyticsService _analytics = AnalyticsService();
 
+  // 🆕 CACHE WITH TTL FOR FASTER LOADING
+  final Map<String, _CacheEntry> _cache = {};
+  static const Duration _cacheDuration = Duration(minutes: 3);
+
   Dashboard2Service();
+
+  /// Clear cache (call when data changes)
+  void clearCache([String? userId]) {
+    if (userId != null) {
+      _cache.removeWhere((key, _) => key.startsWith('dashboard_$userId'));
+      Logger.info('🗑️ Cleared cache for user: $userId');
+    } else {
+      _cache.clear();
+      Logger.info('🗑️ Cleared all dashboard cache');
+    }
+  }
+
+  /// Clear expired cache entries
+  void _clearExpiredCache() {
+    final now = DateTime.now();
+    _cache.removeWhere((_, entry) {
+      return now.difference(entry.timestamp) > _cacheDuration;
+    });
+  }
 
   /// Get complete dashboard data for user
   Future<Map<String, dynamic>> getDashboardData(String userId) async {
     debugPrint('Dashboard2Service: Fetching dashboard data for $userId');
+
+    final cacheKey = 'dashboard_$userId';
+
+    // Clear expired cache first
+    _clearExpiredCache();
+
+    // Check cache
+    if (_cache.containsKey(cacheKey)) {
+      final entry = _cache[cacheKey]!;
+      final age = DateTime.now().difference(entry.timestamp);
+
+      if (age < _cacheDuration) {
+        Logger.info(
+            '📦 Returning cached dashboard data (age: ${age.inSeconds}s)');
+        _analytics.logEvent(
+          eventName: 'dashboard_cache_hit',
+          parameters: {
+            'user_id': userId,
+            'cache_age_seconds': age.inSeconds,
+          },
+        );
+        return entry.data;
+      }
+    }
+
+    // Load fresh data
+    Logger.info('🔄 Loading fresh dashboard data');
 
     // Track dashboard load
     _analytics.logEvent(
@@ -127,22 +188,44 @@ class Dashboard2Service implements Disposable {
       parameters: {
         'user_id': userId,
         'timestamp': DateTime.now().toIso8601String(),
+        'cache_miss': true,
       },
     );
 
     try {
-      // Aggregate data from all systems in parallel
+      // Aggregate data from all systems in parallel with error handling
       final results = await Future.wait([
-        _getMasterySnapshot(userId),
-        _getWeakSpotAlerts(userId),
-        _getBattleSuggestions(userId),
-        _getFriendActivityFeed(userId),
-        _getGroupActivity(userId),
-        _getUpcomingStudySessions(userId),
-        _getXPDecayWarnings(userId),
+        _getMasterySnapshot(userId).catchError((e) {
+          Logger.error('Error loading mastery snapshot: $e');
+          return _getDefaultMasterySnapshot();
+        }),
+        _getWeakSpotAlerts(userId).catchError((e) {
+          Logger.error('Error loading weak spot alerts: $e');
+          return <WeakSpotAlert>[];
+        }),
+        _getBattleSuggestions(userId).catchError((e) {
+          Logger.error('Error loading battle suggestions: $e');
+          return <BattleSuggestion>[];
+        }),
+        _getFriendActivityFeed(userId).catchError((e) {
+          Logger.error('Error loading friend activity: $e');
+          return <Map<String, dynamic>>[];
+        }),
+        _getGroupActivity(userId).catchError((e) {
+          Logger.error('Error loading group activity: $e');
+          return <Map<String, dynamic>>[];
+        }),
+        _getUpcomingStudySessions(userId).catchError((e) {
+          Logger.error('Error loading study sessions: $e');
+          return <Map<String, dynamic>>[];
+        }),
+        _getXPDecayWarnings(userId).catchError((e) {
+          Logger.error('Error loading XP decay warnings: $e');
+          return <Map<String, dynamic>>[];
+        }),
       ]);
 
-      return {
+      final data = {
         'masterySnapshot': results[0],
         'weakSpotAlerts': results[1],
         'battleSuggestions': results[2],
@@ -152,6 +235,14 @@ class Dashboard2Service implements Disposable {
         'xpDecayWarnings': results[6],
         'timestamp': DateTime.now().toIso8601String(),
       };
+
+      // Cache the result
+      _cache[cacheKey] = _CacheEntry(
+        data: data,
+        timestamp: DateTime.now(),
+      );
+
+      return data;
     } catch (e) {
       Logger.error('Dashboard2Service: Error loading dashboard data: $e');
       _analytics.logEvent(
@@ -163,6 +254,19 @@ class Dashboard2Service implements Disposable {
       );
       rethrow;
     }
+  }
+
+  /// Default mastery snapshot for fallback when data fails to load
+  MasterySnapshot _getDefaultMasterySnapshot() {
+    return MasterySnapshot(
+      subjectMastery: {},
+      subjectXP: {},
+      subjectLevels: {},
+      overallMastery: 0.0,
+      improvingSubjects: [],
+      decliningSubjects: [],
+      timestamp: DateTime.now(),
+    );
   }
 
   /// Get real-time mastery snapshot with comprehensive Firebase data

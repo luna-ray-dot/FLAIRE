@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart';
@@ -121,6 +122,11 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   int _practiceCorrectCount = 0;
   String _practiceUserAnswer = '';
   bool _isGeneratingPractice = false;
+  bool _practiceSavedToHistory = false; // Flag to prevent duplicate saves
+
+  // User's subjects from profile
+  List<String> _userSubjects = [];
+  bool _isLoadingSubjects = false;
 
   @override
   void initState() {
@@ -144,6 +150,68 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     _initializeServices();
     _createNewConversation();
     _loadConversations();
+    _loadUserSubjects();
+  }
+
+  /// Load user's subjects from their learning profile
+  Future<void> _loadUserSubjects() async {
+    if (!mounted) return;
+
+    setState(() => _isLoadingSubjects = true);
+
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+
+      if (userId == null) {
+        setState(() => _isLoadingSubjects = false);
+        return;
+      }
+
+      // First try to get subjects from learning profile
+      final profileDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .collection('profile')
+          .doc('learning_profile')
+          .get();
+
+      if (profileDoc.exists && profileDoc.data() != null) {
+        final subjects = profileDoc.data()!['subjects'];
+        if (subjects != null && subjects is List && subjects.isNotEmpty) {
+          setState(() {
+            _userSubjects = List<String>.from(subjects);
+            _isLoadingSubjects = false;
+          });
+          return;
+        }
+      }
+
+      // Fallback: try onboardingAnswers from user document
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get();
+
+      if (userDoc.exists && userDoc.data() != null) {
+        final onboardingAnswers = userDoc.data()!['onboardingAnswers'];
+        if (onboardingAnswers != null && onboardingAnswers is Map) {
+          final subjects = onboardingAnswers['1']; // Question 1 is subjects
+          if (subjects != null && subjects is List && subjects.isNotEmpty) {
+            setState(() {
+              _userSubjects = List<String>.from(subjects);
+              _isLoadingSubjects = false;
+            });
+            return;
+          }
+        }
+      }
+
+      setState(() => _isLoadingSubjects = false);
+    } catch (e) {
+      Logger.error('Error loading user subjects: $e');
+      setState(() => _isLoadingSubjects = false);
+    }
   }
 
   void _onModeChanged() {
@@ -1529,9 +1597,14 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
   void _copyMessage(String text) {
     // Copy to clipboard
+    Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Copied to clipboard')));
+    ).showSnackBar(const SnackBar(
+      content: Text('Copied to clipboard'),
+      backgroundColor: Colors.green,
+      duration: Duration(seconds: 2),
+    ));
   }
 
   void _readAloud(String text) async {
@@ -3002,7 +3075,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
   Widget _buildModeSelector() {
     return Container(
-      height: 48,
+      height: 56,
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.15),
         border: Border(
@@ -3012,20 +3085,64 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ),
         ),
       ),
-      child: TabBar(
-        controller: _modeTabController,
-        indicatorColor: Colors.white,
-        indicatorWeight: 2,
-        labelColor: Colors.white,
-        unselectedLabelColor: Colors.white.withValues(alpha: 0.5),
-        labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: const TextStyle(fontSize: 11),
-        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-        tabs: const [
-          Tab(icon: Icon(Icons.chat_bubble_outline, size: 18), text: 'Chat'),
-          Tab(icon: Icon(Icons.mic_none, size: 18), text: 'Voice'),
-          Tab(icon: Icon(Icons.calculate_outlined, size: 18), text: 'Solve'),
-          Tab(icon: Icon(Icons.quiz_outlined, size: 18), text: 'Practice'),
+      child: Row(
+        children: [
+          // History toggle button
+          IconButton(
+            icon: Icon(
+              _sidebarOpen ? Icons.menu_open : Icons.history,
+              color: Colors.white.withValues(alpha: 0.8),
+              size: 22,
+            ),
+            onPressed: _toggleSidebar,
+            tooltip: _sidebarOpen ? 'Close History' : 'Chat History',
+          ),
+          // New Chat button
+          IconButton(
+            icon: Icon(
+              Icons.add_comment_outlined,
+              color: Colors.white.withValues(alpha: 0.8),
+              size: 22,
+            ),
+            onPressed: () {
+              _onNewConversation();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('New conversation started'),
+                  duration: Duration(seconds: 1),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            },
+            tooltip: 'New Chat',
+          ),
+          const SizedBox(width: 4),
+          // Tab bar
+          Expanded(
+            child: TabBar(
+              controller: _modeTabController,
+              indicatorColor: Colors.white,
+              indicatorWeight: 2,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white.withValues(alpha: 0.5),
+              labelStyle:
+                  const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+              unselectedLabelStyle: const TextStyle(fontSize: 11),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              tabs: const [
+                Tab(
+                    icon: Icon(Icons.chat_bubble_outline, size: 18),
+                    text: 'Chat'),
+                Tab(icon: Icon(Icons.mic_none, size: 18), text: 'Voice'),
+                Tab(
+                    icon: Icon(Icons.calculate_outlined, size: 18),
+                    text: 'Solve'),
+                Tab(
+                    icon: Icon(Icons.quiz_outlined, size: 18),
+                    text: 'Practice'),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -3698,18 +3815,31 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                   ),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _buildProblemTypeChip('Math', Icons.calculate),
-                    _buildProblemTypeChip('Physics', Icons.science),
-                    _buildProblemTypeChip('Chemistry', Icons.biotech),
-                    _buildProblemTypeChip('Coding', Icons.code),
-                    _buildProblemTypeChip('Logic', Icons.psychology),
-                    _buildProblemTypeChip('Word Problem', Icons.description),
-                  ],
-                ),
+                if (_isLoadingSubjects)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: CircularProgressIndicator(color: Colors.white),
+                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      // Always include general problem types
+                      _buildProblemTypeChip('Math', Icons.calculate),
+                      _buildProblemTypeChip('Coding', Icons.code),
+                      _buildProblemTypeChip('Logic', Icons.psychology),
+                      _buildProblemTypeChip('Word Problem', Icons.description),
+                      // Add user's subjects
+                      ..._userSubjects
+                          .where((s) =>
+                              !['Mathematics', 'Computer Science'].contains(s))
+                          .map((subject) => _buildProblemTypeChip(
+                              subject, _getSubjectIcon(subject))),
+                    ],
+                  ),
                 const SizedBox(height: 24),
 
                 // Solution Display (if available)
@@ -4098,6 +4228,10 @@ ANSWER: [final answer]
             answer.isNotEmpty ? answer : 'See steps above for solution';
         _isSolvingProblem = false;
       });
+
+      // Save to conversation history
+      await _saveProblemToHistory(
+          problem, steps, answer.isNotEmpty ? answer : 'See steps above');
     } catch (e) {
       Logger.error('Error solving problem: $e');
       setState(() {
@@ -4108,6 +4242,66 @@ ANSWER: [final answer]
           SnackBar(content: Text('Error solving problem: ${e.toString()}')),
         );
       }
+    }
+  }
+
+  /// Save a problem solving session to conversation history
+  Future<void> _saveProblemToHistory(
+      String problem, List<String> steps, String answer) async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+      if (userId == null) return;
+
+      // Generate a title from the problem (first 50 chars)
+      final title =
+          problem.length > 50 ? '${problem.substring(0, 47)}...' : problem;
+
+      // Create conversation for this problem
+      final conversation = await _conversationService.createConversation(
+        userId,
+        '[Solve] $title',
+      );
+
+      // Add to provider as messages
+      final provider = context.read<AITutorProvider>();
+
+      // Add user question
+      final userMessage = ChatMessage(
+        id: '${conversation.id}_user',
+        conversationId: conversation.id,
+        sender: MessageSender.user,
+        content: problem,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMessage);
+
+      // Add AI response with steps and answer
+      final solutionContent = '''
+**Solution Steps:**
+
+${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n\n')}
+
+---
+
+**Final Answer:** $answer
+''';
+
+      final aiMessage = ChatMessage(
+        id: '${conversation.id}_ai',
+        conversationId: conversation.id,
+        sender: MessageSender.ai,
+        content: solutionContent,
+        timestamp: DateTime.now().add(const Duration(seconds: 1)),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(aiMessage);
+
+      // Reload conversations to show in sidebar
+      await _loadConversations();
+    } catch (e) {
+      Logger.error('Error saving problem to history: $e');
     }
   }
 
@@ -4225,20 +4419,59 @@ ANSWER: [final answer]
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _buildSubjectChip('Mathematics', Icons.calculate),
-                      _buildSubjectChip('Physics', Icons.science),
-                      _buildSubjectChip('Chemistry', Icons.biotech),
-                      _buildSubjectChip('Biology', Icons.eco),
-                      _buildSubjectChip('History', Icons.history_edu),
-                      _buildSubjectChip('Geography', Icons.public),
-                      _buildSubjectChip('English', Icons.menu_book),
-                      _buildSubjectChip('Computer Science', Icons.computer),
-                    ],
-                  ),
+                  if (_isLoadingSubjects)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(16.0),
+                        child: CircularProgressIndicator(color: Colors.white),
+                      ),
+                    )
+                  else if (_userSubjects.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.school_outlined,
+                            size: 48,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No subjects found',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Complete your profile setup to see your subjects here',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.6),
+                              fontSize: 12,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _userSubjects
+                          .map((subject) => _buildSubjectChip(
+                              subject, _getSubjectIcon(subject)))
+                          .toList(),
+                    ),
                   const SizedBox(height: 24),
 
                   // Difficulty Selection
@@ -4405,6 +4638,34 @@ ANSWER: [final answer]
         ),
       ),
     );
+  }
+
+  /// Get icon for a subject based on its name
+  IconData _getSubjectIcon(String subject) {
+    final lowerSubject = subject.toLowerCase();
+    if (lowerSubject.contains('math')) return Icons.calculate;
+    if (lowerSubject.contains('physics')) return Icons.science;
+    if (lowerSubject.contains('chemistry')) return Icons.biotech;
+    if (lowerSubject.contains('biology')) return Icons.eco;
+    if (lowerSubject.contains('history')) return Icons.history_edu;
+    if (lowerSubject.contains('geography')) return Icons.public;
+    if (lowerSubject.contains('english') || lowerSubject.contains('literature'))
+      return Icons.menu_book;
+    if (lowerSubject.contains('computer') ||
+        lowerSubject.contains('programming')) return Icons.computer;
+    if (lowerSubject.contains('economics')) return Icons.attach_money;
+    if (lowerSubject.contains('psychology')) return Icons.psychology;
+    if (lowerSubject.contains('business')) return Icons.business;
+    if (lowerSubject.contains('engineering')) return Icons.engineering;
+    if (lowerSubject.contains('medicine') || lowerSubject.contains('health'))
+      return Icons.medical_services;
+    if (lowerSubject.contains('law')) return Icons.gavel;
+    if (lowerSubject.contains('art') || lowerSubject.contains('design'))
+      return Icons.palette;
+    if (lowerSubject.contains('language')) return Icons.translate;
+    if (lowerSubject.contains('philosophy')) return Icons.auto_stories;
+    if (lowerSubject.contains('statistics')) return Icons.bar_chart;
+    return Icons.school; // Default icon
   }
 
   Widget _buildDifficultyOption(String difficulty, Color color) {
@@ -4648,6 +4909,11 @@ ANSWER: [final answer]
         : 0;
     final passed = score >= 70;
 
+    // Save practice session to history (only once when results are first shown)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _savePracticeToHistoryOnce(score, passed);
+    });
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -4814,6 +5080,14 @@ Return ONLY valid JSON array, no other text.
 
   void _checkPracticeAnswer(String correctAnswer) {
     final isCorrect = _practiceUserAnswer == correctAnswer;
+
+    // Store the user's answer and result in the question data
+    if (_currentPracticeIndex < _practiceQuestions.length) {
+      _practiceQuestions[_currentPracticeIndex]['userAnswer'] =
+          _practiceUserAnswer;
+      _practiceQuestions[_currentPracticeIndex]['isCorrect'] = isCorrect;
+    }
+
     if (isCorrect) {
       setState(() {
         _practiceCorrectCount++;
@@ -4839,7 +5113,76 @@ Return ONLY valid JSON array, no other text.
       _selectedPracticeSubject = '';
       _selectedPracticeDifficulty = 'Medium';
       _practiceQuestionCount = 10;
+      _practiceSavedToHistory = false; // Reset the flag for new session
     });
+  }
+
+  /// Save practice session to history (only once)
+  Future<void> _savePracticeToHistoryOnce(int score, bool passed) async {
+    if (_practiceSavedToHistory) return; // Already saved
+    if (_practiceQuestions.isEmpty) return;
+
+    _practiceSavedToHistory = true;
+
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+      if (userId == null) return;
+
+      // Generate title
+      final title = '[Practice] $_selectedPracticeSubject - $score%';
+
+      // Create conversation for this practice session
+      final conversation = await _conversationService.createConversation(
+        userId,
+        title,
+      );
+
+      // Add to provider as messages
+      final provider = context.read<AITutorProvider>();
+
+      // Create summary content
+      final summaryContent = '''
+**Practice Session Summary**
+
+📚 **Subject:** $_selectedPracticeSubject
+📊 **Difficulty:** $_selectedPracticeDifficulty
+❓ **Questions:** ${_practiceQuestions.length}
+✅ **Correct:** $_practiceCorrectCount
+📈 **Score:** $score%
+${passed ? '🎉 **Status:** Passed!' : '📝 **Status:** Keep practicing!'}
+
+---
+
+**Questions & Answers:**
+
+${_practiceQuestions.asMap().entries.map((e) {
+        final q = e.value;
+        final idx = e.key + 1;
+        return '''
+**Q$idx:** ${q['question']}
+- Your Answer: ${q['userAnswer'] ?? 'Not answered'}
+- Correct Answer: ${q['correctAnswer']}
+- ${q['isCorrect'] == true ? '✅ Correct' : '❌ Incorrect'}
+''';
+      }).join('\n')}
+''';
+
+      final aiMessage = ChatMessage(
+        id: '${conversation.id}_summary',
+        conversationId: conversation.id,
+        sender: MessageSender.ai,
+        content: summaryContent,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(aiMessage);
+
+      // Reload conversations to show in sidebar
+      await _loadConversations();
+    } catch (e) {
+      Logger.error('Error saving practice to history: $e');
+    }
   }
 
   // ============================================================================

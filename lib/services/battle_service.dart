@@ -5,6 +5,8 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../core/services/service_registry.dart';
 import '../services/ai/claude_service.dart';
+import '../services/gemini_service.dart';
+import '../services/cache_service.dart';
 import '../services/spaced_repetition_service.dart';
 import '../services/document_text_extraction_service.dart';
 import '../models/enhanced_battle.dart';
@@ -979,11 +981,13 @@ class BattleService implements Disposable {
   }
 
   /// Generate questions from uploaded content using Claude AI
+  /// With automatic diagram generation via Gemini Imagen 3 for visual questions
   Future<List<BattleQuestion>> generateQuestionsFromContent({
     required String content,
     required int questionCount,
     String? difficulty,
     String? subject,
+    bool generateDiagrams = true, // 🆕 Enable/disable diagram generation
   }) async {
     debugPrint(
         'BattleService: Generating $questionCount questions from content');
@@ -1008,6 +1012,9 @@ class BattleService implements Disposable {
             'Create a mix of difficulty levels: easy (30%), medium (50%), hard (20%)';
       }
 
+      // Calculate how many questions should have diagrams (30%)
+      final diagramQuestionCount = (questionCount * 0.3).ceil();
+
       final prompt =
           '''Generate exactly $questionCount quiz questions from this content. Include a mix of multiple-choice questions (60%) and essay questions (40%).
 
@@ -1020,6 +1027,12 @@ Requirements:
 - Essay questions should require thoughtful written responses (50-1000 characters)
 - Include clear explanations for all questions
 
+**IMPORTANT: DIAGRAM GENERATION**
+- EXACTLY $diagramQuestionCount questions (30%) MUST include a "diagramPrompt" field
+- The diagramPrompt should describe a detailed educational diagram that would help visualize the concept
+- Diagram prompts must be specific enough for AI image generation (e.g., "Educational diagram showing the water cycle with labeled stages: evaporation from ocean, condensation forming clouds, precipitation as rain, collection in rivers and lakes, arrows showing flow direction")
+- Choose questions where visual aids would genuinely enhance understanding
+
 Return ONLY a JSON array (no other text) in this exact format:
 [
   {
@@ -1029,7 +1042,18 @@ Return ONLY a JSON array (no other text) in this exact format:
     "correctAnswer": "Option A",
     "explanation": "Why this is the correct answer",
     "difficulty": "easy",
-    "points": 10
+    "points": 10,
+    "diagramPrompt": null
+  },
+  {
+    "questionType": "multipleChoice",
+    "question": "Question about a visual concept?",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correctAnswer": "Option B",
+    "explanation": "Explanation with reference to the diagram",
+    "difficulty": "medium",
+    "points": 15,
+    "diagramPrompt": "Educational diagram showing [detailed description for AI image generation]"
   },
   {
     "questionType": "essay",
@@ -1038,7 +1062,8 @@ Return ONLY a JSON array (no other text) in this exact format:
     "correctAnswer": "Key points that should be covered in a good answer",
     "explanation": "What makes a comprehensive answer",
     "difficulty": "medium",
-    "points": 20
+    "points": 20,
+    "diagramPrompt": null
   }
 ]''';
 
@@ -1059,16 +1084,17 @@ Return ONLY a JSON array (no other text) in this exact format:
       final List<dynamic> questionData = json.decode(jsonStr);
 
       // Convert to BattleQuestion objects
-      return questionData.map((q) {
+      final questions = questionData.map((q) {
         final questionTypeStr =
             q['questionType'] as String? ?? 'multipleChoice';
 
         final difficultyStr = q['difficulty'] as String? ?? 'medium';
 
-        // Store question type in metadata for later use
-        final metadata = {
+        // Store question type and diagram prompt in metadata for later use
+        final metadata = <String, dynamic>{
           'questionType': questionTypeStr,
           'correctAnswer': q['correctAnswer'], // Store for essay questions
+          'diagramPrompt': q['diagramPrompt'], // Store for image generation
         };
 
         return BattleQuestion(
@@ -1086,11 +1112,167 @@ Return ONLY a JSON array (no other text) in this exact format:
           metadata: metadata,
         );
       }).toList();
+
+      // 🆕 Generate diagrams for questions that have diagramPrompt
+      if (generateDiagrams) {
+        await _generateDiagramsForBattleQuestions(questions);
+      }
+
+      return questions;
     } catch (e) {
       debugPrint('Error generating questions from content: $e');
       // Fallback to sample questions
       return _generateQuestions('fallback', questionCount);
     }
+  }
+
+  /// 🆕 Generate diagrams for battle questions using Gemini Imagen 3
+  /// WITH CACHING - Check cache first, generate only if needed
+  Future<void> _generateDiagramsForBattleQuestions(
+      List<BattleQuestion> questions) async {
+    debugPrint(
+        'BattleService: Starting diagram generation for battle questions...');
+
+    final geminiService = GeminiService();
+    final cacheService = CacheService();
+
+    // Initialize cache if needed
+    if (!cacheService.isInitialized) {
+      try {
+        await cacheService.initialize();
+      } catch (e) {
+        debugPrint(
+            'BattleService: Cache initialization failed, proceeding without cache: $e');
+      }
+    }
+
+    int diagramCount = 0;
+    int cacheHits = 0;
+
+    for (final question in questions) {
+      final diagramPrompt = question.metadata?['diagramPrompt'] as String?;
+
+      if (diagramPrompt != null && diagramPrompt.isNotEmpty) {
+        try {
+          debugPrint(
+              'BattleService: Processing diagram for question ${question.id}');
+
+          // 🆕 TRY CACHE FIRST
+          if (cacheService.isInitialized) {
+            final cached = await cacheService.getCachedDiagram(diagramPrompt);
+
+            if (cached != null) {
+              // Cache hit! Use cached diagram
+              question.metadata?['diagramData'] = cached['base64'];
+              question.metadata?['diagramMimeType'] =
+                  cached['mimeType'] ?? 'image/png';
+              question.metadata?['diagramGenerated'] = true;
+              question.metadata?['fromCache'] = true;
+
+              cacheHits++;
+              diagramCount++;
+              debugPrint(
+                  'BattleService: ✨ Cache HIT $cacheHits - Instant diagram loaded');
+              continue;
+            }
+          }
+
+          // Cache miss - generate new diagram using Gemini Imagen 3
+          debugPrint('BattleService: Cache miss - Generating new diagram...');
+
+          final result = await geminiService.generateImage(
+            prompt: diagramPrompt,
+            aspectRatio: ImageAspectRatio.landscape,
+            numberOfImages: 1,
+          );
+
+          if (result.isSuccess && result.data!.images.isNotEmpty) {
+            final imageData = result.data!.images.first;
+
+            // Store diagram data in question metadata
+            question.metadata?['diagramData'] = imageData.base64Data;
+            question.metadata?['diagramMimeType'] = imageData.mimeType;
+            question.metadata?['diagramGenerated'] = true;
+            question.metadata?['fromCache'] = false;
+
+            // 🆕 CACHE THE GENERATED DIAGRAM for future use
+            if (cacheService.isInitialized) {
+              await cacheService.cacheDiagram(
+                prompt: diagramPrompt,
+                base64Data: imageData.base64Data,
+                subject: question.subject ?? 'Battle',
+                topic: question.topic ?? 'Question',
+                mimeType: imageData.mimeType,
+              );
+              debugPrint('BattleService: 💾 Diagram cached for future battles');
+            }
+
+            diagramCount++;
+            debugPrint(
+                'BattleService: ✅ Diagram $diagramCount generated successfully');
+          } else {
+            debugPrint(
+                'BattleService: ⚠️ Failed to generate diagram: ${result.error}');
+            question.metadata?['diagramGenerated'] = false;
+            question.metadata?['diagramError'] =
+                result.error ?? 'Unknown error';
+          }
+        } catch (e) {
+          debugPrint('BattleService: ❌ Error generating diagram: $e');
+          question.metadata?['diagramGenerated'] = false;
+          question.metadata?['diagramError'] = e.toString();
+        }
+      }
+    }
+
+    debugPrint(
+        'BattleService: Diagram generation complete. Total: $diagramCount (Cache hits: $cacheHits, New: ${diagramCount - cacheHits})');
+  }
+
+  /// 🆕 Get battle diagram cache statistics
+  Future<Map<String, dynamic>> getBattleDiagramCacheStats() async {
+    final cacheService = CacheService();
+
+    if (!cacheService.isInitialized) {
+      try {
+        await cacheService.initialize();
+      } catch (e) {
+        return {
+          'initialized': false,
+          'error': e.toString(),
+        };
+      }
+    }
+
+    try {
+      final stats = await cacheService.getDiagramCacheStats();
+      return {
+        'initialized': true,
+        'totalDiagrams': stats.totalDiagrams,
+        'totalSizeKB': (stats.totalSize / 1024).round(),
+        'averageUsage': stats.averageUsage,
+        'hitRate': stats.hitRate,
+        'subjectsCovered': stats.subjectsCovered,
+        'topicsCovered': stats.topicsCovered,
+      };
+    } catch (e) {
+      return {
+        'initialized': true,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// 🆕 Clear battle diagram cache (useful for testing or storage management)
+  Future<void> clearBattleDiagramCache() async {
+    final cacheService = CacheService();
+
+    if (!cacheService.isInitialized) {
+      await cacheService.initialize();
+    }
+
+    await cacheService.clearDiagramCache();
+    debugPrint('BattleService: Battle diagram cache cleared');
   }
 
   /// Generate questions from existing library documents

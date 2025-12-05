@@ -5,8 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
 import '../../providers/enhanced_battle_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
-import '../../config/responsive_typography.dart';
 import '../../models/enhanced_battle.dart' as eb;
 import '../../models/battle_statistics.dart';
 import '../../widgets/stats/battle_history_card.dart';
@@ -56,28 +54,33 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: AppTheme.gradientText(
+        title: Text(
           'Battle Lobby',
-          style: ResponsiveTypography.headline1(context),
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: IconThemeData(color: context.overlayIconColor),
+        iconTheme:
+            IconThemeData(color: Theme.of(context).colorScheme.onSurface),
         actions: [
           IconButton(
-            icon: Icon(Icons.search, color: context.overlayIconColor),
+            icon: Icon(Icons.search,
+                color: Theme.of(context).colorScheme.onSurface),
             tooltip: 'Discover Battles',
             onPressed: () {
               Navigator.pushNamed(context, '/battle/discovery');
             },
           ),
           IconButton(
-            icon: Icon(Icons.add, color: context.overlayIconColor),
+            icon:
+                Icon(Icons.add, color: Theme.of(context).colorScheme.onSurface),
             tooltip: 'Create Battle',
             onPressed: () {
               Navigator.push(
@@ -92,9 +95,10 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: context.overlayIconColor,
-          labelColor: context.overlayTextColor,
-          unselectedLabelColor: context.overlayTextColor.withValues(alpha: 0.7),
+          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: Theme.of(context).colorScheme.onSurface,
+          unselectedLabelColor:
+              Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
           tabs: const [
             Tab(text: 'Available'),
             Tab(text: 'My Battles'),
@@ -102,10 +106,17 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
           ],
         ),
       ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+      body: Container(
         decoration: BoxDecoration(
-          gradient: gradientProvider.getGradientForType(GradientType.battle),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: Consumer<EnhancedBattleProvider>(
           builder: (context, battleProvider, child) {
