@@ -35,6 +35,7 @@ import '../../providers/observer_mode_provider.dart'; // 👨‍👩‍👦 Obse
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/chatgpt_service_v2.dart';
+import '../../services/gemini_service.dart';
 import '../../services/pdf_processing_service.dart';
 import '../../services/integration_service.dart';
 import '../../services/ai_service.dart';
@@ -121,6 +122,9 @@ class OptimizedProviders {
           create: (_) => ServiceRegistry().get<AuthService>()),
       Provider<ChatGPTServiceV2>(
         create: (_) => ServiceRegistry().get<ChatGPTServiceV2>(),
+      ),
+      Provider<GeminiService>(
+        create: (_) => ServiceRegistry().get<GeminiService>(),
       ),
       Provider<PDFProcessingService>(
         create: (_) => ServiceRegistry().get<PDFProcessingService>(),
@@ -241,7 +245,7 @@ class OptimizedProviders {
       ),
       ChangeNotifierProvider<AITutorProvider>(
         create: (_) => AITutorProvider(
-          chatGPTService: ServiceRegistry().get<ChatGPTServiceV2>(),
+          geminiService: ServiceRegistry().get<GeminiService>(),
         ),
         lazy: true,
       ),

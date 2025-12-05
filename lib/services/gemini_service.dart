@@ -311,9 +311,14 @@ class GeminiService {
           topP: 0.95,
           maxOutputTokens: 2048,
         ),
-        systemInstruction: systemInstruction != null
-            ? Content.system(systemInstruction)
-            : Content.system('''
+      );
+
+      // Convert message history to Gemini format
+      final chatHistory = <Content>[];
+
+      // Add system instruction as first model message
+      final systemPrompt = systemInstruction ??
+          '''
 You are an expert AI tutor for the FLAIRE learning platform.
 
 Your teaching style:
@@ -333,25 +338,21 @@ Guidelines:
 - Celebrate progress
 
 Remember: Your goal is to help students learn, not just provide answers.
-'''),
-      );
+''';
 
-      // Convert message history to Gemini format
-      final chatHistory = <Content>[];
-
-      for (final msg in messages) {
-        final role = msg['role'] == 'user' ? 'user' : 'model';
-        chatHistory.add(Content(role, [TextPart(msg['content']!)]));
-      }
+      chatHistory.add(Content.model([TextPart(systemPrompt)]));
 
       // Add context if provided
       if (context != null && context.isNotEmpty) {
-        chatHistory.insert(
-            0,
-            Content.model([
-              TextPart(
-                  'Context: $context\n\nUse this context to answer questions.')
-            ]));
+        chatHistory.add(Content.model([
+          TextPart('Context: $context\n\nUse this context to answer questions.')
+        ]));
+      }
+
+      // Add conversation history
+      for (final msg in messages) {
+        final role = msg['role'] == 'user' ? 'user' : 'model';
+        chatHistory.add(Content(role, [TextPart(msg['content']!)]));
       }
 
       // Start chat session
@@ -386,9 +387,13 @@ Remember: Your goal is to help students learn, not just provide answers.
           topP: 0.95,
           maxOutputTokens: 2048,
         ),
-        systemInstruction: systemInstruction != null
-            ? Content.system(systemInstruction)
-            : Content.system('''
+      );
+
+      final chatHistory = <Content>[];
+
+      // Add system instruction as first model message
+      final systemPrompt = systemInstruction ??
+          '''
 You are an expert AI tutor for the FLAIRE learning platform.
 
 Your teaching style:
@@ -408,18 +413,19 @@ Guidelines:
 - Celebrate progress
 
 Remember: Your goal is to help students learn, not just provide answers.
-'''),
-      );
+''';
 
-      final chatHistory = <Content>[];
+      chatHistory.add(Content.model([TextPart(systemPrompt)]));
 
+      // Add context if provided
+      if (context != null && context.isNotEmpty) {
+        chatHistory.add(Content.model([TextPart('Context: $context')]));
+      }
+
+      // Add conversation history
       for (final msg in messages) {
         final role = msg['role'] == 'user' ? 'user' : 'model';
         chatHistory.add(Content(role, [TextPart(msg['content']!)]));
-      }
-
-      if (context != null && context.isNotEmpty) {
-        chatHistory.insert(0, Content.model([TextPart('Context: $context')]));
       }
 
       final chat = model.startChat(history: chatHistory);
