@@ -1077,6 +1077,35 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
   Future<void> _createBattle() async {
     setState(() => _isProcessing = true);
 
+    // ✅ FIX: Show progress dialog with AI generation message
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                '🤖 AI is generating battle questions...',
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'This may take 30-60 seconds',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
     try {
       Map<String, dynamic>? battleData;
 
@@ -1109,17 +1138,28 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
         );
       }
 
+      // Close progress dialog
+      if (mounted) Navigator.pop(context);
+
       if (battleData == null || battleData.containsKey('error')) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-                content:
-                    Text(battleData?['error'] ?? 'Failed to create battle')),
+              content: Text(battleData?['error'] ?? 'Failed to create battle'),
+              backgroundColor: Colors.red,
+            ),
           );
         }
       } else {
-        // Success - show battle code display screen
+        // Success - show success message
         if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Battle created successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+
           // Navigate to battle code display (replaces current screen)
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(
@@ -1133,9 +1173,15 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
         }
       }
     } catch (e) {
+      // Close progress dialog
+      if (mounted) Navigator.pop(context);
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          SnackBar(
+            content: Text('❌ Error: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {

@@ -558,6 +558,40 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   AppRouter.pushNamed(context, AppRouter.flashcardSessionRoute);
                 },
               ),
+
+              // Timetable Card
+              _buildFeatureCard(
+                icon: Icons.calendar_today_rounded,
+                title: 'Timetable',
+                description: 'View and manage your class schedule & exams',
+                gradientColors: [
+                  Colors.purple.shade400,
+                  Colors.deepPurple.shade300,
+                ],
+                iconColor: Colors.purpleAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_timetable_tapped');
+                  AppRouter.pushNamed(context, AppRouter.timetableRoute);
+                },
+              ),
+
+              // AI Research Tools Card
+              _buildFeatureCard(
+                icon: Icons.science_rounded,
+                title: 'AI Research',
+                description: 'Advanced AI tools for research & analysis',
+                gradientColors: [
+                  Colors.cyan.shade400,
+                  Colors.lightBlue.shade300,
+                ],
+                iconColor: Colors.cyanAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_research_tools_tapped');
+                  AppRouter.pushNamed(context, AppRouter.researchToolsRoute);
+                },
+              ),
             ],
           ),
         ],

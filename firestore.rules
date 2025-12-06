@@ -291,6 +291,24 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && 
                        resource.data.hostId == request.auth.uid;
     }
+
+    // ============================================================================
+    // ✅ BATTLE ANSWERS (SECURE - SERVER-SIDE ONLY)
+    // ============================================================================
+    // This collection stores correct answers for battle questions
+    // Clients CANNOT read this data to prevent cheating
+    // Only Cloud Functions or Admin SDK can access
+    
+    match /battle_answers/{battleId} {
+      // ❌ NO CLIENT READ ACCESS - prevents cheating
+      allow read: if false;
+      
+      // ✅ Only server/admin can write (via Cloud Functions or Admin SDK)
+      // Clients cannot create or modify answers
+      allow write: if false;
+      
+      // Note: Cloud Functions use Admin SDK which bypasses these rules
+    }
     
     // ============================================================================
     // USER PROGRESSION & ACHIEVEMENTS

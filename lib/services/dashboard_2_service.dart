@@ -243,8 +243,9 @@ class Dashboard2Service implements Disposable {
       );
 
       return data;
-    } catch (e) {
+    } catch (e, stackTrace) {
       Logger.error('Dashboard2Service: Error loading dashboard data: $e');
+      Logger.error('Stack trace: $stackTrace');
       _analytics.logEvent(
         eventName: 'dashboard_load_error',
         parameters: {
@@ -252,7 +253,20 @@ class Dashboard2Service implements Disposable {
           'error': e.toString(),
         },
       );
-      rethrow;
+
+      // ✅ FIX: Return default data instead of rethrowing
+      // This prevents the dashboard from showing error screen
+      return {
+        'masterySnapshot': _getDefaultMasterySnapshot(),
+        'weakSpotAlerts': <WeakSpotAlert>[],
+        'battleSuggestions': <BattleSuggestion>[],
+        'friendActivity': <Map<String, dynamic>>[],
+        'groupActivity': <Map<String, dynamic>>[],
+        'studySessions': <Map<String, dynamic>>[],
+        'xpDecayWarnings': <Map<String, dynamic>>[],
+        'timestamp': DateTime.now().toIso8601String(),
+        'error': 'Some data could not be loaded. Using default values.',
+      };
     }
   }
 
@@ -277,18 +291,18 @@ class Dashboard2Service implements Disposable {
       // Get user data
       final userDoc = await _firestore.collection('users').doc(userId).get();
       if (!userDoc.exists) {
-        return MasterySnapshot(
-          subjectMastery: {},
-          subjectXP: {},
-          subjectLevels: {},
-          overallMastery: 0.0,
-          improvingSubjects: [],
-          decliningSubjects: [],
-          timestamp: DateTime.now(),
-        );
+        Logger.warning(
+            'User document not found for $userId, returning default snapshot');
+        return _getDefaultMasterySnapshot();
       }
 
-      final userData = userDoc.data()!;
+      final userData = userDoc.data();
+      if (userData == null || userData.isEmpty) {
+        Logger.warning(
+            'User data is empty for $userId, returning default snapshot');
+        return _getDefaultMasterySnapshot();
+      }
+
       final subjectXP = Map<String, int>.from(userData['subjectXP'] ?? {});
       final subjectLevels =
           Map<String, int>.from(userData['subjectLevels'] ?? {});

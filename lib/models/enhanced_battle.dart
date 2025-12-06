@@ -418,7 +418,9 @@ class EnhancedBattle {
       'access': access.name,
       'battleCode': battleCode,
       'status': status.name,
-      'questions': questions.map((q) => q.toMap()).toList(),
+      'questions': questions
+          .map((q) => q.toMapForClient())
+          .toList(), // ✅ Use client-safe version
       'participants': participants.map((p) => p.toMap()).toList(),
       'settings': settings.toMap(),
       'createdAt': Timestamp.fromDate(createdAt),
@@ -626,6 +628,24 @@ class BattleQuestion {
       'questionType': questionType.name,
       'hint': hint,
       'metadata': metadata,
+    };
+  }
+
+  /// ✅ NEW: Client-safe map that excludes correct answer
+  Map<String, dynamic> toMapForClient() {
+    return {
+      'id': id,
+      'question': question,
+      'options': options,
+      // ❌ correctAnswer NOT included - prevents cheating
+      'explanation': '', // ✅ Empty until after answer submission
+      'difficulty': difficulty.name,
+      'subject': subject,
+      'timeLimit': timeLimit,
+      'points': points,
+      'questionType': questionType.name,
+      'hint': hint,
+      // metadata might contain correct answer, exclude it
     };
   }
 

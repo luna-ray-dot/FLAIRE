@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../models/marketplace/marketplace_note.dart';
 import '../../services/marketplace/marketplace_service.dart';
@@ -39,8 +40,9 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
 
   Future<void> _checkUnlockStatus() async {
     try {
-      final userId = Provider.of<String?>(context, listen: false);
+      final userId = FirebaseAuth.instance.currentUser?.uid;
       if (userId == null) {
+        Logger.warning('User not authenticated in NoteDetailScreen');
         return;
       }
 
@@ -91,7 +93,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   }
 
   Future<void> _unlockNote() async {
-    final userId = Provider.of<String?>(context, listen: false);
+    final userId = FirebaseAuth.instance.currentUser?.uid;
     if (userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please log in to unlock notes')),
@@ -202,8 +204,11 @@ ${widget.note.description}
     if (reason == null) return;
 
     try {
-      final userId = Provider.of<String?>(context, listen: false);
-      if (userId == null) return;
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) {
+        Logger.warning('User not authenticated for report');
+        return;
+      }
 
       final marketplaceService =
           Provider.of<MarketplaceService>(context, listen: false);

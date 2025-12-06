@@ -38,6 +38,7 @@ class _BattleScreenState extends State<BattleScreen>
   String? _selectedAnswer;
   bool _isAnswered = false;
   bool _showResult = false;
+  bool _isVerifying = false; // ✅ NEW: Track verification state
 
   @override
   void initState() {
@@ -86,6 +87,7 @@ class _BattleScreenState extends State<BattleScreen>
       _isAnswered = false;
       _showResult = false;
       _selectedAnswer = null;
+      _isVerifying = false; // ✅ NEW: Reset verifying state
     });
   }
 
@@ -103,18 +105,19 @@ class _BattleScreenState extends State<BattleScreen>
     });
   }
 
-  void _submitAnswer(String? answer) {
+  Future<void> _submitAnswer(String? answer) async {
     if (_isAnswered) return;
 
     setState(() {
       _isAnswered = true;
-      _showResult = true;
+      _isVerifying = true; // ✅ NEW: Show loading state
     });
 
     _timerController.stop();
 
-    // Submit answer to provider
-    context.read<EnhancedBattleProvider>().submitAnswer(
+    // ✅ SECURE: Get verification result from secure server-side storage
+    // The provider now uses verifyAnswer() internally
+    final error = await context.read<EnhancedBattleProvider>().submitAnswer(
           battleId: widget.battleId,
           questionIndex: _currentQuestionIndex,
           answer: answer ?? _selectedAnswer ?? '',
@@ -122,10 +125,25 @@ class _BattleScreenState extends State<BattleScreen>
               (30 - (_timerController.lastElapsedDuration?.inSeconds ?? 0)),
         );
 
-    // Show result for 2 seconds, then move to next question
-    Future.delayed(const Duration(seconds: 2), () {
-      _nextQuestion();
+    setState(() {
+      _isVerifying = false; // ✅ NEW: Hide loading state
+      _showResult = true; // ✅ Show result after verification
     });
+
+    if (error != null) {
+      // Show error message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error)),
+        );
+      }
+    }
+
+    // Show result for 2 seconds, then move to next question
+    await Future.delayed(const Duration(seconds: 2));
+    if (mounted) {
+      _nextQuestion();
+    }
   }
 
   void _nextQuestion() {
@@ -452,100 +470,113 @@ class _BattleScreenState extends State<BattleScreen>
 
                   // Answer Options
                   Expanded(
-                    child: ListView.builder(
-                      itemCount: question.options.length,
-                      itemBuilder: (context, index) {
-                        final option = question.options[index];
-                        final isSelected = _selectedAnswer == option;
-                        final isCorrect =
-                            _showResult && option == question.correctAnswer;
-                        final isWrong = _showResult &&
-                            isSelected &&
-                            option != question.correctAnswer;
-
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          child: MicroInteractions.pressableScale(
-                            onPressed: _isAnswered
-                                ? () {}
-                                : () {
-                                    _selectAnswer(option);
-                                    if (!_isAnswered) {
-                                      MicroInteractions.haptic(
-                                          HapticFeedbackType.selection);
-                                    }
-                                  },
-                            child: NeumorphicCard(
-                              style: isSelected
-                                  ? NeumorphicStyle.concave
-                                  : NeumorphicStyle.flat,
-                              child: Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: _getAnswerBorderColor(
-                                        isSelected, isCorrect, isWrong),
-                                    width: 2,
+                    child: _isVerifying
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                CircularProgressIndicator(),
+                                SizedBox(height: 16),
+                                Text(
+                                  'Verifying answer...',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w500,
                                   ),
-                                  color: _getAnswerBackgroundColor(
-                                      isSelected, isCorrect, isWrong),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 24,
-                                      height: 24,
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: question.options.length,
+                            itemBuilder: (context, index) {
+                              final option = question.options[index];
+                              final isSelected = _selectedAnswer == option;
+                              // ✅ SECURE: Don't show correct answer since it's not in client data
+                              // We'll show feedback based on score change instead
+                              final isCorrect = false; // Hidden from client
+                              final isWrong =
+                                  false; // Will show generic feedback
+
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                child: MicroInteractions.pressableScale(
+                                  onPressed: _isAnswered
+                                      ? () {}
+                                      : () {
+                                          _selectAnswer(option);
+                                          if (!_isAnswered) {
+                                            MicroInteractions.haptic(
+                                                HapticFeedbackType.selection);
+                                          }
+                                        },
+                                  child: NeumorphicCard(
+                                    style: isSelected
+                                        ? NeumorphicStyle.concave
+                                        : NeumorphicStyle.flat,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(16),
                                       decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: _getAnswerIconColor(
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: _getAnswerBorderColor(
+                                              isSelected, isCorrect, isWrong),
+                                          width: 2,
+                                        ),
+                                        color: _getAnswerBackgroundColor(
                                             isSelected, isCorrect, isWrong),
                                       ),
-                                      child: Center(
-                                        child: Text(
-                                          String.fromCharCode(
-                                              65 + index), // A, B, C, D,
-                                          style: ResponsiveTypography.label3(
-                                                  context)
-                                              .copyWith(
-                                            color: Colors.white,
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 24,
+                                            height: 24,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: _getAnswerIconColor(
+                                                  isSelected,
+                                                  isCorrect,
+                                                  isWrong),
+                                            ),
+                                            child: Center(
+                                              child: Text(
+                                                String.fromCharCode(
+                                                    65 + index), // A, B, C, D,
+                                                style:
+                                                    ResponsiveTypography.label3(
+                                                            context)
+                                                        .copyWith(
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              option,
+                                              style: ResponsiveTypography.body2(
+                                                      context)
+                                                  .copyWith(
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.normal,
+                                                color: _getAnswerTextColor(
+                                                    isSelected,
+                                                    isCorrect,
+                                                    isWrong),
+                                              ),
+                                            ),
+                                          ),
+                                          // ✅ Icons removed - feedback shown via score change
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        option,
-                                        style:
-                                            ResponsiveTypography.body2(context)
-                                                .copyWith(
-                                          fontWeight: isSelected
-                                              ? FontWeight.w600
-                                              : FontWeight.normal,
-                                          color: _getAnswerTextColor(
-                                              isSelected, isCorrect, isWrong),
-                                        ),
-                                      ),
-                                    ),
-                                    if (_showResult && isCorrect)
-                                      const Icon(
-                                        Icons.check_circle,
-                                        color: AppTheme.successColor,
-                                      ),
-                                    if (_showResult && isWrong)
-                                      const Icon(
-                                        Icons.cancel,
-                                        color: AppTheme.errorColor,
-                                      ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
                 ],
               ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:crypto/crypto.dart'; // ✅ For secure question hashing
 import '../core/services/service_registry.dart';
 import '../services/ai/claude_service.dart';
 import '../services/gemini_service.dart';
@@ -93,11 +94,13 @@ class ContentSource {
 }
 
 /// Battle question data model
+/// ✅ SECURE: correctIndex stored server-side only for anti-cheating
 class BattleQuestion {
   final String id;
   final String question;
   final List<String> options;
-  final int correctIndex;
+  final int
+      correctIndex; // ⚠️ IMPORTANT: Not sent to client in toMapForClient()
   final String explanation;
   final int timeLimit;
   final String? difficulty; // 🆕 easy, medium, hard
@@ -108,6 +111,7 @@ class BattleQuestion {
       questionType; // 🆕 multipleChoice, essay, fillInBlank, trueFalse
   final Map<String, dynamic>?
       metadata; // 🆕 Additional data like correctAnswer for essays
+  final String questionHash; // ✅ Secure hash for answer lookup
 
   BattleQuestion({
     required this.id,
@@ -122,14 +126,23 @@ class BattleQuestion {
     this.topic,
     this.questionType,
     this.metadata,
-  });
+    String? questionHash,
+  }) : questionHash = questionHash ?? _generateHash(id);
 
+  /// Generate secure hash for question ID
+  static String _generateHash(String questionId) {
+    final bytes = utf8
+        .encode(questionId + DateTime.now().millisecondsSinceEpoch.toString());
+    return sha256.convert(bytes).toString().substring(0, 16);
+  }
+
+  /// Convert to map with correct answer (for server-side storage)
   Map<String, dynamic> toMap() {
     return {
       'id': id,
       'question': question,
       'options': options,
-      'correctIndex': correctIndex,
+      'correctIndex': correctIndex, // ✅ Included for server-side storage
       'explanation': explanation,
       'timeLimit': timeLimit,
       'difficulty': difficulty,
@@ -138,6 +151,26 @@ class BattleQuestion {
       'topic': topic,
       'questionType': questionType,
       'metadata': metadata,
+      'questionHash': questionHash,
+    };
+  }
+
+  /// ✅ NEW: Convert to map WITHOUT correct answer (for client-side)
+  /// This prevents clients from seeing the correct answer
+  Map<String, dynamic> toMapForClient() {
+    return {
+      'id': id,
+      'question': question,
+      'options': options,
+      // ❌ correctIndex NOT included - prevents cheating
+      'explanation': '', // ✅ Empty until after answer submission
+      'timeLimit': timeLimit,
+      'difficulty': difficulty,
+      'points': points,
+      'subject': subject,
+      'topic': topic,
+      'questionType': questionType,
+      'questionHash': questionHash, // ✅ Safe to expose for lookup
     };
   }
 
@@ -146,8 +179,8 @@ class BattleQuestion {
       id: map['id'],
       question: map['question'],
       options: List<String>.from(map['options']),
-      correctIndex: map['correctIndex'],
-      explanation: map['explanation'],
+      correctIndex: map['correctIndex'] ?? -1, // Default to -1 if not present
+      explanation: map['explanation'] ?? '',
       timeLimit: map['timeLimit'],
       difficulty: map['difficulty'],
       points: map['points'] ?? 10,
@@ -155,6 +188,7 @@ class BattleQuestion {
       topic: map['topic'],
       questionType: map['questionType'],
       metadata: map['metadata'],
+      questionHash: map['questionHash'],
     );
   }
 }
@@ -465,6 +499,9 @@ class BattleService implements Disposable {
                     ? 45
                     : null);
 
+    // ✅ Cache answers securely BEFORE creating battle
+    await _cacheAnswersForBattle(battleId, questions);
+
     final battle = Battle(
       id: battleId,
       topicId: contentSource.topic ?? 'Generated',
@@ -481,7 +518,7 @@ class BattleService implements Disposable {
 
     _battles[battleId] = battle;
 
-    // Save to Firestore
+    // Save to Firestore (questions WITHOUT correct answers)
     await FirebaseFirestore.instance
         .collection('battles')
         .doc(battleId)
@@ -664,6 +701,120 @@ class BattleService implements Disposable {
           : 0,
     };
   }
+
+  // ============================================================================
+  // ✅ SECURE ANSWER CACHING SYSTEM
+  // ============================================================================
+
+  /// Store answers securely in server-side only collection
+  /// This prevents clients from seeing correct answers and cheating
+  Future<void> _storeAnswersSecurely(
+    String battleId,
+    Map<String, Map<String, dynamic>> answers,
+  ) async {
+    debugPrint(
+        'BattleService: Storing ${answers.length} answers securely for battle $battleId');
+
+    try {
+      await FirebaseFirestore.instance
+          .collection('battle_answers')
+          .doc(battleId)
+          .set({
+        'battleId': battleId,
+        'answers': answers,
+        'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': Timestamp.fromDate(
+          DateTime.now()
+              .add(const Duration(hours: 24)), // Auto-delete after 24h
+        ),
+      });
+
+      debugPrint('BattleService: ✅ Answers stored securely');
+    } catch (e) {
+      debugPrint('BattleService: ❌ Error storing answers: $e');
+      rethrow;
+    }
+  }
+
+  /// Extract and cache answers from generated questions
+  Future<void> _cacheAnswersForBattle(
+    String battleId,
+    List<BattleQuestion> questions,
+  ) async {
+    final answerCache = <String, Map<String, dynamic>>{};
+
+    for (final question in questions) {
+      answerCache[question.questionHash] = {
+        'correctIndex': question.correctIndex,
+        'correctAnswer': question.options[question.correctIndex],
+        'explanation': question.explanation,
+        'points': question.points,
+        'timeLimit': question.timeLimit,
+      };
+    }
+
+    await _storeAnswersSecurely(battleId, answerCache);
+  }
+
+  /// Verify answer using cloud function (to be called from client)
+  /// Note: This is a placeholder - actual verification should use Firebase Cloud Functions
+  Future<Map<String, dynamic>> verifyAnswer({
+    required String battleId,
+    required String questionHash,
+    required int answerIndex,
+    required int timeSpent,
+  }) async {
+    debugPrint('BattleService: Verifying answer for question $questionHash');
+
+    try {
+      // Fetch correct answer from secure collection
+      final answerDoc = await FirebaseFirestore.instance
+          .collection('battle_answers')
+          .doc(battleId)
+          .get();
+
+      if (!answerDoc.exists) {
+        throw Exception('Battle answers not found');
+      }
+
+      final data = answerDoc.data()!;
+      final answers = data['answers'] as Map<String, dynamic>;
+      final correctAnswer = answers[questionHash];
+
+      if (correctAnswer == null) {
+        throw Exception('Question answer not found');
+      }
+
+      // Verify answer
+      final isCorrect = answerIndex == correctAnswer['correctIndex'];
+
+      // Calculate points (faster = more points)
+      int points = 0;
+      if (isCorrect) {
+        final basePoints = correctAnswer['points'] ?? 100;
+        final timeLimit = correctAnswer['timeLimit'] ?? 30;
+        final timeFactor = (timeLimit - timeSpent) / timeLimit;
+        points = (basePoints * (0.5 + 0.5 * timeFactor.clamp(0, 1))).round();
+      }
+
+      debugPrint(
+          'BattleService: Answer verified - Correct: $isCorrect, Points: $points');
+
+      return {
+        'correct': isCorrect,
+        'points': points,
+        'correctAnswer': correctAnswer['correctAnswer'],
+        'explanation': correctAnswer['explanation'],
+      };
+    } catch (e) {
+      debugPrint('BattleService: ❌ Error verifying answer: $e');
+      rethrow;
+    }
+  }
+
+  // ============================================================================
+  // END SECURE ANSWER CACHING
+  // ============================================================================
 
   /// Generate sample questions for a battle
   List<BattleQuestion> _generateQuestions(String topicId, int count) {

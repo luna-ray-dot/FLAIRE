@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../../providers/group_chat_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../models/group.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/loading_widgets.dart';
@@ -26,7 +27,22 @@ class _GroupsScreenState extends State<GroupsScreen>
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      context.read<GroupChatProvider>().loadUserGroups();
+      // ✅ FIX: Set userId BEFORE loading groups
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+
+      if (userId != null) {
+        context.read<GroupChatProvider>().userId = userId;
+        context.read<GroupChatProvider>().loadUserGroups();
+      } else {
+        // Show error: user not logged in
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Please log in to view groups'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     });
   }
 

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'dart:io';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../services/marketplace/marketplace_service.dart';
@@ -529,7 +530,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       return;
     }
 
-    final userId = Provider.of<String?>(context, listen: false);
+    final userId = FirebaseAuth.instance.currentUser?.uid;
     if (userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please log in to publish notes')),

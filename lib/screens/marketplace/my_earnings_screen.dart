@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart'; // 🆕 For charts
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_note.dart';
@@ -43,8 +44,12 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final userId = Provider.of<String?>(context, listen: false);
-      if (userId == null) return;
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) {
+        Logger.warning('User not authenticated in MyEarningsScreen');
+        setState(() => _isLoading = false);
+        return;
+      }
 
       final marketplaceService =
           Provider.of<MarketplaceService>(context, listen: false);

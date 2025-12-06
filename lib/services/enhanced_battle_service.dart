@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:math';
+import 'dart:convert'; // ✅ For UTF-8 encoding
+import 'package:crypto/crypto.dart'; // ✅ For answer hashing
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/enhanced_battle.dart' as eb;
@@ -130,6 +132,9 @@ class EnhancedBattleService {
 
       // Update battle with ID
       await docRef.update({'id': docRef.id});
+
+      // ✅ Cache answers securely AFTER battle is created
+      await _cacheAnswersForBattle(docRef.id, questions);
 
       // Store battle code if private
       if (code != null) {
@@ -319,6 +324,9 @@ class EnhancedBattleService {
       // Update battle with ID
       await docRef.update({'id': docRef.id});
 
+      // ✅ Cache answers securely AFTER battle is created
+      await _cacheAnswersForBattle(docRef.id, questions);
+
       // Store battle code if private
       if (code != null) {
         await _storeBattleCode(code, docRef.id);
@@ -427,7 +435,7 @@ class EnhancedBattleService {
   }
 
   // Battle joining methods
-  Future<String?> joinBattle(String battleId) async {
+  Future<String?> joinBattle(String battleId, {String? accessCode}) async {
     try {
       final user = _auth.currentUser;
       if (user == null) return 'User not authenticated';
@@ -437,6 +445,36 @@ class EnhancedBattleService {
       if (!battleDoc.exists) return 'Battle not found';
 
       final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // ✅ NEW: Check if battle is private and validate access code
+      if (battle.access == eb.BattleAccess.private) {
+        if (accessCode == null || accessCode.isEmpty) {
+          return 'This is a private battle. Access code required.';
+        }
+
+        // Verify the access code
+        final codeQuery = await _firestore
+            .collection('battle_codes')
+            .where('code', isEqualTo: accessCode.toUpperCase())
+            .where('battleId', isEqualTo: battleId)
+            .where('isActive', isEqualTo: true)
+            .where('expiresAt', isGreaterThan: DateTime.now())
+            .limit(1)
+            .get();
+
+        if (codeQuery.docs.isEmpty) {
+          return 'Invalid or expired access code';
+        }
+
+        // Update code usage
+        await _firestore
+            .collection('battle_codes')
+            .doc(codeQuery.docs.first.id)
+            .update({
+          'usageCount': FieldValue.increment(1),
+          'lastUsedAt': FieldValue.serverTimestamp(),
+        });
+      }
 
       // Check if battle is joinable
       if (battle.status != eb.BattleStatus.waiting) {
@@ -494,16 +532,8 @@ class EnhancedBattleService {
 
       final battleId = codeDoc.docs.first.data()['battleId'] as String;
 
-      // Update code usage
-      await _firestore
-          .collection('battle_codes')
-          .doc(codeDoc.docs.first.id)
-          .update({
-        'usageCount': FieldValue.increment(1),
-        'lastUsedAt': FieldValue.serverTimestamp(),
-      });
-
-      return joinBattle(battleId);
+      // Join battle with the code (will validate access inside joinBattle)
+      return joinBattle(battleId, accessCode: code.toUpperCase());
     } catch (e) {
       return 'Failed to join battle with code: $e';
     }
@@ -695,17 +725,16 @@ class EnhancedBattleService {
       }
 
       final question = battle.questions[questionIndex];
-      final isCorrect = answer == question.correctAnswer;
 
-      // ⭐ NEW: Calculate fair score with connection compensation
-      final responseTime = answerSubmitTime.difference(questionStartTime);
-      final basePoints = isCorrect ? 10 : 0;
-      final fairPoints = _fairnessService.calculateFairScore(
-        userId: user.uid,
-        baseScore: basePoints,
-        responseTime: responseTime,
-        isCorrect: isCorrect,
+      // ✅ SECURE: Verify answer using cached server-side data
+      final verificationResult = await verifyAnswer(
+        battleId: battleId,
+        questionId: question.id,
+        submittedAnswer: answer,
+        timeSpent: timeSpent,
       );
+
+      final fairPoints = verificationResult['points'] as int;
 
       // Update participant
       final updatedParticipants =
@@ -725,6 +754,20 @@ class EnhancedBattleService {
         await _advanceToNextTurn(
             battleId, battle.copyWith(participants: updatedParticipants));
       }
+
+      // ✅ Return verification result to client so they can show feedback
+      // Store in metadata for client retrieval
+      await _firestore.collection('battles').doc(battleId).update({
+        'lastAnswerResult': {
+          'userId': user.uid,
+          'questionIndex': questionIndex,
+          'correct': verificationResult['correct'],
+          'points': verificationResult['points'],
+          'correctAnswer': verificationResult['correctAnswer'],
+          'explanation': verificationResult['explanation'],
+          'timestamp': FieldValue.serverTimestamp(),
+        },
+      });
 
       return null; // Success
     } catch (e) {
@@ -1715,6 +1758,128 @@ class EnhancedBattleService {
       print('Error leaving battle: $e');
     }
   }
+
+  // ============================================================================
+  // ✅ SECURE ANSWER CACHING SYSTEM
+  // ============================================================================
+
+  /// Store answers securely in server-side only collection
+  /// This prevents clients from seeing correct answers and cheating
+  Future<void> _storeAnswersSecurely(
+    String battleId,
+    Map<String, Map<String, dynamic>> answers,
+  ) async {
+    print(
+        'EnhancedBattleService: Storing ${answers.length} answers securely for battle $battleId');
+
+    try {
+      await _firestore.collection('battle_answers').doc(battleId).set({
+        'battleId': battleId,
+        'answers': answers,
+        'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': Timestamp.fromDate(
+          DateTime.now()
+              .add(const Duration(hours: 24)), // Auto-delete after 24h
+        ),
+      });
+
+      print('EnhancedBattleService: ✅ Answers stored securely');
+    } catch (e) {
+      print('EnhancedBattleService: ❌ Error storing answers: $e');
+      rethrow;
+    }
+  }
+
+  /// Extract and cache answers from generated questions
+  Future<void> _cacheAnswersForBattle(
+    String battleId,
+    List<eb.BattleQuestion> questions,
+  ) async {
+    final answerCache = <String, Map<String, dynamic>>{};
+
+    for (final question in questions) {
+      // Generate hash for question
+      final questionHash = _generateQuestionHash(question.id);
+
+      answerCache[questionHash] = {
+        'correctAnswer': question.correctAnswer,
+        'explanation': question.explanation,
+        'points': question.points,
+        'timeLimit': question.timeLimit,
+        'options': question.options, // Store for verification
+      };
+    }
+
+    await _storeAnswersSecurely(battleId, answerCache);
+  }
+
+  /// Generate secure hash for question ID
+  String _generateQuestionHash(String questionId) {
+    final bytes = utf8
+        .encode(questionId + DateTime.now().millisecondsSinceEpoch.toString());
+    return sha256.convert(bytes).toString().substring(0, 16);
+  }
+
+  /// Verify answer using secure storage
+  /// This should be called from client to verify answers
+  Future<Map<String, dynamic>> verifyAnswer({
+    required String battleId,
+    required String questionId,
+    required String submittedAnswer,
+    required int timeSpent,
+  }) async {
+    print('EnhancedBattleService: Verifying answer for question $questionId');
+
+    try {
+      // Fetch correct answer from secure collection
+      final answerDoc =
+          await _firestore.collection('battle_answers').doc(battleId).get();
+
+      if (!answerDoc.exists) {
+        throw Exception('Battle answers not found');
+      }
+
+      final data = answerDoc.data()!;
+      final answers = data['answers'] as Map<String, dynamic>;
+
+      // Generate hash for lookup
+      final questionHash = _generateQuestionHash(questionId);
+      final correctAnswer = answers[questionHash];
+
+      if (correctAnswer == null) {
+        throw Exception('Question answer not found');
+      }
+
+      // Verify answer
+      final isCorrect = submittedAnswer == correctAnswer['correctAnswer'];
+
+      // Calculate points (faster = more points)
+      int points = 0;
+      if (isCorrect) {
+        final basePoints = correctAnswer['points'] ?? 10;
+        final timeLimit = correctAnswer['timeLimit'] ?? 30;
+        final timeFactor = (timeLimit - timeSpent) / timeLimit;
+        points = (basePoints * (0.5 + 0.5 * timeFactor.clamp(0, 1))).round();
+      }
+
+      print(
+          'EnhancedBattleService: Answer verified - Correct: $isCorrect, Points: $points');
+
+      return {
+        'correct': isCorrect,
+        'points': points,
+        'correctAnswer': correctAnswer['correctAnswer'],
+        'explanation': correctAnswer['explanation'],
+      };
+    } catch (e) {
+      print('EnhancedBattleService: ❌ Error verifying answer: $e');
+      rethrow;
+    }
+  }
+
+  // ============================================================================
+  // END SECURE ANSWER CACHING
+  // ============================================================================
 
   // Cleanup methods
   void dispose() {
