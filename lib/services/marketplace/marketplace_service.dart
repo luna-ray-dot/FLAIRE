@@ -436,38 +436,41 @@ class MarketplaceService {
     int limit = 20,
   }) async {
     try {
+      // Build base query with only equality filters for Firestore
       Query itemsQuery = _firestore.collection('marketplace_items').where(
             'status',
             isEqualTo:
                 MarketplaceItemStatus.published.toString().split('.').last,
           );
 
-      // Type filter
+      // Type filter (equality - safe to combine)
       if (typeFilter != null) {
         itemsQuery = itemsQuery.where('type',
             isEqualTo: typeFilter.toString().split('.').last);
       }
 
+      // Subject filter (equality - safe to combine)
       if (subject != null) {
         itemsQuery = itemsQuery.where('subject', isEqualTo: subject);
       }
 
-      if (maxPrice != null) {
-        itemsQuery = itemsQuery.where('priceLP', isLessThanOrEqualTo: maxPrice);
-      }
-
-      if (minQuality != null) {
-        itemsQuery = itemsQuery.where('qualityScore',
-            isGreaterThanOrEqualTo: minQuality);
-      }
-
+      // OrderBy publishedAt (works with equality filters above)
       itemsQuery =
-          itemsQuery.orderBy('publishedAt', descending: true).limit(limit);
+          itemsQuery.orderBy('publishedAt', descending: true).limit(limit * 2);
 
       final snapshot = await itemsQuery.get();
       var items = snapshot.docs
           .map((doc) => MarketplaceItem.fromFirestore(doc))
           .toList();
+
+      // Apply remaining filters client-side to avoid composite index issues
+      if (maxPrice != null) {
+        items = items.where((item) => item.priceLP <= maxPrice).toList();
+      }
+
+      if (minQuality != null) {
+        items = items.where((item) => item.qualityScore >= minQuality).toList();
+      }
 
       // Client-side text search
       if (query != null && query.isNotEmpty) {
@@ -479,7 +482,7 @@ class MarketplaceService {
         }).toList();
       }
 
-      return items;
+      return items.take(limit).toList();
     } catch (e) {
       Logger.error('Error searching items: $e');
       return [];
@@ -492,30 +495,39 @@ class MarketplaceService {
     int limit = 10,
   }) async {
     try {
-      final weekAgo = DateTime.now().subtract(const Duration(days: 7));
-
-      Query query = _firestore
-          .collection('marketplace_items')
-          .where('status',
-              isEqualTo:
-                  MarketplaceItemStatus.published.toString().split('.').last)
-          .where('publishedAt',
-              isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo));
+      // Simplified query - get published items and sort client-side for trending
+      Query query = _firestore.collection('marketplace_items').where('status',
+          isEqualTo:
+              MarketplaceItemStatus.published.toString().split('.').last);
 
       if (typeFilter != null) {
         query = query.where('type',
             isEqualTo: typeFilter.toString().split('.').last);
       }
 
+      // Simple orderBy to avoid composite index issues
       final snapshot = await query
           .orderBy('unlockCount', descending: true)
-          .orderBy('publishedAt', descending: true)
-          .limit(limit)
+          .limit(limit * 2) // Get more and filter client-side
           .get();
 
-      return snapshot.docs
+      // Filter for recent items (last 7 days) client-side
+      final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+      var items = snapshot.docs
           .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .where((item) => item.publishedAt.isAfter(weekAgo))
+          .take(limit)
           .toList();
+
+      // If not enough recent items, return all items
+      if (items.length < limit ~/ 2) {
+        items = snapshot.docs
+            .map((doc) => MarketplaceItem.fromFirestore(doc))
+            .take(limit)
+            .toList();
+      }
+
+      return items;
     } catch (e) {
       Logger.error('Error getting trending items: $e');
       return [];

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
@@ -143,11 +144,91 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         _items = items;
         _isLoading = false;
       });
-    } catch (e) {
+
+      // ✅ Show helpful message if marketplace is completely empty
+      if (items.isEmpty && trending.isEmpty && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.white),
+                SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Marketplace is empty. Be the first to publish!',
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.blue,
+            duration: const Duration(seconds: 4),
+            action: SnackBarAction(
+              label: 'Publish',
+              textColor: Colors.white,
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const PublishNoteScreen(),
+                  ),
+                );
+              },
+            ),
+          ),
+        );
+      }
+    } on FirebaseException catch (e) {
       setState(() => _isLoading = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error loading marketplace: $e')),
+          SnackBar(
+            content: Text('Firebase error: ${e.message ?? e.code}'),
+            backgroundColor: Colors.red,
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: _loadData,
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      setState(() => _isLoading = false);
+      if (mounted) {
+        // 🔧 IMPROVED: More helpful error message with specific guidance
+        String errorMessage = 'Error loading marketplace';
+        String errorDetails = e.toString();
+
+        // Parse common errors
+        if (errorDetails.contains('permission-denied')) {
+          errorMessage = 'Permission denied. Please sign in again.';
+        } else if (errorDetails.contains('unavailable') ||
+            errorDetails.contains('network')) {
+          errorMessage = 'Network error. Please check your connection.';
+        } else if (errorDetails.contains('not-found')) {
+          errorMessage = 'Marketplace data not found. Try refreshing.';
+        } else if (errorDetails.contains('index')) {
+          errorMessage =
+              'Database setup in progress. Please wait a moment and try again.';
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error_outline, color: Colors.white),
+                const SizedBox(width: 8),
+                Expanded(child: Text(errorMessage)),
+              ],
+            ),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'Retry',
+              textColor: Colors.white,
+              onPressed: _loadData,
+            ),
+          ),
         );
       }
     }
@@ -1418,28 +1499,78 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             : 'decks';
 
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Icon(Icons.inventory_2_outlined,
-              size: 80, color: context.iconSecondary.withValues(alpha: 0.3)),
-          const SizedBox(height: 16),
-          Text(
-            'No $filterText found',
-            style: TextStyle(
-              color: context.textSecondary.withValues(alpha: 0.5),
-              fontSize: 18,
+      child: Padding(
+        padding: const EdgeInsets.all(32.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.inventory_2_outlined,
+                size: 80, color: context.iconSecondary.withValues(alpha: 0.3)),
+            const SizedBox(height: 24),
+            Text(
+              'No $filterText found',
+              style: TextStyle(
+                color: context.textSecondary,
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            'Try adjusting your filters',
-            style: TextStyle(
-              color: context.textTertiary.withValues(alpha: 0.3),
-              fontSize: 14,
+            const SizedBox(height: 12),
+            Text(
+              _selectedSubject != 'All'
+                  ? 'No $filterText available for $_selectedSubject'
+                  : 'The marketplace is waiting for amazing content!',
+              style: TextStyle(
+                color: context.textTertiary,
+                fontSize: 16,
+              ),
+              textAlign: TextAlign.center,
             ),
-          ),
-        ],
+            const SizedBox(height: 32),
+            // Show different CTAs based on context
+            if (_items.isEmpty && _trendingItems.isEmpty) ...[
+              // Completely empty marketplace
+              ElevatedButton.icon(
+                onPressed: () {
+                  _haptics.lightImpact();
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const PublishNoteScreen(),
+                    ),
+                  ).then((_) => _loadData());
+                },
+                icon: const Icon(Icons.upload_file),
+                label: const Text('Be the First to Publish'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: context.warningColor,
+                  foregroundColor: Colors.white,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                ),
+              ),
+            ] else ...[
+              // Has items but filtered view is empty
+              OutlinedButton.icon(
+                onPressed: () {
+                  setState(() {
+                    _selectedSubject = 'All';
+                    _contentTypeFilter = null;
+                  });
+                  _search();
+                },
+                icon: const Icon(Icons.clear_all),
+                label: const Text('Clear Filters'),
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: context.warningColor,
+                  side: BorderSide(color: context.warningColor),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }

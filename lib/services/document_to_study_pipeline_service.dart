@@ -9,6 +9,7 @@ import 'ai_timetable_service.dart';
 import 'content_to_flashcard_pipeline_service.dart';
 import 'flashcard_queue_service.dart';
 import 'ai/claude_service.dart';
+import 'notifications/notification_service.dart';
 
 // Import models
 import '../models/exam.dart';
@@ -217,6 +218,25 @@ class DocumentToStudyPipelineService {
       print(
           '   - Study Period: ${result.studyStartDate} to ${result.examDate}');
       print('   - Ready to study!');
+
+      // Notify user that content is ready
+      try {
+        await NotificationService().showLocalNotification(
+          title: '📚 Study Plan Ready',
+          body:
+              'Course "${result.courseName}" with ${result.lessonsCreated} lessons and ${result.flashcardsGenerated} flashcards is ready.',
+          data: {
+            'type': 'document_pipeline_complete',
+            'userId': userId,
+            'courseId': result.courseId,
+            'timetableId': result.timetableId,
+            'examId': result.examId,
+          },
+        );
+      } catch (notifError) {
+        print(
+            '⚠️ Failed to send pipeline completion notification: $notifError');
+      }
 
       return result;
     } catch (e, stackTrace) {

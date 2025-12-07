@@ -1000,15 +1000,20 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
   // ============================================================================
 
   void _onStepContinue() {
+    // 🐛 DEBUG: Log current step and validation status
+    print('🎮 Battle Wizard: Continue clicked on step $_currentStep');
+
     if (_currentStep < 2) {
       // Validate current step
       if (_currentStep == 0 && !_formKey.currentState!.validate()) {
+        print('❌ Step 0 validation failed');
         return;
       }
 
       if (_currentStep == 1) {
         // Validate content is selected
         if (_selectedType == BattleType.quick && _extractedText.isEmpty) {
+          print('❌ Step 1 validation failed: No document uploaded');
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Please upload a document first')),
           );
@@ -1016,17 +1021,21 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
         }
         if (_selectedType == BattleType.library &&
             _selectedMaterialIds.isEmpty) {
+          print('❌ Step 1 validation failed: No materials selected');
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
                 content: Text('Please select at least one study material')),
           );
           return;
         }
+        print('✅ Step 1 validation passed');
       }
 
+      print('✅ Moving to step ${_currentStep + 1}');
       setState(() => _currentStep++);
     } else {
       // Create battle
+      print('🎮 Creating battle...');
       _createBattle();
     }
   }

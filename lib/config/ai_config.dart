@@ -103,6 +103,31 @@ class AIConfig {
           : dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
 
   // ============================================================================
+  // ELEVENLABS - PREMIUM TTS (Ultra-realistic AI Voices)
+  // ============================================================================
+  /// Get ElevenLabs API key from environment
+  /// Note: In production, use AIProxyService for secure API access
+  static String get elevenLabsAPIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('ELEVENLABS_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('ELEVENLABS_API_KEY')
+        : dotenv.env['ELEVENLABS_API_KEY'] ?? '';
+  }
+
+  static const String elevenLabsBaseUrl = 'https://api.elevenlabs.io/v1';
+
+  // ============================================================================
+  // GOOGLE CLOUD TTS - Standard Quality TTS
+  // ============================================================================
+  /// Get Google Cloud API key from environment
+  static String get googleCloudAPIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('GOOGLE_CLOUD_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('GOOGLE_CLOUD_API_KEY')
+        : dotenv.env['GOOGLE_CLOUD_API_KEY'] ?? '';
+  }
+
+  // ============================================================================
   // API ENDPOINTS
   // ============================================================================
   static const String youtubeBaseUrl = 'https://www.googleapis.com/youtube/v3';

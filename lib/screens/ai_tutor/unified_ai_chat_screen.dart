@@ -9,10 +9,12 @@ import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/static_maps_helper.dart';
 import '../../config/environment_config.dart';
 import '../../services/gmail_service.dart';
 import '../../services/gemini_service.dart';
+import '../../services/web_search_service.dart';
 import '../../widgets/enhanced_video_player.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
@@ -62,6 +64,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Service instances for premium features
   final GmailService _gmailService = GmailService();
   final GeminiService _geminiService = GeminiService();
+  final WebSearchService _webSearchService = WebSearchService();
 
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
@@ -70,6 +73,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   bool _isSpeaking = false;
   bool _isLiveVoiceMode = false;
   bool _isGeneratingMedia = false;
+  bool _isProcessingImage = false;
   String _currentConversationId = '';
   String _conversationTitle = 'New Chat';
 
@@ -85,6 +89,14 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Voice mode state
   String _currentTranscript = '';
   String _lastAIResponse = '';
+  Timer? _silenceTimer;
+  double _currentSoundLevel = 0.0;
+  DateTime? _lastSpeechTime;
+
+  // Voice settings - saved to SharedPreferences
+  double _speechRate = 0.5; // 0.0 to 1.0 (slow to fast)
+  double _speechPitch = 1.0; // 0.5 to 2.0 (low to high)
+  double _speechVolume = 1.0; // 0.0 to 1.0 (quiet to loud)
 
   // Chat history sidebar state
   bool _sidebarOpen = false;
@@ -147,6 +159,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
       ),
     );
 
+    _loadVoiceSettings();
     _initializeServices();
     _createNewConversation();
     _loadConversations();
@@ -224,6 +237,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   @override
   void dispose() {
     _streamSubscription?.cancel();
+    _silenceTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     _voiceAnimationController.dispose();
@@ -236,7 +250,27 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   Future<void> _initializeServices() async {
     await _speechToText.initialize();
     await _flutterTts.setLanguage('en-US');
-    await _flutterTts.setSpeechRate(0.5);
+    await _flutterTts.setSpeechRate(_speechRate);
+    await _flutterTts.setPitch(_speechPitch);
+    await _flutterTts.setVolume(_speechVolume);
+  }
+
+  /// Load voice settings from SharedPreferences
+  Future<void> _loadVoiceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _speechRate = prefs.getDouble('voice_speech_rate') ?? 0.5;
+      _speechPitch = prefs.getDouble('voice_speech_pitch') ?? 1.0;
+      _speechVolume = prefs.getDouble('voice_speech_volume') ?? 1.0;
+    });
+  }
+
+  /// Save voice settings to SharedPreferences
+  Future<void> _saveVoiceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setDouble('voice_speech_rate', _speechRate);
+    await prefs.setDouble('voice_speech_pitch', _speechPitch);
+    await prefs.setDouble('voice_speech_volume', _speechVolume);
   }
 
   void _createNewConversation() {
@@ -326,11 +360,35 @@ User Question: $message
     });
 
     try {
+      // 🆕 Check if web search is needed for current information
+      final needsWebSearch = _needsRealTimeInfo(contextualMessage);
+      String webContext = '';
+
+      if (needsWebSearch) {
+        // Perform quick web search for context
+        final searchQuery = _extractSearchQuery(contextualMessage);
+        if (searchQuery.isNotEmpty) {
+          try {
+            final searchResult = await _webSearchService.search(searchQuery);
+            webContext =
+                '\n\n[Web Search Context for "$searchQuery"]: ${searchResult.answer}\n';
+
+            // Add subtle indicator that web search was used
+            provider.updateStreamingMessage(
+                aiMessageId, '🌐 Searching web...\n');
+            await Future.delayed(const Duration(milliseconds: 500));
+          } catch (e) {
+            // Silent fail - continue without web context
+            Logger.info('Web search failed, continuing without: $e');
+          }
+        }
+      }
+
       // Build message history for context
       final conversationHistory = <Map<String, String>>[
         {
           'role': 'user',
-          'content': contextualMessage,
+          'content': contextualMessage + webContext,
         }
       ];
 
@@ -512,6 +570,46 @@ User Question: $message
     return null; // No clear subject detected
   }
 
+  /// Check if message needs real-time web information
+  bool _needsRealTimeInfo(String message) {
+    final lowerMessage = message.toLowerCase();
+
+    // Keywords indicating need for current information
+    final realTimeKeywords = [
+      'latest',
+      'current',
+      'today',
+      'recent',
+      'now',
+      'this year',
+      '2024',
+      '2025',
+      'news',
+      'update',
+      'what happened',
+      'breaking',
+      'current events',
+      'right now',
+    ];
+
+    return realTimeKeywords.any((keyword) => lowerMessage.contains(keyword));
+  }
+
+  /// Extract search query from message
+  String _extractSearchQuery(String message) {
+    // Remove common conversational fluff
+    String query = message
+        .replaceAll(
+            RegExp(
+                r'(can you|could you|please|tell me about|what is|what are)'),
+            '')
+        .replaceAll(RegExp(r'(the latest|current|recent)'), '')
+        .trim();
+
+    // Take first 100 characters to avoid huge queries
+    return query.substring(0, query.length.clamp(0, 100));
+  }
+
   /// Build recommendation message text
   String _buildRecommendationText(List<MarketplaceItem> items, String subject) {
     final buffer = StringBuffer();
@@ -556,10 +654,25 @@ User Question: $message
     // Only generate title once, after 6 messages
     if (conversation.messageCount >= 6 && _conversationTitle == 'New Chat') {
       try {
-        // Build simple message history for title generation
-        final messages = <Map<String, String>>[
-          {'role': 'user', 'content': 'Generate title from conversation'}
-        ];
+        // Get actual conversation messages from provider
+        final conversationMessages = provider.conversations
+            .firstWhere((c) => c.id == _currentConversationId)
+            .messages;
+
+        // Build message history for title generation (last 10 messages or all if fewer)
+        final messages = <Map<String, String>>[];
+        for (var msg in conversationMessages.take(10)) {
+          messages.add({
+            'role': msg.isUser ? 'user' : 'assistant',
+            'content': msg.message,
+          });
+        }
+
+        // Fallback if no messages found
+        if (messages.isEmpty) {
+          messages.add(
+              {'role': 'user', 'content': 'Generate title from conversation'});
+        }
 
         final title = await _titleService.generateConversationTitle(
           messages: messages,
@@ -581,9 +694,31 @@ User Question: $message
     }
   }
 
-  /// Handle special feature requests (Gmail, Maps, Image/Video generation)
+  /// Handle special feature requests (Gmail, Maps, Image/Video generation, Web Search)
   Future<bool> _handleSpecialFeatures(String text) async {
     final lowerText = text.toLowerCase();
+
+    // Web Search
+    if (lowerText.contains('search web') ||
+        lowerText.contains('search the web') ||
+        lowerText.contains('search google') ||
+        lowerText.contains('search for') ||
+        lowerText.contains('look up') ||
+        lowerText.contains('find information about') ||
+        lowerText.contains('what is') && lowerText.contains('search')) {
+      await _performWebSearch(text);
+      return true;
+    }
+
+    // Website Crawling
+    if (lowerText.contains('crawl website') ||
+        lowerText.contains('scrape') ||
+        lowerText.contains('get content from') ||
+        (lowerText.contains('http') &&
+            (lowerText.contains('crawl') || lowerText.contains('fetch')))) {
+      await _crawlWebsite(text);
+      return true;
+    }
 
     // Gmail/Email
     if (lowerText.contains('send email') ||
@@ -619,6 +754,162 @@ User Question: $message
     }
 
     return false;
+  }
+
+  // ==================== WEB SEARCH & CRAWLING FEATURES ====================
+
+  Future<void> _performWebSearch(String query) async {
+    final provider = context.read<AITutorProvider>();
+
+    // Extract actual search query
+    String searchQuery = query
+        .replaceAll(RegExp(r'search (web|google|the web) (for |about )?'), '')
+        .replaceAll(RegExp(r'look up'), '')
+        .replaceAll(RegExp(r'find information about'), '')
+        .replaceAll(RegExp(r'what is'), '')
+        .trim();
+
+    if (searchQuery.isEmpty) {
+      searchQuery = query;
+    }
+
+    // Add loading message
+    final loadingMessage = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      conversationId: _currentConversationId,
+      sender: MessageSender.ai,
+      content: '🔍 Searching the web for: "$searchQuery"...',
+      timestamp: DateTime.now(),
+      type: MessageType.text,
+    );
+    provider.addMessageDirect(loadingMessage);
+
+    try {
+      // Perform web search
+      final result = await _webSearchService.search(searchQuery);
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Build response with search results
+      final buffer = StringBuffer();
+      buffer.writeln('🌐 **Web Search Results for: "$searchQuery"**\n');
+      buffer.writeln(result.answer);
+
+      if (result.url != null && result.url!.isNotEmpty) {
+        buffer.writeln('\n**Source:** ${result.url}');
+        buffer.writeln('\n[📖 Read More](${result.url})');
+      }
+
+      buffer.writeln('\n_Source: ${result.source}_');
+
+      // Add result message
+      final resultMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: buffer.toString(),
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(resultMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, resultMessage);
+
+      if (mounted) setState(() {});
+    } catch (e) {
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Add error message
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ Web search failed: ${e.toString()}',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMessage);
+    }
+  }
+
+  Future<void> _crawlWebsite(String text) async {
+    final provider = context.read<AITutorProvider>();
+
+    // Extract URL from the text
+    final urlPattern = RegExp(r'https?://[^\s]+');
+    final match = urlPattern.firstMatch(text);
+
+    if (match == null) {
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '❌ No valid URL found. Please provide a URL like: https://example.com',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMessage);
+      return;
+    }
+
+    final url = match.group(0)!;
+
+    // Add loading message
+    final loadingMessage = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      conversationId: _currentConversationId,
+      sender: MessageSender.ai,
+      content: '🕷️ Crawling website: $url...',
+      timestamp: DateTime.now(),
+      type: MessageType.text,
+    );
+    provider.addMessageDirect(loadingMessage);
+
+    try {
+      // Crawl the website
+      final content = await _webSearchService.getPageContent(url);
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Build response with page content
+      final buffer = StringBuffer();
+      buffer.writeln('📄 **Website Content from: $url**\n');
+      buffer.writeln(content);
+      buffer.writeln('\n[🔗 Visit Website]($url)');
+
+      // Add result message
+      final resultMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: buffer.toString(),
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(resultMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, resultMessage);
+
+      if (mounted) setState(() {});
+    } catch (e) {
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Add error message
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ Failed to crawl website: ${e.toString()}',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMessage);
+    }
   }
 
   // ==================== GMAIL FEATURES ====================
@@ -714,19 +1005,25 @@ User Question: $message
     // Show sending message
     final sendingMsg = ChatMessage(
       id: 'sending_${DateTime.now().millisecondsSinceEpoch}',
-      content: '📧 Sending email to $to...',
+      conversationId: _currentConversationId,
       sender: MessageSender.ai,
+      content: '📧 Sending email to $to...',
       timestamp: DateTime.now(),
+      type: MessageType.text,
     );
 
     final provider = context.read<AITutorProvider>();
-    provider.addMessage(_currentConversationId, sendingMsg);
+    provider.addMessageDirect(sendingMsg);
 
     try {
-      // Initialize Gmail service
+      // Initialize Gmail service with better error handling
       final initialized = await _gmailService.initialize();
       if (!initialized) {
-        throw Exception('Gmail authentication failed');
+        throw Exception('Gmail authentication failed. Please ensure:\n'
+            '1. You\'re signed in with Google\n'
+            '2. Gmail API is enabled in Google Cloud Console\n'
+            '3. OAuth 2.0 credentials are configured\n'
+            '4. Gmail scopes are authorized');
       }
 
       // Send email
@@ -742,36 +1039,68 @@ User Question: $message
       if (sent) {
         final successMsg = ChatMessage(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
-          content: '✅ Email sent successfully to $to!\n\nSubject: $subject',
+          conversationId: _currentConversationId,
           sender: MessageSender.ai,
+          content:
+              '✅ Email sent successfully to $to!\n\n**Subject:** $subject\n**Body Preview:** ${body.substring(0, body.length.clamp(0, 100))}${body.length > 100 ? "..." : ""}',
           timestamp: DateTime.now(),
+          type: MessageType.text,
         );
-        provider.addMessage(_currentConversationId, successMsg);
+        provider.addMessageDirect(successMsg);
+        await provider.saveMessageToFirestore(
+            _currentConversationId, successMsg);
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Email sent successfully!'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Email sent successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
       } else {
-        throw Exception('Failed to send email');
+        throw Exception('Failed to send email - Gmail API returned false');
       }
     } catch (e) {
       // Remove sending message if exists
       provider.removeMessage(_currentConversationId, sendingMsg.id);
 
+      String errorDetails = e.toString();
+      String helpText = '';
+
+      if (errorDetails.contains('authentication') ||
+          errorDetails.contains('auth')) {
+        helpText = '\n\n**Quick Fix:**\n'
+            '1. Go to Google Cloud Console\n'
+            '2. Enable Gmail API\n'
+            '3. Create OAuth 2.0 credentials\n'
+            '4. Add authorized redirect URIs\n'
+            '5. Download credentials JSON\n'
+            '\n**Alternative:** Use "mailto:" links to open default email app instead.';
+      }
+
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: '❌ Failed to send email: ${e.toString()}',
+        conversationId: _currentConversationId,
         sender: MessageSender.ai,
+        content:
+            '❌ **Email Failed**\n\n$errorDetails$helpText\n\n💡 **Tip:** You can still use regular email by saying "open mailto:$to"',
         timestamp: DateTime.now(),
+        type: MessageType.text,
       );
-      provider.addMessage(_currentConversationId, errorMsg);
+      provider.addMessageDirect(errorMsg);
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('❌ Error: ${e.toString()}')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(
+          SnackBar(
+            content: Text('❌ Failed to send email: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     }
   }
 
@@ -1314,19 +1643,47 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
       setState(() {
         _isListening = true;
+        _currentTranscript = '';
+        _lastSpeechTime = null;
       });
 
       _voiceAnimationController.repeat(reverse: true);
 
       await _speechToText.listen(
         onResult: (result) {
-          if (result.finalResult) {
-            _messageController.text = result.recognizedWords;
-            _stopListening();
+          _currentTranscript = result.recognizedWords;
+          _lastSpeechTime = DateTime.now();
+
+          // Update message controller
+          _messageController.text = result.recognizedWords;
+
+          // Reset silence timer on each speech detected
+          _silenceTimer?.cancel();
+          _silenceTimer = Timer(const Duration(seconds: 5), () {
+            // 5 seconds of silence detected - auto-send
+            if (_currentTranscript.isNotEmpty) {
+              _autoSendVoiceMessage();
+            }
+          });
+
+          setState(() {});
+        },
+        onSoundLevelChange: (level) {
+          setState(() {
+            _currentSoundLevel = level;
+          });
+
+          // If sound level drops below threshold, start counting silence
+          if (level < 0.1 && _lastSpeechTime != null) {
+            final silenceDuration = DateTime.now().difference(_lastSpeechTime!);
+            if (silenceDuration.inSeconds >= 5 &&
+                _currentTranscript.isNotEmpty) {
+              _autoSendVoiceMessage();
+            }
           }
         },
-        listenFor: const Duration(seconds: 30),
-        pauseFor: const Duration(seconds: 3),
+        listenFor: const Duration(seconds: 60), // Increased for auto-mode
+        pauseFor: const Duration(seconds: 5), // Changed to 5 seconds
       );
     } catch (e) {
       if (mounted) {
@@ -1339,6 +1696,101 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ),
         );
       }
+    }
+  }
+
+  void _autoSendVoiceMessage() {
+    _silenceTimer?.cancel();
+
+    if (_currentTranscript.isNotEmpty && mounted) {
+      // Check for voice commands first
+      _processVoiceCommand(_currentTranscript);
+
+      // If not a command, send as normal message
+      if (!_isVoiceCommand(_currentTranscript)) {
+        _messageController.text = _currentTranscript;
+        _sendMessage();
+
+        setState(() {
+          _currentTranscript = '';
+          _lastSpeechTime = null;
+        });
+
+        // Continue listening if in live voice mode
+        if (_isLiveVoiceMode) {
+          Future.delayed(const Duration(milliseconds: 800), () {
+            if (_isLiveVoiceMode && mounted) {
+              _startListening();
+            }
+          });
+        } else {
+          _stopListening();
+        }
+      }
+    }
+  }
+
+  bool _isVoiceCommand(String transcript) {
+    final lower = transcript.toLowerCase();
+    return lower.contains(RegExp(r'\b(pause|stop|wait)\b')) ||
+        lower.contains("don't understand") ||
+        lower.contains("dont understand");
+  }
+
+  void _processVoiceCommand(String transcript) {
+    final lower = transcript.toLowerCase();
+
+    // Check for pause/stop/wait commands
+    if (lower.contains(RegExp(r'\b(pause|stop|wait)\b'))) {
+      // Pause AI speech if speaking
+      if (_isSpeaking) {
+        _flutterTts.pause();
+      }
+
+      setState(() {
+        _isPaused = true;
+        _isListening = true;
+      });
+
+      // Show feedback
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('AI paused - listening to you'),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.blue,
+        ),
+      );
+
+      // Continue listening
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) {
+          _startListening();
+        }
+      });
+      return;
+    }
+
+    // Check for "I don't understand" phrase
+    if (lower.contains("don't understand") ||
+        lower.contains("dont understand")) {
+      setState(() {
+        _currentTranscript = '';
+      });
+
+      // Send clarification request
+      _messageController.text =
+          "I don't understand. Please explain: what specifically would you like me to clarify or explain in more detail?";
+      _sendMessage();
+
+      // Show feedback
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('AI will ask for clarification'),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.green,
+        ),
+      );
+      return;
     }
   }
 
@@ -1436,6 +1888,8 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   }
 
   void _uploadImage() async {
+    setState(() => _isProcessingImage = true);
+
     try {
       // Show options dialog
       final ImageSource? source = await showModalBottomSheet<ImageSource>(
@@ -1471,7 +1925,10 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         ),
       );
 
-      if (source == null) return;
+      if (source == null) {
+        setState(() => _isProcessingImage = false);
+        return;
+      }
 
       // Pick image
       final ImagePicker picker = ImagePicker();
@@ -1483,6 +1940,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       );
 
       if (image == null) {
+        setState(() => _isProcessingImage = false);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -1496,10 +1954,12 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
       // Show dialog with image preview and custom prompt input
       if (mounted) {
+        setState(() => _isProcessingImage = false);
         _showImageAnalysisDialog(image.path, image.name);
       }
     } catch (e) {
       Logger.error('Error picking image: $e');
+      setState(() => _isProcessingImage = false);
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
@@ -2125,52 +2585,87 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colorScheme.primary.withValues(alpha: 0.08),
-                colorScheme.secondary.withValues(alpha: 0.08),
-                colorScheme.tertiary.withValues(alpha: 0.08),
-              ]),
-        ),
-        child: SafeArea(
-          child: Row(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                width: _sidebarOpen ? 280 : 0,
-                child: _sidebarOpen
-                    ? (_loadingConversations
-                        ? const Center(child: CircularProgressIndicator())
-                        : ChatHistorySidebar(
-                            conversations: _conversations,
-                            currentConversationId: _currentConversationId,
-                            onConversationSelected: _onConversationSelected,
-                            onNewConversation: _onNewConversation,
-                            onDeleteConversation: _onDeleteConversation,
-                            onPinConversation: _onPinConversation,
-                            onClose: _toggleSidebar,
-                          ))
-                    : const SizedBox.shrink(),
+    return Stack(
+      children: [
+        Scaffold(
+          resizeToAvoidBottomInset: true,
+          body: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    colorScheme.primary.withValues(alpha: 0.08),
+                    colorScheme.secondary.withValues(alpha: 0.08),
+                    colorScheme.tertiary.withValues(alpha: 0.08),
+                  ]),
+            ),
+            child: SafeArea(
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    width: _sidebarOpen ? 280 : 0,
+                    child: _sidebarOpen
+                        ? (_loadingConversations
+                            ? const Center(child: CircularProgressIndicator())
+                            : ChatHistorySidebar(
+                                conversations: _conversations,
+                                currentConversationId: _currentConversationId,
+                                onConversationSelected: _onConversationSelected,
+                                onNewConversation: _onNewConversation,
+                                onDeleteConversation: _onDeleteConversation,
+                                onPinConversation: _onPinConversation,
+                                onClose: _toggleSidebar,
+                              ))
+                        : const SizedBox.shrink(),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _buildModeSelector(),
+                        Expanded(child: _buildModeContent()),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: Column(
-                  children: [
-                    _buildModeSelector(),
-                    Expanded(child: _buildModeContent()),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+
+        // Loading overlay for image processing
+        if (_isProcessingImage)
+          Container(
+            color: Colors.black.withValues(alpha: 0.7),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Processing image...',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Please wait',
+                    style: ResponsiveTypography.caption1(context).copyWith(
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -3471,16 +3966,40 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     return GestureDetector(
       onTap: () {
         if (_isSpeaking) {
+          // Stop AI speech
           _flutterTts.stop();
+
           setState(() {
             _isSpeaking = false;
+            _isListening = true;
+            _isPaused = false;
           });
+
+          // Start listening for interruption/new input
+          _startListening();
+
+          // Show feedback
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Row(
+                children: [
+                  Icon(Icons.mic, color: Colors.white, size: 20),
+                  SizedBox(width: 12),
+                  Text('AI interrupted - listening to you now'),
+                ],
+              ),
+              duration: Duration(seconds: 2),
+              backgroundColor: Colors.blue,
+            ),
+          );
         }
       },
       child: AnimatedBuilder(
         animation: _voiceAnimation,
         builder: (context, child) {
-          final soundLevelMultiplier = _isListening ? 1.2 : 1.0;
+          // Use current sound level to make visualization more responsive
+          final soundLevelMultiplier =
+              _isListening ? (1.0 + (_currentSoundLevel * 0.5)) : 1.0;
 
           return Stack(
             alignment: Alignment.center,
@@ -3764,45 +4283,106 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   void _showVoiceSettings() {
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.tune, color: AppTheme.primaryColor),
-            SizedBox(width: 12),
-            Text('Voice Settings'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.volume_up),
-              title: const Text('Volume'),
-              subtitle: const Text('Adjust speech volume'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Navigator.pop(context);
-                // Could expand this to show volume slider
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.speed),
-              title: const Text('Speech Rate'),
-              subtitle: const Text('Adjust speaking speed'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Navigator.pop(context);
-                // Could expand this to show speed slider
-              },
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Row(
+            children: [
+              Icon(Icons.tune, color: AppTheme.primaryColor),
+              SizedBox(width: 12),
+              Text('Voice Settings'),
+            ],
           ),
-        ],
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Volume Slider
+              ListTile(
+                leading: const Icon(Icons.volume_up),
+                title: const Text('Volume'),
+                subtitle: Text('${(_speechVolume * 100).round()}%'),
+              ),
+              Slider(
+                value: _speechVolume,
+                min: 0.0,
+                max: 1.0,
+                divisions: 10,
+                activeColor: AppTheme.primaryColor,
+                label: '${(_speechVolume * 100).round()}%',
+                onChanged: (value) async {
+                  setDialogState(() => _speechVolume = value);
+                  setState(() => _speechVolume = value);
+                  await _flutterTts.setVolume(value);
+                  await _saveVoiceSettings();
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Speech Rate Slider
+              ListTile(
+                leading: const Icon(Icons.speed),
+                title: const Text('Speech Rate'),
+                subtitle: Text('${(_speechRate * 100).round()}%'),
+              ),
+              Slider(
+                value: _speechRate,
+                min: 0.0,
+                max: 1.0,
+                divisions: 10,
+                activeColor: AppTheme.primaryColor,
+                label: '${(_speechRate * 100).round()}%',
+                onChanged: (value) async {
+                  setDialogState(() => _speechRate = value);
+                  setState(() => _speechRate = value);
+                  await _flutterTts.setSpeechRate(value);
+                  await _saveVoiceSettings();
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Pitch Slider
+              ListTile(
+                leading: const Icon(Icons.graphic_eq),
+                title: const Text('Voice Pitch'),
+                subtitle: Text('${(_speechPitch * 100).round()}%'),
+              ),
+              Slider(
+                value: _speechPitch,
+                min: 0.5,
+                max: 2.0,
+                divisions: 15,
+                activeColor: AppTheme.primaryColor,
+                label: '${(_speechPitch * 100).round()}%',
+                onChanged: (value) async {
+                  setDialogState(() => _speechPitch = value);
+                  setState(() => _speechPitch = value);
+                  await _flutterTts.setPitch(value);
+                  await _saveVoiceSettings();
+                },
+              ),
+              const SizedBox(height: 16),
+
+              // Test Voice Button
+              ElevatedButton.icon(
+                onPressed: () async {
+                  await _flutterTts.speak(
+                      'Hello! This is a test of your current voice settings.');
+                },
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Test Voice'),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                  foregroundColor: Colors.white,
+                ),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('Close'),
+            ),
+          ],
+        ),
       ),
     );
   }

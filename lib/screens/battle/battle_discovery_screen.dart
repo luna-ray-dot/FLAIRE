@@ -361,6 +361,11 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
                       limit: 5,
                     ),
                     builder: (context, recSnapshot) {
+                      // Handle errors gracefully - don't show error UI, just hide the section
+                      if (recSnapshot.hasError) {
+                        print('⚠️ Recommendations error: ${recSnapshot.error}');
+                        return const SizedBox.shrink();
+                      }
                       if (recSnapshot.hasData && recSnapshot.data!.isNotEmpty) {
                         return _buildRecommendationsSection(recSnapshot.data!);
                       }
@@ -374,6 +379,12 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
                 child: FutureBuilder<List<Map<String, dynamic>>>(
                   future: _recommendationService.getPopularBattles(limit: 3),
                   builder: (context, popularSnapshot) {
+                    // Handle errors gracefully - don't show error UI, just hide the section
+                    if (popularSnapshot.hasError) {
+                      print(
+                          '⚠️ Popular battles error: ${popularSnapshot.error}');
+                      return const SizedBox.shrink();
+                    }
                     if (popularSnapshot.hasData &&
                         popularSnapshot.data!.isNotEmpty) {
                       return _buildPopularBattlesSection(popularSnapshot.data!);
@@ -1218,6 +1229,22 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
   }
 
   Widget _buildErrorView(String message) {
+    // 🔧 IMPROVED: More helpful error messages
+    String displayMessage = message;
+    String suggestion = 'Try again in a moment.';
+
+    if (message.contains('index')) {
+      displayMessage = 'Database is being set up';
+      suggestion =
+          'This usually takes a few minutes. Please wait and try again.';
+    } else if (message.contains('permission')) {
+      displayMessage = 'Access denied';
+      suggestion = 'Please sign in again to continue.';
+    } else if (message.contains('network') || message.contains('unavailable')) {
+      displayMessage = 'Connection error';
+      suggestion = 'Check your internet connection and try again.';
+    }
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -1225,7 +1252,7 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
           const Icon(Icons.error_outline, size: 60, color: Colors.red),
           const SizedBox(height: 16),
           Text(
-            'Oops!',
+            displayMessage,
             style: const TextStyle(
               color: Colors.white,
               fontSize: 24,
@@ -1236,7 +1263,7 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: Text(
-              message,
+              suggestion,
               style: const TextStyle(color: Colors.white70, fontSize: 14),
               textAlign: TextAlign.center,
             ),

@@ -1,15 +1,15 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'podcast_enhanced.dart';
 
-/// Podcast quality options
+/// Podcast quality options - ElevenLabs Only
 enum PodcastQuality {
   standard;
 
-  String get displayName => 'High Quality';
+  String get displayName => 'Ultra-Realistic AI';
 
-  String get description => 'Gemini AI with Google Cloud Neural2 Voices';
+  String get description => 'ElevenLabs Premium AI Voices';
 
-  String get provider => 'Gemini AI + Google Cloud TTS';
+  String get provider => 'Gemini AI + ElevenLabs TTS';
 }
 
 /// Podcast length options

@@ -673,7 +673,7 @@ class _EnhancedPodcastGeneratorScreenState
                         labelText: 'Host 1',
                         border: OutlineInputBorder(),
                       ),
-                      items: VoiceLibrary.getPremiumVoices().map((voice) {
+                      items: VoiceLibrary.getAllVoices().map((voice) {
                         return DropdownMenuItem(
                           value: voice,
                           child: Text(voice.name),
@@ -692,7 +692,7 @@ class _EnhancedPodcastGeneratorScreenState
                         labelText: 'Host 2',
                         border: OutlineInputBorder(),
                       ),
-                      items: VoiceLibrary.getPremiumVoices().map((voice) {
+                      items: VoiceLibrary.getAllVoices().map((voice) {
                         return DropdownMenuItem(
                           value: voice,
                           child: Text(voice.name),

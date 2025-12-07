@@ -111,6 +111,7 @@ dependencies:
   speech_to_text: ^7.0.0
   flutter_tts: ^4.2.3
   record: ^5.2.1
+  audio_waveforms: ^1.0.5  # Real-time audio waveform visualization
   flutter_webrtc: ^0.12.3  # WebRTC for voice/video chat (updated for compatibility)
   
   # LaTeX & Math Rendering

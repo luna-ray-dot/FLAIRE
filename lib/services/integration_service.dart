@@ -31,6 +31,7 @@ import '../services/chatgpt_service.dart';
 import '../services/auto_exam_scheduler_service.dart';
 import 'ai/claude_service.dart';
 import '../utils/logger.dart';
+import 'notifications/notification_service.dart';
 
 /// Integration layer bridging ChatGPT v2 and DatabaseService for UI flows
 /// This class intentionally exposes only the methods consumed by UIIntegrationService and providers.
@@ -55,10 +56,11 @@ class IntegrationService {
   })  : _chatGPTService = chatGPTService,
         _databaseService = databaseService,
         _pdfService = pdfService,
-        _aiRouter = aiRouter {
+        _aiRouter = aiRouter,
+        _claudeService = claudeService ?? ClaudeService() {
     // Initialize Phase 2 services with proper dependencies
     final FirebaseFirestore firestore = FirebaseFirestore.instance;
-    final ClaudeService claude = claudeService ?? ClaudeService();
+    final ClaudeService claude = _claudeService;
     final ChatGPTService chatGPTOld =
         chatGPTServiceOld ?? ChatGPTService(apiKey: '');
     final DocumentService docService =
@@ -102,6 +104,7 @@ class IntegrationService {
   final DatabaseService _databaseService;
   final PDFProcessingService _pdfService;
   final AIRouter? _aiRouter;
+  final ClaudeService _claudeService;
   final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
   final AIService _aiService = AIService();
   final AnalyticsService _analytics = AnalyticsService();
@@ -1031,20 +1034,40 @@ class IntegrationService {
       // Step 4: Determine primary subject from covered topics
       final subject = _determinePrimarySubject(topicsCovered);
 
-      // Step 5: Generate exam using AI with actual study data
-      final examResult = await _chatGPTService.generateWeeklyExam(
+      // Step 5: Build comprehensive text from topics for Claude
+      final topicsText = _buildTopicsTextForExam(
         topicsCovered: topicsCovered,
         performanceData: performanceData,
         failedQuestions: failedQuestions,
+      );
+
+      // Step 6: Determine difficulty based on performance
+      final difficulty = _determineExamDifficulty(performanceData);
+
+      // Step 7: Generate exam questions using Claude (unified AI for course content)
+      final questionCount = 20; // Standard weekly exam size
+      final questions = await _claudeService.generateQuestions(
+        text: topicsText,
+        count: questionCount,
+        difficulty: difficulty,
         subject: subject,
       );
 
-      if (examResult.isError) {
-        return Result.error(examResult.errorMessage!);
+      if (questions.isEmpty) {
+        return Result.error('Failed to generate exam questions');
       }
 
-      // Step 6: Save generated exam to Firestore
-      final examData = examResult.data!;
+      // Step 8: Build exam structure
+      final examId = 'exam_${DateTime.now().millisecondsSinceEpoch}';
+      final examData = _buildExamStructure(
+        examId: examId,
+        subject: subject,
+        questions: questions,
+        topicsCovered: topicsCovered,
+        difficulty: difficulty,
+      );
+
+      // Step 9: Save generated exam to Firestore
       final examRef = _firestore.collection('exams').doc();
       await examRef.set({
         ...examData,
@@ -1056,6 +1079,26 @@ class IntegrationService {
         'updatedAt': FieldValue.serverTimestamp(),
       });
 
+      // Step 10: Send notification about the generated exam
+      try {
+        final title = examData['title'] as String? ?? 'Weekly Exam';
+        await NotificationService.sendNotification(
+          userId: uid,
+          title: '📝 Weekly Exam Ready',
+          body:
+              'Your weekly exam "$title" has been generated based on this week\'s study.',
+          type: NotificationType.quizAvailable,
+          data: {
+            'examId': examRef.id,
+            'type': 'weekly_exam_generated',
+          },
+        );
+        Logger.info('📬 Weekly exam notification sent to user $uid');
+      } catch (notifError) {
+        Logger.warning(
+            '⚠️ Failed to send weekly exam notification: $notifError');
+      }
+
       return Result.success({
         ...examData,
         'id': examRef.id,
@@ -1065,6 +1108,111 @@ class IntegrationService {
       _errorHandler.handleError(e, context: 'generateWeeklyExam');
       return Result.error('Failed to generate weekly exam: $e');
     }
+  }
+
+  /// Build comprehensive text from topics for Claude exam generation
+  String _buildTopicsTextForExam({
+    required List<Map<String, dynamic>> topicsCovered,
+    required Map<String, dynamic> performanceData,
+    required List<Map<String, dynamic>> failedQuestions,
+  }) {
+    final buffer = StringBuffer();
+
+    buffer.writeln('=== TOPICS COVERED THIS WEEK ===');
+    for (final topic in topicsCovered) {
+      final name = topic['name'] ?? topic['topic'] ?? 'Unknown Topic';
+      final content = topic['content'] ?? topic['description'] ?? '';
+      final keyPoints = topic['keyPoints'] ?? topic['key_points'] ?? [];
+
+      buffer.writeln('\n--- $name ---');
+      if (content.toString().isNotEmpty) {
+        buffer.writeln(content);
+      }
+      if (keyPoints is List && keyPoints.isNotEmpty) {
+        buffer.writeln('Key Points:');
+        for (final point in keyPoints) {
+          buffer.writeln('• $point');
+        }
+      }
+    }
+
+    // Include failed questions for remediation focus
+    if (failedQuestions.isNotEmpty) {
+      buffer.writeln('\n=== AREAS NEEDING REVIEW (Previously Missed) ===');
+      for (final fq in failedQuestions) {
+        final question = fq['question'] ?? fq['questionText'] ?? '';
+        final topic = fq['topic'] ?? '';
+        if (question.toString().isNotEmpty) {
+          buffer.writeln('• Topic: $topic - Question: $question');
+        }
+      }
+    }
+
+    return buffer.toString();
+  }
+
+  /// Determine exam difficulty based on user performance
+  String _determineExamDifficulty(Map<String, dynamic> performanceData) {
+    final avgScore = performanceData['averageScore'] as num? ?? 70;
+    final masteryLevel = performanceData['masteryLevel'] as String? ?? 'medium';
+
+    if (avgScore >= 85 || masteryLevel == 'advanced') {
+      return 'hard';
+    } else if (avgScore >= 60 || masteryLevel == 'intermediate') {
+      return 'medium';
+    } else {
+      return 'easy';
+    }
+  }
+
+  /// Build exam structure from generated questions
+  Map<String, dynamic> _buildExamStructure({
+    required String examId,
+    required String subject,
+    required List<Map<String, dynamic>> questions,
+    required List<Map<String, dynamic>> topicsCovered,
+    required String difficulty,
+  }) {
+    // Calculate points per question
+    const totalPoints = 100;
+    final pointsPerQuestion = totalPoints ~/ questions.length;
+
+    // Add points to each question
+    final questionsWithPoints = questions.asMap().entries.map((entry) {
+      final idx = entry.key;
+      final q = Map<String, dynamic>.from(entry.value);
+      q['id'] = q['id'] ?? 'q${idx + 1}';
+      q['points'] = pointsPerQuestion;
+      return q;
+    }).toList();
+
+    // Extract unique topics
+    final topics = topicsCovered
+        .map((t) => t['name'] ?? t['topic'] ?? 'General')
+        .toSet()
+        .toList();
+
+    // Calculate difficulty distribution
+    final difficultyDist = <String, int>{'easy': 0, 'medium': 0, 'hard': 0};
+    for (final q in questionsWithPoints) {
+      final d = (q['difficulty'] as String?) ?? 'medium';
+      difficultyDist[d] = (difficultyDist[d] ?? 0) + 1;
+    }
+
+    return {
+      'examId': examId,
+      'title': 'Weekly Exam - $subject',
+      'subject': subject,
+      'totalPoints': totalPoints,
+      'timeLimit': 60, // 60 minutes
+      'questions': questionsWithPoints,
+      'topics': topics,
+      'difficultyDistribution': difficultyDist,
+      'instructions':
+          'Read each question carefully and select the best answer. You have 60 minutes to complete this exam.',
+      'passingScore': 70,
+      'generatedBy': 'claude', // Track which AI generated this
+    };
   }
 
   /// Get topics covered from user's study history
@@ -1333,13 +1481,35 @@ class IntegrationService {
   // Timetable - provider support
   Future<Result<List<Map<String, dynamic>>>> getTimetable() async {
     try {
-      // Return a single default timetable entry as list for provider compatibility
-      return Result.success(<Map<String, dynamic>>[
-        {
-          'id': 'timetable_default',
-          'weeklySchedule': const <String, dynamic>{},
-        }
-      ]);
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      // Load AI-generated timetables from Firestore
+      final snapshot = await _firestore
+          .collection('timetables')
+          .doc(uid)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .orderBy('createdAt', descending: true)
+          .limit(5)
+          .get();
+
+      if (snapshot.docs.isEmpty) {
+        // Return empty list if no timetables exist
+        return Result.success(<Map<String, dynamic>>[]);
+      }
+
+      final timetables = snapshot.docs.map((doc) {
+        final data = doc.data();
+        return <String, dynamic>{
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+
+      return Result.success(timetables);
     } catch (e) {
       _errorHandler.handleError(e, context: 'getTimetable');
       return Result.error('Failed to get timetable: $e');
@@ -1348,7 +1518,52 @@ class IntegrationService {
 
   Future<Result<List<Map<String, dynamic>>>> getUpcomingSessions() async {
     try {
-      return Result.success(<Map<String, dynamic>>[]);
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      final now = DateTime.now();
+      final todayStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+
+      // Get active timetables
+      final timetableSnapshot = await _firestore
+          .collection('timetables')
+          .doc(uid)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      final sessions = <Map<String, dynamic>>[];
+
+      for (final timetableDoc in timetableSnapshot.docs) {
+        final dailyLessons =
+            timetableDoc.data()['dailyLessons'] as List<dynamic>? ?? [];
+
+        for (final lesson in dailyLessons) {
+          final lessonMap = lesson as Map<String, dynamic>;
+          final lessonDay = lessonMap['day'] as String? ?? '';
+
+          // Include today's and upcoming lessons
+          if (lessonDay.compareTo(todayStr) >= 0) {
+            sessions.add({
+              'id': lessonMap['id'] ?? 'lesson_${sessions.length}',
+              'timetableId': timetableDoc.id,
+              ...lessonMap,
+            });
+          }
+        }
+      }
+
+      // Sort by date
+      sessions.sort((a, b) {
+        final dayA = a['day'] as String? ?? '';
+        final dayB = b['day'] as String? ?? '';
+        return dayA.compareTo(dayB);
+      });
+
+      return Result.success(sessions.take(20).toList());
     } catch (e) {
       _errorHandler.handleError(e, context: 'getUpcomingSessions');
       return Result.error('Failed to get upcoming sessions: $e');

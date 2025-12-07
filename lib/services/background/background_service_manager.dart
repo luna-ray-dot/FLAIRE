@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../utils/logger.dart';
 
 // Import all background services
@@ -16,6 +17,12 @@ import '../ai_suggestion_service.dart';
 import '../spaced_repetition_service.dart';
 import '../ceat/emotion_detection_service.dart';
 import '../background_task_service.dart';
+import '../adaptive_timetable_service.dart';
+import '../integration_service.dart';
+import '../chatgpt_service_v2.dart';
+import '../database_service.dart';
+import '../pdf_processing_service.dart';
+import '../../config/environment_config.dart';
 
 /// Enterprise-grade Background Service Manager
 ///
@@ -62,6 +69,8 @@ class BackgroundServiceManager {
   Timer? _interventionCheckTimer;
   Timer? _suggestionTimer;
   Timer? _retentionReviewTimer;
+  Timer? _weeklyExamTimer;
+  Timer? _masteryAdaptTimer;
 
   // Connectivity monitoring
   StreamSubscription<ConnectivityResult>? _connectivitySubscription;
@@ -243,6 +252,20 @@ class BackgroundServiceManager {
       }
     });
 
+    // Weekly exam generation - check daily at 10 AM if it's Sunday
+    _weeklyExamTimer = Timer.periodic(const Duration(hours: 1), (_) {
+      if (_currentUserId != null) {
+        _checkAndGenerateWeeklyExam();
+      }
+    });
+
+    // Mastery-based timetable adaptation - every 12 hours
+    _masteryAdaptTimer = Timer.periodic(const Duration(hours: 12), (_) {
+      if (_currentUserId != null) {
+        _adaptTimetablesBasedOnMastery();
+      }
+    });
+
     Logger.info('✅ Periodic tasks scheduled');
   }
 
@@ -311,6 +334,102 @@ class BackgroundServiceManager {
       Logger.info('✅ Retention queue updated');
     } catch (e) {
       Logger.error('Retention queue update failed: $e');
+    }
+  }
+
+  /// Check if today is Sunday and generate weekly exam if not already done today
+  Future<void> _checkAndGenerateWeeklyExam() async {
+    if (_currentUserId == null) return;
+
+    try {
+      final now = DateTime.now();
+      // Only run on Sunday and around 10 AM
+      if (now.weekday != DateTime.sunday) {
+        return;
+      }
+      // Check if we already generated today
+      final prefs = await SharedPreferences.getInstance();
+      final lastRunKey = 'weekly_exam_last_run_$_currentUserId';
+      final lastRun = prefs.getString(lastRunKey);
+      final todayStr =
+          '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
+      if (lastRun == todayStr) {
+        // Already ran today
+        return;
+      }
+
+      Logger.info(
+          '📝 Sunday detected - generating weekly exam for user $_currentUserId...');
+
+      // Create IntegrationService instance and call generateWeeklyExam
+      final apiKey = EnvironmentConfig.openAIApiKey;
+      final chatGPTService = ChatGPTServiceV2(apiKey: apiKey);
+      final databaseService = DatabaseService();
+      final pdfService = PDFProcessingService();
+
+      final integrationService = IntegrationService(
+        chatGPTService: chatGPTService,
+        databaseService: databaseService,
+        pdfService: pdfService,
+      );
+
+      final result = await integrationService.generateWeeklyExam();
+      if (result.isSuccess) {
+        Logger.info(
+            '✅ Weekly exam generated successfully: ${result.data?['id']}');
+        // Mark as run today
+        await prefs.setString(lastRunKey, todayStr);
+      } else {
+        Logger.warning(
+            '⚠️ Weekly exam generation failed: ${result.errorMessage}');
+      }
+    } catch (e) {
+      Logger.error('Weekly exam generation error: $e');
+    }
+  }
+
+  /// Adapt timetables based on mastery metrics
+  Future<void> _adaptTimetablesBasedOnMastery() async {
+    if (_currentUserId == null) return;
+
+    try {
+      Logger.info(
+          '📊 Adapting timetables based on mastery for user $_currentUserId...');
+
+      final firestore = FirebaseFirestore.instance;
+      final adaptiveService = AdaptiveTimetableService(firestore: firestore);
+
+      // Get all active timetables for the user
+      final timetableSnapshot = await firestore
+          .collection('timetables')
+          .doc(_currentUserId)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      int adaptedCount = 0;
+      for (final doc in timetableSnapshot.docs) {
+        final timetableId = doc.id;
+        try {
+          final result = await adaptiveService.adaptTimetable(
+            userId: _currentUserId!,
+            timetableId: timetableId,
+            applyChanges: true,
+          );
+          if (result.adjustmentsMade.isNotEmpty) {
+            adaptedCount++;
+            Logger.info(
+                '   ✅ Timetable $timetableId adapted: ${result.adjustmentsMade.length} adjustments');
+          }
+        } catch (e) {
+          Logger.warning('   ⚠️ Failed to adapt timetable $timetableId: $e');
+        }
+      }
+
+      Logger.info(
+          '✅ Timetable adaptation complete: $adaptedCount timetables adjusted');
+    } catch (e) {
+      Logger.error('Timetable adaptation error: $e');
     }
   }
 
@@ -469,6 +588,8 @@ class BackgroundServiceManager {
     _interventionCheckTimer?.cancel();
     _suggestionTimer?.cancel();
     _retentionReviewTimer?.cancel();
+    _weeklyExamTimer?.cancel();
+    _masteryAdaptTimer?.cancel();
     _connectivitySubscription?.cancel();
 
     _isInitialized = false;

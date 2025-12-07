@@ -1,26 +1,23 @@
 import '../../models/podcast/podcast_enhanced.dart';
 
-/// Enterprise-grade voice library with comprehensive Google Cloud TTS voice options
-/// Provides 15+ distinct voice profiles across different genders, ages, and characteristics
+/// Enterprise-grade voice library with ElevenLabs ultra-realistic AI voices
+/// Provides 11 distinct voice profiles across different genders, ages, and characteristics
+///
+/// ElevenLabs voices use state-of-the-art AI for ultra-realistic speech synthesis
 class VoiceLibrary {
-  /// Get all available voice profiles
+  /// Get all available voice profiles (ElevenLabs only)
   static List<VoiceProfile> getAllVoices() {
-    return [
-      // Premium Neural2 Voices (High Quality)
-      ...getPremiumVoices(),
-      // Standard Voices (Good Quality)
-      ...getStandardVoices(),
-    ];
+    return getElevenLabsVoices();
   }
 
-  /// Get premium Neural2 voices (best quality)
-  static List<VoiceProfile> getPremiumVoices() {
+  /// Get ElevenLabs voices (ultra-realistic quality)
+  static List<VoiceProfile> getElevenLabsVoices() {
     return [
-      // Female voices
-      VoiceProfile(
-        id: 'en-US-Neural2-C',
-        name: 'Emma (Female - Warm & Friendly)',
-        provider: 'google_cloud_tts',
+      // ElevenLabs Female Voices
+      const VoiceProfile(
+        id: 'EXAVITQu4vr4xnSDxMaL', // Sarah - ElevenLabs
+        name: 'Sarah (Natural)',
+        provider: 'elevenlabs',
         gender: VoiceGender.female,
         age: VoiceAge.young,
         accent: VoiceAccent.american,
@@ -29,11 +26,13 @@ class VoiceLibrary {
           VoiceCharacteristic.warm,
           VoiceCharacteristic.clear,
         ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/EXAVITQu4vr4xnSDxMaL/preview',
       ),
-      VoiceProfile(
-        id: 'en-US-Neural2-E',
-        name: 'Rachel (Female - Professional)',
-        provider: 'google_cloud_tts',
+      const VoiceProfile(
+        id: '21m00Tcm4TlvDq8ikWAM', // Rachel - ElevenLabs
+        name: 'Rachel (Professional)',
+        provider: 'elevenlabs',
         gender: VoiceGender.female,
         age: VoiceAge.middleAged,
         accent: VoiceAccent.american,
@@ -42,11 +41,28 @@ class VoiceLibrary {
           VoiceCharacteristic.authoritative,
           VoiceCharacteristic.clear,
         ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/21m00Tcm4TlvDq8ikWAM/preview',
       ),
-      VoiceProfile(
-        id: 'en-US-Neural2-F',
-        name: 'Sarah (Female - Energetic)',
-        provider: 'google_cloud_tts',
+      const VoiceProfile(
+        id: 'ThT5KcBeYPX3keUQqHPh', // Dorothy - ElevenLabs
+        name: 'Dorothy (ElevenLabs - Warm)',
+        provider: 'elevenlabs',
+        gender: VoiceGender.female,
+        age: VoiceAge.mature,
+        accent: VoiceAccent.british,
+        characteristics: [
+          VoiceCharacteristic.warm,
+          VoiceCharacteristic.calm,
+          VoiceCharacteristic.professional,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/ThT5KcBeYPX3keUQqHPh/preview',
+      ),
+      const VoiceProfile(
+        id: 'MF3mGyEYCl7XYWbV9V6O', // Elli - ElevenLabs
+        name: 'Elli (ElevenLabs - Energetic)',
+        provider: 'elevenlabs',
         gender: VoiceGender.female,
         age: VoiceAge.young,
         accent: VoiceAccent.american,
@@ -55,185 +71,115 @@ class VoiceLibrary {
           VoiceCharacteristic.friendly,
           VoiceCharacteristic.clear,
         ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/MF3mGyEYCl7XYWbV9V6O/preview',
       ),
-      VoiceProfile(
-        id: 'en-US-Neural2-G',
-        name: 'Jennifer (Female - Calm)',
-        provider: 'google_cloud_tts',
+      const VoiceProfile(
+        id: 'jBpfuIE2acCO8z3wKNLl', // Gigi - ElevenLabs
+        name: 'Gigi (ElevenLabs - Bright)',
+        provider: 'elevenlabs',
         gender: VoiceGender.female,
-        age: VoiceAge.middleAged,
+        age: VoiceAge.young,
         accent: VoiceAccent.american,
         characteristics: [
-          VoiceCharacteristic.calm,
-          VoiceCharacteristic.warm,
-          VoiceCharacteristic.professional,
-        ],
-      ),
-      VoiceProfile(
-        id: 'en-US-Neural2-H',
-        name: 'Michelle (Female - Mature)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.female,
-        age: VoiceAge.mature,
-        accent: VoiceAccent.american,
-        characteristics: [
-          VoiceCharacteristic.authoritative,
-          VoiceCharacteristic.professional,
+          VoiceCharacteristic.energetic,
           VoiceCharacteristic.clear,
+          VoiceCharacteristic.friendly,
         ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/jBpfuIE2acCO8z3wKNLl/preview',
       ),
 
-      // Male voices
-      VoiceProfile(
-        id: 'en-US-Neural2-A',
-        name: 'David (Male - Professional)',
-        provider: 'google_cloud_tts',
+      // ElevenLabs Male Voices
+      const VoiceProfile(
+        id: 'pNInz6obpgDQGcFmaJgB', // Adam - ElevenLabs
+        name: 'Adam (ElevenLabs - Deep)',
+        provider: 'elevenlabs',
         gender: VoiceGender.male,
         age: VoiceAge.middleAged,
-        accent: VoiceAccent.american,
-        characteristics: [
-          VoiceCharacteristic.professional,
-          VoiceCharacteristic.clear,
-          VoiceCharacteristic.authoritative,
-        ],
-      ),
-      VoiceProfile(
-        id: 'en-US-Neural2-D',
-        name: 'Michael (Male - Warm)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.male,
-        age: VoiceAge.middleAged,
-        accent: VoiceAccent.american,
-        characteristics: [
-          VoiceCharacteristic.warm,
-          VoiceCharacteristic.friendly,
-          VoiceCharacteristic.clear,
-        ],
-      ),
-      VoiceProfile(
-        id: 'en-US-Neural2-I',
-        name: 'James (Male - Deep)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.male,
-        age: VoiceAge.mature,
         accent: VoiceAccent.american,
         characteristics: [
           VoiceCharacteristic.deep,
+          VoiceCharacteristic.professional,
           VoiceCharacteristic.authoritative,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/pNInz6obpgDQGcFmaJgB/preview',
+      ),
+      const VoiceProfile(
+        id: 'TxGEqnHWrfWFTfGW9XjX', // Josh - ElevenLabs
+        name: 'Josh (ElevenLabs - Warm)',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.middleAged,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.warm,
+          VoiceCharacteristic.friendly,
+          VoiceCharacteristic.clear,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/TxGEqnHWrfWFTfGW9XjX/preview',
+      ),
+      const VoiceProfile(
+        id: 'VR6AewLTigWG4xSOukaG', // Arnold - ElevenLabs
+        name: 'Arnold (ElevenLabs - Authoritative)',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.mature,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.authoritative,
+          VoiceCharacteristic.deep,
+          VoiceCharacteristic.professional,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/VR6AewLTigWG4xSOukaG/preview',
+      ),
+      const VoiceProfile(
+        id: 'yoZ06aMxZJJ28mfd3POQ', // Sam - ElevenLabs
+        name: 'Sam (ElevenLabs - Friendly)',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.young,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.friendly,
+          VoiceCharacteristic.energetic,
+          VoiceCharacteristic.clear,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/yoZ06aMxZJJ28mfd3POQ/preview',
+      ),
+      const VoiceProfile(
+        id: 'IKne3meq5aSn9XLyUdCD', // Charlie - ElevenLabs
+        name: 'Charlie (ElevenLabs - British)',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.middleAged,
+        accent: VoiceAccent.british,
+        characteristics: [
+          VoiceCharacteristic.professional,
+          VoiceCharacteristic.warm,
+          VoiceCharacteristic.clear,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/IKne3meq5aSn9XLyUdCD/preview',
+      ),
+      const VoiceProfile(
+        id: 'ODq5zmih8GrVes37Dizd', // Patrick - ElevenLabs
+        name: 'Patrick (ElevenLabs - Calm)',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.middleAged,
+        accent: VoiceAccent.american,
+        characteristics: [
           VoiceCharacteristic.calm,
-        ],
-      ),
-      VoiceProfile(
-        id: 'en-US-Neural2-J',
-        name: 'Chris (Male - Energetic)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.male,
-        age: VoiceAge.young,
-        accent: VoiceAccent.american,
-        characteristics: [
-          VoiceCharacteristic.energetic,
-          VoiceCharacteristic.friendly,
-          VoiceCharacteristic.clear,
-        ],
-      ),
-
-      // British accent voices
-      VoiceProfile(
-        id: 'en-GB-Neural2-A',
-        name: 'Oliver (Male - British)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.male,
-        age: VoiceAge.middleAged,
-        accent: VoiceAccent.british,
-        characteristics: [
           VoiceCharacteristic.professional,
           VoiceCharacteristic.clear,
-          VoiceCharacteristic.authoritative,
         ],
-      ),
-      VoiceProfile(
-        id: 'en-GB-Neural2-B',
-        name: 'Emily (Female - British)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.female,
-        age: VoiceAge.young,
-        accent: VoiceAccent.british,
-        characteristics: [
-          VoiceCharacteristic.friendly,
-          VoiceCharacteristic.warm,
-          VoiceCharacteristic.clear,
-        ],
-      ),
-      VoiceProfile(
-        id: 'en-GB-Neural2-C',
-        name: 'Charlotte (Female - British Professional)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.female,
-        age: VoiceAge.middleAged,
-        accent: VoiceAccent.british,
-        characteristics: [
-          VoiceCharacteristic.professional,
-          VoiceCharacteristic.authoritative,
-          VoiceCharacteristic.clear,
-        ],
-      ),
-
-      // Australian accent voices
-      VoiceProfile(
-        id: 'en-AU-Neural2-A',
-        name: 'Liam (Male - Australian)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.male,
-        age: VoiceAge.young,
-        accent: VoiceAccent.australian,
-        characteristics: [
-          VoiceCharacteristic.friendly,
-          VoiceCharacteristic.energetic,
-          VoiceCharacteristic.clear,
-        ],
-      ),
-      VoiceProfile(
-        id: 'en-AU-Neural2-B',
-        name: 'Sophie (Female - Australian)',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.female,
-        age: VoiceAge.young,
-        accent: VoiceAccent.australian,
-        characteristics: [
-          VoiceCharacteristic.friendly,
-          VoiceCharacteristic.warm,
-          VoiceCharacteristic.clear,
-        ],
-      ),
-    ];
-  }
-
-  /// Get standard quality voices (good balance of quality and cost)
-  static List<VoiceProfile> getStandardVoices() {
-    return [
-      VoiceProfile(
-        id: 'en-US-Standard-A',
-        name: 'Standard Male Voice',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.male,
-        age: VoiceAge.middleAged,
-        accent: VoiceAccent.american,
-        characteristics: [
-          VoiceCharacteristic.clear,
-          VoiceCharacteristic.professional,
-        ],
-      ),
-      VoiceProfile(
-        id: 'en-US-Standard-C',
-        name: 'Standard Female Voice',
-        provider: 'google_cloud_tts',
-        gender: VoiceGender.female,
-        age: VoiceAge.middleAged,
-        accent: VoiceAccent.american,
-        characteristics: [
-          VoiceCharacteristic.clear,
-          VoiceCharacteristic.friendly,
-        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/ODq5zmih8GrVes37Dizd/preview',
       ),
     ];
   }
@@ -269,78 +215,14 @@ class VoiceLibrary {
     }
   }
 
-  /// Get default voice pair for conversational podcasts (NotebookLM style)
+  /// Get default voice pair for conversational podcasts
   static (VoiceProfile, VoiceProfile) getDefaultConversationPair() {
-    final voices = getPremiumVoices();
-
-    // Default: Female (Emma) and Male (David) - warm and professional
-    final host1 = voices.firstWhere(
-      (v) => v.id == 'en-US-Neural2-C',
-      orElse: () => voices.first,
-    );
-
-    final host2 = voices.firstWhere(
-      (v) => v.id == 'en-US-Neural2-A',
-      orElse: () => voices[1],
-    );
-
-    return (host1, host2);
+    return getDefaultElevenLabsConversationPair();
   }
 
   /// Get recommended voice pairs for different tones
   static (VoiceProfile, VoiceProfile) getVoicePairForTone(PodcastTone tone) {
-    final voices = getPremiumVoices();
-
-    switch (tone) {
-      case PodcastTone.casual:
-        // Friendly female + warm male
-        return (
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-C'),
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-D'),
-        );
-
-      case PodcastTone.professional:
-        // Professional female + professional male
-        return (
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-E'),
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-A'),
-        );
-
-      case PodcastTone.educational:
-        // Clear female + authoritative male
-        return (
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-F'),
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-I'),
-        );
-
-      case PodcastTone.storytelling:
-        // Warm female + deep male
-        return (
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-G'),
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-I'),
-        );
-
-      case PodcastTone.debate:
-        // Energetic female + authoritative male
-        return (
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-F'),
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-A'),
-        );
-
-      case PodcastTone.humorous:
-        // Energetic voices
-        return (
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-F'),
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-J'),
-        );
-
-      case PodcastTone.motivational:
-        // Energetic female + energetic male
-        return (
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-F'),
-          voices.firstWhere((v) => v.id == 'en-US-Neural2-J'),
-        );
-    }
+    return getElevenLabsVoicePairForTone(tone);
   }
 
   /// Filter voices by characteristics
@@ -406,5 +288,99 @@ class VoiceLibrary {
     return voice1.gender != voice2.gender ||
         voice1.age != voice2.age ||
         voice1.accent != voice2.accent;
+  }
+
+  /// Get default ElevenLabs voice pair for conversational podcasts
+  static (VoiceProfile, VoiceProfile) getDefaultElevenLabsConversationPair() {
+    final voices = getElevenLabsVoices();
+
+    // Default: Rachel (female professional) + Adam (male deep)
+    final host1 = voices.firstWhere(
+      (v) => v.id == '21m00Tcm4TlvDq8ikWAM', // Rachel
+      orElse: () => voices.first,
+    );
+
+    final host2 = voices.firstWhere(
+      (v) => v.id == 'pNInz6obpgDQGcFmaJgB', // Adam
+      orElse: () => voices.where((v) => v.gender == VoiceGender.male).first,
+    );
+
+    return (host1, host2);
+  }
+
+  /// Get ElevenLabs voice pair for specific tone
+  static (VoiceProfile, VoiceProfile) getElevenLabsVoicePairForTone(
+      PodcastTone tone) {
+    final voices = getElevenLabsVoices();
+
+    switch (tone) {
+      case PodcastTone.casual:
+        // Sarah (friendly) + Josh (warm)
+        return (
+          voices.firstWhere((v) => v.id == 'EXAVITQu4vr4xnSDxMaL',
+              orElse: () => voices.first),
+          voices.firstWhere((v) => v.id == 'TxGEqnHWrfWFTfGW9XjX',
+              orElse: () => voices[1]),
+        );
+
+      case PodcastTone.professional:
+        // Rachel (professional) + Adam (deep)
+        return (
+          voices.firstWhere((v) => v.id == '21m00Tcm4TlvDq8ikWAM',
+              orElse: () => voices.first),
+          voices.firstWhere((v) => v.id == 'pNInz6obpgDQGcFmaJgB',
+              orElse: () => voices[1]),
+        );
+
+      case PodcastTone.educational:
+        // Rachel (professional) + Arnold (authoritative)
+        return (
+          voices.firstWhere((v) => v.id == '21m00Tcm4TlvDq8ikWAM',
+              orElse: () => voices.first),
+          voices.firstWhere((v) => v.id == 'VR6AewLTigWG4xSOukaG',
+              orElse: () => voices[1]),
+        );
+
+      case PodcastTone.storytelling:
+        // Dorothy (warm) + Patrick (calm)
+        return (
+          voices.firstWhere((v) => v.id == 'ThT5KcBeYPX3keUQqHPh',
+              orElse: () => voices.first),
+          voices.firstWhere((v) => v.id == 'ODq5zmih8GrVes37Dizd',
+              orElse: () => voices[1]),
+        );
+
+      case PodcastTone.debate:
+        // Elli (energetic) + Adam (authoritative)
+        return (
+          voices.firstWhere((v) => v.id == 'MF3mGyEYCl7XYWbV9V6O',
+              orElse: () => voices.first),
+          voices.firstWhere((v) => v.id == 'pNInz6obpgDQGcFmaJgB',
+              orElse: () => voices[1]),
+        );
+
+      case PodcastTone.humorous:
+        // Gigi (bright) + Sam (friendly)
+        return (
+          voices.firstWhere((v) => v.id == 'jBpfuIE2acCO8z3wKNLl',
+              orElse: () => voices.first),
+          voices.firstWhere((v) => v.id == 'yoZ06aMxZJJ28mfd3POQ',
+              orElse: () => voices[1]),
+        );
+
+      case PodcastTone.motivational:
+        // Elli (energetic) + Sam (friendly energetic)
+        return (
+          voices.firstWhere((v) => v.id == 'MF3mGyEYCl7XYWbV9V6O',
+              orElse: () => voices.first),
+          voices.firstWhere((v) => v.id == 'yoZ06aMxZJJ28mfd3POQ',
+              orElse: () => voices[1]),
+        );
+    }
+  }
+
+  /// Check if a voice is an ElevenLabs voice (always true now)
+  static bool isElevenLabsVoice(String voiceId) {
+    return getElevenLabsVoices().any((v) => v.id == voiceId);
   }
 }

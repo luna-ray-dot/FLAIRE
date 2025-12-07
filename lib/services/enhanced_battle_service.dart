@@ -1253,11 +1253,20 @@ class EnhancedBattleService {
       // 🚀 Use Claude Sonnet 4.5 for high-quality question generation
       Logger.info('Generating $questionCount questions using Claude AI...');
 
-      final questions = await _claudeAI.generateQuestionsFromDocument(
+      // ⏱️ Add 60-second timeout to prevent infinite waiting
+      final questions = await _claudeAI
+          .generateQuestionsFromDocument(
         documentText: documentText,
         count: questionCount,
         difficulty: difficulty.name,
         subject: subject,
+      )
+          .timeout(
+        const Duration(seconds: 60),
+        onTimeout: () {
+          Logger.error('⏱️ Claude AI timed out after 60 seconds');
+          throw TimeoutException('Question generation timed out');
+        },
       );
 
       Logger.info('✅ Generated ${questions.length} questions with Claude AI');
@@ -1281,11 +1290,19 @@ class EnhancedBattleService {
 
       // Fallback to existing AI service if Claude fails
       try {
-        final questions = await _aiService.generateQuestions(
+        final questions = await _aiService
+            .generateQuestions(
           text: documentText,
           count: questionCount,
           difficulty: difficulty.name,
           subject: subject,
+        )
+            .timeout(
+          const Duration(seconds: 60),
+          onTimeout: () {
+            Logger.error('⏱️ Fallback AI also timed out after 60 seconds');
+            throw TimeoutException('Fallback AI timed out');
+          },
         );
 
         return questions

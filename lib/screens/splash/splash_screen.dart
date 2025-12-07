@@ -7,7 +7,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../auth/login_screen.dart';
 import '../auth/email_verification_screen.dart';
-import '../onboarding/optimized_onboarding_screen.dart';
+import '../onboarding/onboarding_screen.dart';
 import '../dashboard/dashboard_screen.dart';
 import '../../l10n/app_localizations.dart';
 
@@ -160,7 +160,7 @@ class _SplashScreenState extends State<SplashScreen>
             context,
             PageRouteBuilder(
               pageBuilder: (context, animation, secondaryAnimation) =>
-                  const OptimizedOnboardingScreen(),
+                  const OnboardingScreen(),
               transitionsBuilder:
                   (context, animation, secondaryAnimation, child) {
                 return SlideTransition(

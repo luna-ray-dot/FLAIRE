@@ -22,13 +22,12 @@ import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../config/ai_config.dart';
 
-/// Enterprise-grade podcast generation service powered by Google Gemini & Google Cloud
-/// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS for audio synthesis
-/// 100% Google AI ecosystem - no OpenAI or ElevenLabs dependencies
+/// Enterprise-grade podcast generation service powered by Google Gemini & ElevenLabs
+/// Uses Gemini 2.0 Flash for script generation and ElevenLabs for ultra-realistic audio synthesis
 ///
 /// Features:
 /// - Multi-voice conversational podcasts (NotebookLM style)
-/// - Voice selection from 16+ Google Cloud TTS voices
+/// - 11 ultra-realistic ElevenLabs AI voices
 /// - Background music mixing (7 moods)
 /// - AI-generated chapters and show notes
 /// - Transcript export (TXT, SRT, PDF)
@@ -49,14 +48,13 @@ class PodcastGenerationService {
 
   // API Keys from environment
   final String _geminiApiKey = dotenv.env['GEMINI_API_KEY'] ?? '';
-  final String _googleCloudApiKey = dotenv.env['GOOGLE_CLOUD_API_KEY'] ?? '';
+  final String _elevenLabsApiKey = dotenv.env['ELEVENLABS_API_KEY'] ?? '';
 
   // Gemini Model (using latest Gemini 2.0 Flash for fast, high-quality generation)
   late final GenerativeModel _geminiModel;
 
-  // Google Cloud TTS Endpoint
-  static const String _googleTtsUrl =
-      'https://texttospeech.googleapis.com/v1/text:synthesize';
+  // ElevenLabs TTS API Endpoint
+  static const String _elevenLabsBaseUrl = 'https://api.elevenlabs.io/v1';
 
   PodcastGenerationService(this._notificationService) {
     if (_geminiApiKey.isNotEmpty) {
@@ -91,8 +89,8 @@ class PodcastGenerationService {
       if (_geminiApiKey.isEmpty) {
         throw Exception('GEMINI_API_KEY not found in environment');
       }
-      if (_googleCloudApiKey.isEmpty) {
-        throw Exception('GOOGLE_CLOUD_API_KEY not found in environment');
+      if (_elevenLabsApiKey.isEmpty) {
+        throw Exception('ELEVENLABS_API_KEY not found in environment');
       }
 
       // Update podcast status to processing
@@ -128,18 +126,17 @@ class PodcastGenerationService {
       final script =
           await _generatePodcastScriptWithGemini(documentText, length);
 
-      // Step 3: Synthesize speech with Google Cloud TTS (40-85%)
+      // Step 3: Synthesize speech with ElevenLabs (40-85%)
       await _updatePodcastStatus(podcastId, 'processing', 40);
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: documentName,
         progress: 40,
-        status: 'Synthesizing natural speech with Google Cloud TTS...',
+        status: 'Synthesizing ultra-realistic speech with ElevenLabs...',
       );
 
-      final audioSegments = await _synthesizeSpeechWithGoogleTTS(
+      final audioSegments = await _synthesizeSpeechWithElevenLabs(
         script: script,
-        quality: quality,
         onProgress: (progress) async {
           final totalProgress = 40 + (progress * 0.45).toInt();
           await _updatePodcastStatus(podcastId, 'processing', totalProgress);
@@ -231,8 +228,8 @@ class PodcastGenerationService {
       if (_geminiApiKey.isEmpty) {
         throw Exception('GEMINI_API_KEY not found in environment');
       }
-      if (_googleCloudApiKey.isEmpty) {
-        throw Exception('GOOGLE_CLOUD_API_KEY not found in environment');
+      if (_elevenLabsApiKey.isEmpty) {
+        throw Exception('ELEVENLABS_API_KEY not found in environment');
       }
 
       final mainDocName = documentNames.first;
@@ -805,7 +802,7 @@ Match dialogue style to these voice characteristics.''';
     return '';
   }
 
-  /// Synthesize enhanced speech with custom voices
+  /// Synthesize enhanced speech with ElevenLabs voices
   Future<List<String>> _synthesizeEnhancedSpeech({
     required List<Map<String, dynamic>> segments,
     required String quality,
@@ -820,18 +817,11 @@ Match dialogue style to these voice characteristics.''';
         final text = segment['text'] as String;
         final speaker = segment['speaker'] as String;
 
-        // Get voice for speaker
+        // Get ElevenLabs voice for speaker
         final voiceId = _getVoiceIdForSpeaker(speaker, quality, preferences);
 
-        // Get speaking rate from pacing
-        final speakingRate = preferences.pacing.speakingRate;
-
-        // Synthesize audio
-        final audioPath = await _synthesizeWithCustomVoice(
-          text: text,
-          voiceId: voiceId,
-          speakingRate: speakingRate,
-        );
+        // Synthesize audio with ElevenLabs
+        final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
         audioFiles.add(audioPath);
 
         // Update progress
@@ -846,13 +836,13 @@ Match dialogue style to these voice characteristics.''';
     }
   }
 
-  /// Get voice ID for speaker based on preferences
+  /// Get ElevenLabs voice ID for speaker based on preferences
   String _getVoiceIdForSpeaker(
     String speaker,
     String quality,
     PodcastGenerationPreferences preferences,
   ) {
-    // If custom voices selected, use them
+    // If custom voices selected, use them (must be ElevenLabs voices)
     if (speaker == 'host1' && preferences.host1Voice != null) {
       return preferences.host1Voice!.id;
     }
@@ -860,69 +850,20 @@ Match dialogue style to these voice characteristics.''';
       return preferences.host2Voice!.id;
     }
 
-    // Otherwise, use tone-appropriate default voices
-    final (voice1, voice2) = VoiceLibrary.getVoicePairForTone(preferences.tone);
+    // Use ElevenLabs voices based on tone
+    final (voice1, voice2) =
+        VoiceLibrary.getElevenLabsVoicePairForTone(preferences.tone);
 
     if (speaker == 'host1') {
-      return quality == 'premium' ? voice1.id : 'en-US-Standard-C';
+      return voice1.id;
     } else {
-      return quality == 'premium' ? voice2.id : 'en-US-Standard-A';
+      return voice2.id;
     }
   }
 
-  /// Synthesize with custom voice and speaking rate
-  Future<String> _synthesizeWithCustomVoice({
-    required String text,
-    required String voiceId,
-    required double speakingRate,
-  }) async {
-    try {
-      final requestBody = {
-        'input': {'text': text},
-        'voice': {
-          'languageCode': 'en-US',
-          'name': voiceId,
-        },
-        'audioConfig': {
-          'audioEncoding': 'MP3',
-          'speakingRate': speakingRate,
-          'pitch': 0.0,
-          'volumeGainDb': 0.0,
-          'sampleRateHertz': voiceId.contains('Neural2') ? 24000 : 16000,
-        },
-      };
-
-      final response = await http.post(
-        Uri.parse('$_googleTtsUrl?key=$_googleCloudApiKey'),
-        headers: {'Content-Type': 'application/json'},
-        body: jsonEncode(requestBody),
-      );
-
-      if (response.statusCode != 200) {
-        throw Exception(
-            'Google Cloud TTS error: ${response.statusCode} - ${response.body}');
-      }
-
-      final responseData = jsonDecode(response.body);
-      final audioContent = responseData['audioContent'] as String;
-
-      // Decode and save
-      final audioBytes = base64Decode(audioContent);
-      final tempDir = await getTemporaryDirectory();
-      final audioPath = '${tempDir.path}/${_uuid.v4()}.mp3';
-      await File(audioPath).writeAsBytes(audioBytes);
-
-      return audioPath;
-    } catch (error) {
-      print('Error synthesizing with custom voice: $error');
-      throw Exception('TTS synthesis failed: $error');
-    }
-  }
-
-  /// Synthesize speech using Google Cloud Text-to-Speech
-  Future<List<String>> _synthesizeSpeechWithGoogleTTS({
+  /// Synthesize speech using ElevenLabs Text-to-Speech
+  Future<List<String>> _synthesizeSpeechWithElevenLabs({
     required Map<String, dynamic> script,
-    required String quality,
     required Future<void> Function(int) onProgress,
   }) async {
     try {
@@ -930,14 +871,20 @@ Match dialogue style to these voice characteristics.''';
           List<Map<String, dynamic>>.from(script['segments'] ?? []);
       final audioFiles = <String>[];
 
+      // Get default ElevenLabs voice pair
+      final (voice1, voice2) =
+          VoiceLibrary.getDefaultElevenLabsConversationPair();
+
       for (var i = 0; i < segments.length; i++) {
         final segment = segments[i];
         final text = segment['text'] as String;
         final speaker = segment['speaker'] as String;
 
-        // Synthesize audio with Google Cloud TTS
-        final audioPath =
-            await _synthesizeWithGoogleCloudTTS(text, speaker, quality);
+        // Use ElevenLabs voice based on speaker
+        final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
+
+        // Synthesize audio with ElevenLabs
+        final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
         audioFiles.add(audioPath);
 
         // Update progress
@@ -947,65 +894,58 @@ Match dialogue style to these voice characteristics.''';
 
       return audioFiles;
     } catch (error) {
-      print('Error synthesizing speech: $error');
+      print('Error synthesizing speech with ElevenLabs: $error');
       rethrow;
     }
   }
 
-  /// Synthesize speech with Google Cloud Text-to-Speech API
-  Future<String> _synthesizeWithGoogleCloudTTS(
+  /// Synthesize speech with ElevenLabs Text-to-Speech API
+  Future<String> _synthesizeWithElevenLabsTTS(
     String text,
-    String speaker,
-    String quality,
+    String voiceId,
   ) async {
     try {
-      // Always use high-quality Neural2 voices
-      final voiceName = speaker == 'host1'
-          ? 'en-US-Neural2-F' // Female voice (WaveNet Neural2)
-          : 'en-US-Neural2-D'; // Male voice (WaveNet Neural2)
+      // ElevenLabs TTS API endpoint
+      final url = '$_elevenLabsBaseUrl/text-to-speech/$voiceId';
 
-      // Prepare request body for Google Cloud TTS
+      // Prepare request body
       final requestBody = {
-        'input': {'text': text},
-        'voice': {
-          'languageCode': 'en-US',
-          'name': voiceName,
-        },
-        'audioConfig': {
-          'audioEncoding': 'MP3',
-          'speakingRate': 1.0, // Natural speaking speed
-          'pitch': 0.0, // Natural pitch
-          'volumeGainDb': 0.0, // Natural volume
-          'sampleRateHertz': 24000, // High quality audio
+        'text': text,
+        'model_id': 'eleven_multilingual_v2', // High-quality multilingual model
+        'voice_settings': {
+          'stability': 0.5, // Voice stability (0-1)
+          'similarity_boost': 0.75, // How closely to match the voice
+          'style': 0.0, // Style exaggeration
+          'use_speaker_boost': true, // Enhance speaker clarity
         },
       };
 
-      // Make API request to Google Cloud TTS
+      // Make API request to ElevenLabs
       final response = await http.post(
-        Uri.parse('$_googleTtsUrl?key=$_googleCloudApiKey'),
-        headers: {'Content-Type': 'application/json'},
+        Uri.parse(url),
+        headers: {
+          'Accept': 'audio/mpeg',
+          'Content-Type': 'application/json',
+          'xi-api-key': _elevenLabsApiKey,
+        },
         body: jsonEncode(requestBody),
       );
 
       if (response.statusCode != 200) {
         throw Exception(
-            'Google Cloud TTS error: ${response.statusCode} - ${response.body}');
+            'ElevenLabs TTS error: ${response.statusCode} - ${response.body}');
       }
 
-      // Parse response and extract audio
-      final responseData = jsonDecode(response.body);
-      final audioContent = responseData['audioContent'] as String;
-
-      // Decode base64 audio and save to temporary file
-      final audioBytes = base64Decode(audioContent);
+      // Save audio response to temporary file
+      final audioBytes = response.bodyBytes;
       final tempDir = await getTemporaryDirectory();
       final audioPath = '${tempDir.path}/${_uuid.v4()}.mp3';
       await File(audioPath).writeAsBytes(audioBytes);
 
       return audioPath;
     } catch (error) {
-      print('Error synthesizing with Google Cloud TTS: $error');
-      throw Exception('TTS synthesis failed: $error');
+      print('Error synthesizing with ElevenLabs TTS: $error');
+      throw Exception('ElevenLabs TTS synthesis failed: $error');
     }
   }
 

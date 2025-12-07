@@ -249,7 +249,7 @@ class StudyMaterialsService {
         final countForThisMaterial =
             questionsPerMaterial + (i < remainingQuestions ? 1 : 0);
 
-        // Get unused questions first, then least recently used
+        // Simplified query - get questions and sort client-side
         final poolSnapshot = await _firestore
             .collection('users')
             .doc(user.uid)
@@ -257,13 +257,23 @@ class StudyMaterialsService {
             .doc(materialId)
             .collection('question_pool')
             .orderBy('timesUsed')
-            .orderBy('lastUsedAt', descending: true)
-            .limit(countForThisMaterial)
+            .limit(countForThisMaterial * 2) // Get more to filter
             .get();
 
-        final poolQuestions = poolSnapshot.docs
+        var poolQuestions = poolSnapshot.docs
             .map((doc) => QuestionPool.fromMap(doc.data()))
             .toList();
+
+        // Sort client-side by least used, then by lastUsedAt
+        poolQuestions.sort((a, b) {
+          final usedCompare = a.timesUsed.compareTo(b.timesUsed);
+          if (usedCompare != 0) return usedCompare;
+          return (b.lastUsedAt ?? DateTime(2000))
+              .compareTo(a.lastUsedAt ?? DateTime(2000));
+        });
+
+        // Take the required count
+        poolQuestions = poolQuestions.take(countForThisMaterial).toList();
 
         // Convert to BattleQuestion
         for (final poolQuestion in poolQuestions) {

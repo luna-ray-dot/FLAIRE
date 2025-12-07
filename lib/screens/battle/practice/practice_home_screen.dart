@@ -6,6 +6,7 @@ import '../../../widgets/animations/animated_card.dart';
 import '../../../widgets/ui/glass_card.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../services/practice_mode_service.dart';
+import '../../../services/study_materials_service.dart';
 import '../../../models/enhanced_battle.dart';
 import '../../ai_tutor/practice_session_screen.dart';
 
@@ -17,6 +18,10 @@ class PracticeHomeScreen extends StatefulWidget {
 }
 
 class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
+  final PracticeModeService _practiceService = PracticeModeService();
+  final StudyMaterialsService _materialsService = StudyMaterialsService();
+  bool _isLoading = false;
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -31,58 +36,88 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
           elevation: 0,
           iconTheme: const IconThemeData(color: Colors.white),
           backgroundColor: AppTheme.primaryColor),
-      body: Padding(
-        padding: const EdgeInsets.all(16.0),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Practice Sessions',
-              style: TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.bold,
+      body: Stack(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(16.0),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Practice Sessions',
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'Practice with AI-generated questions from your study materials',
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey[600],
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Expanded(
+                  child: GridView.count(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 16,
+                    mainAxisSpacing: 16,
+                    children: [
+                      _buildPracticeCard(
+                        title: 'Quick Practice',
+                        subtitle: '10 AI questions',
+                        icon: Icons.flash_on,
+                        color: Colors.orange,
+                        onTap: () => _startQuickPractice(),
+                      ),
+                      _buildPracticeCard(
+                        title: 'Focused Practice',
+                        subtitle: 'Custom difficulty',
+                        icon: Icons.track_changes,
+                        color: Colors.blue,
+                        onTap: () => _startFocusedPractice(),
+                      ),
+                      _buildPracticeCard(
+                        title: 'Speed Practice',
+                        subtitle: '15 min challenge',
+                        icon: Icons.timer,
+                        color: Colors.green,
+                        onTap: () => _startSpeedPractice(),
+                      ),
+                      _buildPracticeCard(
+                        title: 'Review Practice',
+                        subtitle: 'Review failed',
+                        icon: Icons.refresh,
+                        color: Colors.purple,
+                        onTap: () => _startReviewPractice(),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // Loading overlay
+          if (_isLoading)
+            Container(
+              color: Colors.black.withValues(alpha: 0.5),
+              child: const Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(color: Colors.white),
+                    SizedBox(height: 16),
+                    Text(
+                      'Generating AI questions...',
+                      style: TextStyle(color: Colors.white, fontSize: 16),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: GridView.count(
-                crossAxisCount: 2,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
-                children: [
-                  _buildPracticeCard(
-                    title: 'Quick Practice',
-                    subtitle: '5-10 questions',
-                    icon: Icons.flash_on,
-                    color: Colors.orange,
-                    onTap: () => _startQuickPractice(),
-                  ),
-                  _buildPracticeCard(
-                    title: 'Focused Practice',
-                    subtitle: 'Specific topics',
-                    icon: Icons.track_changes,
-                    color: Colors.blue,
-                    onTap: () => _startFocusedPractice(),
-                  ),
-                  _buildPracticeCard(
-                    title: 'Speed Practice',
-                    subtitle: 'Time-based',
-                    icon: Icons.timer,
-                    color: Colors.green,
-                    onTap: () => _startSpeedPractice(),
-                  ),
-                  _buildPracticeCard(
-                    title: 'Review Practice',
-                    subtitle: 'Failed questions',
-                    icon: Icons.refresh,
-                    color: Colors.purple,
-                    onTap: () => _startReviewPractice(),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -95,7 +130,7 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
     required VoidCallback onTap,
   }) {
     return AnimatedCard(
-      onTap: onTap,
+      onTap: _isLoading ? () {} : onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -144,20 +179,53 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
       return;
     }
 
-    // Create a quick practice session with 10 questions
-    final session = _createPracticeSession(
-      userId: authProvider.user!.id,
-      questionCount: 10,
-      isTimed: false,
-      difficulty: BattleDifficulty.medium,
-    );
+    setState(() => _isLoading = true);
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => PracticeSessionScreen(session: session),
-      ),
-    );
+    try {
+      // Get covered materials to generate real questions
+      final materials = await _materialsService.getCoveredMaterials();
+
+      if (materials.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'No study materials found. Please upload some documents first.'),
+            ),
+          );
+          setState(() => _isLoading = false);
+        }
+        return;
+      }
+
+      // Create a real practice session with AI-generated questions
+      final session = await _practiceService.createPracticeSession(
+        materialIds: materials.map((m) => m.id).take(3).toList(),
+        questionCount: 10,
+        difficulty: BattleDifficulty.medium,
+        isTimed: false,
+        timeLimit: null,
+        showHints: true,
+        showExplanations: true,
+      );
+
+      if (mounted) {
+        setState(() => _isLoading = false);
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => PracticeSessionScreen(session: session),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error starting practice: $e')),
+        );
+      }
+    }
   }
 
   void _startFocusedPractice() async {
@@ -170,7 +238,7 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
     }
 
     // Show difficulty and topic selection
-    _showFocusedPracticeDialog(authProvider.user!.id);
+    _showFocusedPracticeDialog();
   }
 
   void _startSpeedPractice() async {
@@ -182,21 +250,53 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
       return;
     }
 
-    // Create a timed practice session
-    final session = _createPracticeSession(
-      userId: authProvider.user!.id,
-      questionCount: 20,
-      isTimed: true,
-      timeLimit: 900, // 15 minutes in seconds
-      difficulty: BattleDifficulty.hard,
-    );
+    setState(() => _isLoading = true);
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => PracticeSessionScreen(session: session),
-      ),
-    );
+    try {
+      // Get covered materials
+      final materials = await _materialsService.getCoveredMaterials();
+
+      if (materials.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'No study materials found. Please upload some documents first.'),
+            ),
+          );
+          setState(() => _isLoading = false);
+        }
+        return;
+      }
+
+      // Create a timed practice session
+      final session = await _practiceService.createPracticeSession(
+        materialIds: materials.map((m) => m.id).take(5).toList(),
+        questionCount: 20,
+        difficulty: BattleDifficulty.hard,
+        isTimed: true,
+        timeLimit: 900, // 15 minutes
+        showHints: false, // No hints in speed mode
+        showExplanations: true,
+      );
+
+      if (mounted) {
+        setState(() => _isLoading = false);
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => PracticeSessionScreen(session: session),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error starting practice: $e')),
+        );
+      }
+    }
   }
 
   void _startReviewPractice() async {
@@ -208,78 +308,63 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
       return;
     }
 
-    // Create a review practice session
-    final session = _createPracticeSession(
-      userId: authProvider.user!.id,
-      questionCount: 15,
-      isTimed: false,
-      difficulty: BattleDifficulty.medium,
-    );
+    setState(() => _isLoading = true);
 
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (context) => PracticeSessionScreen(session: session),
-      ),
-    );
+    try {
+      // Get covered materials for review
+      final materials = await _materialsService.getCoveredMaterials();
+
+      if (materials.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'No study materials found. Please upload some documents first.'),
+            ),
+          );
+          setState(() => _isLoading = false);
+        }
+        return;
+      }
+
+      // Create a review practice session
+      final session = await _practiceService.createPracticeSession(
+        materialIds: materials.map((m) => m.id).toList(),
+        questionCount: 15,
+        difficulty: BattleDifficulty.medium,
+        isTimed: false,
+        timeLimit: null,
+        showHints: true,
+        showExplanations: true,
+      );
+
+      if (mounted) {
+        setState(() => _isLoading = false);
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => PracticeSessionScreen(session: session),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error starting practice: $e')),
+        );
+      }
+    }
   }
 
-  PracticeSession _createPracticeSession({
-    required String userId,
-    required int questionCount,
-    required bool isTimed,
-    int? timeLimit,
-    required BattleDifficulty difficulty,
-  }) {
-    // Generate sample questions for practice
-    final List<BattleQuestion> questions = List.generate(
-      questionCount,
-      (index) => BattleQuestion(
-        id: 'q_${DateTime.now().millisecondsSinceEpoch}_$index',
-        question:
-            'Practice Question ${index + 1}: What is ${(index + 1) * 2} + ${(index + 1) * 3}?',
-        options: [
-          '${(index + 1) * 5}',
-          '${(index + 1) * 4}',
-          '${(index + 1) * 6}',
-          '${(index + 1) * 7}',
-        ],
-        correctAnswer: '${(index + 1) * 5}',
-        explanation:
-            'The answer is ${(index + 1) * 2} + ${(index + 1) * 3} = ${(index + 1) * 5}',
-        subject: 'Mathematics',
-        difficulty: difficulty,
-        timeLimit: 30,
-        points: 10,
-        hint: 'Try adding the numbers together',
-      ),
-    );
-
-    return PracticeSession(
-      id: 'session_${DateTime.now().millisecondsSinceEpoch}',
-      userId: userId,
-      materialIds: [],
-      questions: questions,
-      difficulty: difficulty,
-      isTimed: isTimed,
-      timeLimit: timeLimit,
-      showHints: true,
-      showExplanations: true,
-      currentQuestionIndex: 0,
-      answers: [],
-      startTime: DateTime.now(),
-      status: PracticeStatus.active,
-    );
-  }
-
-  void _showFocusedPracticeDialog(String userId) {
+  void _showFocusedPracticeDialog() {
     BattleDifficulty selectedDifficulty = BattleDifficulty.medium;
     int questionCount = 15;
 
     showDialog(
       context: context,
       builder: (context) => StatefulBuilder(
-        builder: (context, setState) => AlertDialog(
+        builder: (dialogContext, setDialogState) => AlertDialog(
           title: const Text('Configure Practice'),
           content: SingleChildScrollView(
             child: Column(
@@ -307,7 +392,7 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
                   ],
                   selected: {selectedDifficulty},
                   onSelectionChanged: (Set<BattleDifficulty> newSelection) {
-                    setState(() {
+                    setDialogState(() {
                       selectedDifficulty = newSelection.first;
                     });
                   },
@@ -321,7 +406,7 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
                   divisions: 5,
                   label: questionCount.toString(),
                   onChanged: (value) {
-                    setState(() {
+                    setDialogState(() {
                       questionCount = value.round();
                     });
                   },
@@ -335,20 +420,11 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
               child: const Text('Cancel'),
             ),
             ElevatedButton(
-              onPressed: () {
+              onPressed: () async {
                 Navigator.pop(context);
-                final session = _createPracticeSession(
-                  userId: userId,
-                  questionCount: questionCount,
-                  isTimed: false,
+                await _startFocusedPracticeSession(
                   difficulty: selectedDifficulty,
-                );
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) =>
-                        PracticeSessionScreen(session: session),
-                  ),
+                  questionCount: questionCount,
                 );
               },
               child: const Text('Start'),
@@ -357,5 +433,56 @@ class _PracticeHomeScreenState extends State<PracticeHomeScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _startFocusedPracticeSession({
+    required BattleDifficulty difficulty,
+    required int questionCount,
+  }) async {
+    setState(() => _isLoading = true);
+
+    try {
+      final materials = await _materialsService.getCoveredMaterials();
+
+      if (materials.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  'No study materials found. Please upload some documents first.'),
+            ),
+          );
+          setState(() => _isLoading = false);
+        }
+        return;
+      }
+
+      final session = await _practiceService.createPracticeSession(
+        materialIds: materials.map((m) => m.id).take(3).toList(),
+        questionCount: questionCount,
+        difficulty: difficulty,
+        isTimed: false,
+        timeLimit: null,
+        showHints: true,
+        showExplanations: true,
+      );
+
+      if (mounted) {
+        setState(() => _isLoading = false);
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (context) => PracticeSessionScreen(session: session),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => _isLoading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Error starting practice: $e')),
+        );
+      }
+    }
   }
 }
