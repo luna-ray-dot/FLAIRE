@@ -1426,6 +1426,126 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // PODCAST FEATURE COLLECTIONS
+    // ============================================================================
+    
+    // User podcasts collection
+    match /user_podcasts/{podcastId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated and owns the data
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['title', 'userId', 'status', 'createdAt']);
+      
+      // Allow update if owner and not changing userId
+      allow update: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == request.auth.uid;
+      
+      // Allow delete if owner
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // RAG vectors collection (for semantic search)
+    match /podcast_rag_vectors/{vectorId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated and owns the data
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'sessionId', 'chunkId', 'text', 'embedding']);
+      
+      // Allow update if owner
+      allow update: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == request.auth.uid;
+      
+      // Allow delete if owner
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Podcast analytics collection
+    match /podcast_analytics/{analyticsId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes (analytics are immutable)
+      allow update, delete: if false;
+    }
+    
+    // Error logs collection
+    match /error_logs/{errorId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes
+      allow update, delete: if false;
+    }
+    
+    // User feedback collection
+    match /user_feedback/{feedbackId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // Allow update if owner (for editing feedback)
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow delete if owner
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Bug reports collection
+    match /bug_reports/{reportId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes (reports are immutable)
+      allow update, delete: if false;
+    }
+    
+    // Feature requests collection
+    match /feature_requests/{requestId} {
+      // Anyone authenticated can read feature requests
+      allow read: if isAuthenticated();
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // Allow update for voting
+      allow update: if isAuthenticated();
+      
+      // Only owner can delete
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Analytics events collection
+    match /analytics_events/{eventId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes
+      allow update, delete: if false;
+    }
+    
+    // ============================================================================
     // CATCH-ALL DENY
     // ============================================================================
     

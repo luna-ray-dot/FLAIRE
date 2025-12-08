@@ -13,7 +13,6 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
-import '../../config/environment_config.dart';
 import '../../utils/logger.dart';
 import '../../utils/theme_helper.dart';
 import '../../services/openai_realtime_audio_service.dart';
@@ -60,6 +59,16 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   Timer? _levelMonitorTimer;
   Timer? _autoSaveTimer;
   Timer? _sessionKeepAliveTimer;
+  Timer? _vadTimer; // NEW: Voice Activity Detection timer
+
+  // NEW: Silence detection parameters
+  static const Duration _silenceThreshold =
+      Duration(seconds: 2); // Detect 2s silence
+  static const Duration _responseDelay =
+      Duration(milliseconds: 500); // Wait 500ms before responding
+  static const double _speechAmplitudeThreshold =
+      0.05; // Minimum level to consider speech
+  DateTime? _lastSpeechTime;
 
   // NEW: Real-time audio visualization
   String _selectedVoice = 'alloy'; // Default voice persona
@@ -202,11 +211,28 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           // Increment message count for session tracking
           _messageCount++;
 
-          // Auto-start listening if continuous mode
-          if (_continuousMode && EnvironmentConfig.liveChatAutoListen) {
-            Future.delayed(const Duration(milliseconds: 300), () {
-              if (mounted && _continuousMode && !_isListening) {
-                _startListening();
+          // Auto-start listening if continuous mode (FIXED: removed unnecessary condition check)
+          if (_continuousMode) {
+            Logger.info(
+                'AI finished speaking - preparing to auto-restart listening');
+            Future.delayed(const Duration(milliseconds: 500), () async {
+              if (!mounted) {
+                Logger.warning('Widget unmounted, skipping auto-restart');
+                return;
+              }
+
+              Logger.info(
+                  'Continuous mode check: continuousMode=$_continuousMode, isListening=$_isListening, isSpeaking=$_isSpeaking, isProcessing=$_isProcessing');
+
+              // Only restart if truly idle
+              if (_continuousMode &&
+                  !_isListening &&
+                  !_isSpeaking &&
+                  !_isProcessing) {
+                Logger.info('✅ Auto-restarting listening in continuous mode');
+                await _startListening();
+              } else {
+                Logger.warning('Skipped auto-restart: busy state detected');
               }
             });
           }
@@ -238,18 +264,45 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         });
       });
 
-      // Monitor audio levels by polling currentLevel
+      // Monitor audio levels by polling currentLevel (FIXED: proper range and logging)
       _levelMonitorTimer =
           Timer.periodic(const Duration(milliseconds: 50), (timer) {
         if (!mounted || !_isListening) return;
 
         final level = _audioCaptureService.currentLevel;
+
         setState(() {
           _currentSoundLevel = level;
           // Update waveform data (shift and add new level)
+          // Ensure proper range 0.0-1.0 for waveform visualization
           _audioLevels.removeAt(0);
-          _audioLevels.add(level * 100); // Scale to 0-100
+          _audioLevels.add(level.clamp(0.0, 1.0));
         });
+
+        // NEW: Voice Activity Detection - detect when user stops speaking
+        if (level > _speechAmplitudeThreshold) {
+          _lastSpeechTime = DateTime.now();
+
+          // If AI is speaking, interrupt it
+          if (_isSpeaking) {
+            Logger.info('🎤 User started speaking - interrupting AI');
+            _handleInterruption();
+          }
+        } else if (_lastSpeechTime != null) {
+          // Check if silence threshold reached
+          final silenceDuration = DateTime.now().difference(_lastSpeechTime!);
+          if (silenceDuration >= _silenceThreshold) {
+            Logger.info(
+                '🔇 Silence detected for ${silenceDuration.inSeconds}s - processing speech');
+            _handleSilenceDetected();
+          }
+        }
+
+        // Debug log every 20 ticks (1 second) to track waveform updates
+        if (timer.tick % 20 == 0) {
+          Logger.debug(
+              'Audio level: $level, waveform sample: [${_audioLevels.take(5).join(", ")}]');
+        }
       });
 
       // Connect to WebSocket
@@ -781,6 +834,40 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     }
   }
 
+  // NEW: Handle interruption when user starts speaking during AI response
+  void _handleInterruption() {
+    // Cancel any pending VAD timer
+    _vadTimer?.cancel();
+    _vadTimer = null;
+
+    // Interrupt AI immediately
+    _interruptAI();
+  }
+
+  // NEW: Handle silence detection - trigger AI response
+  void _handleSilenceDetected() {
+    // Prevent multiple triggers
+    if (_vadTimer != null || _isProcessing || _isSpeaking) return;
+
+    // Cancel the VAD timer if it exists
+    _vadTimer?.cancel();
+
+    // Wait for response delay before processing
+    _vadTimer = Timer(_responseDelay, () {
+      if (!mounted) return;
+
+      Logger.info(
+          '✅ Response delay complete - stopping listening and processing speech');
+
+      // Stop listening and process the captured audio
+      _stopListening();
+
+      // Reset VAD state
+      _lastSpeechTime = null;
+      _vadTimer = null;
+    });
+  }
+
   void _toggleContinuousMode() {
     setState(() {
       _continuousMode = !_continuousMode;
@@ -829,6 +916,51 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         duration: const Duration(seconds: 2),
       ),
     );
+  }
+
+  // NEW: Copy voice chat transcript to clipboard
+  Future<void> _copyTranscriptToClipboard() async {
+    if (_conversationHistory.isEmpty) {
+      _showError('No conversation to copy');
+      return;
+    }
+
+    try {
+      final buffer = StringBuffer();
+      buffer.writeln('🎤 FLAIRE Live Voice Chat Transcript');
+      buffer.writeln('═══════════════════════════════');
+      buffer.writeln('📅 Date: ${DateTime.now().toString().split('.')[0]}');
+      buffer.writeln('💬 Messages: ${_conversationHistory.length}');
+      buffer.writeln('═══════════════════════════════\n');
+
+      for (int i = 0; i < _conversationHistory.length; i++) {
+        final msg = _conversationHistory[i];
+        final role = msg['role'] == 'user' ? '👤 You' : '🤖 AI Tutor';
+        final content = msg['content'] ?? '';
+
+        buffer.writeln('$role:');
+        buffer.writeln(content);
+        buffer.writeln();
+      }
+
+      buffer.writeln('═══════════════════════════════');
+      buffer.writeln('🎓 Powered by FLAIRE - Your AI Learning Companion');
+
+      // Copy to clipboard
+      await Clipboard.setData(ClipboardData(text: buffer.toString()));
+
+      // Show success message
+      _showSuccess('Transcript copied to clipboard! 📋');
+
+      // Haptic feedback
+      HapticFeedback.mediumImpact();
+
+      Logger.info(
+          '✅ Transcript copied to clipboard (${_conversationHistory.length} messages)');
+    } catch (e) {
+      Logger.error('Error copying transcript: $e');
+      _showError('Failed to copy transcript: ${e.toString()}');
+    }
   }
 
   Future<void> _exportConversation() async {
@@ -1088,6 +1220,16 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                     ),
                   ),
                   const PopupMenuItem(
+                    value: 'copy',
+                    child: Row(
+                      children: [
+                        Icon(Icons.copy, size: 20),
+                        SizedBox(width: 12),
+                        Text('Copy Transcript'),
+                      ],
+                    ),
+                  ),
+                  const PopupMenuItem(
                     value: 'export',
                     child: Row(
                       children: [
@@ -1113,6 +1255,8 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                     _toggleContinuousMode();
                   } else if (value == 'voice') {
                     _showVoicePersonaSheet();
+                  } else if (value == 'copy') {
+                    _copyTranscriptToClipboard();
                   } else if (value == 'export') {
                     _exportConversation();
                   } else if (value == 'clear') {

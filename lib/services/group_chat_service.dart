@@ -1880,6 +1880,9 @@ class GroupChatService {
         case MessageType.video:
           messagePreview = '🎬 Sent a video';
           break;
+        case MessageType.youtube:
+          messagePreview = '📺 Shared a YouTube video';
+          break;
         case MessageType.flashcard:
           messagePreview = '📚 Shared a flashcard';
           break;

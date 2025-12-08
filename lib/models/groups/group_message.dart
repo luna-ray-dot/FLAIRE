@@ -10,6 +10,7 @@ enum MessageType {
   poll,
   event,
   system,
+  youtube, // YouTube video preview
   // Compatibility aliases
   voice,
   file,

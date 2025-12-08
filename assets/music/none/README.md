@@ -1,0 +1,1 @@
+# No music - empty folder

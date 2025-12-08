@@ -15,7 +15,9 @@ import '../../config/environment_config.dart';
 import '../../services/gmail_service.dart';
 import '../../services/gemini_service.dart';
 import '../../services/web_search_service.dart';
+import '../../services/premium_ai_service.dart';
 import '../../widgets/enhanced_video_player.dart';
+import '../../widgets/groups/link_preview_widget.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/ai_tutor_provider.dart';
@@ -65,6 +67,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   final GmailService _gmailService = GmailService();
   final GeminiService _geminiService = GeminiService();
   final WebSearchService _webSearchService = WebSearchService();
+  final PremiumAIService _premiumAIService = PremiumAIService();
 
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
@@ -422,6 +425,9 @@ User Question: $message
       setState(() {
         _currentStreamingMessageId = '';
       });
+
+      // 🆕 Check for YouTube search triggers in AI response
+      await _checkForYouTubeSearchTrigger(accumulatedContent);
 
       // 🆕 Show marketplace recommendations based on conversation topic
       await _showMarketplaceRecommendations(
@@ -1098,6 +1104,283 @@ User Question: $message
             content: Text('❌ Failed to send email: ${e.toString()}'),
             backgroundColor: Colors.red,
             duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
+  }
+
+  // ==================== YOUTUBE SEARCH FEATURES ====================
+
+  /// Shows YouTube search dialog
+  Future<void> _showYouTubeSearchDialog() async {
+    final TextEditingController searchController = TextEditingController();
+
+    final query = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: Row(
+          children: [
+            Icon(Icons.video_library, color: Colors.red[400]),
+            const SizedBox(width: 12),
+            const Text(
+              'Search YouTube',
+              style: TextStyle(color: Colors.white),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: searchController,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'e.g. "Flutter animations tutorial"',
+                hintStyle: TextStyle(color: Colors.grey[600]),
+                prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
+                filled: true,
+                fillColor: Colors.grey[800],
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              autofocus: true,
+              onSubmitted: (value) {
+                if (value.trim().isNotEmpty) {
+                  Navigator.pop(context, value.trim());
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'I\'ll search YouTube and show you the top educational videos',
+              style: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 12,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final text = searchController.text.trim();
+              if (text.isNotEmpty) {
+                Navigator.pop(context, text);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red[700],
+            ),
+            child: const Text('Search'),
+          ),
+        ],
+      ),
+    );
+
+    if (query != null && query.isNotEmpty) {
+      await _searchAndDisplayYouTubeVideos(query);
+    }
+  }
+
+  /// Searches YouTube and displays results in chat
+  Future<void> _searchAndDisplayYouTubeVideos(String query) async {
+    final provider = context.read<AITutorProvider>();
+
+    try {
+      // Show user's search request
+      final userMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.user,
+        content: 'Search YouTube for: "$query"',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, userMsg);
+
+      // Show loading state
+      final loadingMsg = ChatMessage(
+        id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '🔍 Searching YouTube...',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(loadingMsg);
+
+      // Search YouTube using PremiumAIService
+      final videos = await _premiumAIService.searchYouTube(
+        query,
+        maxResults: 5, // Get top 5 videos
+      );
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMsg.id);
+
+      if (videos.isEmpty) {
+        final noResultMsg = ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          conversationId: _currentConversationId,
+          sender: MessageSender.ai,
+          content:
+              '❌ No videos found for "$query". Try a different search term!',
+          timestamp: DateTime.now(),
+          type: MessageType.text,
+        );
+        provider.addMessageDirect(noResultMsg);
+        await provider.saveMessageToFirestore(
+            _currentConversationId, noResultMsg);
+        return;
+      }
+
+      // Add AI response with video count
+      final introMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '📺 I found ${videos.length} educational videos about "$query":\n\nTap any video to watch it on YouTube!',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(introMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, introMsg);
+
+      // Add each video as a YouTube message
+      for (var i = 0; i < videos.length; i++) {
+        final video = videos[i];
+        await Future.delayed(const Duration(milliseconds: 100));
+
+        final videoMsg = ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          conversationId: _currentConversationId,
+          sender: MessageSender.ai,
+          content: video.title,
+          timestamp: DateTime.now(),
+          type: MessageType.youtube,
+          youtubeVideoId: video.id,
+          youtubeVideoTitle: video.title,
+          youtubeChannelTitle: video.channelTitle,
+          youtubeThumbnailUrl: video.thumbnailUrl,
+          youtubeVideoUrl: video.youtubeUrl,
+        );
+        provider.addMessageDirect(videoMsg);
+        await provider.saveMessageToFirestore(_currentConversationId, videoMsg);
+      }
+
+      // Add helpful tip
+      final tipMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '💡 Tip: Tap the play button on any video to open it in YouTube!',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(tipMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, tipMsg);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Found ${videos.length} videos!'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Failed to search YouTube: $e');
+
+      // Remove loading message if exists
+      try {
+        provider.removeMessage(_currentConversationId,
+            'loading_${DateTime.now().millisecondsSinceEpoch}');
+      } catch (_) {}
+
+      String errorDetails = e.toString();
+      String helpText = '';
+
+      if (errorDetails.contains('API key') ||
+          errorDetails.contains('apikey') ||
+          errorDetails.contains('key')) {
+        helpText = '\n\n**Quick Fix:**\n'
+            '1. Get YouTube API key from Google Cloud Console\n'
+            '2. Enable YouTube Data API v3\n'
+            '3. Add key to .env file: YOUTUBE_API_KEY=your_key\n'
+            '\n**Free Tier:** 100 searches/day at no cost!';
+      }
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ **YouTube Search Failed**\n\n$errorDetails$helpText',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Failed to search YouTube: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Checks if AI response contains YouTube search trigger and executes search
+  Future<void> _checkForYouTubeSearchTrigger(String aiResponse) async {
+    // Look for pattern: [YOUTUBE_SEARCH: query] or similar triggers
+    final youtubePattern = RegExp(
+      r'\[YOUTUBE[_\s]SEARCH:\s*([^\]]+)\]',
+      caseSensitive: false,
+    );
+    final match = youtubePattern.firstMatch(aiResponse);
+
+    if (match != null) {
+      final query = match.group(1)!.trim();
+      Logger.info('AI triggered YouTube search: $query');
+
+      // Execute YouTube search automatically
+      await Future.delayed(const Duration(milliseconds: 500));
+      await _searchAndDisplayYouTubeVideos(query);
+    }
+  }
+
+  /// Launches YouTube URL in external browser/app
+  Future<void> _launchYouTubeURL(String url) async {
+    try {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        throw Exception('Could not launch $url');
+      }
+    } catch (e) {
+      Logger.error('Failed to launch YouTube URL: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Could not open video: ${e.toString()}'),
+            backgroundColor: Colors.red,
           ),
         );
       }
@@ -3070,6 +3353,22 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                     ),
                     const SizedBox(height: 8),
                   ],
+                  // YouTube video preview
+                  if (message.type == MessageType.youtube &&
+                      message.youtubeVideoUrl != null) ...[
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 320),
+                      child: YouTubeLinkPreview(
+                        url: message.youtubeVideoUrl!,
+                        title: message.youtubeVideoTitle,
+                        channelName: message.youtubeChannelTitle,
+                        thumbnailUrl: message.youtubeThumbnailUrl,
+                        onTap: () =>
+                            _launchYouTubeURL(message.youtubeVideoUrl!),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
                   // Message text with LaTeX support
                   _buildMessageContent(message.content),
                   const SizedBox(height: 6),
@@ -3671,6 +3970,16 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
               );
             },
             tooltip: 'New Chat',
+          ),
+          // YouTube Search button
+          IconButton(
+            icon: Icon(
+              Icons.video_library,
+              color: Colors.red.withValues(alpha: 0.9),
+              size: 22,
+            ),
+            onPressed: _showYouTubeSearchDialog,
+            tooltip: 'Search YouTube Videos',
           ),
           const SizedBox(width: 4),
           // Tab bar

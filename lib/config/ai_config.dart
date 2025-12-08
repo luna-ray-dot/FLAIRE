@@ -55,8 +55,11 @@ class AIConfig {
   static const String geminiImageModel = 'imagen-3.0-generate-002'; // Imagen 3
   // Veo 3 - Latest video generation model (Nov 2025)
   static const String geminiVideoModel = 'veo-3.0-generate-preview'; // Veo 3
+  // Gemini 2.5 Flash - Latest stable multimodal model (May 2025)
   static const String geminiTextModel =
-      'gemini-2.5-flash'; // Latest stable multimodal
+      'gemini-2.5-flash'; // Updated to 2.5 Flash for better performance
+  // Gemini embedding model for RAG
+  static const String geminiEmbeddingModel = 'text-embedding-004';
   static const String geminiBaseUrl =
       'https://generativelanguage.googleapis.com';
 

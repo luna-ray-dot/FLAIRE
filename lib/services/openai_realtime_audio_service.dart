@@ -3,14 +3,16 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/status.dart' as status;
+import 'package:google_generative_ai/google_generative_ai.dart';
 import '../config/environment_config.dart';
 import '../utils/logger.dart';
 
-/// Real-time audio streaming service for GPT-4o audio mode
-/// Provides WebSocket connection to OpenAI's real-time API for native audio I/O
+/// Real-time audio streaming service using Gemini 2.5 Flash (UPDATED)
+/// Provides WebSocket-compatible interface using STT → Gemini → TTS pipeline
 ///
 /// Architecture:
-/// User Audio → WebSocket → GPT-4o (audio) → Audio Response → WebSocket → User Hears
+/// User Audio → STT → Gemini 2.5 Flash (text) → TTS → Audio Response → User Hears
+/// Note: Using Gemini 2.5 Flash for superior AI quality (migrated from GPT-4o)
 ///
 /// Features:
 /// - <500ms first token latency
@@ -24,6 +26,10 @@ class OpenAIRealtimeAudioService {
   StreamController<Uint8List>? _audioOutputController;
   StreamController<RealtimeEvent>? _eventController;
 
+  // NEW: Gemini 2.5 Flash model for AI chat
+  GenerativeModel? _geminiModel;
+  ChatSession? _chatSession;
+
   bool _isConnected = false;
   bool _isReconnecting = false;
   int _reconnectAttempts = 0;
@@ -33,15 +39,12 @@ class OpenAIRealtimeAudioService {
   String _sessionId = '';
   String _conversationId = '';
 
-  // Audio configuration (GPT-4o optimized)
-  static const int sampleRate = 24000; // 24kHz for GPT-4o
+  // Audio configuration (compatible with existing audio services)
+  static const int sampleRate = 24000; // 24kHz audio
   static const int channels = 1; // Mono
   static const String audioFormat = 'pcm16'; // 16-bit PCM
 
-  // WebSocket endpoint
-  static const String _websocketUrl = 'wss://api.openai.com/v1/realtime';
-
-  // Available voice personas
+  // Available voice personas (for TTS compatibility)
   static const List<VoicePersona> voicePersonas = [
     VoicePersona(
       id: 'alloy',
@@ -86,13 +89,13 @@ class OpenAIRealtimeAudioService {
   String get currentVoice => _currentVoice;
   String get sessionId => _sessionId;
 
-  /// Connect to OpenAI real-time API
+  /// Connect to real-time audio service with Gemini 2.5 Flash
   ///
   /// [voice] - Voice persona ID (alloy, echo, fable, onyx, nova, shimmer)
-  /// [model] - GPT-4o model variant (default: gpt-4o-realtime-preview)
+  /// [model] - Gemini model to use (default: gemini-2.5-flash)
   Future<void> connect({
     String voice = 'alloy',
-    String model = 'gpt-4o-realtime-preview',
+    String model = 'gemini-2.5-flash', // UPDATED: Using Gemini 2.5 Flash
   }) async {
     if (_isConnected) {
       Logger.warning('Already connected to real-time API');
@@ -100,37 +103,45 @@ class OpenAIRealtimeAudioService {
     }
 
     try {
-      Logger.info('Connecting to OpenAI real-time API...');
+      Logger.info('Initializing Gemini 2.5 Flash voice chat...');
 
       _currentVoice = voice;
       _audioOutputController = StreamController<Uint8List>.broadcast();
       _eventController = StreamController<RealtimeEvent>.broadcast();
 
-      // Construct WebSocket URL with parameters
-      final uri = Uri.parse('$_websocketUrl?model=$model');
+      // Initialize Gemini 2.5 Flash model
+      final apiKey = EnvironmentConfig.geminiApiKey;
+      if (apiKey.isEmpty) {
+        throw Exception('Gemini API key not configured');
+      }
 
-      // Connect with authentication header
-      _channel = WebSocketChannel.connect(
-        uri,
-        protocols: ['realtime'],
+      _geminiModel = GenerativeModel(
+        model: model,
+        apiKey: apiKey,
+        generationConfig: GenerationConfig(
+          temperature: 0.9,
+          topK: 40,
+          topP: 0.95,
+          maxOutputTokens: 1024,
+        ),
       );
 
-      // Send authentication and session configuration
-      await _sendAuthentication();
-      await _configureSession(voice: voice);
-
-      // Listen to incoming messages
-      _channel!.stream.listen(
-        _handleWebSocketMessage,
-        onError: _handleWebSocketError,
-        onDone: _handleWebSocketClosed,
-        cancelOnError: false,
+      // Start chat session with system instruction
+      _chatSession = _geminiModel!.startChat(
+        history: [
+          Content.text(
+            'System: You are a helpful AI tutor assistant. Be conversational, friendly, '
+            'and concise in your responses. Keep responses under 3 sentences when possible '
+            'for natural voice conversation flow.',
+          ),
+        ],
       );
 
+      _sessionId = DateTime.now().millisecondsSinceEpoch.toString();
       _isConnected = true;
       _reconnectAttempts = 0;
 
-      Logger.info('✅ Connected to OpenAI real-time API');
+      Logger.info('✅ Gemini 2.5 Flash voice chat initialized successfully');
 
       // Emit connection event
       _eventController?.add(RealtimeEvent(
@@ -138,7 +149,7 @@ class OpenAIRealtimeAudioService {
         data: {'voice': voice, 'model': model},
       ));
     } catch (e) {
-      Logger.error('Failed to connect to real-time API: $e');
+      Logger.error('Failed to connect to voice chat service: $e');
       _isConnected = false;
 
       _eventController?.add(RealtimeEvent(
@@ -151,6 +162,8 @@ class OpenAIRealtimeAudioService {
   }
 
   /// Send authentication to WebSocket
+  // DEPRECATED: Old WebSocket authentication (no longer needed with Gemini)
+  // ignore: unused_element
   Future<void> _sendAuthentication() async {
     final authMessage = {
       'type': 'session.update',
@@ -165,7 +178,8 @@ class OpenAIRealtimeAudioService {
     await Future.delayed(const Duration(milliseconds: 100));
   }
 
-  /// Configure session settings
+  /// Configure session settings (DEPRECATED: for WebSocket, not needed with Gemini)
+  // ignore: unused_element
   Future<void> _configureSession({
     required String voice,
     String instructions = '',
@@ -203,10 +217,55 @@ class OpenAIRealtimeAudioService {
     Logger.info('Session configured with voice: $voice');
   }
 
-  /// Stream audio input to GPT-4o
+  /// Send text message to Gemini 2.5 Flash and get response
   ///
-  /// Takes raw PCM audio chunks and streams them to the API
-  /// Audio should be: 24kHz, 16-bit, mono PCM
+  /// [text] - User's transcribed speech text
+  /// Returns AI's text response that will be converted to speech
+  Future<String> sendTextMessage(String text) async {
+    if (!_isConnected || _chatSession == null) {
+      throw Exception('Not connected. Call connect() first.');
+    }
+
+    try {
+      Logger.info('Sending message to Gemini: $text');
+
+      // Emit text processing event (not audio since we're using Gemini now)
+      _eventController?.add(RealtimeEvent(
+        type: RealtimeEventType.audioCommitted, // Reuse existing event type
+        data: {'user_message': text},
+      ));
+
+      // Send message to Gemini
+      final response = await _chatSession!.sendMessage(Content.text(text));
+      final aiResponse = response.text ?? '';
+
+      Logger.info(
+          'Received Gemini response: ${aiResponse.substring(0, aiResponse.length > 100 ? 100 : aiResponse.length)}...');
+
+      // Emit response event
+      _eventController?.add(RealtimeEvent(
+        type: RealtimeEventType.responseDone,
+        data: {
+          'type': 'response.done',
+          'response': aiResponse,
+        },
+      ));
+
+      return aiResponse;
+    } catch (e) {
+      Logger.error('Error sending message to Gemini: $e');
+      _eventController?.add(RealtimeEvent(
+        type: RealtimeEventType.error,
+        data: {'error': e.toString()},
+      ));
+      rethrow;
+    }
+  }
+
+  /// Stream audio input (DEPRECATED - now using STT → Gemini → TTS pipeline)
+  ///
+  /// For backwards compatibility, this method is kept but does nothing
+  /// Audio processing is now handled externally via speech-to-text
   Future<void> streamAudioInput(Uint8List audioChunk) async {
     if (!_isConnected) {
       Logger.warning('Cannot stream audio: not connected');
@@ -268,7 +327,8 @@ class OpenAIRealtimeAudioService {
     return _eventController!.stream;
   }
 
-  /// Handle incoming WebSocket messages
+  /// Handle incoming WebSocket messages (DEPRECATED: for WebSocket, not needed with Gemini)
+  // ignore: unused_element
   void _handleWebSocketMessage(dynamic message) {
     try {
       final data = jsonDecode(message as String);
@@ -439,7 +499,8 @@ class OpenAIRealtimeAudioService {
     }
   }
 
-  /// Handle WebSocket errors
+  /// Handle WebSocket errors (DEPRECATED: for WebSocket, not needed with Gemini)
+  // ignore: unused_element
   void _handleWebSocketError(dynamic error) {
     Logger.error('WebSocket error: $error');
     _isConnected = false;
@@ -455,7 +516,8 @@ class OpenAIRealtimeAudioService {
     }
   }
 
-  /// Handle WebSocket closure
+  /// Handle WebSocket closure (DEPRECATED: for WebSocket, not needed with Gemini)
+  // ignore: unused_element
   void _handleWebSocketClosed() {
     Logger.warning('WebSocket connection closed');
     _isConnected = false;

@@ -18,6 +18,11 @@ import 'show_notes_service.dart';
 import 'audio_mixing_service.dart';
 import 'chapter_generation_service.dart';
 import 'voice_library.dart';
+// NEW: Import NotebookLM-style services
+import 'rag_service.dart';
+import 'content_analysis_service.dart';
+import 'document_synthesis_service.dart';
+import 'script_humanization_service.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../config/ai_config.dart';
@@ -46,6 +51,13 @@ class PodcastGenerationService {
   final AudioMixingService _audioMixingService = AudioMixingService();
   final ChapterGenerationService _chapterService = ChapterGenerationService();
 
+  // NEW: NotebookLM-style intelligence services
+  late final RAGService _ragService;
+  late final ContentAnalysisService _analysisService;
+  late final DocumentSynthesisService _synthesisService;
+  final ScriptHumanizationService _humanizationService =
+      ScriptHumanizationService();
+
   // API Keys from environment
   final String _geminiApiKey = dotenv.env['GEMINI_API_KEY'] ?? '';
   final String _elevenLabsApiKey = dotenv.env['ELEVENLABS_API_KEY'] ?? '';
@@ -70,6 +82,11 @@ class PodcastGenerationService {
           maxOutputTokens: 8192, // Long-form content
         ),
       );
+
+      // NEW: Initialize NotebookLM-style intelligence services
+      _ragService = RAGService();
+      _analysisService = ContentAnalysisService();
+      _synthesisService = DocumentSynthesisService();
     }
   }
 
@@ -258,19 +275,63 @@ class PodcastGenerationService {
         allDocumentTexts.add(text);
       }
 
-      // Combine documents if multiple
-      final combinedText = documentUrls.length > 1
-          ? allDocumentTexts.asMap().entries.map((e) {
-              return 'DOCUMENT ${e.key + 1}: ${documentNames[e.key]}\n\n${e.value}';
-            }).join('\n\n---\n\n')
-          : allDocumentTexts.first;
+      // NEW: Step 1.5: RAG Processing (15-20%)
+      await _updatePodcastStatus(podcastId, 'processing', 15);
+      await _notificationService.showPodcastProgressNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        progress: 15,
+        status: 'Building semantic understanding with RAG...',
+      );
 
-      // Step 2: Generate enhanced script with Gemini (15-35%)
+      final sessionId = _uuid.v4();
+      final ragContext = await _ragService.processDocumentsWithRAG(
+        documents: allDocumentTexts,
+        documentNames: documentNames,
+        sessionId: sessionId,
+      );
+
+      // NEW: Step 1.6: Content Analysis (20-25%)
       await _updatePodcastStatus(podcastId, 'processing', 20);
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
         progress: 20,
+        status: 'Analyzing themes and connections...',
+      );
+
+      final analysisResult = await _analysisService.analyzeDocuments(
+        documents: allDocumentTexts,
+        documentNames: documentNames,
+      );
+
+      // NEW: Step 1.7: Document Synthesis (25-30%)
+      String combinedText;
+      if (documentUrls.length > 1) {
+        await _updatePodcastStatus(podcastId, 'processing', 25);
+        await _notificationService.showPodcastProgressNotification(
+          podcastId: podcastId,
+          title: mainDocName,
+          progress: 25,
+          status: 'Synthesizing unified narrative...',
+        );
+
+        final synthesisResult = await _synthesisService.synthesizeDocuments(
+          documents: allDocumentTexts,
+          documentNames: documentNames,
+          sessionId: sessionId,
+        );
+
+        combinedText = synthesisResult.unifiedNarrative;
+      } else {
+        // Single document - use RAG context directly
+        combinedText = ragContext;
+      } // Step 2: Generate enhanced script with Gemini (30-50%)
+      await _updatePodcastStatus(podcastId, 'processing', 30);
+      await _notificationService.showPodcastProgressNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        progress: 30,
         status:
             'Generating ${preferences.voiceStyle.displayName} script with AI...',
       );
@@ -279,7 +340,20 @@ class PodcastGenerationService {
         documentText: combinedText,
         length: length,
         preferences: preferences,
+        analysisContext: analysisResult, // Pass analysis for richer prompts
       );
+
+      // NEW: Step 2.5: Humanize script (33-35%)
+      await _updatePodcastStatus(podcastId, 'processing', 33);
+      await _notificationService.showPodcastProgressNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        progress: 33,
+        status: 'Adding natural speech patterns...',
+      );
+
+      final humanizedScript =
+          _humanizationService.humanizeScript(enhancedScript);
 
       // Step 3: Synthesize speech with selected voices (35-70%)
       await _updatePodcastStatus(podcastId, 'processing', 35);
@@ -291,7 +365,7 @@ class PodcastGenerationService {
       );
 
       final audioSegments = await _synthesizeEnhancedSpeech(
-        segments: enhancedScript['segments'] as List<Map<String, dynamic>>,
+        segments: humanizedScript['segments'] as List<Map<String, dynamic>>,
         quality: quality,
         preferences: preferences,
         onProgress: (progress) async {
@@ -675,6 +749,7 @@ Remember: Make it conversational, engaging, and natural. Think NotebookLM qualit
     required String documentText,
     required String length,
     required PodcastGenerationPreferences preferences,
+    ContentAnalysisResult? analysisContext, // NEW: Analysis for richer prompts
   }) async {
     try {
       // Determine number of segments based on length
@@ -688,6 +763,18 @@ Remember: Make it conversational, engaging, and natural. Think NotebookLM qualit
       final styleInstruction = _buildStyleInstructions(preferences);
       final voiceInstructions = _buildVoiceInstructions(preferences);
 
+      // NEW: Add analysis context if available
+      final analysisSection = analysisContext != null
+          ? '''
+ANALYSIS INSIGHTS:
+Main Themes: ${analysisContext.themes.take(3).map((t) => '${t.name} (importance: ${t.importance}/10)').join(', ')}
+Key Connections: ${analysisContext.connections.take(2).map((c) => '${c.type}: ${c.description}').join('; ')}
+${analysisContext.controversies.isNotEmpty ? 'Controversies to explore: ${analysisContext.controversies.first.topic}' : ''}
+
+Use these insights to create a more engaging and well-structured narrative.
+'''
+          : '';
+
       final prompt =
           '''You are an expert podcast script writer creating ${preferences.tone.displayName.toLowerCase()} content like NotebookLM.
 
@@ -697,6 +784,7 @@ PACING: ${preferences.pacing.displayName}
 DEPTH: ${preferences.depth.displayName} - ${preferences.depth.description}
 
 $styleInstruction
+$analysisSection
 
 Convert the following into a $numSegments-segment podcast script:
 
