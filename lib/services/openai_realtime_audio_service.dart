@@ -5,6 +5,7 @@ import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/status.dart' as status;
 import '../config/environment_config.dart';
 import '../utils/logger.dart';
+import 'function_call_handler.dart';
 
 /// Real-time audio streaming service using Gemini 2.5 Flash Live API (NATIVE AUDIO)
 /// Provides WebSocket bidirectional audio streaming with native audio processing
@@ -25,6 +26,9 @@ class OpenAIRealtimeAudioService {
   WebSocketChannel? _channel;
   StreamController<Uint8List>? _audioOutputController;
   StreamController<RealtimeEvent>? _eventController;
+
+  // Function calling handler
+  final FunctionCallHandler _functionHandler = FunctionCallHandler();
 
   // Session state
   bool _isConnected = false;
@@ -173,6 +177,9 @@ class OpenAIRealtimeAudioService {
 
   /// Send setup message to configure Gemini Live API session
   Future<void> _sendSetupMessage(String model, String voice) async {
+    // Get function definitions for tool calling
+    final functionDefinitions = _functionHandler.getFunctionDefinitions();
+
     final setupMessage = {
       'setup': {
         'model': model,
@@ -189,16 +196,24 @@ class OpenAIRealtimeAudioService {
             {
               'text': 'You are a helpful AI tutor assistant. Be conversational, friendly, '
                   'and concise in your responses. Keep responses under 3 sentences when possible '
-                  'for natural voice conversation flow. Speak naturally and engagingly.'
+                  'for natural voice conversation flow. Speak naturally and engagingly. '
+                  'You have access to tools to help answer questions, search for information, '
+                  'retrieve flashcards, create quizzes, and check user progress. Use these tools '
+                  'when appropriate to provide better assistance.'
             }
           ]
         },
-        'tools': [] // Will add function calling in Phase 5
+        'tools': functionDefinitions
+            .map((f) => {
+                  'functionDeclarations': [f]
+                })
+            .toList()
       }
     };
 
     _sendMessage(setupMessage);
-    Logger.info('📤 Setup message sent with voice: $voice');
+    Logger.info(
+        '📤 Setup message sent with voice: $voice and ${functionDefinitions.length} functions');
   }
 
   /// Stream audio input to Gemini Live API
@@ -294,7 +309,7 @@ class OpenAIRealtimeAudioService {
       // Handle tool call (function calling)
       if (data.containsKey('toolCall')) {
         Logger.info('🔧 Tool call received');
-        // Will implement in Phase 5
+        _handleToolCall(data['toolCall']);
         return;
       }
 
@@ -404,6 +419,57 @@ class OpenAIRealtimeAudioService {
       type: RealtimeEventType.error,
       data: {'error': error},
     ));
+  }
+
+  /// Handle function/tool calls from Gemini Live API
+  Future<void> _handleToolCall(Map<String, dynamic> toolCallData) async {
+    try {
+      final functionCalls = toolCallData['functionCalls'] as List<dynamic>?;
+      if (functionCalls == null || functionCalls.isEmpty) {
+        Logger.warning('Tool call received but no function calls found');
+        return;
+      }
+
+      for (final call in functionCalls) {
+        final callId = call['id'] as String;
+        final functionName = call['name'] as String;
+        final args = call['args'] as Map<String, dynamic>? ?? {};
+
+        Logger.info('🔧 Executing function: $functionName with args: $args');
+
+        // Execute the function
+        final result =
+            await _functionHandler.executeFunction(functionName, args);
+
+        // Send the result back to Gemini
+        final responseMessage = {
+          'toolResponse': {
+            'functionResponses': [
+              {
+                'id': callId,
+                'name': functionName,
+                'response': result.toJson(),
+              }
+            ]
+          }
+        };
+
+        _sendMessage(responseMessage);
+        Logger.info('✅ Function result sent for: $functionName');
+
+        // Emit event for UI updates
+        _eventController?.add(RealtimeEvent(
+          type: RealtimeEventType.functionCall,
+          data: {
+            'function': functionName,
+            'args': args,
+            'result': result.toJson(),
+          },
+        ));
+      }
+    } catch (e) {
+      Logger.error('Error handling tool call: $e');
+    }
   }
 
   /// Send message through WebSocket
@@ -621,6 +687,7 @@ enum RealtimeEventType {
   responseDone,
   voiceChanged,
   interrupted,
+  functionCall,
   error,
 }
 
