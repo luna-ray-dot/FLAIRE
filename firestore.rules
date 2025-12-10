@@ -101,6 +101,21 @@ service cloud.firestore {
       match /flashcard_progress/{progressId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
+      
+      // Chat history subcollection (for AI tutor)
+      match /chat_history/{chatId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
+      // Notifications subcollection
+      match /notifications/{notificationId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
+      // User flashcards subcollection
+      match /flashcards/{flashcardId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // Student profiles
@@ -815,6 +830,32 @@ service cloud.firestore {
       allow update, delete: if false; // Achievements are immutable
     }
     
+    // Daily Goals - users can only access their own
+    match /daily_goals/{goalId} {
+      allow read: if isAuthenticated() && 
+                     (goalId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && 
+                       (goalId == request.auth.uid || 
+                        request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isAuthenticated() && 
+                              (goalId == request.auth.uid || 
+                               resource.data.userId == request.auth.uid);
+    }
+    
+    // Streaks - users can only access their own
+    match /streaks/{streakId} {
+      allow read: if isAuthenticated() && 
+                     (streakId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && 
+                       (streakId == request.auth.uid || 
+                        request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isAuthenticated() && 
+                              (streakId == request.auth.uid || 
+                               resource.data.userId == request.auth.uid);
+    }
+
     // ============================================================================
     // ADVANCED SOCIAL FEATURES
     // ============================================================================
@@ -876,14 +917,15 @@ service cloud.firestore {
     // USER PROGRESS & INTERVENTIONS
     // ============================================================================
     
-    // User Progress - users can only access their own
-    match /user_progress/{progressId} {
+    // User Progress - users can only access their own (document ID = userId)
+    match /user_progress/{userId} {
       allow read: if isAuthenticated() && 
-                     resource.data.userId == request.auth.uid;
+                     (userId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
       allow create: if isAuthenticated() && 
-                       request.resource.data.userId == request.auth.uid;
+                       userId == request.auth.uid;
       allow update, delete: if isAuthenticated() && 
-                              resource.data.userId == request.auth.uid;
+                              userId == request.auth.uid;
     }
     
     // Interventions - users can only access their own

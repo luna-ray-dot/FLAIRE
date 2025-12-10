@@ -106,6 +106,20 @@ class EnvironmentConfig {
   static String get openAIEmbeddingModel =>
       dotenv.env['OPENAI_EMBEDDING_MODEL'] ?? 'text-embedding-3-small';
 
+  // ElevenLabs Configuration for ultra-realistic voice synthesis
+  static String get elevenLabsApiKey {
+    final apiKey = const String.fromEnvironment('ELEVENLABS_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['ELEVENLABS_API_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    if (isDevelopment) {
+      debugPrint(
+          '⚠️ Warning: ELEVENLABS_API_KEY not set. Voice chat will use fallback TTS.');
+      return '';
+    }
+    return '';
+  }
+
   // AI Tutor Configuration
   static bool get aiTutorEnabled =>
       dotenv.env['AI_TUTOR_ENABLED']?.toLowerCase() == 'true';
@@ -162,6 +176,27 @@ class EnvironmentConfig {
     final de = dotenv.env['GEMINI_API_KEY'] ?? '';
     return de;
   }
+
+  // Gemini Live API Configuration (Native Audio)
+  static String get geminiLiveApiWsUrl =>
+      'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent';
+
+  static String get geminiLiveApiModel =>
+      dotenv.env['GEMINI_LIVE_API_MODEL'] ??
+      'gemini-2.5-flash-native-audio-preview-09-2025';
+
+  static String get geminiLiveApiVoice =>
+      dotenv.env['GEMINI_LIVE_API_VOICE'] ?? 'Kore';
+
+  static bool get useEphemeralTokens =>
+      dotenv.env['USE_EPHEMERAL_TOKENS']?.toLowerCase() == 'true';
+
+  static String get tokenRefreshEndpoint =>
+      dotenv.env['TOKEN_REFRESH_ENDPOINT'] ??
+      'https://us-central1-flaire-app.cloudfunctions.net/generateToken';
+
+  static int get geminiAudioSampleRate =>
+      int.tryParse(dotenv.env['GEMINI_AUDIO_SAMPLE_RATE'] ?? '') ?? 16000;
 
   /// Claude API Key (optional - creative/empathetic AI)
   static String get claudeApiKey {

@@ -321,6 +321,35 @@ class AudioPlaybackService {
   /// Get playback state stream
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
 
+  /// Play MP3 audio bytes directly (for ElevenLabs TTS output)
+  Future<void> playMp3Bytes(Uint8List mp3Bytes) async {
+    try {
+      Logger.info('Playing MP3 audio: ${mp3Bytes.length} bytes');
+
+      _isPlaying = true;
+      _isPaused = false;
+
+      // Create MP3 audio source
+      final audioSource = Mp3AudioSource(mp3Bytes);
+
+      // Set and play
+      await _player.setAudioSource(audioSource);
+      await _player.play();
+
+      // Wait for completion
+      await _player.playerStateStream.firstWhere(
+        (state) => state.processingState == ProcessingState.completed,
+      );
+
+      _isPlaying = false;
+      Logger.info('✅ MP3 playback completed');
+    } catch (e) {
+      Logger.error('Error playing MP3: $e');
+      _isPlaying = false;
+      rethrow;
+    }
+  }
+
   /// Dispose service and clean up resources
   Future<void> dispose() async {
     await stop();
@@ -345,6 +374,27 @@ class MyCustomSource extends StreamAudioSource {
       offset: start,
       stream: Stream.value(_audioData.sublist(start, end)),
       contentType: 'audio/wav',
+    );
+  }
+}
+
+/// Custom audio source for MP3 data (ElevenLabs TTS output)
+class Mp3AudioSource extends StreamAudioSource {
+  final Uint8List _audioData;
+
+  Mp3AudioSource(this._audioData);
+
+  @override
+  Future<StreamAudioResponse> request([int? start, int? end]) async {
+    start ??= 0;
+    end ??= _audioData.length;
+
+    return StreamAudioResponse(
+      sourceLength: _audioData.length,
+      contentLength: end - start,
+      offset: start,
+      stream: Stream.value(_audioData.sublist(start, end)),
+      contentType: 'audio/mpeg',
     );
   }
 }

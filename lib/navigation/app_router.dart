@@ -135,6 +135,7 @@ import '../screens/podcast/podcast_library_screen.dart';
 import '../screens/podcast/enhanced_podcast_generator_screen.dart';
 import '../screens/podcast/enhanced_podcast_player_screen.dart';
 import '../screens/podcast/podcast_analytics_screen.dart';
+import '../screens/podcast/podcast_generation_progress_screen.dart';
 import '../screens/journal/journal_list_screen.dart';
 import '../screens/journal/journal_editor_screen.dart';
 import '../screens/practice/practice_home_screen.dart';
@@ -388,6 +389,7 @@ class AppRouter {
   static const String podcastGeneratorRoute = '/podcast';
   static const String podcastPlayerRoute = '/podcast/player';
   static const String podcastLibraryRoute = '/podcast/library';
+  static const String podcastGenerationProgressRoute = '/podcast/progress';
 
   // 🎙️ Enhanced Podcast Routes
   static const String enhancedPodcastGeneratorRoute =
@@ -1636,6 +1638,14 @@ class AppRouter {
       case podcastLibraryRoute:
         return MaterialPageRoute(
           builder: (_) => const PodcastLibraryScreen(),
+          settings: settings,
+        );
+
+      case podcastGenerationProgressRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        final podcastId = args['podcastId'] as String;
+        return MaterialPageRoute(
+          builder: (_) => PodcastGenerationProgressScreen(podcastId: podcastId),
           settings: settings,
         );
 

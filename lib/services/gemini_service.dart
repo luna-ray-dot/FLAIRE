@@ -3,6 +3,7 @@ import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:dio/dio.dart';
 import '../config/ai_config.dart';
 import '../core/result/result.dart';
+import '../utils/retry.dart';
 
 /// Gemini Service for media generation using Google's Imagen 3 and Veo 3
 ///
@@ -53,14 +54,23 @@ class GeminiService {
 
       // Use Google AI Studio REST API for Imagen 3
       // Note: Imagen 3 is currently in preview, API may change
-      final response = await _dio.post(
-        'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:generateImages',
-        queryParameters: {'key': _apiKey},
-        data: {
-          'prompt': prompt,
-          'numberOfImages': numberOfImages.clamp(1, 4),
-          'aspectRatio': _getAspectRatioString(aspectRatio),
-          'safetyFilterLevel': _getSafetyLevelString(safetyLevel),
+      final response = await Retry.run(
+        () => _dio.post(
+          'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:generateImages',
+          queryParameters: {'key': _apiKey},
+          data: {
+            'prompt': prompt,
+            'numberOfImages': numberOfImages.clamp(1, 4),
+            'aspectRatio': _getAspectRatioString(aspectRatio),
+            'safetyFilterLevel': _getSafetyLevelString(safetyLevel),
+          },
+        ),
+        shouldRetry: (error) {
+          final s = error.toString().toLowerCase();
+          return s.contains('socketexception') ||
+              s.contains('connection reset') ||
+              s.contains('timeout') ||
+              s.contains('503');
         },
       );
 
@@ -157,14 +167,23 @@ class GeminiService {
 
       // Use Google AI Studio REST API for Veo 3
       // Note: Veo 3 API is in preview, endpoint may change
-      final response = await _dio.post(
-        'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiVideoModel}:generateVideo',
-        queryParameters: {'key': _apiKey},
-        data: {
-          'prompt': prompt,
-          'duration': validDuration,
-          'aspectRatio': _getVideoAspectRatioString(aspectRatio),
-          'quality': quality.name,
+      final response = await Retry.run(
+        () => _dio.post(
+          'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiVideoModel}:generateVideo',
+          queryParameters: {'key': _apiKey},
+          data: {
+            'prompt': prompt,
+            'duration': validDuration,
+            'aspectRatio': _getVideoAspectRatioString(aspectRatio),
+            'quality': quality.name,
+          },
+        ),
+        shouldRetry: (error) {
+          final s = error.toString().toLowerCase();
+          return s.contains('socketexception') ||
+              s.contains('connection reset') ||
+              s.contains('timeout') ||
+              s.contains('503');
         },
       );
 

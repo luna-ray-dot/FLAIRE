@@ -284,9 +284,12 @@ class _AppNavigatorState extends State<AppNavigator> {
         }
 
         // Initialize user-dependent providers once authenticated
+        // Use addPostFrameCallback to avoid setState during build
         if (!_userProvidersInitialized && authProvider.user != null) {
-          _initializeUserProviders(context, authProvider.user!.id);
           _userProvidersInitialized = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _initializeUserProviders(context, authProvider.user!.id);
+          });
         }
 
         // 🔐 SECURITY: Check email verification status

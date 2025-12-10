@@ -30,7 +30,6 @@ import '../../theme/app_theme.dart';
 import '../../services/conversation_service.dart';
 import '../../services/chat_title_generation_service.dart';
 import '../../models/conversation.dart';
-import '../../models/chat_conversation.dart';
 import '../../widgets/chat_history_sidebar.dart';
 import '../../services/latex_service.dart' as latex;
 import '../../widgets/latex_renderer.dart';
@@ -38,6 +37,7 @@ import '../../services/code_highlight_service.dart' as code;
 import '../../widgets/code_block_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
+import 'live_voice_chat_screen.dart'; // 🎤 Import LiveVoiceChatScreen for real-time voice
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
@@ -91,9 +91,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
 
   // Voice mode state
   String _currentTranscript = '';
-  String _lastAIResponse = '';
   Timer? _silenceTimer;
-  double _currentSoundLevel = 0.0;
   DateTime? _lastSpeechTime;
 
   // Voice settings - saved to SharedPreferences
@@ -164,7 +162,10 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
 
     _loadVoiceSettings();
     _initializeServices();
-    _createNewConversation();
+    // Delay provider notification until after build is complete
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _createNewConversation();
+    });
     _loadConversations();
     _loadUserSubjects();
   }
@@ -266,14 +267,6 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
       _speechPitch = prefs.getDouble('voice_speech_pitch') ?? 1.0;
       _speechVolume = prefs.getDouble('voice_speech_volume') ?? 1.0;
     });
-  }
-
-  /// Save voice settings to SharedPreferences
-  Future<void> _saveVoiceSettings() async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setDouble('voice_speech_rate', _speechRate);
-    await prefs.setDouble('voice_speech_pitch', _speechPitch);
-    await prefs.setDouble('voice_speech_volume', _speechVolume);
   }
 
   void _createNewConversation() {
@@ -639,61 +632,54 @@ User Question: $message
     return buffer.toString();
   }
 
-  /// Auto-generate conversation title after 6 messages
+  /// Auto-generate conversation title after 2 messages (instead of waiting for 6)
   Future<void> _generateConversationTitle() async {
     final provider = context.read<AITutorProvider>();
     final authProvider = context.read<AuthProvider>();
     final userId = authProvider.user?.id ?? '';
 
-    // Get the conversation from the list
-    final conversation = provider.conversations.firstWhere(
-      (conv) => conv.id == _currentConversationId,
-      orElse: () => ChatConversation(
-        id: _currentConversationId,
-        title: 'New Chat',
-        lastMessage: '',
-        lastMessageTime: DateTime.now(),
-        messageCount: 0,
-      ),
-    );
+    // Get messages for current conversation
+    final conversationMessages =
+        provider.getConversationMessages(_currentConversationId);
 
-    // Only generate title once, after 6 messages
-    if (conversation.messageCount >= 6 && _conversationTitle == 'New Chat') {
+    // Generate title early - after just 2 messages for better user experience
+    // Only generate if title is still "New Chat" or empty
+    if (conversationMessages.length >= 2 &&
+        (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty)) {
       try {
-        // Get actual conversation messages from provider
-        final conversationMessages = provider.conversations
-            .firstWhere((c) => c.id == _currentConversationId)
-            .messages;
-
-        // Build message history for title generation (last 10 messages or all if fewer)
+        // Build message history for title generation
         final messages = <Map<String, String>>[];
-        for (var msg in conversationMessages.take(10)) {
+        for (var msg in conversationMessages.take(6)) {
           messages.add({
-            'role': msg.isUser ? 'user' : 'assistant',
-            'content': msg.message,
+            'role': msg.sender == MessageSender.user ? 'user' : 'assistant',
+            'content': msg.content,
           });
         }
 
-        // Fallback if no messages found
+        // Use fallback if no messages found
         if (messages.isEmpty) {
-          messages.add(
-              {'role': 'user', 'content': 'Generate title from conversation'});
+          return;
         }
 
         final title = await _titleService.generateConversationTitle(
           messages: messages,
         );
 
-        setState(() {
-          _conversationTitle = title;
-        });
+        if (mounted && title.isNotEmpty && title != 'New Conversation') {
+          setState(() {
+            _conversationTitle = title;
+          });
 
-        // Save to Firestore
-        await ConversationService().updateConversationTitle(
-          userId,
-          _currentConversationId,
-          title,
-        );
+          // Save to Firestore
+          await ConversationService().updateConversationTitle(
+            userId,
+            _currentConversationId,
+            title,
+          );
+
+          // Reload conversations to update sidebar
+          await _loadConversations();
+        }
       } catch (e) {
         debugPrint('Failed to generate title: $e');
       }
@@ -1952,10 +1938,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           setState(() {});
         },
         onSoundLevelChange: (level) {
-          setState(() {
-            _currentSoundLevel = level;
-          });
-
           // If sound level drops below threshold, start counting silence
           if (level < 0.1 && _lastSpeechTime != null) {
             final silenceDuration = DateTime.now().difference(_lastSpeechTime!);
@@ -4097,603 +4079,15 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
-  // Voice mode - fully implemented with speech-to-text and text-to-speech
+  // Voice mode - now uses LiveVoiceChatScreen for real-time voice with VAD, auto-start, and all features
   Widget _buildVoiceMode() {
-    return Column(
-      children: [
-        // Main voice visualization area
-        Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Animated Wave Visualization
-                    _buildVoiceWaveVisualization(),
-
-                    const SizedBox(height: 40),
-
-                    // Current Transcript Display
-                    if (_currentTranscript.isNotEmpty) ...[
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.3),
-                            width: 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.person,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'You said:',
-                                  style: ResponsiveTypography.caption1(context)
-                                      .copyWith(
-                                    color: Colors.white.withValues(
-                                      alpha: 0.8,
-                                    ),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              _currentTranscript,
-                              style: ResponsiveTypography.body1(
-                                context,
-                              ).copyWith(color: Colors.white, height: 1.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-
-                    // Last AI Response Display
-                    if (_lastAIResponse.isNotEmpty) ...[
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              AppTheme.primaryColor.withValues(alpha: 0.4),
-                              AppTheme.accentColor.withValues(alpha: 0.4),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.5),
-                            width: 2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.3,
-                              ),
-                              blurRadius: 20,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    gradient: AppTheme.primaryGradient,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.auto_awesome,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'AI Tutor Response',
-                                        style: ResponsiveTypography.caption1(
-                                          context,
-                                        ).copyWith(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      if (_isSpeaking)
-                                        Text(
-                                          '🔊 Speaking now...',
-                                          style: ResponsiveTypography.caption2(
-                                            context,
-                                          ).copyWith(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.8,
-                                            ),
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _lastAIResponse,
-                              style:
-                                  ResponsiveTypography.body1(context).copyWith(
-                                color: Colors.white,
-                                height: 1.6,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Voice Controls at bottom
-        _buildVoiceControls(),
-      ],
-    );
-  }
-
-  // Voice wave visualization with sound-level responsiveness
-  Widget _buildVoiceWaveVisualization() {
-    return GestureDetector(
-      onTap: () {
-        if (_isSpeaking) {
-          // Stop AI speech
-          _flutterTts.stop();
-
-          setState(() {
-            _isSpeaking = false;
-            _isListening = true;
-            _isPaused = false;
-          });
-
-          // Start listening for interruption/new input
-          _startListening();
-
-          // Show feedback
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Row(
-                children: [
-                  Icon(Icons.mic, color: Colors.white, size: 20),
-                  SizedBox(width: 12),
-                  Text('AI interrupted - listening to you now'),
-                ],
-              ),
-              duration: Duration(seconds: 2),
-              backgroundColor: Colors.blue,
-            ),
-          );
-        }
-      },
-      child: AnimatedBuilder(
-        animation: _voiceAnimation,
-        builder: (context, child) {
-          // Use current sound level to make visualization more responsive
-          final soundLevelMultiplier =
-              _isListening ? (1.0 + (_currentSoundLevel * 0.5)) : 1.0;
-
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              // Outer rings
-              for (int i = 3; i > 0; i--)
-                Container(
-                  width: (200.0 + (i * 40.0)) * soundLevelMultiplier,
-                  height: (200.0 + (i * 40.0)) * soundLevelMultiplier,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(
-                        alpha: _isListening
-                            ? (0.1 + _voiceAnimation.value * 0.2) / i
-                            : _isSpeaking
-                                ? (0.1 + _voiceAnimation.value * 0.15) / i
-                                : 0.05,
-                      ),
-                      width: 2,
-                    ),
-                  ),
-                ),
-
-              // Center circle
-              Container(
-                width: 200 * soundLevelMultiplier,
-                height: 200 * soundLevelMultiplier,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      _isListening
-                          ? AppTheme.primaryColor.withValues(alpha: 0.6)
-                          : _isSpeaking
-                              ? AppTheme.accentColor.withValues(alpha: 0.6)
-                              : Colors.white.withValues(alpha: 0.3),
-                      Colors.transparent,
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (_isListening || _isSpeaking)
-                          ? AppTheme.primaryColor.withValues(alpha: 0.5)
-                          : Colors.transparent,
-                      blurRadius: 30,
-                      spreadRadius: 10,
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  _isListening
-                      ? Icons.mic
-                      : _isSpeaking
-                          ? Icons.volume_up
-                          : Icons.mic_none,
-                  size: 80,
-                  color: Colors.white,
-                ),
-              ),
-
-              // Tap hint when AI is speaking
-              if (_isSpeaking)
-                Positioned(
-                  bottom: -60,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.touch_app, color: Colors.white70, size: 16),
-                        SizedBox(width: 8),
-                        Text(
-                          'Tap to interrupt',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  // Voice controls at bottom
-  Widget _buildVoiceControls() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: 0.2), width: 1),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          // Listen/Stop Button
-          FloatingActionButton(
-            heroTag: 'voice_listen',
-            onPressed:
-                _isListening ? _stopVoiceListening : _startVoiceListening,
-            backgroundColor: _isListening ? Colors.red : AppTheme.primaryColor,
-            child: Icon(
-              _isListening ? Icons.stop : Icons.mic,
-              color: Colors.white,
-            ),
-          ),
-
-          // Status Indicator
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.3),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: _isListening
-                        ? Colors.red
-                        : _isSpeaking
-                            ? Colors.blue
-                            : Colors.green,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  _isListening
-                      ? 'Listening'
-                      : _isSpeaking
-                          ? 'Speaking'
-                          : 'Ready',
-                  style: ResponsiveTypography.caption1(
-                    context,
-                  ).copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-
-          // Voice Settings Button
-          IconButton(
-            icon: const Icon(Icons.tune, color: Colors.white),
-            onPressed: _showVoiceSettings,
-            iconSize: 28,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Voice listening methods
-  void _startVoiceListening() async {
-    if (!_speechToText.isAvailable) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Speech recognition not available'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _isListening = true;
-      _currentTranscript = '';
-    });
-
-    _voiceAnimationController.repeat(reverse: true);
-
-    await _speechToText.listen(
-      onResult: (result) {
-        setState(() {
-          _currentTranscript = result.recognizedWords;
-        });
-      },
-    );
-  }
-
-  void _stopVoiceListening() async {
-    await _speechToText.stop();
-    _voiceAnimationController.stop();
-    _voiceAnimationController.reset();
-
-    setState(() {
-      _isListening = false;
-    });
-
-    // Process the transcript
-    if (_currentTranscript.isNotEmpty) {
-      _processVoiceInput(_currentTranscript);
-    }
-  }
-
-  Future<void> _processVoiceInput(String text) async {
-    // Add user message
-    final userMessage = ChatMessage(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      content: text,
-      sender: MessageSender.user,
-      timestamp: DateTime.now(),
-      conversationId: _currentConversationId,
-    );
-
-    context.read<AITutorProvider>().addMessage(
-          _currentConversationId,
-          userMessage,
-        );
-
-    // Get AI response via provider's sendMessage
-    try {
-      // Send message and let provider handle the AI response
-      await context.read<AITutorProvider>().sendMessage(
-            _currentConversationId,
-            text,
-            MessageType.text,
-          );
-
-      // Get the latest AI message from provider
-      final messages = context.read<AITutorProvider>().getConversationMessages(
-            _currentConversationId,
-          );
-
-      if (messages.isNotEmpty) {
-        final lastMessage = messages.last;
-        if (lastMessage.sender == MessageSender.ai) {
-          setState(() {
-            _lastAIResponse = lastMessage.content;
-          });
-
-          // Speak the response
-          _speakResponse(lastMessage.content);
-        }
-      }
-    } catch (e) {
-      Logger.error('Error processing voice input: $e');
-      setState(() {
-        _lastAIResponse = 'Sorry, I encountered an error. Please try again.';
-      });
-      _speakResponse(_lastAIResponse);
-    }
-  }
-
-  Future<void> _speakResponse(String text) async {
-    setState(() {
-      _isSpeaking = true;
-    });
-
-    _voiceAnimationController.repeat(reverse: true);
-
-    await _flutterTts.speak(text);
-
-    // Note: The completion is handled by TTS completion handler
-    // which will set _isSpeaking to false
-  }
-
-  void _showVoiceSettings() {
-    showDialog(
-      context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) => AlertDialog(
-          title: const Row(
-            children: [
-              Icon(Icons.tune, color: AppTheme.primaryColor),
-              SizedBox(width: 12),
-              Text('Voice Settings'),
-            ],
-          ),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Volume Slider
-              ListTile(
-                leading: const Icon(Icons.volume_up),
-                title: const Text('Volume'),
-                subtitle: Text('${(_speechVolume * 100).round()}%'),
-              ),
-              Slider(
-                value: _speechVolume,
-                min: 0.0,
-                max: 1.0,
-                divisions: 10,
-                activeColor: AppTheme.primaryColor,
-                label: '${(_speechVolume * 100).round()}%',
-                onChanged: (value) async {
-                  setDialogState(() => _speechVolume = value);
-                  setState(() => _speechVolume = value);
-                  await _flutterTts.setVolume(value);
-                  await _saveVoiceSettings();
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Speech Rate Slider
-              ListTile(
-                leading: const Icon(Icons.speed),
-                title: const Text('Speech Rate'),
-                subtitle: Text('${(_speechRate * 100).round()}%'),
-              ),
-              Slider(
-                value: _speechRate,
-                min: 0.0,
-                max: 1.0,
-                divisions: 10,
-                activeColor: AppTheme.primaryColor,
-                label: '${(_speechRate * 100).round()}%',
-                onChanged: (value) async {
-                  setDialogState(() => _speechRate = value);
-                  setState(() => _speechRate = value);
-                  await _flutterTts.setSpeechRate(value);
-                  await _saveVoiceSettings();
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Pitch Slider
-              ListTile(
-                leading: const Icon(Icons.graphic_eq),
-                title: const Text('Voice Pitch'),
-                subtitle: Text('${(_speechPitch * 100).round()}%'),
-              ),
-              Slider(
-                value: _speechPitch,
-                min: 0.5,
-                max: 2.0,
-                divisions: 15,
-                activeColor: AppTheme.primaryColor,
-                label: '${(_speechPitch * 100).round()}%',
-                onChanged: (value) async {
-                  setDialogState(() => _speechPitch = value);
-                  setState(() => _speechPitch = value);
-                  await _flutterTts.setPitch(value);
-                  await _saveVoiceSettings();
-                },
-              ),
-              const SizedBox(height: 16),
-
-              // Test Voice Button
-              ElevatedButton.icon(
-                onPressed: () async {
-                  await _flutterTts.speak(
-                      'Hello! This is a test of your current voice settings.');
-                },
-                icon: const Icon(Icons.play_arrow),
-                label: const Text('Test Voice'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryColor,
-                  foregroundColor: Colors.white,
-                ),
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Close'),
-            ),
-          ],
-        ),
-      ),
-    );
+    // 🎤 Use the LiveVoiceChatScreen which has:
+    // - Auto-start listening when opened
+    // - Circular waveform visualization
+    // - VAD (Voice Activity Detection) with 1.5s silence threshold
+    // - AI interruption when user speaks
+    // - Blue floating copy button in bottom-right corner
+    return const LiveVoiceChatScreen();
   }
 
   // Problem solving mode - fully functional step-by-step AI problem solving
@@ -6175,7 +5569,7 @@ ${_practiceQuestions.asMap().entries.map((e) {
     });
   }
 
-  void _onConversationSelected(String conversationId) {
+  void _onConversationSelected(String conversationId) async {
     // Find the conversation
     final conversation = _conversations.firstWhere(
       (c) => c.id == conversationId,
@@ -6192,6 +5586,10 @@ ${_practiceQuestions.asMap().entries.map((e) {
       _currentConversationId = conversationId;
       _conversationTitle = conversation.title;
     });
+
+    // Load messages from Firestore for this conversation
+    final provider = context.read<AITutorProvider>();
+    await provider.loadMessagesFromFirestore(conversationId);
 
     // Close sidebar on mobile
     if (MediaQuery.of(context).size.width < 768) {

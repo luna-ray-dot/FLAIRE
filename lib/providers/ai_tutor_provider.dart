@@ -324,6 +324,47 @@ class AITutorProvider extends ChangeNotifier {
         .toList();
   }
 
+  /// Load messages from Firestore for a specific conversation
+  ///
+  /// Call this when a conversation is selected from history to populate
+  /// the in-memory message list with saved messages.
+  Future<void> loadMessagesFromFirestore(String conversationId) async {
+    if (_currentUserId == null) return;
+
+    try {
+      Logger.info(
+          'Loading messages from Firestore for conversation: $conversationId');
+
+      final messagesSnapshot = await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .doc(conversationId)
+          .collection('messages')
+          .orderBy('timestamp', descending: false)
+          .get();
+
+      // Remove any existing messages for this conversation from memory
+      _messages.removeWhere((msg) => msg.conversationId == conversationId);
+
+      // Add loaded messages
+      for (final doc in messagesSnapshot.docs) {
+        try {
+          final message = ChatMessage.fromMap(doc.data());
+          _messages.add(message);
+        } catch (e) {
+          Logger.error('Error parsing message ${doc.id}: $e');
+        }
+      }
+
+      Logger.info(
+          'Loaded ${messagesSnapshot.docs.length} messages for conversation $conversationId');
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error loading messages from Firestore: $e');
+    }
+  }
+
   // Send image with AI analysis
   Future<void> sendImageWithAnalysis(
     String conversationId,

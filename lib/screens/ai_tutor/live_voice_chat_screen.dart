@@ -10,6 +10,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
@@ -35,6 +36,10 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   late AudioCaptureService _audioCaptureService;
   late AudioPlaybackService _audioPlaybackService;
 
+  // NEW: Speech-to-Text for voice recognition
+  final stt.SpeechToText _speechToText = stt.SpeechToText();
+  bool _speechAvailable = false;
+
   final AudioPlayer _audioPlayer = AudioPlayer();
 
   late AnimationController _waveAnimationController;
@@ -46,7 +51,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   bool _isSpeaking = false;
   bool _isProcessing = false;
   bool _isInitialized = false;
-  bool _continuousMode = true;
+  bool _continuousMode = true; // Start with continuous mode ON
   bool _showWelcomeTutorial = false;
 
   String _currentTranscript = '';
@@ -59,20 +64,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   Timer? _levelMonitorTimer;
   Timer? _autoSaveTimer;
   Timer? _sessionKeepAliveTimer;
-  Timer? _vadTimer; // NEW: Voice Activity Detection timer
 
-  // NEW: Silence detection parameters
-  static const Duration _silenceThreshold =
-      Duration(seconds: 2); // Detect 2s silence
-  static const Duration _responseDelay =
-      Duration(milliseconds: 500); // Wait 500ms before responding
-  static const double _speechAmplitudeThreshold =
-      0.05; // Minimum level to consider speech
-  DateTime? _lastSpeechTime;
-
-  // NEW: Real-time audio visualization
-  String _selectedVoice = 'alloy'; // Default voice persona
-  List<double> _audioLevels = List.filled(50, 0.0); // For waveform
+  // Real-time audio visualization
+  String _selectedVoice =
+      'EXAVITQu4vr4xnSDxMaL'; // Default voice: Sarah (ElevenLabs)
+  List<double> _audioLevels = List.filled(50, 0.0,
+      growable: true); // For waveform (growable for removeAt/add)
   StreamSubscription<double>? _audioLevelSubscription;
   StreamSubscription<Uint8List>? _audioStreamSubscription;
   double _currentSoundLevel = 0.0;
@@ -153,10 +150,36 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     try {
       Logger.info('Initializing real-time audio services...');
 
-      // Initialize real-time audio service
+      // Initialize Speech-to-Text FIRST (critical for voice input)
+      _speechAvailable = await _speechToText.initialize(
+        onStatus: (status) {
+          Logger.info('STT Status: $status');
+          if (status == 'done' && _isListening) {
+            // Speech recognition finished - process the result
+            Logger.info('STT finished, processing result...');
+          }
+        },
+        onError: (error) {
+          Logger.error('STT Error: ${error.errorMsg}');
+          if (mounted) {
+            setState(() {
+              _isListening = false;
+              _isProcessing = false;
+            });
+          }
+        },
+      );
+
+      if (!_speechAvailable) {
+        Logger.warning('Speech recognition not available on this device');
+      } else {
+        Logger.info('✅ Speech-to-Text initialized successfully');
+      }
+
+      // Initialize real-time audio service (for Gemini + ElevenLabs TTS)
       _realtimeService = OpenAIRealtimeAudioService();
 
-      // Initialize audio capture
+      // Initialize audio capture (for waveform visualization)
       _audioCaptureService = AudioCaptureService();
       // Request microphone permission
       final hasPermission = await _audioCaptureService.requestPermission();
@@ -239,12 +262,13 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         }
       });
 
-      // Listen to audio output stream from GPT-4o
-      _realtimeService.getAudioOutputStream().listen((audioChunk) {
+      // Listen to audio output stream from ElevenLabs TTS (MP3 format)
+      _realtimeService.getAudioOutputStream().listen((audioChunk) async {
         if (!mounted) return;
 
-        // Play audio directly (AudioPlaybackService expects stream)
-        // We'll buffer chunks and play them
+        Logger.info('🔊 Received ElevenLabs audio: ${audioChunk.length} bytes');
+
+        // Update state for speaking animation
         setState(() {
           _isSpeaking = true;
           _isProcessing = false;
@@ -255,64 +279,46 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           _pulseAnimationController.repeat(reverse: true);
         }
 
-        // Buffer and play audio chunks through AudioPlaybackService
-        // Convert single chunk to stream and play
-        _audioPlaybackService
-            .playStream(Stream.value(audioChunk))
-            .catchError((e) {
-          Logger.error('Error playing audio chunk: $e');
-        });
-      });
+        try {
+          // Play MP3 audio from ElevenLabs
+          await _audioPlaybackService.playMp3Bytes(audioChunk);
 
-      // Monitor audio levels by polling currentLevel (FIXED: proper range and logging)
-      _levelMonitorTimer =
-          Timer.periodic(const Duration(milliseconds: 50), (timer) {
-        if (!mounted || !_isListening) return;
+          // Audio finished playing
+          if (mounted) {
+            setState(() {
+              _isSpeaking = false;
+            });
+            _pulseAnimationController.stop();
+            _pulseAnimationController.reset();
 
-        final level = _audioCaptureService.currentLevel;
-
-        setState(() {
-          _currentSoundLevel = level;
-          // Update waveform data (shift and add new level)
-          // Ensure proper range 0.0-1.0 for waveform visualization
-          _audioLevels.removeAt(0);
-          _audioLevels.add(level.clamp(0.0, 1.0));
-        });
-
-        // NEW: Voice Activity Detection - detect when user stops speaking
-        if (level > _speechAmplitudeThreshold) {
-          _lastSpeechTime = DateTime.now();
-
-          // If AI is speaking, interrupt it
-          if (_isSpeaking) {
-            Logger.info('🎤 User started speaking - interrupting AI');
-            _handleInterruption();
+            // Auto-restart listening in continuous mode
+            if (_continuousMode && !_isListening) {
+              Logger.info(
+                  '🎤 Continuous mode: auto-restarting listening after TTS');
+              _startListening();
+            }
           }
-        } else if (_lastSpeechTime != null) {
-          // Check if silence threshold reached
-          final silenceDuration = DateTime.now().difference(_lastSpeechTime!);
-          if (silenceDuration >= _silenceThreshold) {
-            Logger.info(
-                '🔇 Silence detected for ${silenceDuration.inSeconds}s - processing speech');
-            _handleSilenceDetected();
+        } catch (e) {
+          Logger.error('Error playing ElevenLabs audio: $e');
+          if (mounted) {
+            setState(() {
+              _isSpeaking = false;
+            });
           }
-        }
-
-        // Debug log every 20 ticks (1 second) to track waveform updates
-        if (timer.tick % 20 == 0) {
-          Logger.debug(
-              'Audio level: $level, waveform sample: [${_audioLevels.take(5).join(", ")}]');
         }
       });
 
-      // Connect to WebSocket
-      Logger.info('Connecting to OpenAI Real-Time API...');
+      // NOTE: Audio level monitoring is now handled by STT's onSoundLevelChange callback
+      // The waveform visualization is updated there, no need for separate timer
+
+      // Connect to Gemini AI service
+      Logger.info('Connecting to Gemini AI service...');
       await _realtimeService.connect();
 
       // Set initial voice
       await _realtimeService.updateVoice(_selectedVoice);
 
-      Logger.info('WebSocket connection established');
+      Logger.info('Gemini + ElevenLabs connection established');
 
       setState(() {
         _isInitialized = true;
@@ -322,6 +328,17 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       if (_showWelcomeTutorial) {
         _showWelcomeTutorialDialog();
       }
+
+      // AUTO-START: If continuous mode is enabled, start listening automatically
+      if (_continuousMode) {
+        Logger.info('🚀 Continuous mode enabled - auto-starting listening');
+        Future.delayed(const Duration(milliseconds: 500), () {
+          if (mounted && !_isListening && !_isSpeaking) {
+            _startListening();
+          }
+        });
+      }
+
       // Note: Welcome message will be sent after first user interaction
       // to avoid auto-playing audio on app start
     } catch (e) {
@@ -721,8 +738,14 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   Future<void> _startListening() async {
     if (!_isInitialized || _isListening || _isSpeaking) return;
 
+    // Check if speech recognition is available
+    if (!_speechAvailable) {
+      _showError('Speech recognition not available on this device');
+      return;
+    }
+
     try {
-      Logger.info('Starting audio capture...');
+      Logger.info('Starting speech recognition...');
 
       setState(() {
         _isListening = true;
@@ -731,20 +754,48 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
 
       _waveAnimationController.repeat(reverse: true);
 
-      // Start capturing audio from microphone - returns a Stream<Uint8List>
-      final audioStream = await _audioCaptureService.startCapture();
+      // Start speech recognition with speech_to_text
+      await _speechToText.listen(
+        onResult: (result) {
+          if (!mounted) return;
 
-      // Stream audio chunks directly to WebSocket
-      _audioStreamSubscription = audioStream.listen((audioChunk) {
-        // Send PCM audio to GPT-4o via WebSocket
-        _realtimeService.streamAudioInput(audioChunk);
-      }, onError: (error) {
-        Logger.error('Audio stream error: $error');
-        _showError('Audio error: $error');
-        _stopListening();
-      });
+          setState(() {
+            _currentTranscript = result.recognizedWords;
+          });
 
-      Logger.info('Audio capture started successfully');
+          Logger.info(
+              'STT Result: ${result.recognizedWords} (final: ${result.finalResult})');
+
+          // If this is a final result, process it
+          if (result.finalResult && result.recognizedWords.isNotEmpty) {
+            Logger.info('✅ Final transcript: ${result.recognizedWords}');
+            _processVoiceInput(result.recognizedWords);
+          }
+        },
+        onSoundLevelChange: (level) {
+          if (!mounted) return;
+
+          // Normalize sound level to 0.0-1.0 range
+          final normalizedLevel =
+              (level + 10) / 20; // Assuming -10 to +10 dB range
+          setState(() {
+            _currentSoundLevel = normalizedLevel.clamp(0.0, 1.0);
+            // Update waveform
+            _audioLevels.removeAt(0);
+            _audioLevels.add(_currentSoundLevel);
+          });
+        },
+        listenFor: const Duration(seconds: 30), // Listen for up to 30 seconds
+        pauseFor:
+            const Duration(seconds: 2), // Pause after 2 seconds of silence
+        listenOptions: stt.SpeechListenOptions(
+          partialResults: true, // Show partial results for real-time feedback
+          cancelOnError: false,
+          listenMode: stt.ListenMode.dictation, // Continuous dictation mode
+        ),
+      );
+
+      Logger.info('Speech recognition started successfully');
     } catch (e) {
       Logger.error('Error starting listening: $e');
       _showError('Error: ${e.toString()}');
@@ -755,23 +806,86 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     }
   }
 
+  /// Process voice input - send to Gemini and get TTS response
+  Future<void> _processVoiceInput(String transcript) async {
+    if (transcript.isEmpty) return;
+
+    try {
+      Logger.info('Processing voice input: $transcript');
+
+      // Stop listening while processing
+      await _stopListening();
+
+      setState(() {
+        _isProcessing = true;
+        _currentTranscript = 'Processing...';
+      });
+
+      // Add user message to conversation history
+      _conversationHistory.add({
+        'role': 'user',
+        'content': transcript,
+      });
+
+      // Generate title from first message if needed
+      if (_conversationTitle.isEmpty && _conversationHistory.length <= 2) {
+        // Simple title generation from first few words
+        final words = transcript.split(' ').take(5).join(' ');
+        _conversationTitle =
+            words.length > 30 ? '${words.substring(0, 30)}...' : words;
+      }
+
+      // Send to Gemini and get response with ElevenLabs TTS
+      final response = await _realtimeService.sendTextMessage(transcript);
+
+      // Add AI response to conversation history
+      _conversationHistory.add({
+        'role': 'assistant',
+        'content': response,
+      });
+
+      setState(() {
+        _lastAIResponse = response;
+        _isProcessing = false;
+      });
+
+      // Increment message count
+      _messageCount += 2; // User + AI
+
+      Logger.info(
+          'AI response received: ${response.substring(0, response.length > 50 ? 50 : response.length)}...');
+
+      // Note: TTS audio will be played via getAudioOutputStream() listener
+    } catch (e) {
+      Logger.error('Error processing voice input: $e');
+      _showError('Failed to get AI response: ${e.toString()}');
+
+      setState(() {
+        _isProcessing = false;
+        _currentTranscript = 'Error - tap to retry';
+      });
+
+      // In continuous mode, restart listening after error
+      if (_continuousMode) {
+        Future.delayed(const Duration(seconds: 2), () {
+          if (mounted && !_isListening && !_isSpeaking) {
+            _startListening();
+          }
+        });
+      }
+    }
+  }
+
   Future<void> _stopListening() async {
     if (!_isListening) return;
 
     try {
-      Logger.info('Stopping audio capture...');
+      Logger.info('Stopping speech recognition...');
 
       _silenceTimer?.cancel();
 
-      // Stop audio capture
-      await _audioCaptureService.stopCapture();
-
-      // Cancel audio stream subscription
-      await _audioStreamSubscription?.cancel();
-      _audioStreamSubscription = null;
-
-      // Commit audio buffer to trigger AI response
-      await _realtimeService.commitAudioBuffer();
+      // Stop speech recognition
+      await _speechToText.stop();
 
       setState(() {
         _isListening = false;
@@ -832,40 +946,6 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       Logger.error('Error interrupting AI: $e');
       _showError('Failed to interrupt: $e');
     }
-  }
-
-  // NEW: Handle interruption when user starts speaking during AI response
-  void _handleInterruption() {
-    // Cancel any pending VAD timer
-    _vadTimer?.cancel();
-    _vadTimer = null;
-
-    // Interrupt AI immediately
-    _interruptAI();
-  }
-
-  // NEW: Handle silence detection - trigger AI response
-  void _handleSilenceDetected() {
-    // Prevent multiple triggers
-    if (_vadTimer != null || _isProcessing || _isSpeaking) return;
-
-    // Cancel the VAD timer if it exists
-    _vadTimer?.cancel();
-
-    // Wait for response delay before processing
-    _vadTimer = Timer(_responseDelay, () {
-      if (!mounted) return;
-
-      Logger.info(
-          '✅ Response delay complete - stopping listening and processing speech');
-
-      // Stop listening and process the captured audio
-      _stopListening();
-
-      // Reset VAD state
-      _lastSpeechTime = null;
-      _vadTimer = null;
-    });
   }
 
   void _toggleContinuousMode() {
@@ -1100,6 +1180,25 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           ),
         ),
       ),
+      // ADD: Floating Action Button for quick copy access
+      // Always show copy button (was hidden when conversation empty)
+      floatingActionButton: FloatingActionButton(
+        onPressed: _conversationHistory.isNotEmpty
+            ? _copyTranscriptToClipboard
+            : () => _showError('No conversation to copy yet. Start talking!'),
+        backgroundColor: _conversationHistory.isNotEmpty
+            ? AppTheme.primaryColor
+            : Colors.grey.withValues(alpha: 0.7),
+        child: Icon(
+          Icons.content_copy,
+          color:
+              _conversationHistory.isNotEmpty ? Colors.white : Colors.white70,
+        ),
+        tooltip: _conversationHistory.isNotEmpty
+            ? 'Copy Transcript'
+            : 'No conversation yet',
+      ),
+      floatingActionButtonLocation: FloatingActionButtonLocation.endFloat,
     );
   }
 

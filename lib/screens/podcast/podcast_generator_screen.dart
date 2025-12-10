@@ -102,11 +102,11 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
       );
 
       if (mounted) {
-        // Navigate to player screen using named route
+        // Navigate to progress screen to watch generation in real-time
         Navigator.pushNamed(
           context,
-          AppRouter.podcastPlayerRoute,
-          arguments: podcastId,
+          AppRouter.podcastGenerationProgressRoute,
+          arguments: {'podcastId': podcastId},
         );
       }
     } catch (e) {

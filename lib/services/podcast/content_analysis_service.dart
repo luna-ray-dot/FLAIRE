@@ -1,6 +1,7 @@
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'dart:convert';
+import '../../utils/retry.dart';
 
 /// Content Analysis Service - NotebookLM-style document intelligence
 ///
@@ -17,7 +18,7 @@ class ContentAnalysisService {
   ContentAnalysisService() {
     if (_geminiApiKey.isNotEmpty) {
       _geminiModel = GenerativeModel(
-        model: 'gemini-2.0-flash-exp', // Latest model for analysis
+        model: 'gemini-2.5-flash', // Updated to working model
         apiKey: _geminiApiKey,
         generationConfig: GenerationConfig(
           temperature: 0.7,
@@ -119,7 +120,16 @@ FORMAT AS JSON:
 
 Return ONLY valid JSON, no markdown.''';
 
-    final response = await _geminiModel.generateContent([Content.text(prompt)]);
+    final response = await Retry.run(
+      () => _geminiModel.generateContent([Content.text(prompt)]),
+      shouldRetry: (error) {
+        final s = error.toString().toLowerCase();
+        return s.contains('socketexception') ||
+            s.contains('connection reset') ||
+            s.contains('timeout') ||
+            s.contains('503');
+      },
+    );
     final jsonText = _cleanJsonResponse(response.text ?? '{}');
     final data = jsonDecode(jsonText) as Map<String, dynamic>;
 
@@ -166,7 +176,16 @@ FORMAT AS JSON:
 
 Return ONLY valid JSON.''';
 
-    final response = await _geminiModel.generateContent([Content.text(prompt)]);
+    final response = await Retry.run(
+      () => _geminiModel.generateContent([Content.text(prompt)]),
+      shouldRetry: (error) {
+        final s = error.toString().toLowerCase();
+        return s.contains('socketexception') ||
+            s.contains('connection reset') ||
+            s.contains('timeout') ||
+            s.contains('503');
+      },
+    );
     final jsonText = _cleanJsonResponse(response.text ?? '{}');
     final data = jsonDecode(jsonText) as Map<String, dynamic>;
 

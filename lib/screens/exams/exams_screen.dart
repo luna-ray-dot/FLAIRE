@@ -35,7 +35,13 @@ class _ExamsScreenState extends State<ExamsScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _loadData();
+    // Defer initial data loading until after first frame to avoid
+    // setState()/notifyListeners during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadData();
+      }
+    });
   }
 
   @override

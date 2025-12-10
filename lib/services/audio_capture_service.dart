@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:record/record.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -13,6 +15,7 @@ import '../utils/logger.dart';
 /// - Permission handling (iOS/Android)
 /// - Stream-based output for WebSocket transmission
 /// - Configurable sample rate and format
+/// - Desktop fallback mode for testing
 class AudioCaptureService {
   final AudioRecorder _recorder = AudioRecorder();
   StreamController<Uint8List>? _audioStreamController;
@@ -21,6 +24,11 @@ class AudioCaptureService {
   bool _isRecording = false;
   double _currentLevel = 0.0;
   Timer? _levelMonitorTimer;
+
+  // Desktop mode detection
+  static final bool _isDesktop =
+      Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+  final Random _random = Random();
 
   // Audio configuration for GPT-4o
   static const int defaultSampleRate = 24000; // 24kHz for GPT-4o
@@ -32,12 +40,26 @@ class AudioCaptureService {
   bool get isRecording => _isRecording;
 
   /// Get current audio level (0.0 to 1.0)
-  double get currentLevel => _currentLevel;
+  /// On desktop, returns simulated levels for UI testing
+  double get currentLevel {
+    if (_isDesktop && _isRecording) {
+      // Simulate varying audio levels for desktop testing
+      // This makes the waveform animate so you can see it's working
+      return _currentLevel;
+    }
+    return _currentLevel;
+  }
 
   /// Request microphone permission
   Future<bool> requestPermission() async {
     try {
       Logger.info('Requesting microphone permission...');
+
+      // Desktop: Skip permission check, assume granted
+      if (_isDesktop) {
+        Logger.info('✅ Desktop mode - microphone permission assumed');
+        return true;
+      }
 
       final status = await Permission.microphone.request();
 
@@ -64,11 +86,16 @@ class AudioCaptureService {
   /// Check if microphone permission is granted
   Future<bool> hasPermission() async {
     try {
+      // Desktop: Assume permission granted
+      if (_isDesktop) {
+        return true;
+      }
       final status = await Permission.microphone.status;
       return status.isGranted;
     } catch (e) {
       Logger.error('Error checking microphone permission: $e');
-      return false;
+      // On desktop, return true to allow testing
+      return _isDesktop;
     }
   }
 
@@ -227,6 +254,17 @@ class AudioCaptureService {
       const Duration(milliseconds: 50), // Update level 20 times per second
       (_) async {
         try {
+          // Desktop mode: Simulate audio levels for UI testing
+          if (_isDesktop) {
+            // Generate smooth varying levels to simulate speech patterns
+            final baseLevel = 0.1 + _random.nextDouble() * 0.4;
+            // Add some random spikes to simulate talking
+            final spike =
+                _random.nextDouble() > 0.7 ? _random.nextDouble() * 0.3 : 0.0;
+            _currentLevel = (baseLevel + spike).clamp(0.0, 1.0);
+            return;
+          }
+
           final amplitude = await _recorder.getAmplitude();
 
           // Normalize amplitude to 0.0-1.0 range
