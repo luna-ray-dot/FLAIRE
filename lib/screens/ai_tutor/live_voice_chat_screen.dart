@@ -191,7 +191,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           _handleReconnection();
         } else if (event.type == 'response.audio_transcript.delta') {
           // Real-time transcript updates from Gemini
-          if (event.data != null && event.data['transcript'] != null) {
+          if (event.data['transcript'] != null) {
             final transcript = event.data['transcript'] as String;
             if (mounted) {
               setState(() {
@@ -202,7 +202,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           }
         } else if (event.type == 'response.audio_transcript.done') {
           // Final transcript from Gemini
-          if (event.data != null && event.data['transcript'] != null) {
+          if (event.data['transcript'] != null) {
             final transcript = event.data['transcript'] as String;
             Logger.info('✅ User transcript: $transcript');
 
@@ -227,7 +227,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           }
         } else if (event.type == 'response.text.delta') {
           // AI response text delta (for display)
-          if (event.data != null && event.data['text'] != null) {
+          if (event.data['text'] != null) {
             final text = event.data['text'] as String;
             if (mounted) {
               setState(() {
@@ -237,7 +237,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           }
         } else if (event.type == 'response.text.done') {
           // AI response complete
-          if (event.data != null && event.data['text'] != null) {
+          if (event.data['text'] != null) {
             final text = event.data['text'] as String;
             Logger.info('✅ AI response: $text');
 
