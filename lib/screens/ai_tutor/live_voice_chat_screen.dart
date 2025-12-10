@@ -10,7 +10,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:speech_to_text/speech_to_text.dart' as stt;
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
@@ -31,14 +30,10 @@ class LiveVoiceChatScreen extends StatefulWidget {
 
 class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     with TickerProviderStateMixin {
-  // NEW: Real-time audio services
+  // Real-time audio services for Gemini Live API
   late OpenAIRealtimeAudioService _realtimeService;
   late AudioCaptureService _audioCaptureService;
   late AudioPlaybackService _audioPlaybackService;
-
-  // NEW: Speech-to-Text for voice recognition
-  final stt.SpeechToText _speechToText = stt.SpeechToText();
-  bool _speechAvailable = false;
 
   final AudioPlayer _audioPlayer = AudioPlayer();
 
@@ -150,36 +145,10 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     try {
       Logger.info('Initializing real-time audio services...');
 
-      // Initialize Speech-to-Text FIRST (critical for voice input)
-      _speechAvailable = await _speechToText.initialize(
-        onStatus: (status) {
-          Logger.info('STT Status: $status');
-          if (status == 'done' && _isListening) {
-            // Speech recognition finished - process the result
-            Logger.info('STT finished, processing result...');
-          }
-        },
-        onError: (error) {
-          Logger.error('STT Error: ${error.errorMsg}');
-          if (mounted) {
-            setState(() {
-              _isListening = false;
-              _isProcessing = false;
-            });
-          }
-        },
-      );
-
-      if (!_speechAvailable) {
-        Logger.warning('Speech recognition not available on this device');
-      } else {
-        Logger.info('✅ Speech-to-Text initialized successfully');
-      }
-
-      // Initialize real-time audio service (for Gemini + ElevenLabs TTS)
+      // Initialize real-time audio service (Gemini Live API via WebSocket)
       _realtimeService = OpenAIRealtimeAudioService();
 
-      // Initialize audio capture (for waveform visualization)
+      // Initialize audio capture (for streaming to Gemini Live API)
       _audioCaptureService = AudioCaptureService();
       // Request microphone permission
       final hasPermission = await _audioCaptureService.requestPermission();
@@ -187,7 +156,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         throw Exception('Microphone permission denied');
       }
 
-      // Initialize audio playback
+      // Initialize audio playback (for Gemini Live API audio output)
       _audioPlaybackService = AudioPlaybackService();
       await _audioPlaybackService.initialize();
 
@@ -197,7 +166,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       _realtimeService.getEventStream().listen((event) {
         if (!mounted) return;
 
-        // Handle different event types
+        // Handle different event types from Gemini Live API
         if (event.type == 'session.created' ||
             event.type == 'session.updated') {
           setState(() {
@@ -205,7 +174,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
             _isOffline = false;
           });
           Logger.info('WebSocket session active');
-          _showSuccess('Connected to AI voice service');
+          _showSuccess('Connected to Gemini Live API');
         } else if (event.type == 'error') {
           Logger.error('WebSocket error: ${event.data}');
           setState(() {
@@ -220,6 +189,69 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
 
           _showError('Connection error. Attempting to reconnect...');
           _handleReconnection();
+        } else if (event.type == 'response.audio_transcript.delta') {
+          // Real-time transcript updates from Gemini
+          if (event.data != null && event.data['transcript'] != null) {
+            final transcript = event.data['transcript'] as String;
+            if (mounted) {
+              setState(() {
+                _currentTranscript = transcript;
+                _isProcessing = false;
+              });
+            }
+          }
+        } else if (event.type == 'response.audio_transcript.done') {
+          // Final transcript from Gemini
+          if (event.data != null && event.data['transcript'] != null) {
+            final transcript = event.data['transcript'] as String;
+            Logger.info('✅ User transcript: $transcript');
+
+            // Add to conversation history
+            if (mounted) {
+              setState(() {
+                _conversationHistory.add({
+                  'role': 'user',
+                  'content': transcript,
+                });
+
+                // Generate title from first message if needed
+                if (_conversationTitle.isEmpty &&
+                    _conversationHistory.length <= 2) {
+                  final words = transcript.split(' ').take(5).join(' ');
+                  _conversationTitle = words.length > 30
+                      ? '${words.substring(0, 30)}...'
+                      : words;
+                }
+              });
+            }
+          }
+        } else if (event.type == 'response.text.delta') {
+          // AI response text delta (for display)
+          if (event.data != null && event.data['text'] != null) {
+            final text = event.data['text'] as String;
+            if (mounted) {
+              setState(() {
+                _lastAIResponse += text;
+              });
+            }
+          }
+        } else if (event.type == 'response.text.done') {
+          // AI response complete
+          if (event.data != null && event.data['text'] != null) {
+            final text = event.data['text'] as String;
+            Logger.info('✅ AI response: $text');
+
+            // Add to conversation history
+            if (mounted) {
+              setState(() {
+                _conversationHistory.add({
+                  'role': 'assistant',
+                  'content': text,
+                });
+                _lastAIResponse = text;
+              });
+            }
+          }
         } else if (event.type == 'response.audio.done' ||
             event.type == 'response.done') {
           // AI finished speaking
@@ -234,7 +266,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           // Increment message count for session tracking
           _messageCount++;
 
-          // Auto-start listening if continuous mode (FIXED: removed unnecessary condition check)
+          // Auto-start listening if continuous mode
           if (_continuousMode) {
             Logger.info(
                 'AI finished speaking - preparing to auto-restart listening');
@@ -262,11 +294,11 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         }
       });
 
-      // Listen to audio output stream from ElevenLabs TTS (MP3 format)
+      // Listen to audio output stream from Gemini Live API (PCM format)
       _realtimeService.getAudioOutputStream().listen((audioChunk) async {
         if (!mounted) return;
 
-        Logger.info('🔊 Received ElevenLabs audio: ${audioChunk.length} bytes');
+        Logger.info('🔊 Received Gemini audio: ${audioChunk.length} bytes');
 
         // Update state for speaking animation
         setState(() {
@@ -280,8 +312,8 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         }
 
         try {
-          // Play MP3 audio from ElevenLabs
-          await _audioPlaybackService.playMp3Bytes(audioChunk);
+          // Play PCM audio from Gemini Live API (24kHz, 16-bit, mono)
+          await _audioPlaybackService.playStream(Stream.value(audioChunk));
 
           // Audio finished playing
           if (mounted) {
@@ -294,12 +326,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
             // Auto-restart listening in continuous mode
             if (_continuousMode && !_isListening) {
               Logger.info(
-                  '🎤 Continuous mode: auto-restarting listening after TTS');
+                  '🎤 Continuous mode: auto-restarting listening after AI response');
               _startListening();
             }
           }
         } catch (e) {
-          Logger.error('Error playing ElevenLabs audio: $e');
+          Logger.error('Error playing Gemini audio: $e');
           if (mounted) {
             setState(() {
               _isSpeaking = false;
@@ -738,14 +770,8 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   Future<void> _startListening() async {
     if (!_isInitialized || _isListening || _isSpeaking) return;
 
-    // Check if speech recognition is available
-    if (!_speechAvailable) {
-      _showError('Speech recognition not available on this device');
-      return;
-    }
-
     try {
-      Logger.info('Starting speech recognition...');
+      Logger.info('Starting native audio streaming to Gemini Live API...');
 
       setState(() {
         _isListening = true;
@@ -754,50 +780,41 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
 
       _waveAnimationController.repeat(reverse: true);
 
-      // Start speech recognition with speech_to_text
-      await _speechToText.listen(
-        onResult: (result) {
-          if (!mounted) return;
+      // Start audio capture from microphone
+      final audioStream = await _audioCaptureService.startCapture();
 
+      // Stream audio chunks to Gemini Live API
+      audioStream.listen((audioChunk) async {
+        if (!mounted || !_isListening) return;
+
+        // Calculate audio level for visualization (simple RMS calculation)
+        int sum = 0;
+        for (var byte in audioChunk) {
+          sum += (byte - 128).abs(); // Center around 0
+        }
+        final averageLevel = sum / audioChunk.length;
+        final normalizedLevel = (averageLevel / 128.0).clamp(0.0, 1.0);
+
+        if (mounted) {
           setState(() {
-            _currentTranscript = result.recognizedWords;
-          });
-
-          Logger.info(
-              'STT Result: ${result.recognizedWords} (final: ${result.finalResult})');
-
-          // If this is a final result, process it
-          if (result.finalResult && result.recognizedWords.isNotEmpty) {
-            Logger.info('✅ Final transcript: ${result.recognizedWords}');
-            _processVoiceInput(result.recognizedWords);
-          }
-        },
-        onSoundLevelChange: (level) {
-          if (!mounted) return;
-
-          // Normalize sound level to 0.0-1.0 range
-          final normalizedLevel =
-              (level + 10) / 20; // Assuming -10 to +10 dB range
-          setState(() {
-            _currentSoundLevel = normalizedLevel.clamp(0.0, 1.0);
+            _currentSoundLevel = normalizedLevel;
             // Update waveform
             _audioLevels.removeAt(0);
             _audioLevels.add(_currentSoundLevel);
           });
-        },
-        listenFor: const Duration(seconds: 30), // Listen for up to 30 seconds
-        pauseFor:
-            const Duration(seconds: 2), // Pause after 2 seconds of silence
-        listenOptions: stt.SpeechListenOptions(
-          partialResults: true, // Show partial results for real-time feedback
-          cancelOnError: false,
-          listenMode: stt.ListenMode.dictation, // Continuous dictation mode
-        ),
-      );
+        }
 
-      Logger.info('Speech recognition started successfully');
+        // Send audio chunk to Gemini Live API via WebSocket
+        try {
+          await _realtimeService.streamAudioInput(audioChunk);
+        } catch (e) {
+          Logger.error('Error streaming audio chunk: $e');
+        }
+      });
+
+      Logger.info('✅ Native audio streaming started successfully');
     } catch (e) {
-      Logger.error('Error starting listening: $e');
+      Logger.error('Error starting audio streaming: $e');
       _showError('Error: ${e.toString()}');
       setState(() {
         _isListening = false;
@@ -806,97 +823,26 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     }
   }
 
-  /// Process voice input - send to Gemini and get TTS response
-  Future<void> _processVoiceInput(String transcript) async {
-    if (transcript.isEmpty) return;
-
-    try {
-      Logger.info('Processing voice input: $transcript');
-
-      // Stop listening while processing
-      await _stopListening();
-
-      setState(() {
-        _isProcessing = true;
-        _currentTranscript = 'Processing...';
-      });
-
-      // Add user message to conversation history
-      _conversationHistory.add({
-        'role': 'user',
-        'content': transcript,
-      });
-
-      // Generate title from first message if needed
-      if (_conversationTitle.isEmpty && _conversationHistory.length <= 2) {
-        // Simple title generation from first few words
-        final words = transcript.split(' ').take(5).join(' ');
-        _conversationTitle =
-            words.length > 30 ? '${words.substring(0, 30)}...' : words;
-      }
-
-      // Send to Gemini and get response with ElevenLabs TTS
-      final response = await _realtimeService.sendTextMessage(transcript);
-
-      // Add AI response to conversation history
-      _conversationHistory.add({
-        'role': 'assistant',
-        'content': response,
-      });
-
-      setState(() {
-        _lastAIResponse = response;
-        _isProcessing = false;
-      });
-
-      // Increment message count
-      _messageCount += 2; // User + AI
-
-      Logger.info(
-          'AI response received: ${response.substring(0, response.length > 50 ? 50 : response.length)}...');
-
-      // Note: TTS audio will be played via getAudioOutputStream() listener
-    } catch (e) {
-      Logger.error('Error processing voice input: $e');
-      _showError('Failed to get AI response: ${e.toString()}');
-
-      setState(() {
-        _isProcessing = false;
-        _currentTranscript = 'Error - tap to retry';
-      });
-
-      // In continuous mode, restart listening after error
-      if (_continuousMode) {
-        Future.delayed(const Duration(seconds: 2), () {
-          if (mounted && !_isListening && !_isSpeaking) {
-            _startListening();
-          }
-        });
-      }
-    }
-  }
-
   Future<void> _stopListening() async {
     if (!_isListening) return;
 
     try {
-      Logger.info('Stopping speech recognition...');
+      Logger.info('Stopping audio streaming...');
 
       _silenceTimer?.cancel();
 
-      // Stop speech recognition
-      await _speechToText.stop();
+      // Stop audio capture
+      await _audioCaptureService.stopCapture();
 
       setState(() {
         _isListening = false;
-        _isProcessing = true;
-        _currentTranscript = 'Processing...';
+        _currentTranscript = '';
       });
 
       _waveAnimationController.stop();
       _waveAnimationController.reset();
 
-      Logger.info('Audio capture stopped, waiting for AI response...');
+      Logger.info('✅ Audio streaming stopped');
     } catch (e) {
       Logger.error('Error stopping listening: $e');
       setState(() {
