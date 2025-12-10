@@ -18,6 +18,7 @@ import '../../utils/theme_helper.dart';
 import '../../services/openai_realtime_audio_service.dart';
 import '../../services/audio_capture_service.dart';
 import '../../services/audio_playback_service.dart';
+import '../../services/session_manager.dart';
 import '../../widgets/voice_persona_card.dart';
 import '../../widgets/realtime_waveform_painter.dart';
 
@@ -34,6 +35,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   late OpenAIRealtimeAudioService _realtimeService;
   late AudioCaptureService _audioCaptureService;
   late AudioPlaybackService _audioPlaybackService;
+  late SessionManager _sessionManager;
 
   final AudioPlayer _audioPlayer = AudioPlayer();
 
@@ -145,6 +147,13 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     try {
       Logger.info('Initializing real-time audio services...');
 
+      // Initialize session manager for 24+ hour conversations
+      _sessionManager = SessionManager();
+      await _sessionManager.initialize(useFirestoreBackup: true);
+
+      // Restore previous session if available
+      await _restoreSession();
+
       // Initialize real-time audio service (Gemini Live API via WebSocket)
       _realtimeService = OpenAIRealtimeAudioService();
 
@@ -223,6 +232,9 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                       : words;
                 }
               });
+
+              // Save session after user message
+              _saveSession();
             }
           }
         } else if (event.type == 'response.text.delta') {
@@ -250,6 +262,9 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                 });
                 _lastAIResponse = text;
               });
+
+              // Save session after AI response
+              _saveSession();
             }
           }
         } else if (event.type == 'response.audio.done' ||
@@ -915,6 +930,9 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       _conversationId = DateTime.now().millisecondsSinceEpoch.toString();
     });
 
+    // Clear the session
+    _sessionManager.clearSession();
+
     // Save the clear state
     _saveConversation();
 
@@ -924,6 +942,63 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         duration: Duration(seconds: 1),
       ),
     );
+  }
+
+  /// Restore previous session if available
+  Future<void> _restoreSession() async {
+    try {
+      final session = await _sessionManager.restoreSession();
+      if (session != null) {
+        setState(() {
+          _conversationId = session.conversationId;
+          _conversationTitle = session.conversationTitle;
+          _conversationHistory = session.conversationHistory;
+          _messageCount = session.messageCount;
+          _selectedVoice = session.selectedVoice;
+          _continuousMode = session.continuousMode;
+        });
+
+        Logger.info('✅ Session restored: ${session.sessionId}');
+        Logger.info('   - Messages: ${session.messageCount}');
+        Logger.info(
+            '   - History: ${session.conversationHistory.length} items');
+
+        _showSuccess('Previous conversation restored');
+      } else {
+        // Create new session
+        _conversationId = DateTime.now().millisecondsSinceEpoch.toString();
+        Logger.info('Starting new session: $_conversationId');
+      }
+    } catch (e) {
+      Logger.error('Failed to restore session: $e');
+      // Don't show error to user, just start fresh
+      _conversationId = DateTime.now().millisecondsSinceEpoch.toString();
+    }
+  }
+
+  /// Save current session
+  Future<void> _saveSession() async {
+    if (!_isInitialized) return;
+
+    try {
+      final session = VoiceChatSession(
+        sessionId: _conversationId,
+        conversationId: _conversationId,
+        conversationTitle: _conversationTitle,
+        conversationHistory: _conversationHistory,
+        createdAt: DateTime.now(), // TODO: Track actual creation time
+        lastUpdated: DateTime.now(),
+        messageCount: _messageCount,
+        selectedVoice: _selectedVoice,
+        continuousMode: _continuousMode,
+      );
+
+      await _sessionManager.saveSession(session);
+      Logger.info('✅ Session saved: $_conversationId');
+    } catch (e) {
+      Logger.error('Failed to save session: $e');
+      // Don't throw - session save is non-critical
+    }
   }
 
   void _showSuccess(String message) {
