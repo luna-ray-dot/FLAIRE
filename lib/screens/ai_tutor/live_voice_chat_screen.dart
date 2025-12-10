@@ -986,7 +986,8 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         conversationId: _conversationId,
         conversationTitle: _conversationTitle,
         conversationHistory: _conversationHistory,
-        createdAt: DateTime.now(), // TODO: Track actual creation time
+        createdAt:
+            _sessionStartTime, // Use actual creation time tracked in initState
         lastUpdated: DateTime.now(),
         messageCount: _messageCount,
         selectedVoice: _selectedVoice,

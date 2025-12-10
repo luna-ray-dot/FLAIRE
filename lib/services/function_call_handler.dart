@@ -1,5 +1,10 @@
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/logger.dart';
+import 'web_search_service.dart';
+import 'ai/claude_service.dart';
+import 'flashcard_progression_service.dart';
 
 /// Handles function calling for Gemini Live API during voice conversations
 ///
@@ -23,6 +28,14 @@ import '../utils/logger.dart';
 class FunctionCallHandler {
   // Available functions that Gemini can call
   final List<FunctionDefinition> _functions = [];
+
+  // Service instances for production functionality
+  final WebSearchService _webSearchService = WebSearchService();
+  final FirebaseFirestore _firestore = FirebaseFirestore.instance;
+  final FirebaseAuth _auth = FirebaseAuth.instance;
+  final ClaudeService _claudeService = ClaudeService();
+  final FlashcardProgressionService _progressionService =
+      FlashcardProgressionService();
 
   FunctionCallHandler() {
     _registerFunctions();
@@ -192,26 +205,33 @@ class FunctionCallHandler {
     final query = args['query'] as String;
     final numResults = (args['num_results'] as int?) ?? 3;
 
-    // TODO: Implement actual web search
-    // For now, return mock data
     Logger.info('🔍 Searching web: "$query" ($numResults results)');
 
-    return FunctionResult.success({
-      'results': [
-        {
-          'title': 'Search Result 1 for: $query',
-          'snippet':
-              'This is a placeholder search result. Integrate with a real search API.',
-          'url': 'https://example.com/1',
-        },
-        {
-          'title': 'Search Result 2 for: $query',
-          'snippet':
-              'Another placeholder result. Consider using Google Custom Search API.',
-          'url': 'https://example.com/2',
-        },
-      ],
-    });
+    try {
+      // Use the production web search service
+      final searchResult = await _webSearchService.search(query);
+
+      if (searchResult.answer.contains('Error') ||
+          searchResult.answer.contains('failed')) {
+        return FunctionResult.error(
+          'Web search failed: ${searchResult.answer}',
+        );
+      }
+
+      return FunctionResult.success({
+        'query': query,
+        'answer': searchResult.answer,
+        'source': searchResult.source,
+        'url': searchResult.url,
+        'summary':
+            'Found information from ${searchResult.source}: ${searchResult.answer.substring(0, searchResult.answer.length > 200 ? 200 : searchResult.answer.length)}...',
+      });
+    } catch (e) {
+      Logger.error('Web search error: $e');
+      return FunctionResult.error(
+        'Failed to search the web: $e',
+      );
+    }
   }
 
   /// Get flashcards for a subject
@@ -221,23 +241,54 @@ class FunctionCallHandler {
 
     Logger.info('🎴 Getting flashcards: "$subject" (limit: $limit)');
 
-    // TODO: Implement actual flashcard retrieval from database
-    return FunctionResult.success({
-      'flashcards': [
-        {
-          'id': '1',
-          'front': 'Sample question for $subject',
-          'back': 'Sample answer',
-        },
-        {
-          'id': '2',
-          'front': 'Another question about $subject',
-          'back': 'Another answer',
-        },
-      ],
-      'total': 2,
-      'subject': subject,
-    });
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        return FunctionResult.error('User not authenticated');
+      }
+
+      // Query flashcards from Firestore
+      final querySnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: user.uid)
+          .where('subject', isEqualTo: subject)
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .get();
+
+      if (querySnapshot.docs.isEmpty) {
+        return FunctionResult.success({
+          'flashcards': [],
+          'total': 0,
+          'subject': subject,
+          'message': 'No flashcards found for $subject',
+        });
+      }
+
+      final flashcards = querySnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'id': doc.id,
+          'question': data['question'] ?? data['front'] ?? data['concept'],
+          'answer': data['explanation'] ?? data['back'] ?? data['conceptNotes'],
+          'difficulty': data['difficulty'] ?? 'medium',
+          'topic': data['topic'] ?? subject,
+          'reviewCount': data['reviewCount'] ?? 0,
+        };
+      }).toList();
+
+      return FunctionResult.success({
+        'flashcards': flashcards,
+        'total': flashcards.length,
+        'subject': subject,
+        'message': 'Found ${flashcards.length} flashcards for $subject',
+      });
+    } catch (e) {
+      Logger.error('Error retrieving flashcards: $e');
+      return FunctionResult.error(
+        'Failed to retrieve flashcards: $e',
+      );
+    }
   }
 
   /// Create a quiz
@@ -249,22 +300,60 @@ class FunctionCallHandler {
     Logger.info(
         '📝 Creating quiz: "$topic" ($numQuestions questions, $difficulty)');
 
-    // TODO: Implement actual quiz generation
-    return FunctionResult.success({
-      'quiz': {
+    try {
+      // Generate contextual text for quiz generation
+      final contextText = '''
+Topic: $topic
+Difficulty: $difficulty
+
+Create a comprehensive quiz covering key concepts, definitions, applications, and real-world scenarios related to $topic.
+Include clear explanations for each answer to help the student learn from their mistakes.
+''';
+
+      // Use Claude service to generate quiz questions
+      final questions = await _claudeService.generateQuestions(
+        text: contextText,
+        count: numQuestions,
+        difficulty: difficulty,
+        subject: topic,
+      );
+
+      if (questions.isEmpty) {
+        return FunctionResult.error(
+          'Failed to generate quiz questions for $topic',
+        );
+      }
+
+      // Format questions for voice response
+      final quiz = {
         'topic': topic,
         'difficulty': difficulty,
-        'questions': [
-          {
-            'id': '1',
-            'question': 'Sample question about $topic',
-            'options': ['A', 'B', 'C', 'D'],
-            'correct_answer': 'A',
-          },
-        ],
-      },
-      'message': 'Quiz generated with $numQuestions questions',
-    });
+        'questionCount': questions.length,
+        'questions': questions.map((q) {
+          return {
+            'id': q['id'],
+            'question': q['question'],
+            'options': q['options'],
+            'correct_answer': q['correctAnswer'],
+            'explanation': q['explanation'],
+            'hint': q['hint'],
+          };
+        }).toList(),
+      };
+
+      return FunctionResult.success({
+        'quiz': quiz,
+        'message':
+            'Generated a $difficulty quiz on $topic with ${questions.length} questions',
+        'summary':
+            'Quiz ready! ${questions.length} questions on $topic at $difficulty level',
+      });
+    } catch (e) {
+      Logger.error('Error generating quiz: $e');
+      return FunctionResult.error(
+        'Failed to generate quiz: $e',
+      );
+    }
   }
 
   /// Get learning resources
@@ -276,24 +365,82 @@ class FunctionCallHandler {
     Logger.info(
         '📚 Getting learning resources: "$topic" (type: $resourceType)');
 
-    // TODO: Implement actual resource retrieval
-    return FunctionResult.success({
-      'resources': [
-        {
-          'title': 'Introduction to $topic',
-          'type': 'video',
-          'url': 'https://example.com/video',
-          'duration': '15 minutes',
-        },
-        {
-          'title': 'Complete Guide to $topic',
-          'type': 'article',
-          'url': 'https://example.com/article',
-          'reading_time': '10 minutes',
-        },
-      ],
-      'topic': topic,
-    });
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        return FunctionResult.error('User not authenticated');
+      }
+
+      final resources = <Map<String, dynamic>>[];
+
+      // Query study materials/documents from Firestore
+      final materialsQuery = await _firestore
+          .collection('documents')
+          .where('userId', isEqualTo: user.uid)
+          .where('subject', isEqualTo: topic)
+          .orderBy('createdAt', descending: true)
+          .limit(5)
+          .get();
+
+      for (final doc in materialsQuery.docs) {
+        final data = doc.data();
+        resources.add({
+          'id': doc.id,
+          'title': data['title'] ?? 'Untitled Document',
+          'type': 'document',
+          'subject': data['subject'] ?? topic,
+          'pageCount': data['pageCount'] ?? 0,
+          'uploadedAt': data['createdAt'] != null
+              ? (data['createdAt'] as Timestamp).toDate().toString()
+              : 'Unknown',
+        });
+      }
+
+      // Query saved notes
+      final notesQuery = await _firestore
+          .collection('users')
+          .doc(user.uid)
+          .collection('study_notes')
+          .where('subject', isEqualTo: topic)
+          .orderBy('createdAt', descending: true)
+          .limit(5)
+          .get();
+
+      for (final doc in notesQuery.docs) {
+        final data = doc.data();
+        resources.add({
+          'id': doc.id,
+          'title': data['topic'] ?? 'Study Note',
+          'type': 'note',
+          'content': data['content'] ?? '',
+          'noteType': data['noteType'] ?? 'summary',
+          'relevanceScore': data['relevanceScore'] ?? 0.0,
+        });
+      }
+
+      // If no resources found, suggest web search
+      if (resources.isEmpty) {
+        return FunctionResult.success({
+          'resources': [],
+          'topic': topic,
+          'message':
+              'No local resources found for $topic. Would you like me to search the web for learning materials?',
+          'suggestion': 'Try searching the web for tutorials and guides',
+        });
+      }
+
+      return FunctionResult.success({
+        'resources': resources,
+        'topic': topic,
+        'total': resources.length,
+        'message': 'Found ${resources.length} learning resources for $topic',
+      });
+    } catch (e) {
+      Logger.error('Error retrieving learning resources: $e');
+      return FunctionResult.error(
+        'Failed to retrieve learning resources: $e',
+      );
+    }
   }
 
   /// Get user progress
@@ -303,24 +450,104 @@ class FunctionCallHandler {
     Logger.info(
         '📊 Getting user progress${subject != null ? ' for: $subject' : ''}');
 
-    // TODO: Implement actual progress retrieval
-    return FunctionResult.success({
-      'progress': {
-        'overall': 75,
-        'subjects': subject != null
-            ? {
-                subject: {
-                  'completed': 12,
-                  'total': 20,
-                  'percentage': 60,
-                }
-              }
-            : {
-                'Mathematics': {'completed': 15, 'total': 20, 'percentage': 75},
-                'Science': {'completed': 10, 'total': 15, 'percentage': 67},
-              },
-      },
-    });
+    try {
+      final user = _auth.currentUser;
+      if (user == null) {
+        return FunctionResult.error('User not authenticated');
+      }
+
+      // Get overall progression stats from FlashcardProgressionService
+      final progressStats =
+          await _progressionService.getUserProgressionStats(user.uid);
+
+      // Get study sessions data
+      final sessionsQuery = await _firestore
+          .collection('study_sessions')
+          .where('userId', isEqualTo: user.uid)
+          .orderBy('startTime', descending: true)
+          .limit(100)
+          .get();
+
+      // Calculate total study time
+      int totalStudyMinutes = 0;
+      final Map<String, int> subjectTime = {};
+
+      for (final doc in sessionsQuery.docs) {
+        final data = doc.data();
+        final duration = data['duration'] as int? ?? 0;
+        totalStudyMinutes += duration;
+
+        if (subject != null && data['subject'] == subject) {
+          subjectTime[subject] = (subjectTime[subject] ?? 0) + duration;
+        }
+      }
+
+      // Get subject-specific progress if requested
+      Map<String, dynamic>? subjectProgress;
+      if (subject != null) {
+        // Query flashcards for subject
+        final flashcardsQuery = await _firestore
+            .collection('flashcards')
+            .where('userId', isEqualTo: user.uid)
+            .where('subject', isEqualTo: subject)
+            .get();
+
+        int totalCards = flashcardsQuery.docs.length;
+        int masteredCards = flashcardsQuery.docs
+            .where((doc) => (doc.data()['reviewCount'] ?? 0) >= 5)
+            .length;
+
+        subjectProgress = {
+          'subject': subject,
+          'totalCards': totalCards,
+          'masteredCards': masteredCards,
+          'studyTimeMinutes': subjectTime[subject] ?? 0,
+          'masteryPercentage':
+              totalCards > 0 ? (masteredCards / totalCards * 100).round() : 0,
+        };
+      }
+
+      // Build comprehensive progress report
+      final progressReport = {
+        'userId': user.uid,
+        'level': progressStats.level,
+        'totalXP': progressStats.xp,
+        'xpToNextLevel': progressStats.xpToNextLevel,
+        'currentStreak': progressStats.currentDailyStreak,
+        'longestStreak': progressStats.longestDailyStreak,
+        'totalFlashcardsCompleted': progressStats.totalFlashcardsCompleted,
+        'accuracy': progressStats.totalFlashcardsCompleted > 0
+            ? (progressStats.totalCorrectAnswers /
+                    progressStats.totalFlashcardsCompleted *
+                    100)
+                .round()
+                .toInt()
+            : 0,
+        'totalStudyMinutes': totalStudyMinutes,
+        'totalStudyHours': (totalStudyMinutes / 60).toStringAsFixed(1),
+        'achievementsUnlocked': progressStats.achievementsUnlocked.length,
+        'lastActivityDate': progressStats.lastActivityDate.toString(),
+      };
+
+      if (subjectProgress != null) {
+        progressReport['subjectProgress'] = subjectProgress;
+      }
+
+      return FunctionResult.success({
+        'progress': progressReport,
+        'message': subject != null
+            ? 'Your progress in $subject: ${subjectProgress!['masteryPercentage']}% mastery'
+            : 'Level ${progressStats.level} • ${progressStats.currentDailyStreak} day streak • ${progressStats.totalFlashcardsCompleted} cards completed',
+        'summary': subject != null
+            ? 'In $subject, you have mastered ${subjectProgress!['masteredCards']} out of ${subjectProgress['totalCards']} flashcards'
+            : 'You are at Level ${progressStats.level} with ${progressStats.xp} XP and a ${progressStats.currentDailyStreak}-day study streak',
+      });
+    } catch (e) {
+      Logger.error('Error retrieving user progress: $e');
+      return FunctionResult.error(
+        'Failed to retrieve user progress: $e',
+      );
+    }
   }
 }
 
