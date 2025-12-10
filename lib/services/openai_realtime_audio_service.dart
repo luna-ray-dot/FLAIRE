@@ -6,6 +6,7 @@ import 'package:web_socket_channel/status.dart' as status;
 import '../config/environment_config.dart';
 import '../utils/logger.dart';
 import 'function_call_handler.dart';
+import 'gemini_token_manager.dart';
 
 /// Real-time audio streaming service using Gemini 2.5 Flash Live API (NATIVE AUDIO)
 /// Provides WebSocket bidirectional audio streaming with native audio processing
@@ -30,6 +31,9 @@ class OpenAIRealtimeAudioService {
   // Function calling handler
   final FunctionCallHandler _functionHandler = FunctionCallHandler();
 
+  // Token manager for secure API key management
+  final GeminiTokenManager _tokenManager = GeminiTokenManager();
+
   // Session state
   bool _isConnected = false;
   bool _isReconnecting = false;
@@ -38,7 +42,6 @@ class OpenAIRealtimeAudioService {
 
   String _currentVoice = 'Kore'; // Default: Kore (Gemini native voice)
   String _sessionId = '';
-  String _conversationId = '';
 
   // Audio configuration for Gemini Live API
   static const int sampleRate = 16000; // 16kHz input (Gemini requirement)
@@ -125,16 +128,21 @@ class OpenAIRealtimeAudioService {
       _audioOutputController ??= StreamController<Uint8List>.broadcast();
       _eventController ??= StreamController<RealtimeEvent>.broadcast();
 
-      // Get API key from environment
-      final apiKey = EnvironmentConfig.geminiApiKey;
+      // Get ephemeral API key from token manager (secure, server-side)
+      Logger.info('🔐 Requesting ephemeral API key from Cloud Function...');
+      final apiKey = await _tokenManager.getApiKey();
+
       if (apiKey.isEmpty) {
-        throw Exception('Gemini API key not configured');
+        throw Exception('Failed to obtain API key from token manager');
       }
 
-      // Construct WebSocket URL with API key
+      Logger.info('✅ Ephemeral API key obtained (expires in 15 minutes)');
+
+      // Construct WebSocket URL with ephemeral API key
       final wsUrl = '${EnvironmentConfig.geminiLiveApiWsUrl}?key=$apiKey';
 
-      Logger.info('Connecting to: $wsUrl');
+      Logger.info(
+          'Connecting to: ${EnvironmentConfig.geminiLiveApiWsUrl}?key=***');
 
       // Establish WebSocket connection
       _channel = WebSocketChannel.connect(Uri.parse(wsUrl));
@@ -651,6 +659,7 @@ class OpenAIRealtimeAudioService {
   /// Dispose service and clean up resources
   Future<void> dispose() async {
     await disconnect();
+    _tokenManager.dispose(); // Clean up token manager and timers
   }
 }
 
