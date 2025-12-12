@@ -4,7 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import '../utils/logger.dart';
 
 /// Audio playback service for streaming AI audio responses
-/// Optimized for GPT-4o audio output (24kHz, 16-bit PCM, mono)
+/// Optimized for Gemini Live API audio output (24kHz, 16-bit PCM, mono)
 ///
 /// Features:
 /// - Stream-based audio playback
@@ -25,8 +25,8 @@ class AudioPlaybackService {
   bool _isProcessingQueue = false;
   Timer? _queueProcessTimer;
 
-  // Audio configuration (must match GPT-4o output)
-  static const int sampleRate = 24000; // 24kHz
+  // Audio configuration (must match Gemini Live API output)
+  static const int sampleRate = 24000; // 24kHz output from Gemini
   static const int channels = 1; // Mono
   static const int bitDepth = 16; // 16-bit PCM
   static const int bufferSizeMs = 200; // 200ms buffer for smooth playback
@@ -68,7 +68,7 @@ class AudioPlaybackService {
   /// Play a stream of PCM audio chunks
   ///
   /// Takes a stream of PCM audio data and plays it in real-time
-  /// Audio format: 24kHz, 16-bit, mono PCM
+  /// Audio format: 24kHz, 16-bit, mono PCM (Gemini Live API output)
   Future<void> playStream(Stream<Uint8List> audioStream) async {
     try {
       Logger.info('Starting audio playback from stream...');

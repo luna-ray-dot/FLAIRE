@@ -6,6 +6,10 @@ import 'gemini_service.dart';
 import 'web_search_service.dart';
 import 'cache_service.dart';
 import 'user_preferences_service.dart';
+import 'notifications/notification_service.dart';
+
+// Import ImageAspectRatio enum from gemini_service
+export 'gemini_service.dart' show ImageAspectRatio;
 
 /// Service for generating weekly exams based on studied material
 ///
@@ -15,6 +19,7 @@ import 'user_preferences_service.dart';
 /// - Weak spots for focused testing
 /// - Diagrams and visual aids for better understanding (with user preferences)
 /// - Internet-sourced content for real-world context
+/// - In-app and push notifications for exam scheduling
 class ExamGenerationService {
   final FirebaseFirestore _firestore;
   final ClaudeService _claudeService;
@@ -22,6 +27,7 @@ class ExamGenerationService {
   final WebSearchService _webSearchService;
   final CacheService _cacheService;
   final UserPreferencesService _preferencesService;
+  final NotificationService _notificationService;
 
   ExamGenerationService({
     FirebaseFirestore? firestore,
@@ -30,12 +36,14 @@ class ExamGenerationService {
     WebSearchService? webSearchService,
     CacheService? cacheService,
     UserPreferencesService? preferencesService,
+    NotificationService? notificationService,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _claudeService = claudeService,
         _geminiService = geminiService ?? GeminiService(),
         _webSearchService = webSearchService ?? WebSearchService(),
         _cacheService = cacheService ?? CacheService(),
-        _preferencesService = preferencesService ?? UserPreferencesService();
+        _preferencesService = preferencesService ?? UserPreferencesService(),
+        _notificationService = notificationService ?? NotificationService();
 
   /// Generate weekly exam for a user
   ///
@@ -102,6 +110,15 @@ class ExamGenerationService {
       };
 
       await _firestore.collection('exams').doc(examId).set(examData);
+
+      // Send in-app and push notifications
+      await _sendExamNotifications(
+        userId: userId,
+        examId: examId,
+        examTitle: 'Weekly Review Exam - Week ${_getWeekNumber(examDate)}',
+        examTime: examDate,
+        courseName: 'All Subjects',
+      );
 
       Logger.info(
           'Generated exam $examId with ${examQuestions.length} questions');
@@ -908,6 +925,694 @@ Return ONLY valid JSON (no markdown):
         return 'Annotations: comprehensive labels, detailed explanations, all parts labeled.';
       default:
         return 'Annotations: clear labels.';
+    }
+  }
+
+  // ===========================================================================
+  // SUNDAY WEEKLY EXAMS - PER COURSE
+  // ===========================================================================
+
+  /// Generate weekly Sunday exams for ALL active courses
+  ///
+  /// Creates course-specific exams based on:
+  /// - Material covered during the week (Monday-Saturday)
+  /// - Weak spots identified in that course
+  /// - Timetable lessons completed for each course
+  ///
+  /// **SCHEDULING RULES:**
+  /// - Exams are ONLY scheduled on Sundays
+  /// - Each course gets its own exam
+  /// - Exam covers only that week's material for that course
+  Future<List<Map<String, dynamic>>> generateSundayExamsForAllCourses({
+    required String userId,
+  }) async {
+    try {
+      Logger.info(
+          '🗓️ Generating Sunday exams for all courses - User: $userId');
+
+      // Get the next Sunday date
+      final nextSunday = _getNextSunday();
+      Logger.info(
+          '📅 Next Sunday: ${nextSunday.toIso8601String().split('T')[0]}');
+
+      // Step 1: Get all active courses for user
+      final activeCourses = await _getActiveCoursesFromTimetable(userId);
+
+      if (activeCourses.isEmpty) {
+        Logger.warning('No active courses found for user $userId');
+        return [
+          {
+            'success': false,
+            'error': 'No active courses found in timetable',
+          }
+        ];
+      }
+
+      Logger.info('📚 Found ${activeCourses.length} active courses');
+
+      // Step 2: Generate exam for each course
+      final results = <Map<String, dynamic>>[];
+
+      for (final course in activeCourses) {
+        final courseId = course['courseId'] as String;
+        final courseName = course['courseName'] as String;
+        final subject = course['subject'] as String? ?? courseName;
+
+        Logger.info('📝 Generating Sunday exam for: $courseName ($courseId)');
+
+        final result = await generateSundayExamForCourse(
+          userId: userId,
+          courseId: courseId,
+          courseName: courseName,
+          subject: subject,
+          sundayDate: nextSunday,
+        );
+
+        results.add(result);
+      }
+
+      Logger.info('✅ Generated ${results.length} Sunday exams');
+      return results;
+    } catch (e, stackTrace) {
+      Logger.error('❌ Error generating Sunday exams: $e\n$stackTrace');
+      return [
+        {
+          'success': false,
+          'error': e.toString(),
+        }
+      ];
+    }
+  }
+
+  /// Generate Sunday exam for a SPECIFIC course
+  ///
+  /// [userId] - The student's user ID
+  /// [courseId] - The specific course ID
+  /// [courseName] - Course name for display
+  /// [subject] - Subject area
+  /// [sundayDate] - The Sunday date for the exam (optional, defaults to next Sunday)
+  Future<Map<String, dynamic>> generateSundayExamForCourse({
+    required String userId,
+    required String courseId,
+    required String courseName,
+    required String subject,
+    DateTime? sundayDate,
+  }) async {
+    try {
+      // Validate it's Sunday
+      sundayDate ??= _getNextSunday();
+      if (sundayDate.weekday != DateTime.sunday) {
+        Logger.warning(
+            '⚠️ Date ${sundayDate.toIso8601String()} is not a Sunday!');
+        sundayDate = _getNextSunday();
+      }
+
+      Logger.info(
+          '🎯 Generating exam for $courseName on ${sundayDate.toIso8601String().split('T')[0]}');
+
+      // Step 1: Get this week's studied material for THIS COURSE ONLY
+      final weeklyMaterial =
+          await _getWeeklyMaterialForCourse(userId, courseId);
+
+      if (weeklyMaterial.isEmpty) {
+        Logger.warning('No material studied this week for course: $courseName');
+        return {
+          'success': false,
+          'courseId': courseId,
+          'courseName': courseName,
+          'error': 'No material studied this week for this course',
+        };
+      }
+
+      // Step 2: Get weak spots for THIS COURSE
+      final weakSpots = await _getWeakSpotsForCourse(userId, courseId);
+
+      // Step 3: Get timetable lessons completed this week for THIS COURSE
+      final completedLessons =
+          await _getCompletedTimetableLessons(userId, courseId);
+
+      Logger.info('📊 Course: $courseName');
+      Logger.info('   - Material studied: ${weeklyMaterial.length} topics');
+      Logger.info('   - Weak spots: ${weakSpots.length}');
+      Logger.info('   - Lessons completed: ${completedLessons.length}');
+
+      // Step 4: Generate exam questions based on course-specific material
+      final examQuestions = await _generateCourseSpecificExamQuestions(
+        studiedMaterial: weeklyMaterial,
+        weakSpots: weakSpots,
+        completedLessons: completedLessons,
+        courseName: courseName,
+        subject: subject,
+        userId: userId,
+      );
+
+      // Step 5: Create exam document scheduled for Sunday
+      final examId =
+          'sunday_exam_${courseId}_${sundayDate.millisecondsSinceEpoch}';
+      final weekNumber = _getWeekNumber(sundayDate);
+
+      // Set exam time to 10:00 AM on Sunday
+      final examTime = DateTime(
+        sundayDate.year,
+        sundayDate.month,
+        sundayDate.day,
+        10, // 10:00 AM
+        0,
+        0,
+      );
+
+      // Results released at 11:59 PM same day
+      final releaseTime = DateTime(
+        sundayDate.year,
+        sundayDate.month,
+        sundayDate.day,
+        23,
+        59,
+        59,
+      );
+
+      final examData = {
+        'examId': examId,
+        'userId': userId,
+        'courseId': courseId,
+        'courseName': courseName,
+        'subject': subject,
+        'type': 'sunday_weekly_exam',
+        'title': '$courseName - Week $weekNumber Exam',
+        'description':
+            'Weekly exam covering material studied Monday-Saturday for $courseName',
+        'generatedAt': FieldValue.serverTimestamp(),
+        'scheduledFor': Timestamp.fromDate(examTime),
+        'examDay': 'Sunday', // Always Sunday
+        'weekNumber': weekNumber,
+        'resultsReleaseTime': Timestamp.fromDate(releaseTime),
+        'durationMinutes': 45, // 45 minutes per course exam
+        'totalQuestions': examQuestions.length,
+        'questions': examQuestions,
+        'status': 'scheduled',
+        'proctored': true,
+        'passingScore': 70,
+        'topicsCovered': _extractTopics(weeklyMaterial),
+        'lessonsIncluded': completedLessons.map((l) => l['lessonId']).toList(),
+        'weakSpotsFocused': weakSpots.isNotEmpty,
+        'isCourseBased': true, // Flag indicating course-specific exam
+      };
+
+      await _firestore.collection('exams').doc(examId).set(examData);
+
+      // Send in-app and push notifications for Sunday exam
+      await _sendExamNotifications(
+        userId: userId,
+        examId: examId,
+        examTitle: '$courseName - Week $weekNumber Exam',
+        examTime: examTime,
+        courseName: courseName,
+      );
+
+      // Auto-generate diagrams for questions with diagramPrompt
+      await _autoGenerateDiagramsForSundayExam(examQuestions, examId);
+
+      Logger.info('✅ Created Sunday exam: $examId');
+      Logger.info('   - Questions: ${examQuestions.length}');
+      Logger.info('   - Scheduled: ${examTime.toIso8601String()}');
+
+      return {
+        'success': true,
+        'examId': examId,
+        'courseId': courseId,
+        'courseName': courseName,
+        'totalQuestions': examQuestions.length,
+        'scheduledFor': examTime,
+        'examDay': 'Sunday',
+        'weekNumber': weekNumber,
+        'resultsReleaseTime': releaseTime,
+      };
+    } catch (e, stackTrace) {
+      Logger.error('❌ Error generating exam for $courseName: $e\n$stackTrace');
+      return {
+        'success': false,
+        'courseId': courseId,
+        'courseName': courseName,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// Get the next Sunday date (or today if it's Sunday)
+  DateTime _getNextSunday() {
+    final now = DateTime.now();
+    // If today is Sunday, use today
+    if (now.weekday == DateTime.sunday) {
+      return DateTime(now.year, now.month, now.day);
+    }
+    // Calculate days until next Sunday
+    final daysUntilSunday = DateTime.sunday - now.weekday;
+    return DateTime(now.year, now.month, now.day + daysUntilSunday);
+  }
+
+  /// Get all active courses from user's timetable
+  Future<List<Map<String, dynamic>>> _getActiveCoursesFromTimetable(
+      String userId) async {
+    try {
+      // Query timetables to find active courses
+      final timetablesSnapshot = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .where('endDate', isGreaterThan: Timestamp.fromDate(DateTime.now()))
+          .get();
+
+      final courses = <String, Map<String, dynamic>>{};
+
+      for (final timetableDoc in timetablesSnapshot.docs) {
+        final timetable = timetableDoc.data();
+        final exams = timetable['exams'] as List<dynamic>? ?? [];
+
+        for (final exam in exams) {
+          final examData = exam as Map<String, dynamic>;
+          final courseId = examData['courseId'] as String?;
+          final subject = examData['subject'] as String?;
+
+          if (courseId != null && !courses.containsKey(courseId)) {
+            courses[courseId] = {
+              'courseId': courseId,
+              'courseName': subject ?? courseId,
+              'subject': subject ?? courseId,
+              'timetableId': timetableDoc.id,
+            };
+          }
+        }
+      }
+
+      // Also check courses collection directly
+      final coursesSnapshot = await _firestore
+          .collection('courses')
+          .where('userId', isEqualTo: userId)
+          .where('status', isEqualTo: 'active')
+          .get();
+
+      for (final courseDoc in coursesSnapshot.docs) {
+        final courseData = courseDoc.data();
+        if (!courses.containsKey(courseDoc.id)) {
+          courses[courseDoc.id] = {
+            'courseId': courseDoc.id,
+            'courseName': courseData['title'] ??
+                courseData['subjectName'] ??
+                courseDoc.id,
+            'subject': courseData['subjectName'] ??
+                courseData['title'] ??
+                courseDoc.id,
+          };
+        }
+      }
+
+      return courses.values.toList();
+    } catch (e) {
+      Logger.error('Error fetching active courses: $e');
+      return [];
+    }
+  }
+
+  /// Get weekly studied material for a SPECIFIC course
+  Future<List<Map<String, dynamic>>> _getWeeklyMaterialForCourse(
+    String userId,
+    String courseId,
+  ) async {
+    try {
+      final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+
+      final sessionsSnapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('study_sessions')
+          .where('courseId', isEqualTo: courseId)
+          .where('status', isEqualTo: 'completed')
+          .where('startTime',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo))
+          .get();
+
+      return sessionsSnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'subject': data['subject'],
+          'topic': data['topic'],
+          'lessonId': data['lessonId'],
+          'courseId': courseId,
+          'avgQuality': data['avgQuality'] ?? 3,
+          'completedAt': data['endTime'],
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error getting weekly material for course $courseId: $e');
+      return [];
+    }
+  }
+
+  /// Get weak spots for a SPECIFIC course
+  Future<List<Map<String, dynamic>>> _getWeakSpotsForCourse(
+    String userId,
+    String courseId,
+  ) async {
+    try {
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .where('courseId', isEqualTo: courseId)
+          .where('weakSpot', isEqualTo: true)
+          .limit(10)
+          .get();
+
+      return snapshot.docs.map((doc) => doc.data()).toList();
+    } catch (e) {
+      Logger.error('Error getting weak spots for course $courseId: $e');
+      return [];
+    }
+  }
+
+  /// Get completed timetable lessons for this week for a SPECIFIC course
+  Future<List<Map<String, dynamic>>> _getCompletedTimetableLessons(
+    String userId,
+    String courseId,
+  ) async {
+    try {
+      final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+
+      // Query completed lessons from timetable
+      final lessonsSnapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('lesson_completions')
+          .where('courseId', isEqualTo: courseId)
+          .where('completedAt',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo))
+          .get();
+
+      return lessonsSnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'lessonId': data['lessonId'],
+          'topic': data['topic'],
+          'subject': data['subject'],
+          'completedAt': data['completedAt'],
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error getting completed lessons for course $courseId: $e');
+      return [];
+    }
+  }
+
+  /// Generate exam questions specific to a course's weekly material
+  Future<List<Map<String, dynamic>>> _generateCourseSpecificExamQuestions({
+    required List<Map<String, dynamic>> studiedMaterial,
+    required List<Map<String, dynamic>> weakSpots,
+    required List<Map<String, dynamic>> completedLessons,
+    required String courseName,
+    required String subject,
+    required String userId,
+  }) async {
+    try {
+      final materialSummary = studiedMaterial
+          .map((m) => {
+                'subject': m['subject'],
+                'topic': m['topic'],
+                'avgQuality': m['avgQuality'],
+              })
+          .toList();
+
+      final lessonTopics = completedLessons.map((l) => l['topic']).toList();
+      final weakSpotTopics = weakSpots.map((w) => w['lessonId']).toList();
+
+      final prompt = """
+Generate a comprehensive 15-question weekly exam for the course: "$courseName"
+Subject: $subject
+
+**THIS WEEK'S STUDIED MATERIAL (Monday-Saturday):**
+${_formatStudiedMaterial(materialSummary)}
+
+**COMPLETED LESSONS THIS WEEK:**
+${lessonTopics.join(', ')}
+
+**WEAK SPOTS (60% Focus on these):**
+${weakSpotTopics.join(', ')}
+
+**EXAM REQUIREMENTS:**
+1. 15 questions covering THIS WEEK's material ONLY
+2. 60% of questions should target weak spots
+3. Cover all topics proportionally
+4. Difficulty: 35% easy, 45% medium, 20% hard
+5. This is a COURSE-SPECIFIC exam, not a general exam
+
+**QUESTION DISTRIBUTION:**
+- 5 Multiple Choice (33%)
+- 2 True/False (13%)
+- 2 Fill-in-Blank (13%)
+- 3 Short Answer (20%)
+- 2 Problem Solving/Application (13%)
+- 1 Essay (8%)
+
+**CRITICAL: 30% of questions MUST have "diagramPrompt" for automatic visual generation**
+
+Return ONLY valid JSON:
+{
+  "questions": [
+    {
+      "type": "multiple_choice|true_false|fill_in_blank|short_answer|problem_solving|essay",
+      "subject": "$subject",
+      "topic": "Specific topic from this week",
+      "difficulty": "easy|medium|hard",
+      "question": "The actual question...",
+      "options": ["A) ...", "B) ...", "C) ...", "D) ..."],
+      "correctAnswer": "B",
+      "explanation": "Why this is correct...",
+      "points": 5,
+      "weakSpotFocus": true,
+      "diagramPrompt": "Optional: Detailed diagram description for Gemini Imagen 3..."
+    }
+  ]
+}""";
+
+      final response = await _claudeService.chat(
+        prompt,
+        systemPrompt:
+            'You are an expert educational AI creating course-specific weekly exams. Focus only on this week\'s material. Return valid JSON only.',
+        temperature: 0.4,
+        maxTokens: 6000,
+      );
+
+      // Parse JSON response
+      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
+      if (jsonMatch == null) {
+        throw Exception('Failed to parse exam questions');
+      }
+
+      final examData = json.decode(jsonMatch.group(0)!);
+      final questions = examData['questions'] as List<dynamic>;
+
+      return questions.cast<Map<String, dynamic>>();
+    } catch (e) {
+      Logger.error('Error generating course-specific questions: $e');
+      // Return fallback questions
+      return _generateFallbackCourseQuestions(
+          courseName, subject, studiedMaterial);
+    }
+  }
+
+  /// Fallback questions if AI generation fails
+  List<Map<String, dynamic>> _generateFallbackCourseQuestions(
+    String courseName,
+    String subject,
+    List<Map<String, dynamic>> studiedMaterial,
+  ) {
+    final questions = <Map<String, dynamic>>[];
+
+    for (int i = 0; i < 10 && i < studiedMaterial.length; i++) {
+      final material = studiedMaterial[i];
+      questions.add({
+        'type': 'short_answer',
+        'subject': subject,
+        'topic': material['topic'],
+        'difficulty': 'medium',
+        'question': 'Explain the key concepts of ${material['topic']}.',
+        'correctAnswer': 'Student should explain the main concepts...',
+        'explanation': 'This tests understanding of ${material['topic']}.',
+        'points': 5,
+        'weakSpotFocus': false,
+      });
+    }
+
+    return questions;
+  }
+
+  // ===========================================================================
+  // NOTIFICATION METHODS - In-App and Push Notifications
+  // ===========================================================================
+
+  /// Send exam notifications (in-app and push)
+  ///
+  /// Sends both:
+  /// 1. Push notification via FCM
+  /// 2. In-app notification stored in Firestore
+  Future<void> _sendExamNotifications({
+    required String userId,
+    required String examId,
+    required String examTitle,
+    required DateTime examTime,
+    required String courseName,
+  }) async {
+    try {
+      // 1. Send push notification via NotificationService
+      await _notificationService.sendExamNotification(
+        userId: userId,
+        examTitle: examTitle,
+        examTime: examTime,
+      );
+
+      // 2. Create in-app notification in Firestore
+      final notificationRef = _firestore.collection('notifications').doc();
+      await notificationRef.set({
+        'id': notificationRef.id,
+        'userId': userId,
+        'type': 'sunday_exam_scheduled',
+        'title': '📝 Sunday Exam Ready!',
+        'body': '$examTitle is scheduled for ${_formatExamTime(examTime)}',
+        'data': {
+          'examId': examId,
+          'courseName': courseName,
+          'examTime': examTime.toIso8601String(),
+          'examDay': 'Sunday',
+        },
+        'read': false,
+        'createdAt': FieldValue.serverTimestamp(),
+        'actionUrl': '/exams/$examId',
+      });
+
+      // 3. Schedule reminder notification (1 hour before) stored in Firestore
+      final reminderTime = examTime.subtract(const Duration(hours: 1));
+      if (reminderTime.isAfter(DateTime.now())) {
+        final reminderRef =
+            _firestore.collection('scheduled_notifications').doc();
+        await reminderRef.set({
+          'id': reminderRef.id,
+          'userId': userId,
+          'type': 'exam_reminder',
+          'title': '⏰ Exam Starting Soon!',
+          'body': '$examTitle starts in 1 hour. Get ready!',
+          'scheduledFor': Timestamp.fromDate(reminderTime),
+          'data': {
+            'examId': examId,
+            'courseName': courseName,
+          },
+          'sent': false,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      Logger.info('📬 Sent exam notifications for: $examTitle');
+    } catch (e) {
+      Logger.error('Error sending exam notifications: $e');
+      // Don't fail the exam creation if notifications fail
+    }
+  }
+
+  /// Format exam time for display
+  String _formatExamTime(DateTime time) {
+    final hour = time.hour > 12 ? time.hour - 12 : time.hour;
+    final period = time.hour >= 12 ? 'PM' : 'AM';
+    return '${time.month}/${time.day} at $hour:00 $period';
+  }
+
+  // ===========================================================================
+  // DIAGRAM GENERATION - Gemini Imagen 3 Integration
+  // ===========================================================================
+
+  /// Auto-generate diagrams for Sunday exam questions
+  ///
+  /// Processes all questions with diagramPrompt field and generates
+  /// educational diagrams using Gemini Imagen 3
+  Future<void> _autoGenerateDiagramsForSundayExam(
+    List<Map<String, dynamic>> questions,
+    String examId,
+  ) async {
+    try {
+      Logger.info('🎨 Starting diagram generation for Sunday exam: $examId');
+
+      int diagramCount = 0;
+      final updatedQuestions = <Map<String, dynamic>>[];
+
+      for (final question in questions) {
+        final updatedQuestion = Map<String, dynamic>.from(question);
+
+        // Check if question has diagramPrompt
+        if (question['diagramPrompt'] != null &&
+            question['diagramPrompt'].toString().isNotEmpty) {
+          try {
+            final diagramPrompt = question['diagramPrompt'] as String;
+
+            // Use default diagram preferences
+            const preferences = {
+              'style': 'academic',
+              'complexity': 'moderate',
+              'colorScheme': 'standard',
+              'annotationDensity': 'standard',
+            };
+
+            // Build styled prompt
+            final styledPrompt = _buildStyledDiagramPrompt(
+              basePrompt: diagramPrompt,
+              style: preferences['style']!,
+              complexity: preferences['complexity']!,
+              colorScheme: preferences['colorScheme']!,
+              annotationDensity: preferences['annotationDensity']!,
+              context: question['topic'] ?? 'educational',
+            );
+
+            // Generate diagram using Gemini Imagen 3
+            final result = await _geminiService.generateImage(
+              prompt: styledPrompt,
+              aspectRatio: ImageAspectRatio.square,
+            );
+
+            if (result.isSuccess && result.data != null) {
+              updatedQuestion['diagramUrl'] = result.data;
+              updatedQuestion['diagramGenerated'] = true;
+              updatedQuestion['diagramGeneratedAt'] =
+                  DateTime.now().toIso8601String();
+              diagramCount++;
+              Logger.info('   ✅ Generated diagram for: ${question['topic']}');
+            } else {
+              updatedQuestion['diagramGenerated'] = false;
+              updatedQuestion['diagramError'] =
+                  result.error ?? 'Generation failed';
+              Logger.warning(
+                  '   ⚠️ Failed to generate diagram: ${result.error}');
+            }
+          } catch (e) {
+            updatedQuestion['diagramGenerated'] = false;
+            updatedQuestion['diagramError'] = e.toString();
+            Logger.error('   ❌ Error generating diagram: $e');
+          }
+
+          // Rate limiting: small delay between generations
+          await Future.delayed(const Duration(milliseconds: 500));
+        }
+
+        updatedQuestions.add(updatedQuestion);
+      }
+
+      // Update exam document with generated diagrams
+      if (diagramCount > 0) {
+        await _firestore.collection('exams').doc(examId).update({
+          'questions': updatedQuestions,
+          'diagramsGenerated': diagramCount,
+          'diagramsUpdatedAt': FieldValue.serverTimestamp(),
+        });
+        Logger.info('🎨 Generated $diagramCount diagrams for exam: $examId');
+      }
+    } catch (e) {
+      Logger.error('Error in diagram generation for exam $examId: $e');
+      // Don't fail exam creation if diagram generation fails
     }
   }
 }

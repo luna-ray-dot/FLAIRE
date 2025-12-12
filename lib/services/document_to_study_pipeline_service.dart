@@ -274,9 +274,20 @@ class DocumentToStudyPipelineService {
     }
   }
 
+  // ==========================================================================
+  // FLASHCARD GENERATION CONFIGURATION
+  // ==========================================================================
+
+  /// Number of flashcards to generate per lesson
+  /// User preference: 60-70 total cards per day
+  /// Assuming 5-6 lessons per day, this gives 60-72 cards daily
+  static const int _flashcardsPerLesson = 12;
+
+  // ==========================================================================
+
   /// Generate flashcards from timetable lesson content
   ///
-  /// Creates 5 concept-test flashcards per lesson using Claude AI.
+  /// Creates $_flashcardsPerLesson concept-test flashcards per lesson using Claude AI.
   /// Each flashcard is linked to the lesson and timetable day.
   ///
   /// [userId] - The user's ID
@@ -297,12 +308,13 @@ class DocumentToStudyPipelineService {
       }
 
       // Use Claude to generate concept-test flashcards
-      print('   🤖 Asking Claude to generate flashcards...');
+      print(
+          '   🤖 Asking Claude to generate $_flashcardsPerLesson flashcards...');
 
       final flashcardsData = await _claudeService.generateFlashcardsFromContent(
         content: content,
         title: lesson['topic'] ?? 'Lesson',
-        count: 5, // 5 flashcards per lesson
+        count: _flashcardsPerLesson, // Configurable flashcards per lesson
       ); // Save to Firestore with lesson linkage
       final flashcardIds = <String>[];
       for (int i = 0; i < flashcardsData.length; i++) {
@@ -337,7 +349,8 @@ class DocumentToStudyPipelineService {
         });
 
         flashcardIds.add(cardRef.id);
-        print('   ✅ Flashcard ${i + 1}/5 created: ${cardData['concept']}');
+        print(
+            '   ✅ Flashcard ${i + 1}/$_flashcardsPerLesson created: ${cardData['concept']}');
       }
 
       return flashcardIds;

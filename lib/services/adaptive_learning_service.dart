@@ -639,13 +639,14 @@ Struggle Areas: ${performanceProfile['struggleAreas'].join(', ')}
 - Example: "Educational diagram showing the complete cellular respiration process with labeled mitochondria structure, glycolysis in cytoplasm, Krebs cycle in matrix, and electron transport chain in cristae, with ATP production amounts at each stage and arrows showing glucose breakdown"
 
 Generate:
-1. 15-20 flashcards for today's lesson
-2. Progression: Start easy, build to moderate difficulty
+1. 60-70 flashcards for today's lesson (user preference for comprehensive daily study)
+2. Progression: Start easy, build to moderate difficulty, end with challenging
 3. Include:
-   - Definitions (3-4 cards)
-   - Concept explanations (5-6 cards)
-   - Simple examples (4-5 cards)
-   - Practice problems (3-4 cards)
+   - Definitions (10-12 cards)
+   - Concept explanations (18-20 cards)
+   - Simple examples (15-18 cards)
+   - Practice problems (12-15 cards)
+   - Application scenarios (5-7 cards)
 4. Each card should reference specific page numbers
 5. Build on previous topic if applicable
 6. **MANDATORY: Add detailed "diagramPrompt" to EXACTLY 30% of cards for automatic diagram embedding**

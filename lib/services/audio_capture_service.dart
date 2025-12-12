@@ -7,7 +7,7 @@ import 'package:permission_handler/permission_handler.dart';
 import '../utils/logger.dart';
 
 /// Audio capture service for real-time microphone input
-/// Optimized for GPT-4o audio streaming (24kHz, 16-bit PCM, mono)
+/// Optimized for Gemini Live API audio streaming (16kHz, 16-bit PCM, mono)
 ///
 /// Features:
 /// - Real-time PCM audio capture
@@ -30,8 +30,8 @@ class AudioCaptureService {
       Platform.isLinux || Platform.isWindows || Platform.isMacOS;
   final Random _random = Random();
 
-  // Audio configuration for GPT-4o
-  static const int defaultSampleRate = 24000; // 24kHz for GPT-4o
+  // Audio configuration for Gemini Live API
+  static const int defaultSampleRate = 16000; // 16kHz for Gemini Live API
   static const int defaultChannels = 1; // Mono
   static const int defaultBitDepth = 16; // 16-bit PCM
   static const int chunkDurationMs = 100; // 100ms chunks
@@ -104,7 +104,7 @@ class AudioCaptureService {
   /// Returns a stream of PCM audio chunks (Uint8List)
   /// Each chunk is approximately [chunkDurationMs] milliseconds of audio
   ///
-  /// Audio format: 24kHz, 16-bit, mono PCM
+  /// Audio format: 16kHz, 16-bit, mono PCM (Gemini Live API requirement)
   Future<Stream<Uint8List>> startCapture({
     int sampleRate = defaultSampleRate,
     int channels = defaultChannels,
@@ -138,12 +138,12 @@ class AudioCaptureService {
       // Create stream controller
       _audioStreamController = StreamController<Uint8List>.broadcast();
 
-      // Configure recording settings
+      // Configure recording settings for Gemini Live API (16kHz)
       const config = RecordConfig(
         encoder: AudioEncoder.pcm16bits,
-        sampleRate: defaultSampleRate,
+        sampleRate: defaultSampleRate, // 16kHz for Gemini
         numChannels: defaultChannels,
-        bitRate: 384000, // 24kHz * 16-bit = 384 kbps
+        bitRate: 256000, // 16kHz * 16-bit = 256 kbps
         autoGain: true, // Enable automatic gain control
         echoCancel: true, // Enable echo cancellation
         noiseSuppress: true, // Enable noise suppression

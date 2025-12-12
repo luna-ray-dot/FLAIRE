@@ -219,7 +219,8 @@ class OfflineStorageService {
   }
 
   /// Get flashcards due for review
-  Future<List<OfflineFlashcard>> getDueFlashcards({int limit = 20}) async {
+  /// Default limit of 70 aligns with user preference for 60-70 cards per day
+  Future<List<OfflineFlashcard>> getDueFlashcards({int limit = 70}) async {
     final db = _database;
     if (db == null) return [];
 

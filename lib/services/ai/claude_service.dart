@@ -1175,7 +1175,7 @@ Create EXACTLY $flashcardCount unique flashcards covering ALL aspects of this to
     List<String>? subtopics,
   }) async {
     final allFlashcards = <Map<String, dynamic>>[];
-    const batchSize = 20; // Generate 20 flashcards at a time for quality
+    const batchSize = 15; // Generate 15 flashcards at a time for quality
 
     int remaining = totalCount;
     int batchNumber = 1;
