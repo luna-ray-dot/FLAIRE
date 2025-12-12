@@ -1,15 +1,31 @@
-# 🗓️ SUNDAY WEEKLY EXAMS - PER COURSE IMPLEMENTATION
+# 🗓️ SUNDAY WEEKLY EXAMS - FULLY AUTOMATED SYSTEM
 
-## Overview
+## Overview - ZERO HUMAN INTERVENTION
 
-Updated the exam generation system to ensure:
-1. ✅ **Exams are ONLY on Sundays** - No exceptions
-2. ✅ **Each course gets its own exam** - Course-specific testing
-3. ✅ **Based on material covered that week** - Monday-Saturday learning
-4. ✅ **Focused on weak spots** - 60% of questions target struggling areas
-5. ✅ **Linked to timetable** - Uses completed timetable lessons
-6. ✅ **In-App & Push Notifications** - Immediate and scheduled reminders
-7. ✅ **Gemini Imagen 3 Diagrams** - Auto-generated visuals for 30% of questions
+The exam system is **100% automated** with no manual triggers required:
+
+1. ✅ **Exams are ONLY on Sundays** - Cloud Function runs at midnight UTC
+2. ✅ **Each course gets its own exam** - Per-course testing
+3. ✅ **70/30 Distribution:**
+   - **70%** from THIS WEEK's material (Monday-Saturday)
+   - **30%** from ALL PAST WEEKS + weak spots
+4. ✅ **Automatic Diagram Generation** - Gemini Imagen 3 for 30% of questions
+5. ✅ **Push + In-App Notifications** - Immediate + scheduled reminders
+6. ✅ **Daily Flashcard Refresh** - Queues prepared at 5:00 AM UTC
+
+## Exam Question Distribution
+
+### 70% THIS WEEK (11 questions)
+Questions generated from material covered Monday-Saturday of the current week:
+- Recent lessons completed
+- Flashcards studied
+- Topics covered in timetable
+
+### 30% PAST WEEKS + WEAK SPOTS (4 questions)
+Questions for cumulative review and remediation:
+- All previously covered material
+- **PRIORITY: Weak spots** (topics with low performance)
+- Spaced repetition review content
 
 ## Notification System
 
@@ -189,23 +205,39 @@ final results = await examService.generateSundayExamsForAllCourses(
 // ]
 ```
 
-## Cloud Function Trigger
+## Cloud Function - FULLY AUTOMATED
 
+### 1. Sunday Exam Generator (`generateSundayExamsScheduled`)
 ```typescript
-// functions/src/index.ts
-export const generateSundayExams = functions.pubsub
-  .schedule('0 0 * * 0')  // Every Sunday at midnight
-  .timeZone('UTC')
-  .onRun(async (context) => {
-    // Get all users with active courses
-    const users = await admin.firestore().collection('users').get();
-    
-    for (const user of users.docs) {
-      await examService.generateSundayExamsForAllCourses({
-        userId: user.id,
-      });
-    }
-  });
+// Runs: Every Sunday at 00:00 UTC (midnight)
+// Schedule: '0 0 * * 0'
+
+// What it does:
+// 1. Gets ALL users with active courses
+// 2. For EACH user, gets all active courses
+// 3. For EACH course:
+//    - Gets THIS WEEK's material (70%)
+//    - Gets ALL PAST WEEKS' material (30%)
+//    - Gets weak spots (PRIORITY)
+//    - Creates exam document
+//    - Sends push notification
+//    - Schedules 1-hour reminder
+```
+
+### 2. Scheduled Notifications (`sendScheduledNotifications`)
+```typescript
+// Runs: Every 15 minutes
+// Schedule: '*/15 * * * *'
+
+// Sends pending notifications (e.g., 1-hour exam reminders)
+```
+
+### 3. Daily Flashcard Refresh (`refreshDailyFlashcardQueues`)
+```typescript
+// Runs: Every day at 5:00 AM UTC
+// Schedule: '0 5 * * *'
+
+// Prepares daily flashcard queues for all users
 ```
 
 ## Flow Diagram

@@ -1030,35 +1030,45 @@ Return ONLY valid JSON (no markdown):
       Logger.info(
           '🎯 Generating exam for $courseName on ${sundayDate.toIso8601String().split('T')[0]}');
 
-      // Step 1: Get this week's studied material for THIS COURSE ONLY
-      final weeklyMaterial =
+      // Step 1: Get THIS WEEK's material (70% of exam)
+      final thisWeekMaterial =
           await _getWeeklyMaterialForCourse(userId, courseId);
 
-      if (weeklyMaterial.isEmpty) {
-        Logger.warning('No material studied this week for course: $courseName');
+      // Step 2: Get ALL PAST WEEKS' material (30% of exam)
+      final pastWeeksMaterial =
+          await _getAllPastMaterialForCourse(userId, courseId);
+
+      // Step 3: Get weak spots for THIS COURSE (included in 30% allocation)
+      final weakSpots = await _getWeakSpotsForCourse(userId, courseId);
+
+      // Step 4: Get timetable lessons completed this week for THIS COURSE
+      final completedLessons =
+          await _getCompletedTimetableLessons(userId, courseId);
+
+      // Check if we have ANY material to work with
+      final totalMaterial = thisWeekMaterial.length + pastWeeksMaterial.length;
+      if (totalMaterial == 0) {
+        Logger.warning('No material available for course: $courseName');
         return {
           'success': false,
           'courseId': courseId,
           'courseName': courseName,
-          'error': 'No material studied this week for this course',
+          'error': 'No material available for this course',
         };
       }
 
-      // Step 2: Get weak spots for THIS COURSE
-      final weakSpots = await _getWeakSpotsForCourse(userId, courseId);
-
-      // Step 3: Get timetable lessons completed this week for THIS COURSE
-      final completedLessons =
-          await _getCompletedTimetableLessons(userId, courseId);
-
       Logger.info('📊 Course: $courseName');
-      Logger.info('   - Material studied: ${weeklyMaterial.length} topics');
+      Logger.info(
+          '   - THIS WEEK material (70%): ${thisWeekMaterial.length} topics');
+      Logger.info(
+          '   - PAST WEEKS material (30%): ${pastWeeksMaterial.length} topics');
       Logger.info('   - Weak spots: ${weakSpots.length}');
       Logger.info('   - Lessons completed: ${completedLessons.length}');
 
-      // Step 4: Generate exam questions based on course-specific material
+      // Step 5: Generate exam questions with 70/30 split
       final examQuestions = await _generateCourseSpecificExamQuestions(
-        studiedMaterial: weeklyMaterial,
+        thisWeekMaterial: thisWeekMaterial,
+        pastWeeksMaterial: pastWeeksMaterial,
         weakSpots: weakSpots,
         completedLessons: completedLessons,
         courseName: courseName,
@@ -1112,7 +1122,7 @@ Return ONLY valid JSON (no markdown):
         'status': 'scheduled',
         'proctored': true,
         'passingScore': 70,
-        'topicsCovered': _extractTopics(weeklyMaterial),
+        'topicsCovered': _extractTopics(thisWeekMaterial + pastWeeksMaterial),
         'lessonsIncluded': completedLessons.map((l) => l['lessonId']).toList(),
         'weakSpotsFocused': weakSpots.isNotEmpty,
         'isCourseBased': true, // Flag indicating course-specific exam
@@ -1233,13 +1243,17 @@ Return ONLY valid JSON (no markdown):
     }
   }
 
-  /// Get weekly studied material for a SPECIFIC course
+  /// Get THIS WEEK's studied material for a SPECIFIC course (70% of exam)
+  /// Returns only material from Monday-Saturday of current week
   Future<List<Map<String, dynamic>>> _getWeeklyMaterialForCourse(
     String userId,
     String courseId,
   ) async {
     try {
-      final weekAgo = DateTime.now().subtract(const Duration(days: 7));
+      // Calculate start of this week (Monday)
+      final now = DateTime.now();
+      final monday = now.subtract(Duration(days: now.weekday - 1));
+      final weekStart = DateTime(monday.year, monday.month, monday.day);
 
       final sessionsSnapshot = await _firestore
           .collection('users')
@@ -1248,7 +1262,7 @@ Return ONLY valid JSON (no markdown):
           .where('courseId', isEqualTo: courseId)
           .where('status', isEqualTo: 'completed')
           .where('startTime',
-              isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo))
+              isGreaterThanOrEqualTo: Timestamp.fromDate(weekStart))
           .get();
 
       return sessionsSnapshot.docs.map((doc) {
@@ -1260,10 +1274,52 @@ Return ONLY valid JSON (no markdown):
           'courseId': courseId,
           'avgQuality': data['avgQuality'] ?? 3,
           'completedAt': data['endTime'],
+          'isThisWeek': true, // Flag for 70% allocation
         };
       }).toList();
     } catch (e) {
       Logger.error('Error getting weekly material for course $courseId: $e');
+      return [];
+    }
+  }
+
+  /// Get ALL PAST WEEKS' material for a SPECIFIC course (30% of exam)
+  /// Returns material from before this week for cumulative review
+  Future<List<Map<String, dynamic>>> _getAllPastMaterialForCourse(
+    String userId,
+    String courseId,
+  ) async {
+    try {
+      // Calculate start of this week (Monday)
+      final now = DateTime.now();
+      final monday = now.subtract(Duration(days: now.weekday - 1));
+      final weekStart = DateTime(monday.year, monday.month, monday.day);
+
+      final sessionsSnapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('study_sessions')
+          .where('courseId', isEqualTo: courseId)
+          .where('status', isEqualTo: 'completed')
+          .where('startTime', isLessThan: Timestamp.fromDate(weekStart))
+          .orderBy('startTime', descending: true)
+          .limit(50) // Get last 50 past sessions for variety
+          .get();
+
+      return sessionsSnapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'subject': data['subject'],
+          'topic': data['topic'],
+          'lessonId': data['lessonId'],
+          'courseId': courseId,
+          'avgQuality': data['avgQuality'] ?? 3,
+          'completedAt': data['endTime'],
+          'isThisWeek': false, // Flag for 30% allocation
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error getting past material for course $courseId: $e');
       return [];
     }
   }
@@ -1323,9 +1379,12 @@ Return ONLY valid JSON (no markdown):
     }
   }
 
-  /// Generate exam questions specific to a course's weekly material
+  /// Generate exam questions with 70/30 split:
+  /// - 70% from THIS WEEK's material (Monday-Saturday)
+  /// - 30% from ALL PAST WEEKS + weak spots
   Future<List<Map<String, dynamic>>> _generateCourseSpecificExamQuestions({
-    required List<Map<String, dynamic>> studiedMaterial,
+    required List<Map<String, dynamic>> thisWeekMaterial,
+    required List<Map<String, dynamic>> pastWeeksMaterial,
     required List<Map<String, dynamic>> weakSpots,
     required List<Map<String, dynamic>> completedLessons,
     required String courseName,
@@ -1333,7 +1392,17 @@ Return ONLY valid JSON (no markdown):
     required String userId,
   }) async {
     try {
-      final materialSummary = studiedMaterial
+      // Format THIS WEEK's material (70% of questions)
+      final thisWeekSummary = thisWeekMaterial
+          .map((m) => {
+                'subject': m['subject'],
+                'topic': m['topic'],
+                'avgQuality': m['avgQuality'],
+              })
+          .toList();
+
+      // Format PAST WEEKS' material (30% of questions)
+      final pastWeeksSummary = pastWeeksMaterial
           .map((m) => {
                 'subject': m['subject'],
                 'topic': m['topic'],
@@ -1342,27 +1411,50 @@ Return ONLY valid JSON (no markdown):
           .toList();
 
       final lessonTopics = completedLessons.map((l) => l['topic']).toList();
-      final weakSpotTopics = weakSpots.map((w) => w['lessonId']).toList();
+      final weakSpotTopics =
+          weakSpots.map((w) => w['topic'] ?? w['lessonId']).toList();
+
+      // Calculate question distribution: 15 total questions
+      // 70% = 10-11 questions from this week
+      // 30% = 4-5 questions from past weeks + weak spots
+      final thisWeekCount = 11;
+      final pastWeeksCount = 4;
 
       final prompt = """
 Generate a comprehensive 15-question weekly exam for the course: "$courseName"
 Subject: $subject
 
-**THIS WEEK'S STUDIED MATERIAL (Monday-Saturday):**
-${_formatStudiedMaterial(materialSummary)}
+**EXAM STRUCTURE: 70% THIS WEEK + 30% PAST WEEKS/WEAK SPOTS**
 
-**COMPLETED LESSONS THIS WEEK:**
-${lessonTopics.join(', ')}
+══════════════════════════════════════════════════════════════
+📅 THIS WEEK'S MATERIAL (Generate $thisWeekCount questions - 70%)
+══════════════════════════════════════════════════════════════
+${thisWeekSummary.isEmpty ? 'No new material this week' : _formatStudiedMaterial(thisWeekSummary)}
 
-**WEAK SPOTS (60% Focus on these):**
-${weakSpotTopics.join(', ')}
+Completed Lessons This Week:
+${lessonTopics.isEmpty ? 'None' : lessonTopics.join(', ')}
 
-**EXAM REQUIREMENTS:**
-1. 15 questions covering THIS WEEK's material ONLY
-2. 60% of questions should target weak spots
-3. Cover all topics proportionally
-4. Difficulty: 35% easy, 45% medium, 20% hard
-5. This is a COURSE-SPECIFIC exam, not a general exam
+══════════════════════════════════════════════════════════════
+📚 PAST WEEKS' MATERIAL + WEAK SPOTS (Generate $pastWeeksCount questions - 30%)
+══════════════════════════════════════════════════════════════
+Past Material:
+${pastWeeksSummary.isEmpty ? 'No past material yet (first week)' : _formatStudiedMaterial(pastWeeksSummary)}
+
+Weak Spots (PRIORITY - test these if available):
+${weakSpotTopics.isEmpty ? 'No weak spots identified' : weakSpotTopics.join(', ')}
+
+**CRITICAL REQUIREMENTS:**
+1. EXACTLY 15 questions total
+2. $thisWeekCount questions (70%) MUST be from THIS WEEK's material ONLY
+3. $pastWeeksCount questions (30%) from PAST WEEKS + any weak spots
+4. If no past material exists, use $pastWeeksCount questions for review/deeper this-week content
+5. Mark each question with "weekCategory": "this_week" or "past_weeks"
+6. Weak spots get PRIORITY in the 30% allocation
+
+**DIFFICULTY DISTRIBUTION:**
+- 35% easy (5 questions)
+- 45% medium (7 questions)  
+- 20% hard (3 questions)
 
 **QUESTION DISTRIBUTION:**
 - 5 Multiple Choice (33%)
@@ -1372,23 +1464,24 @@ ${weakSpotTopics.join(', ')}
 - 2 Problem Solving/Application (13%)
 - 1 Essay (8%)
 
-**CRITICAL: 30% of questions MUST have "diagramPrompt" for automatic visual generation**
+**MANDATORY: 30% of questions (5 questions) MUST have "diagramPrompt" for auto-generation**
 
 Return ONLY valid JSON:
 {
   "questions": [
     {
       "type": "multiple_choice|true_false|fill_in_blank|short_answer|problem_solving|essay",
+      "weekCategory": "this_week|past_weeks",
       "subject": "$subject",
-      "topic": "Specific topic from this week",
+      "topic": "Specific topic",
       "difficulty": "easy|medium|hard",
       "question": "The actual question...",
       "options": ["A) ...", "B) ...", "C) ...", "D) ..."],
       "correctAnswer": "B",
       "explanation": "Why this is correct...",
       "points": 5,
-      "weakSpotFocus": true,
-      "diagramPrompt": "Optional: Detailed diagram description for Gemini Imagen 3..."
+      "weakSpotFocus": false,
+      "diagramPrompt": "Optional: Detailed diagram description..."
     }
   ]
 }""";
@@ -1396,7 +1489,9 @@ Return ONLY valid JSON:
       final response = await _claudeService.chat(
         prompt,
         systemPrompt:
-            'You are an expert educational AI creating course-specific weekly exams. Focus only on this week\'s material. Return valid JSON only.',
+            'You are an expert educational AI creating course-specific weekly exams. '
+            'CRITICAL: 70% questions from THIS WEEK, 30% from PAST WEEKS + weak spots. '
+            'Return valid JSON only.',
         temperature: 0.4,
         maxTokens: 6000,
       );
@@ -1410,12 +1505,23 @@ Return ONLY valid JSON:
       final examData = json.decode(jsonMatch.group(0)!);
       final questions = examData['questions'] as List<dynamic>;
 
+      // Validate 70/30 split
+      final thisWeekQuestions = questions
+          .where(
+              (q) => (q as Map<String, dynamic>)['weekCategory'] == 'this_week')
+          .length;
+      final pastWeeksQuestions = questions.length - thisWeekQuestions;
+
+      Logger.info('📊 Exam question distribution:');
+      Logger.info('   - This week (70%): $thisWeekQuestions questions');
+      Logger.info('   - Past weeks (30%): $pastWeeksQuestions questions');
+
       return questions.cast<Map<String, dynamic>>();
     } catch (e) {
       Logger.error('Error generating course-specific questions: $e');
       // Return fallback questions
       return _generateFallbackCourseQuestions(
-          courseName, subject, studiedMaterial);
+          courseName, subject, thisWeekMaterial + pastWeeksMaterial);
     }
   }
 

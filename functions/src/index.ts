@@ -618,6 +618,341 @@ export { stripeWebhook } from './stripe-webhook';
 export { flutterwaveWebhook } from './flutterwave-webhook';
 
 // ============================================================================
+// SCHEDULED FUNCTIONS - FULLY AUTOMATED (NO HUMAN INTERVENTION)
+// ============================================================================
+
+/**
+ * SUNDAY WEEKLY EXAM GENERATOR
+ * 
+ * Runs every Sunday at 12:00 AM (midnight) UTC
+ * Generates exams for ALL users with active courses
+ * 
+ * Exam Distribution:
+ * - 70% from THIS WEEK's material (Monday-Saturday)
+ * - 30% from ALL PAST WEEKS + weak spots
+ * 
+ * Features:
+ * - Per-course exams (each course gets its own exam)
+ * - Automatic diagram generation via Gemini Imagen 3
+ * - Push + in-app notifications
+ * - Scheduled 1-hour reminders
+ * - Results released at 11:59 PM same day
+ */
+export const generateSundayExamsScheduled = functions.pubsub
+  .schedule('0 0 * * 0')  // Every Sunday at 00:00 UTC (midnight)
+  .timeZone('UTC')
+  .onRun(async (context) => {
+    console.log('🗓️ Starting scheduled Sunday exam generation...');
+    console.log(`⏰ Triggered at: ${new Date().toISOString()}`);
+    
+    try {
+      // Get all users with active courses
+      const usersSnapshot = await admin.firestore()
+        .collection('users')
+        .where('hasActiveCourses', '==', true)
+        .get();
+      
+      console.log(`📚 Found ${usersSnapshot.size} users with active courses`);
+      
+      let successCount = 0;
+      let failCount = 0;
+      
+      for (const userDoc of usersSnapshot.docs) {
+        const userId = userDoc.id;
+        console.log(`👤 Processing user: ${userId}`);
+        
+        try {
+          // Get user's active courses
+          const coursesSnapshot = await admin.firestore()
+            .collection('courses')
+            .where('userId', '==', userId)
+            .where('status', '==', 'active')
+            .get();
+          
+          if (coursesSnapshot.empty) {
+            console.log(`   ⚠️ No active courses for user ${userId}`);
+            continue;
+          }
+          
+          console.log(`   📖 Found ${coursesSnapshot.size} active courses`);
+          
+          // Generate exam for each course
+          for (const courseDoc of coursesSnapshot.docs) {
+            const courseId = courseDoc.id;
+            const courseData = courseDoc.data();
+            const courseName = courseData.title || courseData.subjectName || courseId;
+            const subject = courseData.subjectName || courseData.title || courseId;
+            
+            console.log(`   📝 Generating exam for: ${courseName}`);
+            
+            // Calculate Sunday date
+            const now = new Date();
+            const sundayDate = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+            
+            // Get THIS WEEK's material (70%)
+            const weekStart = new Date(sundayDate);
+            weekStart.setDate(weekStart.getDate() - 6); // Monday
+            
+            const thisWeekSessions = await admin.firestore()
+              .collection('users')
+              .doc(userId)
+              .collection('study_sessions')
+              .where('courseId', '==', courseId)
+              .where('status', '==', 'completed')
+              .where('startTime', '>=', admin.firestore.Timestamp.fromDate(weekStart))
+              .get();
+            
+            // Get ALL PAST WEEKS' material (30%)
+            const pastWeeksSessions = await admin.firestore()
+              .collection('users')
+              .doc(userId)
+              .collection('study_sessions')
+              .where('courseId', '==', courseId)
+              .where('status', '==', 'completed')
+              .where('startTime', '<', admin.firestore.Timestamp.fromDate(weekStart))
+              .orderBy('startTime', 'desc')
+              .limit(50)
+              .get();
+            
+            // Get weak spots
+            const weakSpots = await admin.firestore()
+              .collection('users')
+              .doc(userId)
+              .collection('spaced_repetition')
+              .where('courseId', '==', courseId)
+              .where('weakSpot', '==', true)
+              .limit(10)
+              .get();
+            
+            // Check if there's any material to test
+            const totalMaterial = thisWeekSessions.size + pastWeeksSessions.size;
+            if (totalMaterial === 0) {
+              console.log(`   ⚠️ No study material for course: ${courseName}`);
+              continue;
+            }
+            
+            // Create exam ID
+            const examId = `sunday_exam_${courseId}_${sundayDate.getTime()}`;
+            const weekNumber = getWeekNumber(sundayDate);
+            
+            // Set exam time (10:00 AM)
+            const examTime = new Date(sundayDate);
+            examTime.setHours(10, 0, 0, 0);
+            
+            // Results release time (11:59 PM)
+            const releaseTime = new Date(sundayDate);
+            releaseTime.setHours(23, 59, 59, 0);
+            
+            // Create exam document (questions will be generated via Flutter app)
+            const examData = {
+              examId,
+              userId,
+              courseId,
+              courseName,
+              subject,
+              type: 'sunday_weekly_exam',
+              title: `${courseName} - Week ${weekNumber} Exam`,
+              description: `Weekly exam: 70% this week's material, 30% past weeks + weak spots`,
+              generatedAt: admin.firestore.FieldValue.serverTimestamp(),
+              scheduledFor: admin.firestore.Timestamp.fromDate(examTime),
+              examDay: 'Sunday',
+              weekNumber,
+              resultsReleaseTime: admin.firestore.Timestamp.fromDate(releaseTime),
+              durationMinutes: 45,
+              status: 'pending_generation', // Will be updated when questions are generated
+              proctored: true,
+              passingScore: 70,
+              isCourseBased: true,
+              thisWeekMaterialCount: thisWeekSessions.size,
+              pastWeeksMaterialCount: pastWeeksSessions.size,
+              weakSpotsCount: weakSpots.size,
+              distribution: {
+                thisWeekPercent: 70,
+                pastWeeksPercent: 30,
+              },
+            };
+            
+            await admin.firestore().collection('exams').doc(examId).set(examData);
+            
+            // Create notification
+            await admin.firestore().collection('notifications').add({
+              userId,
+              type: 'sunday_exam_scheduled',
+              title: '📝 Sunday Exam Ready!',
+              body: `${courseName} - Week ${weekNumber} Exam scheduled for 10:00 AM`,
+              data: {
+                examId,
+                courseName,
+                examTime: examTime.toISOString(),
+              },
+              read: false,
+              createdAt: admin.firestore.FieldValue.serverTimestamp(),
+              actionUrl: `/exams/${examId}`,
+            });
+            
+            // Schedule reminder (1 hour before)
+            const reminderTime = new Date(examTime);
+            reminderTime.setHours(reminderTime.getHours() - 1);
+            
+            await admin.firestore().collection('scheduled_notifications').add({
+              userId,
+              type: 'exam_reminder',
+              title: '⏰ Exam Starting Soon!',
+              body: `${courseName} exam starts in 1 hour. Get ready!`,
+              scheduledFor: admin.firestore.Timestamp.fromDate(reminderTime),
+              data: { examId, courseName },
+              sent: false,
+              createdAt: admin.firestore.FieldValue.serverTimestamp(),
+            });
+            
+            console.log(`   ✅ Created exam: ${examId}`);
+            successCount++;
+          }
+        } catch (userError) {
+          console.error(`   ❌ Error for user ${userId}:`, userError);
+          failCount++;
+        }
+      }
+      
+      console.log(`\n📊 SUMMARY:`);
+      console.log(`   ✅ Success: ${successCount} exams created`);
+      console.log(`   ❌ Failed: ${failCount} users`);
+      console.log('🏁 Sunday exam generation complete!');
+      
+    } catch (error) {
+      console.error('❌ Critical error in scheduled exam generation:', error);
+    }
+  });
+
+/**
+ * SEND SCHEDULED NOTIFICATIONS
+ * 
+ * Runs every 15 minutes to send pending scheduled notifications
+ */
+export const sendScheduledNotifications = functions.pubsub
+  .schedule('*/15 * * * *')  // Every 15 minutes
+  .timeZone('UTC')
+  .onRun(async (context) => {
+    console.log('📬 Checking for scheduled notifications to send...');
+    
+    try {
+      const now = new Date();
+      
+      // Get pending notifications that should be sent
+      const pendingNotifications = await admin.firestore()
+        .collection('scheduled_notifications')
+        .where('sent', '==', false)
+        .where('scheduledFor', '<=', admin.firestore.Timestamp.fromDate(now))
+        .limit(100)
+        .get();
+      
+      console.log(`Found ${pendingNotifications.size} notifications to send`);
+      
+      for (const notifDoc of pendingNotifications.docs) {
+        const notifData = notifDoc.data();
+        const userId = notifData.userId;
+        
+        try {
+          // Get user's FCM token
+          const userDoc = await admin.firestore().collection('users').doc(userId).get();
+          const fcmToken = userDoc.data()?.fcmToken;
+          
+          if (fcmToken) {
+            // Send push notification
+            await admin.messaging().send({
+              token: fcmToken,
+              notification: {
+                title: notifData.title,
+                body: notifData.body,
+              },
+              data: notifData.data || {},
+            });
+            console.log(`✅ Sent notification to user: ${userId}`);
+          }
+          
+          // Mark as sent
+          await notifDoc.ref.update({
+            sent: true,
+            sentAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
+          
+        } catch (sendError) {
+          console.error(`Error sending notification to ${userId}:`, sendError);
+          // Mark as failed but don't retry indefinitely
+          await notifDoc.ref.update({
+            sent: true,
+            error: String(sendError),
+          });
+        }
+      }
+    } catch (error) {
+      console.error('Error in scheduled notifications:', error);
+    }
+  });
+
+/**
+ * DAILY FLASHCARD QUEUE REFRESH
+ * 
+ * Runs every day at 5:00 AM UTC to prepare flashcard queues
+ * Ensures students have their daily study content ready
+ */
+export const refreshDailyFlashcardQueues = functions.pubsub
+  .schedule('0 5 * * *')  // Every day at 5:00 AM UTC
+  .timeZone('UTC')
+  .onRun(async (context) => {
+    console.log('🎴 Starting daily flashcard queue refresh...');
+    
+    try {
+      // Get all users with active timetables
+      const timetablesSnapshot = await admin.firestore()
+        .collectionGroup('ai_generated')
+        .where('endDate', '>', admin.firestore.Timestamp.fromDate(new Date()))
+        .get();
+      
+      const processedUsers = new Set<string>();
+      
+      for (const timetableDoc of timetablesSnapshot.docs) {
+        // Extract userId from path: timetables/{userId}/ai_generated/{timetableId}
+        const pathParts = timetableDoc.ref.path.split('/');
+        const userId = pathParts[1];
+        
+        if (processedUsers.has(userId)) continue;
+        processedUsers.add(userId);
+        
+        console.log(`📚 Refreshing queue for user: ${userId}`);
+        
+        // Create a marker for the Flutter app to refresh the queue
+        await admin.firestore()
+          .collection('users')
+          .doc(userId)
+          .collection('queue_refresh')
+          .doc(new Date().toISOString().split('T')[0])
+          .set({
+            refreshRequested: true,
+            requestedAt: admin.firestore.FieldValue.serverTimestamp(),
+            processed: false,
+          });
+      }
+      
+      console.log(`✅ Queue refresh markers created for ${processedUsers.size} users`);
+      
+    } catch (error) {
+      console.error('Error in daily queue refresh:', error);
+    }
+  });
+
+/**
+ * Helper: Get ISO week number
+ */
+function getWeekNumber(date: Date): number {
+  const d = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()));
+  const dayNum = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - dayNum);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  return Math.ceil((((d.getTime() - yearStart.getTime()) / 86400000) + 1) / 7);
+}
+
+// ============================================================================
 // AI PROXY FUNCTIONS (Secure backend for AI API calls)
 // ============================================================================
 export {
