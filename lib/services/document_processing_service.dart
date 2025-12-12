@@ -91,6 +91,22 @@ class DocumentProcessingService {
         Logger.info('   Document ID: ${savedDocument.id}');
         Logger.info('   User will receive push notification when ready.');
 
+        // Create a tracking record in processing_documents for the list screen
+        await _firestore
+            .collection('users')
+            .doc(userId)
+            .collection('processing_documents')
+            .doc(savedDocument.id)
+            .set({
+          'documentId': savedDocument.id,
+          'fileName': file.name,
+          'fileSize': file.size,
+          'status': 'pending',
+          'progress': 0,
+          'currentPhase': 'Uploading to cloud...',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
         // Return immediately - Cloud Function handles the rest
         return savedDocument;
       } else {

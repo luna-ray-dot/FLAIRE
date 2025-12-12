@@ -25,6 +25,8 @@ import '../screens/auth/parental_consent_screen.dart';
 import '../screens/auth/pending_consent_screen.dart';
 import '../screens/documents/documents_screen.dart';
 import '../screens/documents/document_upload_screen.dart';
+import '../screens/documents/document_processing_screen.dart'; // Single document processing progress
+import '../screens/documents/processing_documents_list_screen.dart'; // All processing documents list
 import '../screens/adaptive_learning/course_detail_screen.dart';
 import '../screens/study/flashcard_session_screen.dart';
 import '../screens/exams/exam_taking_screen.dart';
@@ -209,6 +211,10 @@ class AppRouter {
   static const String settingsRoute = '/settings';
   static const String documentsRoute = '/documents';
   static const String documentUploadRoute = '/documents/upload';
+  static const String processingDocumentsRoute =
+      '/processing-documents'; // All processing documents list
+  static const String processingDocumentDetailRoute =
+      '/processing-documents/detail'; // Single document progress
   static const String courseDetailRoute = '/documents/course';
   static const String flashcardSessionRoute = '/study/session';
   static const String examTakingRoute = '/exams/taking';
@@ -703,6 +709,23 @@ class AppRouter {
       case documentUploadRoute:
         return MaterialPageRoute(
           builder: (_) => const DocumentUploadScreen(),
+          settings: settings,
+        );
+
+      case processingDocumentsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ProcessingDocumentsListScreen(),
+          settings: settings,
+        );
+
+      case processingDocumentDetailRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => DocumentProcessingScreen(
+            documentId: args?['documentId'] ?? '',
+            fileName: args?['fileName'] ?? 'Document',
+            onComplete: args?['onComplete'],
+          ),
           settings: settings,
         );
 

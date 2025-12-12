@@ -20,6 +20,7 @@ import '../../widgets/animations/animated_button.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../navigation/app_router.dart';
 
 /// Size threshold for background processing (500KB)
 /// Files larger than this will be processed by Cloud Function
@@ -604,11 +605,11 @@ class _UploadScreenState extends State<UploadScreen> {
         backgroundColor: Colors.blue,
         duration: const Duration(seconds: 5),
         action: SnackBarAction(
-          label: 'View',
+          label: 'View Progress',
           textColor: Colors.white,
           onPressed: () {
-            // Navigate to documents list to see progress
-            // Could show ProcessingDocumentsList widget
+            // Navigate to processing progress screen
+            Navigator.of(context).pushNamed(AppRouter.processingDocumentsRoute);
           },
         ),
       ),

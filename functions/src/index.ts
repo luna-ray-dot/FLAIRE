@@ -975,24 +975,37 @@ export const processUploadedDocument = functions
   })
   .firestore.document('documents/{documentId}')
   .onCreate(async (snapshot, context) => {
-    const documentId = context.params.documentId;
-    const data = snapshot.data();
-    
-    console.log(`📄 Starting background processing for document: ${documentId}`);
-    
-    try {
-      const userId = data.userId;
-      const fileName = data.fileName;
-      // fileUrl stored in document for reference but downloaded from Storage path
+      const documentId = context.params.documentId;
+      const data = snapshot.data();
       
-      // Update status to processing
-      await snapshot.ref.update({
-        processingStatus: 'processing',
-        processingStartedAt: admin.firestore.FieldValue.serverTimestamp(),
-        processingProgress: 0,
-      });
+      console.log(`📄 Starting background processing for document: ${documentId}`);
       
-      // 1. Download file from Storage
+      try {
+        const userId = data.userId;
+        const fileName = data.fileName;
+        // fileUrl stored in document for reference but downloaded from Storage path
+        
+        // Update status to processing
+        await snapshot.ref.update({
+          processingStatus: 'processing',
+          processingStartedAt: admin.firestore.FieldValue.serverTimestamp(),
+          processingProgress: 0,
+        });
+        
+        // Also update tracking document for UI list
+        await admin.firestore()
+          .collection('users')
+          .doc(userId)
+          .collection('processing_documents')
+          .doc(documentId)
+          .set({
+            documentId: documentId,
+            fileName: fileName,
+            status: 'processing',
+            progress: 0,
+            currentPhase: 'Downloading file...',
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          }, { merge: true });      // 1. Download file from Storage
       console.log('⬇️ Downloading file from Storage...');
       const bucket = admin.storage().bucket();
       const filePath = `users/${userId}/documents/${fileName}`;
@@ -1113,6 +1126,19 @@ Return JSON:
           processingProgress: progress,
           processedChunks: i + 1,
         });
+        
+        // Update tracking document for UI
+        await admin.firestore()
+          .collection('users')
+          .doc(userId)
+          .collection('processing_documents')
+          .doc(documentId)
+          .update({
+            status: 'processing',
+            progress: progress / 100,
+            currentPhase: `Analyzing chunk ${i + 1} of ${chunks.length}...`,
+            updatedAt: admin.firestore.FieldValue.serverTimestamp(),
+          });
       }
       
       // 5. Generate final course structure
@@ -1142,6 +1168,22 @@ Return JSON:
         estimatedStudyHours: Math.ceil(chunks.length * 0.5),
       });
       
+      // Update tracking document to completed
+      await admin.firestore()
+        .collection('users')
+        .doc(userId)
+        .collection('processing_documents')
+        .doc(documentId)
+        .update({
+          status: 'completed',
+          progress: 1.0,
+          currentPhase: 'Complete!',
+          flashcardCount: uniqueConcepts.length * 2, // Estimated
+          chaptersCount: chapters.length,
+          topicsCount: uniqueTopics.length,
+          completedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
+      
       // 7. Create notification for user
       await admin.firestore().collection('notifications').add({
         userId: userId,
@@ -1152,6 +1194,52 @@ Return JSON:
         read: false,
         createdAt: admin.firestore.FieldValue.serverTimestamp(),
       });
+      
+      // 8. Send PUSH notification (out-of-app notification)
+      try {
+        const userDoc = await admin.firestore().collection('users').doc(userId).get();
+        const fcmToken = userDoc.data()?.fcmToken;
+        
+        if (fcmToken) {
+          await admin.messaging().send({
+            token: fcmToken,
+            notification: {
+              title: '📄 Document Ready!',
+              body: `"${fileName}" has been processed. ${chapters.length} chapters and ${uniqueConcepts.length} concepts extracted.`,
+            },
+            data: {
+              type: 'document_processed',
+              documentId: documentId,
+              fileName: fileName,
+              chaptersCount: String(chapters.length),
+              conceptsCount: String(uniqueConcepts.length),
+            },
+            android: {
+              priority: 'high' as const,
+              notification: {
+                channelId: 'document_processing',
+                priority: 'high' as const,
+              },
+            },
+            apns: {
+              payload: {
+                aps: {
+                  alert: {
+                    title: '📄 Document Ready!',
+                    body: `"${fileName}" has been processed.`,
+                  },
+                  sound: 'default',
+                  badge: 1,
+                },
+              },
+            },
+          });
+          console.log(`📲 Push notification sent to user: ${userId}`);
+        }
+      } catch (pushError) {
+        console.error('Error sending push notification:', pushError);
+        // Non-fatal - continue processing
+      }
       
       console.log(`✅ Document ${documentId} processed successfully!`);
       console.log(`   - ${chunks.length} chunks processed`);
@@ -1166,6 +1254,19 @@ Return JSON:
         processingError: String(error),
         processingCompletedAt: admin.firestore.FieldValue.serverTimestamp(),
       });
+      
+      // Update tracking document to failed
+      const userId = data.userId;
+      await admin.firestore()
+        .collection('users')
+        .doc(userId)
+        .collection('processing_documents')
+        .doc(documentId)
+        .update({
+          status: 'error',
+          error: String(error),
+          completedAt: admin.firestore.FieldValue.serverTimestamp(),
+        });
     }
   });
 
