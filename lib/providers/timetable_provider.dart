@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/integration_service.dart';
 import '../services/ai_timetable_service.dart';
+import '../services/adaptive_timetable_service.dart';
 import '../services/ai/claude_service.dart';
 import '../services/document_service.dart';
 import '../services/chatgpt_service.dart';
@@ -31,6 +32,10 @@ class TimetableProvider extends ChangeNotifier {
 
   // AI Timetable Service for adaptive scheduling
   late final AITimetableService _aiTimetableService;
+
+  // Adaptive Timetable Service for performance-based adaptation (both lesson and subject)
+  final AdaptiveTimetableService _adaptiveTimetableService =
+      AdaptiveTimetableService();
 
   // Event bus subscriptions
   final List<StreamSubscription<dynamic>> _eventSubscriptions = [];
@@ -838,6 +843,10 @@ class TimetableProvider extends ChangeNotifier {
   ///
   /// This method bridges the gap between flashcard reviews and timetable adjustments.
   /// Called after flashcard sessions complete or periodically.
+  ///
+  /// Handles BOTH paths:
+  /// 1. Lesson-based adaptation (AI-generated courses)
+  /// 2. Subject-based adaptation (imported/manual flashcards)
   Future<Result<Map<String, dynamic>>> triggerAIAdaptation() async {
     if (_currentUserId == null) {
       return Result.error('User ID not set');
@@ -855,43 +864,101 @@ class TimetableProvider extends ChangeNotifier {
       Logger.info(
           '📅 Triggering AI timetable adaptation for user: $_currentUserId');
 
-      // Get the current active timetable ID
+      final allAdjustments = <Map<String, dynamic>>[];
+      var lessonAdaptationResult = <String, dynamic>{};
+      var subjectAdaptationCount = 0;
+
+      // ======================================================================
+      // PATH 1: Lesson-based adaptation (AI-generated courses)
+      // ======================================================================
       final timetableId = await _getActiveTimetableId(_currentUserId!);
 
-      if (timetableId == null) {
-        Logger.info('📅 No active timetable found, skipping adaptation');
-        _isAdapting = false;
-        notifyListeners();
-        return Result.error('No active timetable');
+      if (timetableId != null) {
+        // Call AITimetableService to adapt based on lesson performance
+        lessonAdaptationResult =
+            await _aiTimetableService.adaptTimetableBasedOnPerformance(
+          userId: _currentUserId!,
+          timetableId: timetableId,
+        );
+
+        if (lessonAdaptationResult['success'] == true &&
+            lessonAdaptationResult['adjustments'] != null) {
+          final adjustments =
+              lessonAdaptationResult['adjustments'] as List<dynamic>;
+          for (final adjustment in adjustments) {
+            allAdjustments.add(adjustment as Map<String, dynamic>);
+            _markEventAsAdapted(adjustment);
+          }
+          Logger.info(
+              '📅 Lesson-based adaptation: ${adjustments.length} adjustments');
+        }
+      } else {
+        Logger.info('📅 No active timetable found, skipping lesson adaptation');
       }
 
-      // Call AITimetableService to adapt based on performance
-      final result = await _aiTimetableService.adaptTimetableBasedOnPerformance(
-        userId: _currentUserId!,
-        timetableId: timetableId,
-      );
+      // ======================================================================
+      // PATH 2: Subject-based adaptation (imported/manual flashcards)
+      // ======================================================================
+      try {
+        final subjectResults = await _adaptiveTimetableService.adaptAllSubjects(
+          userId: _currentUserId!,
+          applyChanges: true,
+        );
 
+        for (final result in subjectResults) {
+          subjectAdaptationCount += result.adjustmentsMade.length;
+          for (final adj in result.adjustmentsMade) {
+            allAdjustments.add({
+              'type': 'subject',
+              'subjectId': adj.subjectId,
+              'topic': adj.topic,
+              'action': adj.action,
+              'reason': adj.reason,
+              'currentTimeMinutes': adj.currentTimeMinutes,
+              'newTimeMinutes': adj.newTimeMinutes,
+              'timeDeltaMinutes': adj.timeDeltaMinutes,
+              'accuracyRate': adj.accuracyRate,
+              'masteryLevel': adj.masteryLevel,
+            });
+          }
+        }
+
+        if (subjectAdaptationCount > 0) {
+          Logger.info(
+              '📅 Subject-based adaptation: $subjectAdaptationCount adjustments across ${subjectResults.length} subjects');
+        }
+      } catch (e) {
+        Logger.error('📅 Error during subject adaptation: $e');
+        // Continue - don't fail the whole adaptation if subject fails
+      }
+
+      // ======================================================================
       // Update local state
+      // ======================================================================
       _lastAdaptationCheck = DateTime.now();
       _flashcardReviewsSinceLastAdaptation = 0;
 
-      // Store adaptation recommendations for UI display
-      if (result['success'] == true && result['adjustments'] != null) {
-        _adaptationRecommendations = result;
+      // Combine results
+      final combinedResult = <String, dynamic>{
+        'success': true,
+        'message':
+            'Adaptation complete: ${allAdjustments.length} total adjustments',
+        'adjustments': allAdjustments,
+        'lessonAdjustments': lessonAdaptationResult['adjustments'] ?? [],
+        'subjectAdjustmentCount': subjectAdaptationCount,
+      };
 
-        // Mark adapted events in upcoming sessions
-        final adjustments = result['adjustments'] as List<dynamic>;
-        for (final adjustment in adjustments) {
-          _markEventAsAdapted(adjustment);
-        }
+      if (allAdjustments.isNotEmpty) {
+        _adaptationRecommendations = combinedResult;
       }
 
-      Logger.info('📅 AI adaptation complete: ${result['message']}');
+      Logger.info(
+          '📅 AI adaptation complete: ${allAdjustments.length} total adjustments (lessons + subjects)');
 
       _isAdapting = false;
       notifyListeners();
 
-      return Result.success(result);
+      return Result.success(combinedResult);
     } catch (e) {
       Logger.error('📅 Error during AI adaptation: $e');
       _isAdapting = false;
@@ -961,18 +1028,22 @@ class TimetableProvider extends ChangeNotifier {
 
   /// Track flashcard review completion and trigger adaptation if threshold met
   ///
-  /// Called from StudyProvider after flashcard sessions complete
+  /// Called from StudyProvider after flashcard sessions complete.
+  /// Supports both lesson-based and subject-based flashcards:
+  /// - If subjectId is provided and no lessonId, triggers subject-based adaptation
+  /// - Otherwise triggers full AI adaptation (both lesson and subject)
   Future<void> onFlashcardReviewCompleted({
     required String userId,
     required String subject,
     required String topic,
     required double accuracy,
     required int cardsReviewed,
+    String? subjectId, // Optional: for targeted subject adaptation
   }) async {
     _flashcardReviewsSinceLastAdaptation++;
 
     Logger.info(
-        '📅 Flashcard review tracked: $_flashcardReviewsSinceLastAdaptation/$_flashcardAdaptationThreshold');
+        '📅 Flashcard review tracked: $_flashcardReviewsSinceLastAdaptation/$_flashcardAdaptationThreshold (subject: ${subjectId ?? 'N/A'})');
 
     // Check if we should trigger AI adaptation
     if (_flashcardReviewsSinceLastAdaptation >= _flashcardAdaptationThreshold) {
@@ -980,6 +1051,64 @@ class TimetableProvider extends ChangeNotifier {
           '📅 Flashcard threshold reached, triggering AI adaptation...');
       await triggerAIAdaptation();
     }
+  }
+
+  /// Trigger subject-specific adaptation (for imported flashcards)
+  ///
+  /// Call this after completing a review session for imported/manual flashcards
+  /// to immediately adapt that subject's study time allocation.
+  Future<Result<TimetableAdaptationResult>> triggerSubjectAdaptation({
+    required String subjectId,
+  }) async {
+    if (_currentUserId == null) {
+      return Result.error('User ID not set');
+    }
+
+    try {
+      Logger.info('📅 Triggering subject-specific adaptation for: $subjectId');
+
+      final result = await _adaptiveTimetableService.adaptSubjectTimetable(
+        userId: _currentUserId!,
+        subjectId: subjectId,
+        applyChanges: true,
+      );
+
+      if (result.adjustmentsMade.isNotEmpty) {
+        Logger.info(
+            '📅 Subject adaptation complete: ${result.adjustmentsMade.length} adjustments');
+        Logger.info(result.getSummary());
+      } else {
+        Logger.info(
+            '📅 Subject performance is optimal - no adjustments needed');
+      }
+
+      notifyListeners();
+      return Result.success(result);
+    } catch (e) {
+      Logger.error('📅 Subject adaptation failed: $e');
+      return Result.error('Subject adaptation failed: $e');
+    }
+  }
+
+  /// Get adaptation status for a specific subject
+  Future<AdaptationStatus> getSubjectAdaptationStatus(String subjectId) async {
+    if (_currentUserId == null) {
+      return AdaptationStatus(
+        totalTopics: 0,
+        masteredTopics: 0,
+        proficientTopics: 0,
+        strugglingTopics: 0,
+        pendingAdjustments: 0,
+        recommendedAction: 'User not logged in',
+        potentialTimeSaved: Duration.zero,
+        potentialTimeAdded: Duration.zero,
+      );
+    }
+
+    return await _adaptiveTimetableService.getSubjectAdaptationStatus(
+      userId: _currentUserId!,
+      subjectId: subjectId,
+    );
   }
 
   // ============================================================

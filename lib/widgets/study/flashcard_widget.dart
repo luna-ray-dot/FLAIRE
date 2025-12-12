@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../../models/flashcard_session.dart';
 import '../../theme/app_theme.dart';
 import '../../services/sound_service.dart';
+import '../latex_renderer.dart';
+import 'image_occlusion_widget.dart';
 
 /// Flashcard widget with flip animation - Concept-Test Format (LEARN-THEN-TEST)
 /// FRONT (LEARNING PHASE): Shows concept notes and study material
@@ -24,6 +26,11 @@ class FlashcardWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Check if this is an image occlusion card
+    if (flashcard.isImageOcclusion) {
+      return _buildImageOcclusionCard(context);
+    }
+
     return Semantics(
         label: showAnswer
             ? 'Test question: ${flashcard.testContent}'
@@ -159,16 +166,24 @@ class FlashcardWidget extends StatelessWidget {
                     const SizedBox(height: AppTheme.spacingM),
                   ],
 
-                  // Concept Notes (Study Material)
+                  // Concept Notes (Study Material) - Now with LaTeX support!
                   Expanded(
                     child: SingleChildScrollView(
-                      child: Text(
-                        flashcard.displayContent,
-                        style: AppTheme.bodyLarge.copyWith(
-                          height: 1.6,
-                          color: AppTheme.textPrimary,
-                        ),
-                      ),
+                      child: containsLatex(flashcard.displayContent)
+                          ? MixedContentRenderer(
+                              content: flashcard.displayContent,
+                              textStyle: AppTheme.bodyLarge.copyWith(
+                                height: 1.6,
+                                color: AppTheme.textPrimary,
+                              ),
+                            )
+                          : Text(
+                              flashcard.displayContent,
+                              style: AppTheme.bodyLarge.copyWith(
+                                height: 1.6,
+                                color: AppTheme.textPrimary,
+                              ),
+                            ),
                     ),
                   ),
 
@@ -299,14 +314,22 @@ class FlashcardWidget extends StatelessWidget {
 
                   const SizedBox(height: AppTheme.spacingM),
 
-                  // Question Text
-                  Text(
-                    flashcard.testContent,
-                    style: AppTheme.headline6.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
+                  // Question Text - Now with LaTeX support!
+                  containsLatex(flashcard.testContent)
+                      ? MixedContentRenderer(
+                          content: flashcard.testContent,
+                          textStyle: AppTheme.headline6.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        )
+                      : Text(
+                          flashcard.testContent,
+                          style: AppTheme.headline6.copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
 
                   const SizedBox(height: AppTheme.spacingL),
 
@@ -364,12 +387,21 @@ class FlashcardWidget extends StatelessWidget {
                                       ),
                                       const SizedBox(width: AppTheme.spacingM),
                                       Expanded(
-                                        child: Text(
-                                          option,
-                                          style: AppTheme.bodyMedium.copyWith(
-                                            color: Colors.white,
-                                          ),
-                                        ),
+                                        child: containsLatex(option)
+                                            ? MixedContentRenderer(
+                                                content: option,
+                                                textStyle: AppTheme.bodyMedium
+                                                    .copyWith(
+                                                  color: Colors.white,
+                                                ),
+                                              )
+                                            : Text(
+                                                option,
+                                                style: AppTheme.bodyMedium
+                                                    .copyWith(
+                                                  color: Colors.white,
+                                                ),
+                                              ),
                                       ),
                                     ],
                                   ),
@@ -464,5 +496,79 @@ class FlashcardWidget extends StatelessWidget {
       default:
         return AppTheme.primaryColor;
     }
+  }
+
+  /// Build image occlusion card using ImageOcclusionWidget
+  Widget _buildImageOcclusionCard(BuildContext context) {
+    // Get image data
+    String? base64Image;
+
+    // Use diagram data for base64 image
+    if (flashcard.diagramData != null) {
+      base64Image = flashcard.diagramData;
+    }
+
+    // If no image available, show placeholder
+    if (base64Image == null && flashcard.occlusionImageUrl == null) {
+      return Container(
+        width: double.infinity,
+        height: 450,
+        decoration: BoxDecoration(
+          color: AppTheme.surfaceColor,
+          borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+          border: Border.all(color: AppTheme.borderColor),
+        ),
+        child: const Center(
+          child: Text('No image available for occlusion'),
+        ),
+      );
+    }
+
+    // Convert occlusion regions from Map to OcclusionRegion objects
+    final regions = <OcclusionRegion>[];
+    if (flashcard.occlusionRegions != null) {
+      for (final regionData in flashcard.occlusionRegions!) {
+        regions.add(OcclusionRegion.fromMap(regionData));
+      }
+    }
+
+    return Container(
+      width: double.infinity,
+      height: 450,
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            AppTheme.surfaceColor,
+            AppTheme.surfaceColor.withValues(alpha: 0.95),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(AppTheme.radiusXL),
+        boxShadow: [
+          BoxShadow(
+            color: AppTheme.primaryColor.withValues(alpha: 0.1),
+            blurRadius: 20,
+            offset: const Offset(0, 10),
+          ),
+        ],
+        border: Border.all(
+          color: AppTheme.primaryColor.withValues(alpha: 0.3),
+          width: 2,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.radiusXL - 2),
+        child: ImageOcclusionWidget(
+          base64Image: base64Image,
+          imageUrl: flashcard.occlusionImageUrl,
+          regions: regions,
+          revealAll: showAnswer,
+          onRegionTapped: (groupIndex) {
+            SoundService().playCardFlip();
+          },
+        ),
+      ),
+    );
   }
 }

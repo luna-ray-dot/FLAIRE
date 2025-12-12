@@ -118,6 +118,7 @@ import '../screens/analytics/advanced_reports_generation_screen.dart'
     show AdvancedReportsGenerationScreen;
 import '../screens/analytics/enhanced_performance_metrics_screen.dart';
 import '../screens/analytics/ai_analytics_dashboard.dart';
+import '../screens/analytics/knowledge_graph_screen.dart'; // A+ Knowledge Graph Visualization
 import '../screens/ai/ai_scheduler_screen.dart';
 import '../screens/ai/predictive_interventions_screen.dart';
 import '../screens/ai/contextual_study_suggestions_screen.dart';
@@ -324,6 +325,8 @@ class AppRouter {
   static const String learningModuleRoute = '/ai/learning-module';
   static const String weakSpotPracticeRoute = '/ai/weak-spot-practice';
   static const String analyticsDashboardRoute = '/analytics/dashboard';
+  static const String knowledgeGraphRoute =
+      '/analytics/knowledge-graph'; // A+ Knowledge Graph Visualization
   static const String registerRoute = '/register';
   static const String studyStatsRoute = '/profile/stats';
   static const String liveChatRoute = '/profile/live-chat';
@@ -1367,6 +1370,16 @@ class AppRouter {
       case analyticsDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const AnalyticsDashboardScreen(),
+          settings: settings,
+        );
+
+      case knowledgeGraphRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => KnowledgeGraphScreen(
+            subjectId: args?['subjectId'] as String?,
+            topicId: args?['topicId'] as String?,
+          ),
           settings: settings,
         );
 

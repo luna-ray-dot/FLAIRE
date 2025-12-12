@@ -2228,8 +2228,87 @@ class IntegrationService {
     required List<String> tags,
   }) async {
     try {
-      // Return generated ID for created flashcard
-      return Result.success(_generateId());
+      final uid = _authService.currentUser?.uid;
+      if (uid == null) {
+        return Result.error('User not authenticated');
+      }
+
+      // Create flashcard with ALL fields for full system compatibility
+      // This matches the Flashcard.fromFirestore() expected structure
+      final flashcardRef = await _firestore.collection('flashcards').add({
+        // Core identity fields
+        'userId': uid,
+        'subjectId': subject,
+        'documentId': '', // Imported cards have no source document
+        'deckId': '', // Imported cards have no deck
+
+        // Content fields (basic front/back format)
+        'type':
+            'basic', // 'basic' for imported, vs 'concept_test' for AI-generated
+        'front': front,
+        'back': back,
+        'topic': topic,
+        'tags': tags,
+        'hint': null,
+
+        // SM-2 Spaced Repetition fields
+        'difficulty': 3, // Medium difficulty (1-5 scale)
+        'interval': 1, // Days until next review
+        'easeFactor': 2.5, // SM-2 starting ease factor
+        'repetition': 0, // SM-2 repetition count
+        'reviewCount': 0,
+        'totalReviews': 0,
+        'correctReviews': 0,
+        'consecutiveCorrect': 0,
+
+        // FSRS 5.0 fields
+        'state': 0, // FSRSState.newCard
+        'stability': 0.0,
+        'fsrsDifficulty': null,
+        'retrievability': null,
+        'lapses': 0,
+        'isLeech': false,
+        'isSuspended': false,
+        'isBuried': false,
+
+        // Scheduling
+        'nextReviewDate': Timestamp.fromDate(DateTime.now()), // Due immediately
+        'lastReviewedAt': null,
+        'lastRating': null,
+
+        // Metadata
+        'source': 'imported', // Mark as imported for analytics
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+
+        // Concept-test fields (null for basic imported cards)
+        'concept': null,
+        'conceptNotes': null,
+        'example': null,
+        'question': null,
+        'options': null,
+        'correctAnswer': null,
+        'explanation': null,
+        'attempts': 0,
+        'correctAttempts': 0,
+        'lastResult': null,
+
+        // Advanced card type fields
+        'cardType': 'basic',
+        'clozeText': null,
+        'occlusionRegions': null,
+        'audioUrl': null,
+        'imageUrl': null,
+        'latexContent': null,
+
+        // Diagram fields
+        'diagramData': null,
+        'diagramMimeType': null,
+        'diagramPrompt': null,
+        'diagramGenerated': null,
+      });
+
+      return Result.success(flashcardRef.id);
     } catch (e) {
       _errorHandler.handleError(e, context: 'createFlashcard');
       return Result.error('Failed to create flashcard: $e');

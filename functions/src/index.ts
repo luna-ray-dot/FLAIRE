@@ -1219,6 +1219,8 @@ Return JSON:
               notification: {
                 channelId: 'document_processing',
                 priority: 'high' as const,
+                sound: 'notification',  // Uses res/raw/notification.mp3
+                defaultVibrateTimings: true,
               },
             },
             apns: {
@@ -1228,7 +1230,7 @@ Return JSON:
                     title: '📄 Document Ready!',
                     body: `"${fileName}" has been processed.`,
                   },
-                  sound: 'default',
+                  sound: 'notification.aiff',  // Uses notification.aiff in iOS bundle
                   badge: 1,
                 },
               },

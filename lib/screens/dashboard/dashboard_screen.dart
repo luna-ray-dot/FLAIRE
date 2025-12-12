@@ -21,6 +21,9 @@ import '../../services/marketplace/marketplace_service.dart';
 import '../marketplace/my_earnings_screen.dart';
 import '../marketplace/publish_note_screen.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/study/review_forecast_widget.dart';
+import '../../services/flashcards_service.dart' hide Flashcard;
+import '../../core/services/service_registry.dart';
 
 /// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
@@ -372,6 +375,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       const SizedBox(height: 16),
 
+                      // === PRIORITY 3.5: REVIEW FORECAST & HEATMAP (A+ FEATURE) ===
+                      _buildReviewForecast(),
+
+                      const SizedBox(height: 16),
+
                       // === PRIORITY 4: BATTLE SUGGESTIONS (HIGH) ===
                       ..._buildBattleSuggestions(),
 
@@ -590,6 +598,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   _analytics.logEvent(
                       eventName: 'quick_access_research_tools_tapped');
                   AppRouter.pushNamed(context, AppRouter.researchToolsRoute);
+                },
+              ),
+
+              // Knowledge Graph Card - A+ Feature
+              _buildFeatureCard(
+                icon: Icons.hub_outlined,
+                title: 'Knowledge Graph',
+                description: 'Visualize concept connections & learning paths',
+                gradientColors: [
+                  Colors.deepOrange.shade400,
+                  Colors.orange.shade300,
+                ],
+                iconColor: Colors.orangeAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_knowledge_graph_tapped');
+                  AppRouter.pushNamed(context, AppRouter.knowledgeGraphRoute);
                 },
               ),
             ],
@@ -824,6 +849,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
         AppRouter.pushNamed(context, AppRouter.analyticsRoute);
       },
     );
+  }
+
+  // === REVIEW FORECAST & HEATMAP (A+ FEATURE) ===
+  Widget _buildReviewForecast() {
+    final scheduleItems = _loadFlashcardsForForecast();
+    if (scheduleItems.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    _widgetRenderCount++;
+    return ReviewForecastWidget(
+      scheduleItems: scheduleItems,
+      forecastDays: 14,
+      onDateTapped: (date) {
+        _analytics.logEvent(
+          eventName: 'dashboard_review_forecast_day_tapped',
+          parameters: {
+            'date': date.toIso8601String(),
+          },
+        );
+        // Navigate to study session for that date's due cards
+        AppRouter.pushNamed(
+          context,
+          AppRouter.studyRoute,
+          arguments: {'targetDate': date},
+        );
+      },
+    );
+  }
+
+  List<ReviewScheduleItem> _loadFlashcardsForForecast() {
+    try {
+      final flashcardsService = ServiceRegistry().get<FlashcardsService>();
+      final serviceFlashcards = flashcardsService.getAllFlashcards();
+
+      // Convert to ReviewScheduleItem
+      return serviceFlashcards
+          .map((fc) => ReviewScheduleItem(
+                id: fc.id,
+                nextReviewDate: fc.nextReview ?? DateTime.now(),
+              ))
+          .toList();
+    } catch (e) {
+      return [];
+    }
   }
 
   // === BATTLE SUGGESTIONS ===

@@ -444,6 +444,15 @@ class FlashcardsService implements Disposable {
         .toList();
   }
 
+  /// Get all flashcards across all decks
+  List<Flashcard> getAllFlashcards() {
+    final allCards = <Flashcard>[];
+    for (final cards in _deckCards.values) {
+      allCards.addAll(cards);
+    }
+    return allCards;
+  }
+
   /// Delete a deck
   Future<void> deleteDeck(String deckId) async {
     _decks.remove(deckId);

@@ -43,6 +43,13 @@ import '../../services/offline_conflict_resolver.dart';
 import '../../utils/memory_optimizer.dart';
 import '../../utils/lazy_loader.dart';
 
+// A+ Grade: Advanced Study System Services
+import '../../services/irt_adaptive_testing_service.dart';
+import '../../services/cat_engine_service.dart';
+import '../../services/knowledge_graph_service.dart';
+import '../../services/flashcard_import_export_service.dart';
+import '../../services/spaced_repetition_service.dart';
+
 /// Service Registry for centralized service management and discovery
 /// Provides lazy loading, dependency injection, and service organization
 class ServiceRegistry {
@@ -339,6 +346,35 @@ class ServiceRegistry {
 
     register<DataPreloader>(
       factory: (_) => DataPreloader(),
+    );
+
+    // A+ Grade: Advanced Study System Services
+    register<IRTAdaptiveTestingService>(
+      factory: (_) => IRTAdaptiveTestingService(),
+      lazy: true,
+    );
+
+    register<CATEngineService>(
+      factory: (_) => CATEngineService(
+        irtService: get<IRTAdaptiveTestingService>(),
+      ),
+      dependencies: [IRTAdaptiveTestingService],
+      lazy: true,
+    );
+
+    register<KnowledgeGraphService>(
+      factory: (_) => KnowledgeGraphService(),
+      lazy: true,
+    );
+
+    register<FlashcardImportExportService>(
+      factory: (_) => FlashcardImportExportService(),
+      lazy: true,
+    );
+
+    register<SpacedRepetitionService>(
+      factory: (_) => SpacedRepetitionService(),
+      lazy: true,
     );
 
     debugPrint('ServiceRegistry: Integration services registered');

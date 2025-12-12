@@ -3,6 +3,242 @@ import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_math_fork/flutter_math.dart';
 
+/// Patterns for detecting LaTeX in mixed content
+final _inlineLatexPattern = RegExp(r'\$([^$]+)\$');
+final _displayLatexPattern = RegExp(r'\$\$([^$]+)\$\$');
+final _latexCommandPattern = RegExp(
+  r'\\(frac|sqrt|sum|int|prod|lim|sin|cos|tan|log|ln|exp|alpha|beta|gamma|delta|theta|pi|sigma|omega|infty|partial|nabla)\b',
+);
+
+/// Check if text contains LaTeX content
+bool containsLatex(String text) {
+  return _inlineLatexPattern.hasMatch(text) ||
+      _displayLatexPattern.hasMatch(text) ||
+      _latexCommandPattern.hasMatch(text);
+}
+
+/// Widget for rendering mixed text with embedded LaTeX expressions
+///
+/// Features:
+/// - Automatically detects $inline$ and $$block$$ LaTeX
+/// - Preserves regular text formatting
+/// - Falls back gracefully on parse errors
+class MixedContentRenderer extends StatelessWidget {
+  final String content;
+  final TextStyle? textStyle;
+  final Color? backgroundColor;
+  final bool selectable;
+
+  const MixedContentRenderer({
+    super.key,
+    required this.content,
+    this.textStyle,
+    this.backgroundColor,
+    this.selectable = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = _parseContent(content);
+
+    if (parts.length == 1 && parts.first.type == _ContentType.text) {
+      // No LaTeX, render as plain text
+      return selectable
+          ? SelectableText(content, style: textStyle)
+          : Text(content, style: textStyle);
+    }
+
+    return Wrap(
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: parts.map((part) => _buildPart(context, part)).toList(),
+    );
+  }
+
+  Widget _buildPart(BuildContext context, _ContentPart part) {
+    switch (part.type) {
+      case _ContentType.text:
+        return Text(part.content, style: textStyle);
+      case _ContentType.inlineLatex:
+        return LaTeXRenderer(
+          latex: part.content,
+          isBlock: false,
+          textStyle: textStyle,
+          showCopyButton: false,
+        );
+      case _ContentType.blockLatex:
+        return LaTeXRenderer(
+          latex: part.content,
+          isBlock: true,
+          textStyle: textStyle,
+          backgroundColor: backgroundColor,
+          showCopyButton: true,
+        );
+    }
+  }
+
+  List<_ContentPart> _parseContent(String text) {
+    final parts = <_ContentPart>[];
+    var remaining = text;
+
+    while (remaining.isNotEmpty) {
+      // Check for block LaTeX first ($$...$$)
+      final blockMatch = _displayLatexPattern.firstMatch(remaining);
+      if (blockMatch != null && blockMatch.start == 0) {
+        parts.add(_ContentPart(_ContentType.blockLatex, blockMatch.group(1)!));
+        remaining = remaining.substring(blockMatch.end);
+        continue;
+      }
+
+      // Check for inline LaTeX ($...$)
+      final inlineMatch = _inlineLatexPattern.firstMatch(remaining);
+      if (inlineMatch != null && inlineMatch.start == 0) {
+        parts
+            .add(_ContentPart(_ContentType.inlineLatex, inlineMatch.group(1)!));
+        remaining = remaining.substring(inlineMatch.end);
+        continue;
+      }
+
+      // Find next LaTeX occurrence
+      int nextLatexStart = remaining.length;
+      final nextBlock = _displayLatexPattern.firstMatch(remaining);
+      final nextInline = _inlineLatexPattern.firstMatch(remaining);
+
+      if (nextBlock != null && nextBlock.start < nextLatexStart) {
+        nextLatexStart = nextBlock.start;
+      }
+      if (nextInline != null && nextInline.start < nextLatexStart) {
+        nextLatexStart = nextInline.start;
+      }
+
+      // Add text before next LaTeX
+      if (nextLatexStart > 0) {
+        parts.add(_ContentPart(
+            _ContentType.text, remaining.substring(0, nextLatexStart)));
+        remaining = remaining.substring(nextLatexStart);
+      } else {
+        // No more LaTeX, add remaining text
+        parts.add(_ContentPart(_ContentType.text, remaining));
+        break;
+      }
+    }
+
+    return parts;
+  }
+}
+
+enum _ContentType { text, inlineLatex, blockLatex }
+
+class _ContentPart {
+  final _ContentType type;
+  final String content;
+
+  _ContentPart(this.type, this.content);
+}
+
+/// Widget for rendering cloze deletion cards
+///
+/// Shows text with {{c1::hidden}} parts masked or revealed
+class ClozeRenderer extends StatelessWidget {
+  final String clozeText;
+  final bool revealed;
+  final int? revealedIndex;
+  final TextStyle? textStyle;
+  final Color maskColor;
+  final Color revealedColor;
+
+  const ClozeRenderer({
+    super.key,
+    required this.clozeText,
+    this.revealed = false,
+    this.revealedIndex,
+    this.textStyle,
+    this.maskColor = Colors.blue,
+    this.revealedColor = Colors.green,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final parts = _parseCloze(clozeText);
+
+    return RichText(
+      text: TextSpan(
+        style: textStyle ?? Theme.of(context).textTheme.bodyLarge,
+        children: parts.map((part) {
+          if (part.clozeIndex == null) {
+            // Regular text
+            return TextSpan(text: part.content);
+          }
+
+          // Cloze deletion
+          final shouldReveal = revealed ||
+              (revealedIndex != null && part.clozeIndex == revealedIndex);
+
+          return WidgetSpan(
+            alignment: PlaceholderAlignment.middle,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+              margin: const EdgeInsets.symmetric(horizontal: 2),
+              decoration: BoxDecoration(
+                color: shouldReveal
+                    ? revealedColor.withOpacity(0.2)
+                    : maskColor.withOpacity(0.3),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: shouldReveal ? revealedColor : maskColor,
+                  width: 1,
+                ),
+              ),
+              child: Text(
+                shouldReveal ? part.content : '[...]',
+                style: (textStyle ?? Theme.of(context).textTheme.bodyLarge)
+                    ?.copyWith(
+                  fontWeight: FontWeight.bold,
+                  color: shouldReveal ? revealedColor : maskColor,
+                ),
+              ),
+            ),
+          );
+        }).toList(),
+      ),
+    );
+  }
+
+  static final _clozePattern = RegExp(r'\{\{c(\d+)::([^}]+)\}\}');
+
+  List<_ClozePart> _parseCloze(String text) {
+    final parts = <_ClozePart>[];
+    var remaining = text;
+
+    while (remaining.isNotEmpty) {
+      final match = _clozePattern.firstMatch(remaining);
+
+      if (match == null) {
+        parts.add(_ClozePart(remaining));
+        break;
+      }
+
+      if (match.start > 0) {
+        parts.add(_ClozePart(remaining.substring(0, match.start)));
+      }
+
+      final clozeIndex = int.tryParse(match.group(1) ?? '1') ?? 1;
+      final clozeContent = match.group(2) ?? '';
+      parts.add(_ClozePart(clozeContent, clozeIndex: clozeIndex));
+
+      remaining = remaining.substring(match.end);
+    }
+
+    return parts;
+  }
+}
+
+class _ClozePart {
+  final String content;
+  final int? clozeIndex;
+
+  _ClozePart(this.content, {this.clozeIndex});
+}
+
 /// Widget for rendering LaTeX mathematical expressions
 ///
 /// Features:

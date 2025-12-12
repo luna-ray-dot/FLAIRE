@@ -1206,6 +1206,289 @@ class NotificationService {
       priority: NotificationPriority.high,
     );
   }
+
+  // ============================================================================
+  // A+ GRADE: INTELLIGENT FSRS-BASED REVIEW SCHEDULING
+  // ============================================================================
+
+  /// Schedule optimal review reminders based on FSRS retrievability
+  ///
+  /// Notifies users at optimal times when:
+  /// - Cards are about to become due
+  /// - Retrievability is dropping below target
+  /// - It's the best time to study (based on user patterns)
+  static Future<void> scheduleOptimalReviewReminders({
+    required String userId,
+    required List<CardReviewInfo> dueCards,
+    Duration? preferredStudyWindow,
+  }) async {
+    if (dueCards.isEmpty) return;
+
+    // Group cards by urgency
+    final criticalCards = <CardReviewInfo>[];
+    final urgentCards = <CardReviewInfo>[];
+    final normalCards = <CardReviewInfo>[];
+
+    for (final card in dueCards) {
+      if (card.retrievability < 0.7) {
+        criticalCards.add(card);
+      } else if (card.retrievability < 0.85) {
+        urgentCards.add(card);
+      } else {
+        normalCards.add(card);
+      }
+    }
+
+    // Schedule notifications based on urgency
+    if (criticalCards.isNotEmpty) {
+      await _scheduleUrgentReviewNotification(
+        userId: userId,
+        cardCount: criticalCards.length,
+        avgRetrievability: _averageRetrievability(criticalCards),
+        priority: NotificationPriority.high,
+      );
+    }
+
+    if (urgentCards.isNotEmpty && criticalCards.isEmpty) {
+      await _scheduleUrgentReviewNotification(
+        userId: userId,
+        cardCount: urgentCards.length,
+        avgRetrievability: _averageRetrievability(urgentCards),
+        priority: NotificationPriority.normal,
+      );
+    }
+
+    // Schedule batch notification for optimal study time
+    final totalDueCount = dueCards.length;
+    if (totalDueCount > 0) {
+      await _scheduleOptimalTimeNotification(
+        userId: userId,
+        cardCount: totalDueCount,
+        preferredWindow: preferredStudyWindow,
+      );
+    }
+  }
+
+  /// Schedule a notification for urgent reviews
+  static Future<void> _scheduleUrgentReviewNotification({
+    required String userId,
+    required int cardCount,
+    required double avgRetrievability,
+    NotificationPriority priority = NotificationPriority.high,
+  }) async {
+    final retentionPct = (avgRetrievability * 100).toInt();
+    final emoji = retentionPct < 70 ? '🚨' : '⚠️';
+
+    await sendNotification(
+      userId: userId,
+      title: '$emoji $cardCount cards need review!',
+      body:
+          'Average retention: $retentionPct%. Review now to prevent forgetting.',
+      type: NotificationType.flashcardDue,
+      priority: priority,
+      data: {
+        'cardCount': cardCount,
+        'avgRetrievability': avgRetrievability,
+        'urgency': 'high',
+      },
+    );
+  }
+
+  /// Schedule notification for optimal study time
+  static Future<void> _scheduleOptimalTimeNotification({
+    required String userId,
+    required int cardCount,
+    Duration? preferredWindow,
+  }) async {
+    // Calculate optimal study time (default: 30 minutes from now if no preference)
+    final studyTime = preferredWindow != null
+        ? DateTime.now().add(preferredWindow)
+        : _calculateOptimalStudyTime();
+
+    final scheduledTime = _convertToTZDateTime(studyTime);
+
+    // Only schedule if it's in the future
+    if (scheduledTime.isAfter(tz.TZDateTime.now(tz.local))) {
+      await _localNotifications.zonedSchedule(
+        'study_reminder_${DateTime.now().millisecondsSinceEpoch}'.hashCode,
+        '📚 Time to study!',
+        '$cardCount cards are ready for review. Just 10 minutes helps!',
+        scheduledTime,
+        NotificationDetails(
+          android: AndroidNotificationDetails(
+            'study',
+            'Study Reminders',
+            channelDescription: 'Study sessions and flashcard reminders',
+            importance: Importance.high,
+            priority: Priority.high,
+            styleInformation: BigTextStyleInformation(
+              '$cardCount cards are ready for review. Studying for just 10 minutes now will significantly boost your retention!',
+            ),
+          ),
+          iOS: const DarwinNotificationDetails(
+            presentAlert: true,
+            presentBadge: true,
+            presentSound: true,
+          ),
+        ),
+        androidScheduleMode: AndroidScheduleMode.exactAllowWhileIdle,
+        payload: jsonEncode({
+          'type': NotificationType.flashcardDue.name,
+          'cardCount': cardCount,
+        }),
+      );
+    }
+  }
+
+  /// Calculate optimal study time based on typical patterns
+  static DateTime _calculateOptimalStudyTime() {
+    final now = DateTime.now();
+    final hour = now.hour;
+
+    // Morning study window: 8-10 AM
+    if (hour < 8) {
+      return DateTime(now.year, now.month, now.day, 8, 30);
+    }
+    // Evening study window: 7-9 PM
+    if (hour < 19) {
+      return DateTime(now.year, now.month, now.day, 19, 30);
+    }
+    // Next morning
+    return DateTime(now.year, now.month, now.day + 1, 8, 30);
+  }
+
+  /// Schedule streak protection notification
+  static Future<void> scheduleStreakProtection({
+    required String userId,
+    required int currentStreak,
+    required DateTime lastStudyTime,
+  }) async {
+    final hoursSinceStudy = DateTime.now().difference(lastStudyTime).inHours;
+
+    // Warn at 20 hours
+    if (hoursSinceStudy >= 20 && hoursSinceStudy < 22) {
+      await sendNotification(
+        userId: userId,
+        title: '⚡ Your $currentStreak-day streak is at risk!',
+        body:
+            'Study just 5 cards in the next 4 hours to keep your streak alive!',
+        type: NotificationType.streakAtRisk,
+        priority: NotificationPriority.high,
+        data: {
+          'currentStreak': currentStreak,
+          'hoursRemaining': 24 - hoursSinceStudy,
+        },
+      );
+    }
+    // Final warning at 22 hours
+    else if (hoursSinceStudy >= 22 && hoursSinceStudy < 24) {
+      await sendNotification(
+        userId: userId,
+        title: '🚨 FINAL WARNING: Streak ending soon!',
+        body:
+            'Only ${24 - hoursSinceStudy} hours left! Review 1 card to save your $currentStreak-day streak!',
+        type: NotificationType.streakAtRisk,
+        priority: NotificationPriority.critical,
+        data: {
+          'currentStreak': currentStreak,
+          'hoursRemaining': 24 - hoursSinceStudy,
+          'urgent': true,
+        },
+      );
+    }
+  }
+
+  /// Schedule batch notification for daily review summary
+  static Future<void> scheduleDailyReviewSummary({
+    required String userId,
+    required int cardsReviewed,
+    required int cardsCorrect,
+    required double avgRetention,
+    required int newCardsLearned,
+  }) async {
+    final accuracy =
+        cardsReviewed > 0 ? ((cardsCorrect / cardsReviewed) * 100).toInt() : 0;
+
+    String message;
+    String emoji;
+
+    if (accuracy >= 90) {
+      emoji = '🌟';
+      message =
+          'Outstanding! $accuracy% accuracy with $cardsReviewed cards reviewed.';
+    } else if (accuracy >= 75) {
+      emoji = '✨';
+      message = 'Great work! $accuracy% accuracy. Keep it up!';
+    } else if (accuracy >= 60) {
+      emoji = '💪';
+      message = '$accuracy% accuracy. Consider reviewing difficult cards more.';
+    } else {
+      emoji = '📖';
+      message = 'You\'re learning! Focus on fewer new cards tomorrow.';
+    }
+
+    if (newCardsLearned > 0) {
+      message += '\n+$newCardsLearned new cards added!';
+    }
+
+    await sendNotification(
+      userId: userId,
+      title: '$emoji Daily Study Summary',
+      body: message,
+      type: NotificationType.studySessionReminder,
+      priority: NotificationPriority.normal,
+      data: {
+        'cardsReviewed': cardsReviewed,
+        'cardsCorrect': cardsCorrect,
+        'accuracy': accuracy,
+        'avgRetention': avgRetention,
+        'newCardsLearned': newCardsLearned,
+      },
+    );
+  }
+
+  /// Schedule workload prediction notification
+  static Future<void> scheduleWorkloadPrediction({
+    required String userId,
+    required Map<DateTime, int> forecastedReviews,
+  }) async {
+    // Find days with heavy workload (>50 cards)
+    final heavyDays =
+        forecastedReviews.entries.where((e) => e.value > 50).take(3).toList();
+
+    if (heavyDays.isNotEmpty) {
+      final dayNames = heavyDays.map((e) {
+        final diff = e.key.difference(DateTime.now()).inDays;
+        if (diff == 0) return 'Today';
+        if (diff == 1) return 'Tomorrow';
+        return _weekdayName(e.key.weekday);
+      }).join(', ');
+
+      await sendNotification(
+        userId: userId,
+        title: '📊 Heavy review days ahead',
+        body:
+            'Expect 50+ reviews on: $dayNames. Study extra cards today to balance workload.',
+        type: NotificationType.studySessionReminder,
+        priority: NotificationPriority.normal,
+        data: {
+          'forecast':
+              forecastedReviews.map((k, v) => MapEntry(k.toIso8601String(), v)),
+        },
+      );
+    }
+  }
+
+  static String _weekdayName(int weekday) {
+    const names = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+    return names[weekday - 1];
+  }
+
+  static double _averageRetrievability(List<CardReviewInfo> cards) {
+    if (cards.isEmpty) return 1.0;
+    return cards.map((c) => c.retrievability).reduce((a, b) => a + b) /
+        cards.length;
+  }
 }
 
 @pragma('vm:entry-point')
@@ -1330,5 +1613,40 @@ extension StringExtension on String {
   String capitalize() {
     if (isEmpty) return this;
     return '${this[0].toUpperCase()}${substring(1)}';
+  }
+}
+
+/// Information about a card's review status for notification scheduling
+class CardReviewInfo {
+  final String cardId;
+  final String deckId;
+  final DateTime dueDate;
+  final double retrievability;
+  final double stability;
+  final int lapses;
+  final bool isLeech;
+
+  CardReviewInfo({
+    required this.cardId,
+    required this.deckId,
+    required this.dueDate,
+    required this.retrievability,
+    this.stability = 0,
+    this.lapses = 0,
+    this.isLeech = false,
+  });
+
+  /// Check if card is overdue
+  bool get isOverdue => dueDate.isBefore(DateTime.now());
+
+  /// Get urgency score (lower = more urgent)
+  double get urgencyScore => retrievability * (isLeech ? 0.5 : 1.0);
+
+  /// Get priority for sorting
+  int get priority {
+    if (retrievability < 0.7) return 0; // Critical
+    if (retrievability < 0.85) return 1; // Urgent
+    if (isOverdue) return 2; // Due
+    return 3; // Normal
   }
 }
