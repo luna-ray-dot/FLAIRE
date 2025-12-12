@@ -11,6 +11,7 @@ import '../widgets/stats/performance_chart.dart';
 import '../widgets/stats/battle_history_card.dart';
 import 'battle_replay_screen.dart';
 import '../l10n/app_localizations.dart';
+import '../widgets/battle/elo_rating_badge.dart';
 
 /// Battle statistics dashboard with 4 tabs
 class BattleStatisticsScreen extends StatefulWidget {
@@ -169,6 +170,10 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        // === NEW: ELO Rating Badge (A+ FEATURE) ===
+        const EloRatingBadge(),
+        const SizedBox(height: 24),
+
         // Tier badge
         Center(
           child: TierBadge(

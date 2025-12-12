@@ -24,6 +24,11 @@ import '../../l10n/app_localizations.dart';
 import '../../widgets/study/review_forecast_widget.dart';
 import '../../services/flashcards_service.dart' hide Flashcard;
 import '../../core/services/service_registry.dart';
+import '../../widgets/dashboard/daily_goals_widget.dart';
+import '../../widgets/dashboard/continue_studying_widget.dart';
+import '../../widgets/dashboard/heatmap_calendar_widget.dart';
+import '../../widgets/dashboard/streak_freeze_widget.dart';
+import '../../widgets/dashboard/league_standings_widget.dart';
 
 /// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
@@ -352,6 +357,33 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     delegate: SliverChildListDelegate([
                       const SizedBox(height: 16),
 
+                      // === NEW: DAILY GOALS & CONTINUE STUDYING (A+ TOP PRIORITY) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const DailyGoalsWidget(),
+                      ),
+
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const ContinueStudyingWidget(),
+                      ),
+
+                      // === NEW: STREAK FREEZE (A+ FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const StreakFreezeWidget(),
+                      ),
+
+                      // === NEW: LEAGUE STANDINGS (A+ FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const LeagueStandingsWidget(),
+                      ),
+
                       // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===
                       Container(
                         margin: const EdgeInsets.symmetric(
@@ -374,6 +406,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       _buildMasteryVisualization(),
 
                       const SizedBox(height: 16),
+
+                      // === NEW: HEATMAP CALENDAR (A+ FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const HeatmapCalendarWidget(),
+                      ),
 
                       // === PRIORITY 3.5: REVIEW FORECAST & HEATMAP (A+ FEATURE) ===
                       _buildReviewForecast(),
