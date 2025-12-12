@@ -832,6 +832,148 @@ class FlashcardQueueService {
     }
   }
 
+  /// REFRESH queue when new content is uploaded mid-day
+  ///
+  /// This method is called when:
+  /// - A new document is processed and flashcards are generated
+  /// - User imports new study material during the day
+  ///
+  /// It adds new flashcards to the existing queue without resetting progress.
+  /// New cards are added at the END of the queue with lower priority.
+  ///
+  /// Returns the number of new cards added to the queue.
+  Future<int> refreshQueueWithNewContent({
+    required String userId,
+    required String courseId,
+    required List<String> newFlashcardIds,
+    String? lessonId,
+    String? topicTitle,
+  }) async {
+    try {
+      Logger.info(
+          'Refreshing queue with ${newFlashcardIds.length} new flashcards');
+
+      final today = DateTime.now();
+      final todayStart = DateTime(today.year, today.month, today.day);
+      final todayEnd = todayStart.add(const Duration(days: 1));
+
+      // Get existing queue to determine next position
+      final existingQueue = await getCurrentQueue(userId);
+      int nextPosition = existingQueue.isEmpty
+          ? 0
+          : existingQueue
+                  .map((item) => item.position)
+                  .reduce((a, b) => a > b ? a : b) +
+              1;
+
+      // Get course info for display
+      String courseName = 'New Material';
+      try {
+        final courseDoc =
+            await _firestore.collection('courses').doc(courseId).get();
+        if (courseDoc.exists) {
+          courseName = courseDoc.data()?['title'] ?? courseName;
+        }
+      } catch (e) {
+        Logger.debug('Could not fetch course name: $e');
+      }
+
+      // Filter out flashcards already in queue
+      final existingFlashcardIds =
+          existingQueue.map((item) => item.flashcardId).toSet();
+      final newFlashcardsToAdd = newFlashcardIds
+          .where((id) => !existingFlashcardIds.contains(id))
+          .toList();
+
+      if (newFlashcardsToAdd.isEmpty) {
+        Logger.info('All flashcards already in queue, nothing to add');
+        return 0;
+      }
+
+      // Batch add new flashcards to queue
+      final batch = _firestore.batch();
+      int addedCount = 0;
+
+      for (final flashcardId in newFlashcardsToAdd) {
+        // Get flashcard data
+        Map<String, dynamic>? flashcardData;
+        try {
+          final flashcardDoc = await _firestore
+              .collection(_flashcardsCollection)
+              .doc(flashcardId)
+              .get();
+          if (flashcardDoc.exists) {
+            flashcardData = flashcardDoc.data();
+          }
+        } catch (e) {
+          Logger.debug('Could not fetch flashcard data: $e');
+        }
+
+        final queueItem = FlashcardQueueItem(
+          id: '${userId}_${flashcardId}_${today.millisecondsSinceEpoch}',
+          flashcardId: flashcardId,
+          userId: userId,
+          subjectId: courseId,
+          subjectTitle: courseName,
+          position: nextPosition,
+          lockStatus: existingQueue.isEmpty
+              ? FlashcardLockStatus.unlocked
+              : FlashcardLockStatus.locked, // Lock if there are existing cards
+          queuedAt: today,
+          flashcardData: flashcardData,
+          lessonId: lessonId,
+          topicTitle: topicTitle ?? 'New Content',
+          priority: 30, // Lower priority - new mid-day content
+        );
+
+        final docRef =
+            _firestore.collection(_queueCollection).doc(queueItem.id);
+        batch.set(docRef, queueItem.toMap());
+
+        nextPosition++;
+        addedCount++;
+      }
+
+      await batch.commit();
+
+      // Update session statistics
+      final sessionQuery = await _firestore
+          .collection(_sessionsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .where('date', isLessThan: Timestamp.fromDate(todayEnd))
+          .limit(1)
+          .get();
+
+      if (sessionQuery.docs.isNotEmpty) {
+        final sessionDoc = sessionQuery.docs.first;
+        final currentTotal = sessionDoc.data()['totalFlashcards'] as int? ?? 0;
+        final currentIds =
+            List<String>.from(sessionDoc.data()['flashcardIds'] as List? ?? []);
+
+        currentIds.addAll(newFlashcardsToAdd);
+
+        await sessionDoc.reference.update({
+          'totalFlashcards': currentTotal + addedCount,
+          'flashcardIds': currentIds,
+          'lastUpdated': FieldValue.serverTimestamp(),
+          'midDayRefreshCount': FieldValue.increment(1),
+        });
+      }
+
+      Logger.info('Added $addedCount new flashcards to today\'s queue');
+      return addedCount;
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to refresh queue with new content',
+        'userId: $userId, courseId: $courseId, newCards: ${newFlashcardIds.length}',
+        e,
+        stackTrace,
+      );
+      return 0;
+    }
+  }
+
   /// Helper: Compare difficulty levels
   int _compareDifficulty(String a, String b) {
     const difficultyOrder = {'easy': 0, 'medium': 1, 'hard': 2, 'expert': 3};

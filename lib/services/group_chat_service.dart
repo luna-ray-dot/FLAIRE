@@ -1580,7 +1580,11 @@ class GroupChatService {
                       'Unknown';
             }
             userNames[message.senderId] = senderName;
-          } catch (_) {}
+          } catch (e) {
+            Logger.warning(
+                'Failed to fetch username for ${message.senderId}: $e');
+            userNames[message.senderId] = 'Unknown';
+          }
         }
         senderName = userNames[message.senderId] ?? senderName;
 

@@ -187,13 +187,28 @@ class DocumentToStudyPipelineService {
       _updateProgress(onProgress, 0.9,
           'All flashcards generated (${allFlashcards.length} cards)');
 
-      // STAGE 5: Generate First Day's Queue (90-100%)
-      _updateProgress(
-          onProgress, 0.9, 'Setting up your first study session...');
-      print('📋 STAGE 5: Generating first day\'s flashcard queue...');
+      // STAGE 5: Generate First Day's Queue OR Refresh Existing (90-100%)
+      _updateProgress(onProgress, 0.9, 'Setting up your study session...');
+      print('📋 STAGE 5: Updating flashcard queue...');
 
-      await _queueService.generateTodaysQueue(userId);
-      print('✅ First day\'s queue ready');
+      // Check if there's already a queue for today
+      final existingSession = await _queueService.getTodaysSession(userId);
+
+      if (existingSession != null && existingSession.totalFlashcards > 0) {
+        // Mid-day upload - refresh existing queue with new cards
+        print('📋 Queue exists - refreshing with new flashcards...');
+        final addedCount = await _queueService.refreshQueueWithNewContent(
+          userId: userId,
+          courseId: course.id,
+          newFlashcardIds: allFlashcards,
+          topicTitle: '${course.title} - New Content',
+        );
+        print('✅ Added $addedCount new flashcards to existing queue');
+      } else {
+        // First upload of the day - generate fresh queue
+        await _queueService.generateTodaysQueue(userId);
+        print('✅ First day\'s queue ready');
+      }
 
       _updateProgress(onProgress, 1.0, 'Pipeline complete! Ready to study.');
 

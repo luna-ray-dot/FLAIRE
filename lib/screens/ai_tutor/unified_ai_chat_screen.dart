@@ -1294,7 +1294,9 @@ User Question: $message
       try {
         provider.removeMessage(_currentConversationId,
             'loading_${DateTime.now().millisecondsSinceEpoch}');
-      } catch (_) {}
+      } catch (removeError) {
+        Logger.debug('Failed to remove loading message: $removeError');
+      }
 
       String errorDetails = e.toString();
       String helpText = '';

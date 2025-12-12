@@ -490,7 +490,11 @@ class ProctoredExamService {
                 0;
             totalSuspiciousActivities += acts;
           }
-        } catch (_) {}
+        } catch (e) {
+          Logger.warning(
+              'Failed to read suspicious activities for exam ${exam.id}: $e');
+          // Continue to next exam - don't fail entire stats collection
+        }
       }
 
       return {
