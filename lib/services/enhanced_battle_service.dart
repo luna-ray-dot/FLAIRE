@@ -888,6 +888,12 @@ class EnhancedBattleService {
       // Award XP to participants
       await _awardXP(battleId, results);
 
+      // ⭐ A+ ELO RATING UPDATE
+      await updateEloRatingsForBattle(battleId, results);
+
+      // ⭐ A+ WEEKLY CHALLENGE PROGRESS
+      await updateWeeklyChallengeProgress(battleId, results);
+
       // ⭐ NEW: Clean up security data for all participants
       for (final participant in battle.participants) {
         _securityService.clearPlayerData(participant.userId);
@@ -1896,6 +1902,497 @@ class EnhancedBattleService {
 
   // ============================================================================
   // END SECURE ANSWER CACHING
+  // ============================================================================
+
+  // ============================================================================
+  // ⭐ A+ ELO RATING SYSTEM - Chess-style competitive matchmaking
+  // ============================================================================
+
+  /// Default ELO rating for new players
+  static const int defaultEloRating = 1200;
+
+  /// K-factor determines how much ratings change per game
+  /// Higher K = faster rating changes, Lower K = more stable ratings
+  static const double kFactorNew = 40.0; // New players (< 30 games)
+  static const double kFactorIntermediate = 24.0; // 30-100 games
+  static const double kFactorEstablished = 16.0; // 100+ games
+
+  /// Get user's ELO rating from Firestore
+  Future<Map<String, dynamic>> getUserEloData(String userId) async {
+    try {
+      final doc = await _firestore.collection('elo_ratings').doc(userId).get();
+
+      if (!doc.exists) {
+        // Initialize new player with default rating
+        final initialData = {
+          'rating': defaultEloRating,
+          'peakRating': defaultEloRating,
+          'gamesPlayed': 0,
+          'wins': 0,
+          'losses': 0,
+          'draws': 0,
+          'winStreak': 0,
+          'maxWinStreak': 0,
+          'league': 'Bronze',
+          'leaguePoints': 0,
+          'seasonWins': 0,
+          'lastGameAt': null,
+          'createdAt': FieldValue.serverTimestamp(),
+        };
+        await _firestore.collection('elo_ratings').doc(userId).set(initialData);
+        return {...initialData, 'rating': defaultEloRating, 'gamesPlayed': 0};
+      }
+
+      return doc.data()!;
+    } catch (e) {
+      Logger.error('Failed to get ELO data for $userId: $e');
+      return {'rating': defaultEloRating, 'gamesPlayed': 0};
+    }
+  }
+
+  /// Calculate expected score using ELO formula
+  /// Returns probability of player A winning against player B
+  double _calculateExpectedScore(int ratingA, int ratingB) {
+    return 1.0 / (1.0 + pow(10, (ratingB - ratingA) / 400.0));
+  }
+
+  /// Get appropriate K-factor based on games played
+  double _getKFactor(int gamesPlayed) {
+    if (gamesPlayed < 30) return kFactorNew;
+    if (gamesPlayed < 100) return kFactorIntermediate;
+    return kFactorEstablished;
+  }
+
+  /// Calculate new ELO ratings after a battle
+  /// @param winnerData - Winner's current ELO data
+  /// @param loserData - Loser's current ELO data
+  /// @param isDraw - Whether the match was a draw
+  /// @returns Map with newWinnerRating, newLoserRating, winnerDelta, loserDelta
+  Map<String, int> calculateEloChange({
+    required Map<String, dynamic> winnerData,
+    required Map<String, dynamic> loserData,
+    bool isDraw = false,
+  }) {
+    final winnerRating =
+        (winnerData['rating'] as num?)?.toInt() ?? defaultEloRating;
+    final loserRating =
+        (loserData['rating'] as num?)?.toInt() ?? defaultEloRating;
+    final winnerGames = (winnerData['gamesPlayed'] as num?)?.toInt() ?? 0;
+    final loserGames = (loserData['gamesPlayed'] as num?)?.toInt() ?? 0;
+
+    final winnerK = _getKFactor(winnerGames);
+    final loserK = _getKFactor(loserGames);
+
+    final expectedWinner = _calculateExpectedScore(winnerRating, loserRating);
+    final expectedLoser = _calculateExpectedScore(loserRating, winnerRating);
+
+    // Actual scores: 1.0 for win, 0.5 for draw, 0.0 for loss
+    final actualWinner = isDraw ? 0.5 : 1.0;
+    final actualLoser = isDraw ? 0.5 : 0.0;
+
+    // Calculate rating changes
+    final winnerDelta = (winnerK * (actualWinner - expectedWinner)).round();
+    final loserDelta = (loserK * (actualLoser - expectedLoser)).round();
+
+    // Apply upset bonus: Extra points for beating higher-rated opponent
+    int upsetBonus = 0;
+    if (!isDraw && loserRating > winnerRating) {
+      final ratingDiff = loserRating - winnerRating;
+      upsetBonus = (ratingDiff / 100).round().clamp(0, 10);
+    }
+
+    return {
+      'newWinnerRating': winnerRating + winnerDelta + upsetBonus,
+      'newLoserRating': max(100, loserRating + loserDelta), // Floor at 100
+      'winnerDelta': winnerDelta + upsetBonus,
+      'loserDelta': loserDelta,
+    };
+  }
+
+  /// Update ELO ratings after a battle completes
+  /// Supports 2+ player battles
+  Future<void> updateEloRatingsForBattle(
+      String battleId, eb.BattleResult results) async {
+    try {
+      if (results.participants.length < 2) {
+        Logger.warning('Cannot update ELO for battle with < 2 participants');
+        return;
+      }
+
+      // Get all participants' ELO data
+      final eloDataMap = <String, Map<String, dynamic>>{};
+      for (final participant in results.participants) {
+        eloDataMap[participant.userId] =
+            await getUserEloData(participant.userId);
+      }
+
+      // Sort by score (highest first = rank 1)
+      final sorted = List<eb.ParticipantResult>.from(results.participants)
+        ..sort((a, b) => b.score.compareTo(a.score));
+
+      // Calculate head-to-head ELO changes for each pair
+      final ratingChanges = <String, int>{};
+      for (final p in sorted) {
+        ratingChanges[p.userId] = 0;
+      }
+
+      // For each pair, calculate ELO adjustment
+      for (int i = 0; i < sorted.length; i++) {
+        for (int j = i + 1; j < sorted.length; j++) {
+          final higher = sorted[i];
+          final lower = sorted[j];
+
+          final isDraw = higher.score == lower.score;
+
+          final eloChange = calculateEloChange(
+            winnerData: eloDataMap[higher.userId]!,
+            loserData: eloDataMap[lower.userId]!,
+            isDraw: isDraw,
+          );
+
+          // Divide by number of pairs to normalize for multi-player
+          final pairCount = (sorted.length * (sorted.length - 1)) / 2;
+          final normalizedWinnerDelta =
+              (eloChange['winnerDelta']! / pairCount).round();
+          final normalizedLoserDelta =
+              (eloChange['loserDelta']! / pairCount).round();
+
+          ratingChanges[higher.userId] =
+              ratingChanges[higher.userId]! + normalizedWinnerDelta;
+          ratingChanges[lower.userId] =
+              ratingChanges[lower.userId]! + normalizedLoserDelta;
+        }
+      }
+
+      // Update Firestore with new ratings
+      final batch = _firestore.batch();
+      final winner = sorted.first;
+
+      for (final participant in sorted) {
+        final userId = participant.userId;
+        final oldData = eloDataMap[userId]!;
+        final oldRating =
+            (oldData['rating'] as num?)?.toInt() ?? defaultEloRating;
+        final newRating = max(100, oldRating + ratingChanges[userId]!);
+        final isWinner = participant.userId == winner.userId &&
+            sorted[1].score != winner.score;
+        final isLoser = !isWinner && sorted.first.score != participant.score;
+
+        final currentWinStreak = (oldData['winStreak'] as num?)?.toInt() ?? 0;
+        final maxWinStreak = (oldData['maxWinStreak'] as num?)?.toInt() ?? 0;
+        final newWinStreak = isWinner ? currentWinStreak + 1 : 0;
+
+        final updateData = {
+          'rating': newRating,
+          'peakRating': max(
+              newRating, (oldData['peakRating'] as num?)?.toInt() ?? newRating),
+          'gamesPlayed': FieldValue.increment(1),
+          'wins': isWinner ? FieldValue.increment(1) : FieldValue.increment(0),
+          'losses': isLoser ? FieldValue.increment(1) : FieldValue.increment(0),
+          'draws': (!isWinner && !isLoser)
+              ? FieldValue.increment(1)
+              : FieldValue.increment(0),
+          'winStreak': newWinStreak,
+          'maxWinStreak': max(newWinStreak, maxWinStreak),
+          'league': _calculateLeague(newRating),
+          'seasonWins':
+              isWinner ? FieldValue.increment(1) : FieldValue.increment(0),
+          'lastGameAt': FieldValue.serverTimestamp(),
+          'lastRatingChange': ratingChanges[userId],
+        };
+
+        batch.update(
+            _firestore.collection('elo_ratings').doc(userId), updateData);
+
+        // Also store in battle results for display
+        batch.update(
+          _firestore.collection('battles').doc(battleId),
+          {
+            'eloChanges.$userId': {
+              'oldRating': oldRating,
+              'newRating': newRating,
+              'delta': ratingChanges[userId],
+              'league': _calculateLeague(newRating),
+            }
+          },
+        );
+
+        Logger.info(
+            '📊 ELO Update: ${participant.username} $oldRating → $newRating (${ratingChanges[userId]! >= 0 ? '+' : ''}${ratingChanges[userId]})');
+      }
+
+      await batch.commit();
+      Logger.info('✅ ELO ratings updated for battle $battleId');
+    } catch (e) {
+      Logger.error('Failed to update ELO ratings: $e');
+    }
+  }
+
+  /// Calculate league based on ELO rating (Duolingo-style)
+  String _calculateLeague(int rating) {
+    if (rating >= 2400) return 'Diamond';
+    if (rating >= 2000) return 'Platinum';
+    if (rating >= 1600) return 'Gold';
+    if (rating >= 1200) return 'Silver';
+    return 'Bronze';
+  }
+
+  /// Get league badge color
+  static int getLeagueColor(String league) {
+    switch (league) {
+      case 'Diamond':
+        return 0xFF00BFFF; // Deep sky blue
+      case 'Platinum':
+        return 0xFFE5E4E2; // Platinum gray
+      case 'Gold':
+        return 0xFFFFD700; // Gold
+      case 'Silver':
+        return 0xFFC0C0C0; // Silver
+      case 'Bronze':
+        return 0xFFCD7F32; // Bronze
+      default:
+        return 0xFF808080; // Gray
+    }
+  }
+
+  /// Get global ELO leaderboard
+  Future<List<Map<String, dynamic>>> getEloLeaderboard({
+    int limit = 100,
+    String? league,
+  }) async {
+    try {
+      Query query = _firestore
+          .collection('elo_ratings')
+          .orderBy('rating', descending: true)
+          .limit(limit);
+
+      if (league != null) {
+        query = query.where('league', isEqualTo: league);
+      }
+
+      final snapshot = await query.get();
+      final results = <Map<String, dynamic>>[];
+
+      for (int i = 0; i < snapshot.docs.length; i++) {
+        final doc = snapshot.docs[i];
+        final data = doc.data() as Map<String, dynamic>;
+
+        // Get username from users collection
+        final userDoc = await _firestore.collection('users').doc(doc.id).get();
+        final username = userDoc.data()?['displayName'] ?? 'Player ${i + 1}';
+
+        results.add({
+          'rank': i + 1,
+          'userId': doc.id,
+          'username': username,
+          'rating': data['rating'] ?? defaultEloRating,
+          'league': data['league'] ?? 'Bronze',
+          'wins': data['wins'] ?? 0,
+          'losses': data['losses'] ?? 0,
+          'winStreak': data['winStreak'] ?? 0,
+          'gamesPlayed': data['gamesPlayed'] ?? 0,
+        });
+      }
+
+      return results;
+    } catch (e) {
+      Logger.error('Failed to get ELO leaderboard: $e');
+      return [];
+    }
+  }
+
+  /// Find opponents with similar ELO for matchmaking
+  Future<List<Map<String, dynamic>>> findMatchmakingOpponents({
+    required String userId,
+    int ratingRange = 200,
+    int limit = 10,
+  }) async {
+    try {
+      final userData = await getUserEloData(userId);
+      final userRating =
+          (userData['rating'] as num?)?.toInt() ?? defaultEloRating;
+
+      // Find players within rating range who are online/active
+      final snapshot = await _firestore
+          .collection('elo_ratings')
+          .where('rating', isGreaterThanOrEqualTo: userRating - ratingRange)
+          .where('rating', isLessThanOrEqualTo: userRating + ratingRange)
+          .limit(limit + 1) // +1 to exclude self
+          .get();
+
+      final opponents = <Map<String, dynamic>>[];
+
+      for (final doc in snapshot.docs) {
+        if (doc.id == userId) continue; // Skip self
+
+        final data = doc.data();
+        final userDoc = await _firestore.collection('users').doc(doc.id).get();
+        final username = userDoc.data()?['displayName'] ?? 'Unknown';
+
+        opponents.add({
+          'userId': doc.id,
+          'username': username,
+          'rating': data['rating'] ?? defaultEloRating,
+          'league': data['league'] ?? 'Bronze',
+          'winStreak': data['winStreak'] ?? 0,
+          'gamesPlayed': data['gamesPlayed'] ?? 0,
+        });
+      }
+
+      // Sort by rating similarity
+      opponents.sort((a, b) {
+        final ratingA = a['rating'] as int;
+        final ratingB = b['rating'] as int;
+        final diffA = (ratingA - userRating).abs();
+        final diffB = (ratingB - userRating).abs();
+        return diffA.compareTo(diffB);
+      });
+
+      return opponents.take(limit).toList();
+    } catch (e) {
+      Logger.error('Failed to find matchmaking opponents: $e');
+      return [];
+    }
+  }
+
+  /// Rematch an opponent from a completed battle
+  Future<BattleCreationResult> createRematch(String originalBattleId) async {
+    try {
+      final originalDoc =
+          await _firestore.collection('battles').doc(originalBattleId).get();
+      if (!originalDoc.exists) {
+        return BattleCreationResult(
+            battleId: '', error: 'Original battle not found');
+      }
+
+      final originalBattle = eb.EnhancedBattle.fromMap(originalDoc.data()!);
+
+      // Create new battle with same settings
+      return await createQuickBattle(
+        name: '${originalBattle.name} - Rematch',
+        documentText: '', // Will regenerate questions
+        subject: originalBattle.subject,
+        questionCount: originalBattle.questionCount,
+        difficulty: originalBattle.difficulty,
+        timePerQuestion: originalBattle.timePerQuestion,
+        maxPlayers: originalBattle.maxPlayers,
+        access: eb.BattleAccess.private, // Private rematch
+        enableGrading: originalBattle.settings.enableGrading,
+        modifiers: originalBattle.settings.modifiers,
+      );
+    } catch (e) {
+      return BattleCreationResult(
+          battleId: '', error: 'Failed to create rematch: $e');
+    }
+  }
+
+  // ============================================================================
+  // ⭐ WEEKLY CHALLENGES - Time-limited competitive events
+  // ============================================================================
+
+  /// Get active weekly challenges
+  Future<List<Map<String, dynamic>>> getWeeklyChallenges() async {
+    try {
+      final now = DateTime.now();
+      final snapshot = await _firestore
+          .collection('weekly_challenges')
+          .where('endDate', isGreaterThan: now)
+          .where('startDate', isLessThanOrEqualTo: now)
+          .orderBy('endDate')
+          .get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'id': doc.id,
+          ...data,
+          'startDate': (data['startDate'] as Timestamp).toDate(),
+          'endDate': (data['endDate'] as Timestamp).toDate(),
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Failed to get weekly challenges: $e');
+      return [];
+    }
+  }
+
+  /// Join a weekly challenge
+  Future<String?> joinWeeklyChallenge(String challengeId) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return 'Not authenticated';
+
+      final challengeRef =
+          _firestore.collection('weekly_challenges').doc(challengeId);
+      final doc = await challengeRef.get();
+
+      if (!doc.exists) return 'Challenge not found';
+
+      final data = doc.data()!;
+      final endDate = (data['endDate'] as Timestamp).toDate();
+
+      if (endDate.isBefore(DateTime.now())) {
+        return 'Challenge has ended';
+      }
+
+      // Add participant
+      await challengeRef.collection('participants').doc(user.uid).set({
+        'joinedAt': FieldValue.serverTimestamp(),
+        'progress': 0,
+        'score': 0,
+        'battlesCompleted': 0,
+      });
+
+      return null; // Success
+    } catch (e) {
+      return 'Failed to join challenge: $e';
+    }
+  }
+
+  /// Update weekly challenge progress after a battle
+  Future<void> updateWeeklyChallengeProgress(
+      String battleId, eb.BattleResult results) async {
+    try {
+      final user = _auth.currentUser;
+      if (user == null) return;
+
+      // Find participant's result
+      final myResult = results.participants.firstWhere(
+        (p) => p.userId == user.uid,
+        orElse: () => throw Exception('User not in battle'),
+      );
+
+      // Check if user is in any active challenges
+      final challenges = await getWeeklyChallenges();
+
+      for (final challenge in challenges) {
+        final participantDoc = await _firestore
+            .collection('weekly_challenges')
+            .doc(challenge['id'])
+            .collection('participants')
+            .doc(user.uid)
+            .get();
+
+        if (participantDoc.exists) {
+          // Update progress
+          await participantDoc.reference.update({
+            'battlesCompleted': FieldValue.increment(1),
+            'score': FieldValue.increment(myResult.score),
+            'progress': FieldValue.increment(myResult.isWinner ? 1 : 0),
+            'lastBattleAt': FieldValue.serverTimestamp(),
+          });
+
+          Logger.info(
+              '📊 Updated weekly challenge progress for ${challenge['id']}');
+        }
+      }
+    } catch (e) {
+      Logger.error('Failed to update weekly challenge progress: $e');
+    }
+  }
+
+  // ============================================================================
+  // END A+ ELO & WEEKLY CHALLENGES
   // ============================================================================
 
   // Cleanup methods

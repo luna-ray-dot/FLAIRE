@@ -1,8 +1,79 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/friend.dart';
 import '../models/study_buddy.dart';
 import '../utils/logger.dart';
+
+/// User presence status for real-time tracking
+enum PresenceStatus { online, away, studying, inBattle, offline }
+
+/// Presence data for a user
+class UserPresence {
+  final String oderId;
+  final PresenceStatus status;
+  final DateTime lastSeen;
+  final String? currentActivity;
+  final String? currentSubject;
+
+  UserPresence({
+    required this.oderId,
+    required this.status,
+    required this.lastSeen,
+    this.currentActivity,
+    this.currentSubject,
+  });
+
+  factory UserPresence.fromMap(String oderId, Map<String, dynamic> data) {
+    return UserPresence(
+      oderId: oderId,
+      status: PresenceStatus.values.firstWhere(
+        (s) => s.name == (data['status'] ?? 'offline'),
+        orElse: () => PresenceStatus.offline,
+      ),
+      lastSeen: (data['lastSeen'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      currentActivity: data['currentActivity'],
+      currentSubject: data['currentSubject'],
+    );
+  }
+
+  Map<String, dynamic> toMap() => {
+        'status': status.name,
+        'lastSeen': FieldValue.serverTimestamp(),
+        'currentActivity': currentActivity,
+        'currentSubject': currentSubject,
+      };
+
+  String get statusText {
+    switch (status) {
+      case PresenceStatus.online:
+        return 'Online';
+      case PresenceStatus.away:
+        return 'Away';
+      case PresenceStatus.studying:
+        return 'Studying ${currentSubject ?? ''}';
+      case PresenceStatus.inBattle:
+        return 'In Battle';
+      case PresenceStatus.offline:
+        return 'Offline';
+    }
+  }
+
+  int get statusColor {
+    switch (status) {
+      case PresenceStatus.online:
+        return 0xFF4CAF50; // Green
+      case PresenceStatus.away:
+        return 0xFFFFC107; // Amber
+      case PresenceStatus.studying:
+        return 0xFF2196F3; // Blue
+      case PresenceStatus.inBattle:
+        return 0xFFE91E63; // Pink
+      case PresenceStatus.offline:
+        return 0xFF9E9E9E; // Gray
+    }
+  }
+}
 
 class SocialProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -612,6 +683,363 @@ class SocialProvider extends ChangeNotifier {
     }
   }
 
+  // ============================================================================
+  // ⭐ A+ REAL-TIME PRESENCE TRACKING
+  // ============================================================================
+
+  final Map<String, UserPresence> _friendPresences = {};
+  StreamSubscription<QuerySnapshot>? _presenceSubscription;
+  Timer? _presenceHeartbeat;
+  String? _currentUserId;
+
+  Map<String, UserPresence> get friendPresences => _friendPresences;
+
+  /// Initialize presence tracking for the current user
+  Future<void> initializePresence(String userId) async {
+    try {
+      _currentUserId = userId;
+
+      // Set user as online
+      await updatePresence(
+        userId: userId,
+        status: PresenceStatus.online,
+      );
+
+      // Start heartbeat to keep presence updated
+      _startPresenceHeartbeat(userId);
+
+      // Subscribe to friends' presence changes
+      _subscribeToFriendsPresence(userId);
+
+      Logger.info('✅ Presence tracking initialized for $userId');
+    } catch (e) {
+      Logger.error('Failed to initialize presence: $e');
+    }
+  }
+
+  /// Update user's presence status
+  Future<void> updatePresence({
+    required String userId,
+    required PresenceStatus status,
+    String? currentActivity,
+    String? currentSubject,
+  }) async {
+    try {
+      await _firestore.collection('presence').doc(userId).set({
+        'status': status.name,
+        'lastSeen': FieldValue.serverTimestamp(),
+        'currentActivity': currentActivity,
+        'currentSubject': currentSubject,
+      }, SetOptions(merge: true));
+
+      Logger.debug('Presence updated: ${status.name}');
+    } catch (e) {
+      Logger.error('Failed to update presence: $e');
+    }
+  }
+
+  /// Set user as studying a specific subject
+  Future<void> setStudying({
+    required String userId,
+    required String subjectName,
+  }) async {
+    await updatePresence(
+      userId: userId,
+      status: PresenceStatus.studying,
+      currentActivity: 'Studying',
+      currentSubject: subjectName,
+    );
+  }
+
+  /// Set user as in a battle
+  Future<void> setInBattle({
+    required String userId,
+    String? battleName,
+  }) async {
+    await updatePresence(
+      userId: userId,
+      status: PresenceStatus.inBattle,
+      currentActivity: 'Battle',
+      currentSubject: battleName,
+    );
+  }
+
+  /// Set user as away (idle detection)
+  Future<void> setAway(String userId) async {
+    await updatePresence(
+      userId: userId,
+      status: PresenceStatus.away,
+    );
+  }
+
+  /// Set user as offline
+  Future<void> setOffline(String userId) async {
+    await updatePresence(
+      userId: userId,
+      status: PresenceStatus.offline,
+    );
+  }
+
+  /// Get presence for a specific user
+  Future<UserPresence?> getUserPresence(String userId) async {
+    try {
+      final doc = await _firestore.collection('presence').doc(userId).get();
+      if (!doc.exists) return null;
+      return UserPresence.fromMap(userId, doc.data()!);
+    } catch (e) {
+      Logger.error('Failed to get presence for $userId: $e');
+      return null;
+    }
+  }
+
+  /// Get online friends count
+  int get onlineFriendsCount {
+    return _friendPresences.values
+        .where((p) => p.status != PresenceStatus.offline)
+        .length;
+  }
+
+  /// Get friends who are currently studying
+  List<UserPresence> get studyingFriends {
+    return _friendPresences.values
+        .where((p) => p.status == PresenceStatus.studying)
+        .toList();
+  }
+
+  /// Get friends who are available for battle
+  List<UserPresence> get availableForBattle {
+    return _friendPresences.values
+        .where((p) => p.status == PresenceStatus.online)
+        .toList();
+  }
+
+  /// Start presence heartbeat to maintain online status
+  void _startPresenceHeartbeat(String userId) {
+    _presenceHeartbeat?.cancel();
+    _presenceHeartbeat = Timer.periodic(
+      const Duration(minutes: 2),
+      (_) async {
+        // Update last seen to maintain online status
+        await _firestore.collection('presence').doc(userId).update({
+          'lastSeen': FieldValue.serverTimestamp(),
+        });
+      },
+    );
+  }
+
+  /// Subscribe to friends' presence changes
+  void _subscribeToFriendsPresence(String userId) {
+    _presenceSubscription?.cancel();
+
+    // Get accepted friends' IDs
+    final friendIds = _friends
+        .where((f) => f.status == FriendStatus.accepted)
+        .map((f) => f.friendId)
+        .toList();
+
+    if (friendIds.isEmpty) return;
+
+    // Listen to presence changes for all friends
+    _presenceSubscription = _firestore
+        .collection('presence')
+        .where(FieldPath.documentId,
+            whereIn: friendIds.take(10).toList()) // Firestore limit
+        .snapshots()
+        .listen((snapshot) {
+      for (final doc in snapshot.docs) {
+        _friendPresences[doc.id] = UserPresence.fromMap(doc.id, doc.data());
+      }
+      notifyListeners();
+    });
+  }
+
+  /// Check if a friend is online
+  bool isFriendOnline(String friendId) {
+    final presence = _friendPresences[friendId];
+    if (presence == null) return false;
+
+    // Consider user offline if last seen > 5 minutes ago
+    final fiveMinutesAgo = DateTime.now().subtract(const Duration(minutes: 5));
+    if (presence.lastSeen.isBefore(fiveMinutesAgo)) {
+      return false;
+    }
+
+    return presence.status != PresenceStatus.offline;
+  }
+
+  /// Get friend's presence status string
+  String getFriendStatus(String friendId) {
+    final presence = _friendPresences[friendId];
+    if (presence == null) return 'Offline';
+
+    if (!isFriendOnline(friendId)) return 'Offline';
+
+    return presence.statusText;
+  }
+
+  /// Get friend's status color
+  int getFriendStatusColor(String friendId) {
+    final presence = _friendPresences[friendId];
+    if (presence == null || !isFriendOnline(friendId)) {
+      return 0xFF9E9E9E; // Gray for offline
+    }
+    return presence.statusColor;
+  }
+
+  // ============================================================================
+  // ⭐ SHARED DECK INVITATIONS
+  // ============================================================================
+
+  /// Generate a shareable invite link for a flashcard deck
+  Future<String?> generateDeckInviteLink({
+    required String deckId,
+    required String deckName,
+    required String creatorId,
+    int? maxUses,
+    Duration? expiresIn,
+  }) async {
+    try {
+      final inviteCode = _generateInviteCode();
+      final expiresAt = expiresIn != null
+          ? DateTime.now().add(expiresIn)
+          : DateTime.now().add(const Duration(days: 7)); // Default 7 days
+
+      await _firestore.collection('deck_invites').doc(inviteCode).set({
+        'deckId': deckId,
+        'deckName': deckName,
+        'creatorId': creatorId,
+        'createdAt': FieldValue.serverTimestamp(),
+        'expiresAt': expiresAt,
+        'maxUses': maxUses,
+        'currentUses': 0,
+        'isActive': true,
+      });
+
+      // Return shareable link format
+      return 'flaire://deck/invite/$inviteCode';
+    } catch (e) {
+      Logger.error('Failed to generate deck invite link: $e');
+      return null;
+    }
+  }
+
+  /// Join a shared deck via invite code
+  Future<Map<String, dynamic>> joinDeckByInvite({
+    required String inviteCode,
+    required String userId,
+  }) async {
+    try {
+      final doc =
+          await _firestore.collection('deck_invites').doc(inviteCode).get();
+
+      if (!doc.exists) {
+        return {'success': false, 'error': 'Invite not found'};
+      }
+
+      final data = doc.data()!;
+
+      // Check if expired
+      final expiresAt = (data['expiresAt'] as Timestamp).toDate();
+      if (expiresAt.isBefore(DateTime.now())) {
+        return {'success': false, 'error': 'Invite has expired'};
+      }
+
+      // Check if max uses reached
+      final maxUses = data['maxUses'] as int?;
+      final currentUses = data['currentUses'] as int? ?? 0;
+      if (maxUses != null && currentUses >= maxUses) {
+        return {'success': false, 'error': 'Invite has reached maximum uses'};
+      }
+
+      // Check if already a member
+      final deckId = data['deckId'] as String;
+      final existingMember = await _firestore
+          .collection('shared_decks')
+          .doc(deckId)
+          .collection('members')
+          .doc(userId)
+          .get();
+
+      if (existingMember.exists) {
+        return {
+          'success': false,
+          'error': 'You are already a member of this deck'
+        };
+      }
+
+      // Add user to deck members
+      await _firestore
+          .collection('shared_decks')
+          .doc(deckId)
+          .collection('members')
+          .doc(userId)
+          .set({
+        'joinedAt': FieldValue.serverTimestamp(),
+        'role': 'member',
+        'invitedBy': data['creatorId'],
+      });
+
+      // Increment use count
+      await _firestore.collection('deck_invites').doc(inviteCode).update({
+        'currentUses': FieldValue.increment(1),
+      });
+
+      return {
+        'success': true,
+        'deckId': deckId,
+        'deckName': data['deckName'],
+      };
+    } catch (e) {
+      Logger.error('Failed to join deck by invite: $e');
+      return {'success': false, 'error': 'Failed to join deck: $e'};
+    }
+  }
+
+  /// Get shared decks the user is a member of
+  Future<List<Map<String, dynamic>>> getSharedDecks(String userId) async {
+    try {
+      // Find all decks where user is a member
+      final membershipQuery = await _firestore
+          .collectionGroup('members')
+          .where(FieldPath.documentId, isEqualTo: userId)
+          .get();
+
+      final decks = <Map<String, dynamic>>[];
+
+      for (final doc in membershipQuery.docs) {
+        // Get parent deck info
+        final deckRef = doc.reference.parent.parent;
+        if (deckRef != null) {
+          final deckDoc = await deckRef.get();
+          if (deckDoc.exists) {
+            decks.add({
+              'id': deckDoc.id,
+              ...deckDoc.data()!,
+              'memberSince': doc.data()['joinedAt'],
+              'role': doc.data()['role'],
+            });
+          }
+        }
+      }
+
+      return decks;
+    } catch (e) {
+      Logger.error('Failed to get shared decks: $e');
+      return [];
+    }
+  }
+
+  String _generateInviteCode() {
+    const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+    final random = DateTime.now().millisecondsSinceEpoch;
+    return List.generate(8, (i) => chars[(random + i * 7) % chars.length])
+        .join();
+  }
+
+  // ============================================================================
+  // END A+ FEATURES
+  // ============================================================================
+
   void _setLoading(bool loading) {
     _isLoading = loading;
     notifyListeners();
@@ -624,5 +1052,18 @@ class SocialProvider extends ChangeNotifier {
 
   void _clearError() {
     _error = null;
+  }
+
+  @override
+  void dispose() {
+    _presenceSubscription?.cancel();
+    _presenceHeartbeat?.cancel();
+
+    // Set offline when disposing
+    if (_currentUserId != null) {
+      setOffline(_currentUserId!);
+    }
+
+    super.dispose();
   }
 }

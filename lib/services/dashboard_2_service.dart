@@ -1156,8 +1156,878 @@ class Dashboard2Service implements Disposable {
         .asyncMap((_) => getDashboardData(userId));
   }
 
+  // ==========================================================================
+  // A+ FEATURES: DAILY GOALS, HEATMAP, STREAKS, LEAGUES
+  // ==========================================================================
+
+  /// Get daily study goals and progress (Duolingo-style)
+  Future<DailyGoalsData> getDailyGoals(String userId) async {
+    try {
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userData = userDoc.data() ?? {};
+
+      // Get user's daily goal settings
+      final dailyCardGoal = userData['dailyCardGoal'] as int? ?? 50;
+      final dailyXPGoal = userData['dailyXPGoal'] as int? ?? 100;
+      final dailyTimeGoalMinutes =
+          userData['dailyTimeGoalMinutes'] as int? ?? 30;
+
+      // Get today's progress
+      final today = DateTime.now();
+      final todayStart = DateTime(today.year, today.month, today.day);
+
+      // Query flashcard reviews for today
+      final reviewsQuery = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('lastReviewedAt',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .get();
+
+      final cardsReviewedToday = reviewsQuery.docs.length;
+
+      // Query XP earned today
+      final xpQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('xp_history')
+          .where('timestamp',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .get();
+
+      int xpEarnedToday = 0;
+      for (final doc in xpQuery.docs) {
+        xpEarnedToday += (doc.data()['amount'] as int?) ?? 0;
+      }
+
+      // Query study time today
+      final sessionsQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('study_sessions')
+          .where('startTime',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .get();
+
+      int studyMinutesToday = 0;
+      for (final doc in sessionsQuery.docs) {
+        studyMinutesToday += (doc.data()['durationMinutes'] as int?) ?? 0;
+      }
+
+      // Get due cards count from FSRS
+      final dueCardsQuery = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('nextReviewDate',
+              isLessThanOrEqualTo: Timestamp.fromDate(DateTime.now()))
+          .get();
+
+      final dueCardsCount = dueCardsQuery.docs.length;
+
+      // Get new cards count
+      final newCardsQuery = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('state', isEqualTo: 0) // FSRSState.newCard
+          .get();
+
+      final newCardsCount = newCardsQuery.docs.length;
+
+      return DailyGoalsData(
+        dailyCardGoal: dailyCardGoal,
+        dailyXPGoal: dailyXPGoal,
+        dailyTimeGoalMinutes: dailyTimeGoalMinutes,
+        cardsReviewedToday: cardsReviewedToday,
+        xpEarnedToday: xpEarnedToday,
+        studyMinutesToday: studyMinutesToday,
+        dueCardsCount: dueCardsCount,
+        newCardsCount: newCardsCount,
+        isCardGoalMet: cardsReviewedToday >= dailyCardGoal,
+        isXPGoalMet: xpEarnedToday >= dailyXPGoal,
+        isTimeGoalMet: studyMinutesToday >= dailyTimeGoalMinutes,
+        cardProgress: (cardsReviewedToday / dailyCardGoal).clamp(0.0, 1.0),
+        xpProgress: (xpEarnedToday / dailyXPGoal).clamp(0.0, 1.0),
+        timeProgress:
+            (studyMinutesToday / dailyTimeGoalMinutes).clamp(0.0, 1.0),
+      );
+    } catch (e) {
+      Logger.error('Error getting daily goals: $e');
+      return DailyGoalsData.empty();
+    }
+  }
+
+  /// Get heatmap calendar data (GitHub-style contribution graph)
+  Future<HeatmapCalendarData> getHeatmapData(String userId,
+      {int days = 365}) async {
+    try {
+      final endDate = DateTime.now();
+      final startDate = endDate.subtract(Duration(days: days));
+
+      // Query all study activity in date range
+      final activityQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('daily_activity')
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
+          .orderBy('date')
+          .get();
+
+      final activityMap = <DateTime, DayActivity>{};
+
+      for (final doc in activityQuery.docs) {
+        final data = doc.data();
+        final date = (data['date'] as Timestamp).toDate();
+        final dateKey = DateTime(date.year, date.month, date.day);
+
+        activityMap[dateKey] = DayActivity(
+          date: dateKey,
+          cardsReviewed: data['cardsReviewed'] as int? ?? 0,
+          xpEarned: data['xpEarned'] as int? ?? 0,
+          studyMinutes: data['studyMinutes'] as int? ?? 0,
+          battlesWon: data['battlesWon'] as int? ?? 0,
+          streakMaintained: data['streakMaintained'] as bool? ?? false,
+        );
+      }
+
+      // Calculate intensity levels (0-4 like GitHub)
+      final intensityMap = <DateTime, int>{};
+      int maxActivity = 1;
+
+      for (final entry in activityMap.entries) {
+        final activity = entry.value;
+        final total = activity.cardsReviewed + (activity.xpEarned ~/ 10);
+        if (total > maxActivity) maxActivity = total;
+      }
+
+      for (final entry in activityMap.entries) {
+        final activity = entry.value;
+        final total = activity.cardsReviewed + (activity.xpEarned ~/ 10);
+        intensityMap[entry.key] =
+            ((total / maxActivity) * 4).round().clamp(0, 4);
+      }
+
+      // Calculate current streak
+      int currentStreak = 0;
+      var checkDate = DateTime.now();
+      checkDate = DateTime(checkDate.year, checkDate.month, checkDate.day);
+
+      while (activityMap.containsKey(checkDate) &&
+          activityMap[checkDate]!.cardsReviewed > 0) {
+        currentStreak++;
+        checkDate = checkDate.subtract(const Duration(days: 1));
+      }
+
+      // Calculate longest streak
+      int longestStreak = 0;
+      int tempStreak = 0;
+      final sortedDates = activityMap.keys.toList()..sort();
+
+      for (int i = 0; i < sortedDates.length; i++) {
+        if (activityMap[sortedDates[i]]!.cardsReviewed > 0) {
+          tempStreak++;
+          if (tempStreak > longestStreak) longestStreak = tempStreak;
+        } else {
+          tempStreak = 0;
+        }
+      }
+
+      // Calculate total stats
+      int totalCardsReviewed = 0;
+      int totalXP = 0;
+      int totalMinutes = 0;
+      int activeDays = 0;
+
+      for (final activity in activityMap.values) {
+        if (activity.cardsReviewed > 0) {
+          activeDays++;
+          totalCardsReviewed += activity.cardsReviewed;
+          totalXP += activity.xpEarned;
+          totalMinutes += activity.studyMinutes;
+        }
+      }
+
+      return HeatmapCalendarData(
+        activityMap: activityMap,
+        intensityMap: intensityMap,
+        currentStreak: currentStreak,
+        longestStreak: longestStreak,
+        totalCardsReviewed: totalCardsReviewed,
+        totalXP: totalXP,
+        totalMinutes: totalMinutes,
+        activeDays: activeDays,
+        startDate: startDate,
+        endDate: endDate,
+      );
+    } catch (e) {
+      Logger.error('Error getting heatmap data: $e');
+      return HeatmapCalendarData.empty();
+    }
+  }
+
+  /// Get continue studying data (one-tap resume)
+  Future<ContinueStudyingData?> getContinueStudyingData(String userId) async {
+    try {
+      // Get most recent incomplete session
+      final sessionQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('study_sessions')
+          .where('status', isEqualTo: 'in_progress')
+          .orderBy('startTime', descending: true)
+          .limit(1)
+          .get();
+
+      if (sessionQuery.docs.isNotEmpty) {
+        final data = sessionQuery.docs.first.data();
+        return ContinueStudyingData(
+          sessionId: sessionQuery.docs.first.id,
+          type: ContinueStudyingType.incompleteSession,
+          subjectId: data['subjectId'] as String?,
+          subjectName: data['subjectName'] as String? ?? 'Unknown',
+          progress: (data['progress'] as num?)?.toDouble() ?? 0.0,
+          cardsRemaining: data['cardsRemaining'] as int? ?? 0,
+          lastActivityTime: (data['lastActivityTime'] as Timestamp?)?.toDate(),
+        );
+      }
+
+      // Get subject with most due cards
+      final dueCardsQuery = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('nextReviewDate', isLessThanOrEqualTo: Timestamp.now())
+          .get();
+
+      if (dueCardsQuery.docs.isNotEmpty) {
+        // Group by subject
+        final subjectCounts = <String, int>{};
+        final subjectNames = <String, String>{};
+
+        for (final doc in dueCardsQuery.docs) {
+          final subjectId = doc.data()['subjectId'] as String? ?? 'unknown';
+          final topic = doc.data()['topic'] as String? ?? 'Unknown';
+          subjectCounts[subjectId] = (subjectCounts[subjectId] ?? 0) + 1;
+          subjectNames[subjectId] = topic;
+        }
+
+        // Find subject with most due cards
+        String? topSubjectId;
+        int maxCount = 0;
+        for (final entry in subjectCounts.entries) {
+          if (entry.value > maxCount) {
+            maxCount = entry.value;
+            topSubjectId = entry.key;
+          }
+        }
+
+        if (topSubjectId != null) {
+          return ContinueStudyingData(
+            type: ContinueStudyingType.dueCards,
+            subjectId: topSubjectId,
+            subjectName: subjectNames[topSubjectId] ?? 'Unknown',
+            cardsRemaining: maxCount,
+            progress: 0.0,
+          );
+        }
+      }
+
+      return null;
+    } catch (e) {
+      Logger.error('Error getting continue studying data: $e');
+      return null;
+    }
+  }
+
+  /// Get streak freeze status
+  Future<StreakFreezeStatus> getStreakFreezeStatus(String userId) async {
+    try {
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userData = userDoc.data() ?? {};
+
+      return StreakFreezeStatus(
+        freezesOwned: userData['streakFreezes'] as int? ?? 0,
+        freezesUsedThisWeek: userData['streakFreezesUsedThisWeek'] as int? ?? 0,
+        maxFreezesPerWeek: 2,
+        freezeCost: 50, // LP cost
+        currentStreak: userData['currentStreak'] as int? ?? 0,
+        streakAtRisk: _isStreakAtRisk(userData),
+        lastStudyDate: (userData['lastStudyDate'] as Timestamp?)?.toDate(),
+      );
+    } catch (e) {
+      Logger.error('Error getting streak freeze status: $e');
+      return StreakFreezeStatus.empty();
+    }
+  }
+
+  bool _isStreakAtRisk(Map<String, dynamic> userData) {
+    final lastStudy = (userData['lastStudyDate'] as Timestamp?)?.toDate();
+    if (lastStudy == null) return false;
+
+    final now = DateTime.now();
+    final todayStart = DateTime(now.year, now.month, now.day);
+    final lastStudyDay =
+        DateTime(lastStudy.year, lastStudy.month, lastStudy.day);
+
+    // Streak is at risk if last study was yesterday and no activity today
+    return lastStudyDay.isBefore(todayStart) &&
+        now.difference(lastStudyDay).inDays <= 1;
+  }
+
+  /// Purchase streak freeze
+  Future<bool> purchaseStreakFreeze(String userId) async {
+    try {
+      final userRef = _firestore.collection('users').doc(userId);
+
+      return await _firestore.runTransaction((transaction) async {
+        final userDoc = await transaction.get(userRef);
+        final userData = userDoc.data() ?? {};
+
+        final currentLP = userData['learningPoints'] as int? ?? 0;
+        final currentFreezes = userData['streakFreezes'] as int? ?? 0;
+        const freezeCost = 50;
+
+        if (currentLP < freezeCost) {
+          return false; // Not enough LP
+        }
+
+        transaction.update(userRef, {
+          'learningPoints': currentLP - freezeCost,
+          'streakFreezes': currentFreezes + 1,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+
+        return true;
+      });
+    } catch (e) {
+      Logger.error('Error purchasing streak freeze: $e');
+      return false;
+    }
+  }
+
+  /// Use streak freeze
+  Future<bool> useStreakFreeze(String userId) async {
+    try {
+      final userRef = _firestore.collection('users').doc(userId);
+
+      return await _firestore.runTransaction((transaction) async {
+        final userDoc = await transaction.get(userRef);
+        final userData = userDoc.data() ?? {};
+
+        final currentFreezes = userData['streakFreezes'] as int? ?? 0;
+        final freezesUsedThisWeek =
+            userData['streakFreezesUsedThisWeek'] as int? ?? 0;
+
+        if (currentFreezes <= 0 || freezesUsedThisWeek >= 2) {
+          return false; // No freezes or limit reached
+        }
+
+        transaction.update(userRef, {
+          'streakFreezes': currentFreezes - 1,
+          'streakFreezesUsedThisWeek': freezesUsedThisWeek + 1,
+          'lastStreakFreezeUsed': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+
+        return true;
+      });
+    } catch (e) {
+      Logger.error('Error using streak freeze: $e');
+      return false;
+    }
+  }
+
+  /// Get league/ranking data (Duolingo-style)
+  Future<LeagueData> getLeagueData(String userId) async {
+    try {
+      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userData = userDoc.data() ?? {};
+
+      final currentLeague =
+          LeagueTier.fromString(userData['league'] as String? ?? 'bronze');
+      final weeklyXP = userData['weeklyXP'] as int? ?? 0;
+
+      // Get weekly leaderboard for user's league
+      final leaderboardQuery = await _firestore
+          .collection('users')
+          .where('league', isEqualTo: currentLeague.name)
+          .orderBy('weeklyXP', descending: true)
+          .limit(50)
+          .get();
+
+      final leaderboard = <LeaderboardEntry>[];
+      int userRank = 0;
+
+      for (int i = 0; i < leaderboardQuery.docs.length; i++) {
+        final doc = leaderboardQuery.docs[i];
+        final data = doc.data();
+
+        if (doc.id == userId) {
+          userRank = i + 1;
+        }
+
+        leaderboard.add(LeaderboardEntry(
+          userId: doc.id,
+          displayName: data['displayName'] as String? ?? 'User',
+          profilePhotoUrl: data['profilePhotoUrl'] as String?,
+          weeklyXP: data['weeklyXP'] as int? ?? 0,
+          rank: i + 1,
+          isCurrentUser: doc.id == userId,
+        ));
+      }
+
+      // Determine promotion/demotion zone
+      final promotionZone =
+          leaderboard.length >= 10 ? 10 : leaderboard.length ~/ 3;
+      final demotionZone = leaderboard.length -
+          (leaderboard.length >= 10 ? 5 : leaderboard.length ~/ 5);
+
+      return LeagueData(
+        currentLeague: currentLeague,
+        weeklyXP: weeklyXP,
+        userRank: userRank,
+        totalParticipants: leaderboard.length,
+        leaderboard: leaderboard,
+        promotionZone: promotionZone,
+        demotionZone: demotionZone,
+        isInPromotionZone: userRank > 0 && userRank <= promotionZone,
+        isInDemotionZone: userRank > demotionZone,
+        xpToNextRank: _calculateXPToNextRank(leaderboard, userRank),
+        daysUntilReset: _daysUntilWeekReset(),
+      );
+    } catch (e) {
+      Logger.error('Error getting league data: $e');
+      return LeagueData.empty();
+    }
+  }
+
+  int _calculateXPToNextRank(List<LeaderboardEntry> leaderboard, int userRank) {
+    if (userRank <= 1 || userRank > leaderboard.length) return 0;
+    return leaderboard[userRank - 2].weeklyXP -
+        leaderboard[userRank - 1].weeklyXP +
+        1;
+  }
+
+  int _daysUntilWeekReset() {
+    final now = DateTime.now();
+    final daysUntilSunday = DateTime.sunday - now.weekday;
+    return daysUntilSunday <= 0 ? 7 + daysUntilSunday : daysUntilSunday;
+  }
+
+  /// Update daily goal settings
+  Future<void> updateDailyGoals(String userId,
+      {int? cardGoal, int? xpGoal, int? timeGoal}) async {
+    try {
+      final updates = <String, dynamic>{
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (cardGoal != null) updates['dailyCardGoal'] = cardGoal;
+      if (xpGoal != null) updates['dailyXPGoal'] = xpGoal;
+      if (timeGoal != null) updates['dailyTimeGoalMinutes'] = timeGoal;
+
+      await _firestore.collection('users').doc(userId).update(updates);
+      clearCache(userId);
+    } catch (e) {
+      Logger.error('Error updating daily goals: $e');
+      rethrow;
+    }
+  }
+
+  /// Record daily activity (call at end of each study session)
+  Future<void> recordDailyActivity(
+    String userId, {
+    required int cardsReviewed,
+    required int xpEarned,
+    required int studyMinutes,
+    int battlesWon = 0,
+  }) async {
+    try {
+      final today = DateTime.now();
+      final dateKey =
+          '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+      final activityRef = _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('daily_activity')
+          .doc(dateKey);
+
+      await _firestore.runTransaction((transaction) async {
+        final doc = await transaction.get(activityRef);
+
+        if (doc.exists) {
+          final data = doc.data()!;
+          transaction.update(activityRef, {
+            'cardsReviewed':
+                (data['cardsReviewed'] as int? ?? 0) + cardsReviewed,
+            'xpEarned': (data['xpEarned'] as int? ?? 0) + xpEarned,
+            'studyMinutes': (data['studyMinutes'] as int? ?? 0) + studyMinutes,
+            'battlesWon': (data['battlesWon'] as int? ?? 0) + battlesWon,
+            'streakMaintained': true,
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        } else {
+          transaction.set(activityRef, {
+            'date': Timestamp.fromDate(
+                DateTime(today.year, today.month, today.day)),
+            'cardsReviewed': cardsReviewed,
+            'xpEarned': xpEarned,
+            'studyMinutes': studyMinutes,
+            'battlesWon': battlesWon,
+            'streakMaintained': true,
+            'createdAt': FieldValue.serverTimestamp(),
+            'updatedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+
+      // Update user's streak
+      await _updateStreak(userId);
+
+      clearCache(userId);
+    } catch (e) {
+      Logger.error('Error recording daily activity: $e');
+    }
+  }
+
+  Future<void> _updateStreak(String userId) async {
+    try {
+      final userRef = _firestore.collection('users').doc(userId);
+
+      await _firestore.runTransaction((transaction) async {
+        final userDoc = await transaction.get(userRef);
+        final userData = userDoc.data() ?? {};
+
+        final lastStudy = (userData['lastStudyDate'] as Timestamp?)?.toDate();
+        final currentStreak = userData['currentStreak'] as int? ?? 0;
+        final longestStreak = userData['longestStreak'] as int? ?? 0;
+
+        final now = DateTime.now();
+        final today = DateTime(now.year, now.month, now.day);
+
+        int newStreak = currentStreak;
+
+        if (lastStudy == null) {
+          newStreak = 1;
+        } else {
+          final lastStudyDay =
+              DateTime(lastStudy.year, lastStudy.month, lastStudy.day);
+          final daysDiff = today.difference(lastStudyDay).inDays;
+
+          if (daysDiff == 0) {
+            // Same day, streak unchanged
+          } else if (daysDiff == 1) {
+            // Consecutive day, increment streak
+            newStreak = currentStreak + 1;
+          } else {
+            // Streak broken
+            newStreak = 1;
+          }
+        }
+
+        transaction.update(userRef, {
+          'currentStreak': newStreak,
+          'longestStreak':
+              newStreak > longestStreak ? newStreak : longestStreak,
+          'lastStudyDate': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+      });
+    } catch (e) {
+      Logger.error('Error updating streak: $e');
+    }
+  }
+
   @override
   void dispose() {
     debugPrint('Dashboard2Service: Disposed');
   }
+}
+
+// ==========================================================================
+// A+ DATA MODELS
+// ==========================================================================
+
+/// Daily goals data
+class DailyGoalsData {
+  final int dailyCardGoal;
+  final int dailyXPGoal;
+  final int dailyTimeGoalMinutes;
+  final int cardsReviewedToday;
+  final int xpEarnedToday;
+  final int studyMinutesToday;
+  final int dueCardsCount;
+  final int newCardsCount;
+  final bool isCardGoalMet;
+  final bool isXPGoalMet;
+  final bool isTimeGoalMet;
+  final double cardProgress;
+  final double xpProgress;
+  final double timeProgress;
+
+  DailyGoalsData({
+    required this.dailyCardGoal,
+    required this.dailyXPGoal,
+    required this.dailyTimeGoalMinutes,
+    required this.cardsReviewedToday,
+    required this.xpEarnedToday,
+    required this.studyMinutesToday,
+    required this.dueCardsCount,
+    required this.newCardsCount,
+    required this.isCardGoalMet,
+    required this.isXPGoalMet,
+    required this.isTimeGoalMet,
+    required this.cardProgress,
+    required this.xpProgress,
+    required this.timeProgress,
+  });
+
+  factory DailyGoalsData.empty() => DailyGoalsData(
+        dailyCardGoal: 50,
+        dailyXPGoal: 100,
+        dailyTimeGoalMinutes: 30,
+        cardsReviewedToday: 0,
+        xpEarnedToday: 0,
+        studyMinutesToday: 0,
+        dueCardsCount: 0,
+        newCardsCount: 0,
+        isCardGoalMet: false,
+        isXPGoalMet: false,
+        isTimeGoalMet: false,
+        cardProgress: 0.0,
+        xpProgress: 0.0,
+        timeProgress: 0.0,
+      );
+
+  bool get allGoalsMet => isCardGoalMet && isXPGoalMet && isTimeGoalMet;
+  double get overallProgress => (cardProgress + xpProgress + timeProgress) / 3;
+}
+
+/// Day activity for heatmap
+class DayActivity {
+  final DateTime date;
+  final int cardsReviewed;
+  final int xpEarned;
+  final int studyMinutes;
+  final int battlesWon;
+  final bool streakMaintained;
+
+  DayActivity({
+    required this.date,
+    required this.cardsReviewed,
+    required this.xpEarned,
+    required this.studyMinutes,
+    required this.battlesWon,
+    required this.streakMaintained,
+  });
+}
+
+/// Heatmap calendar data
+class HeatmapCalendarData {
+  final Map<DateTime, DayActivity> activityMap;
+  final Map<DateTime, int> intensityMap;
+  final int currentStreak;
+  final int longestStreak;
+  final int totalCardsReviewed;
+  final int totalXP;
+  final int totalMinutes;
+  final int activeDays;
+  final DateTime startDate;
+  final DateTime endDate;
+
+  HeatmapCalendarData({
+    required this.activityMap,
+    required this.intensityMap,
+    required this.currentStreak,
+    required this.longestStreak,
+    required this.totalCardsReviewed,
+    required this.totalXP,
+    required this.totalMinutes,
+    required this.activeDays,
+    required this.startDate,
+    required this.endDate,
+  });
+
+  factory HeatmapCalendarData.empty() => HeatmapCalendarData(
+        activityMap: {},
+        intensityMap: {},
+        currentStreak: 0,
+        longestStreak: 0,
+        totalCardsReviewed: 0,
+        totalXP: 0,
+        totalMinutes: 0,
+        activeDays: 0,
+        startDate: DateTime.now().subtract(const Duration(days: 365)),
+        endDate: DateTime.now(),
+      );
+}
+
+/// Continue studying data
+enum ContinueStudyingType { incompleteSession, dueCards, newCards }
+
+class ContinueStudyingData {
+  final String? sessionId;
+  final ContinueStudyingType type;
+  final String? subjectId;
+  final String subjectName;
+  final double progress;
+  final int cardsRemaining;
+  final DateTime? lastActivityTime;
+
+  ContinueStudyingData({
+    this.sessionId,
+    required this.type,
+    this.subjectId,
+    required this.subjectName,
+    required this.progress,
+    required this.cardsRemaining,
+    this.lastActivityTime,
+  });
+
+  String get actionText {
+    switch (type) {
+      case ContinueStudyingType.incompleteSession:
+        return 'Continue Session';
+      case ContinueStudyingType.dueCards:
+        return 'Review $cardsRemaining Due Cards';
+      case ContinueStudyingType.newCards:
+        return 'Learn $cardsRemaining New Cards';
+    }
+  }
+}
+
+/// Streak freeze status
+class StreakFreezeStatus {
+  final int freezesOwned;
+  final int freezesUsedThisWeek;
+  final int maxFreezesPerWeek;
+  final int freezeCost;
+  final int currentStreak;
+  final bool streakAtRisk;
+  final DateTime? lastStudyDate;
+
+  StreakFreezeStatus({
+    required this.freezesOwned,
+    required this.freezesUsedThisWeek,
+    required this.maxFreezesPerWeek,
+    required this.freezeCost,
+    required this.currentStreak,
+    required this.streakAtRisk,
+    this.lastStudyDate,
+  });
+
+  factory StreakFreezeStatus.empty() => StreakFreezeStatus(
+        freezesOwned: 0,
+        freezesUsedThisWeek: 0,
+        maxFreezesPerWeek: 2,
+        freezeCost: 50,
+        currentStreak: 0,
+        streakAtRisk: false,
+      );
+
+  bool get canUseFreezeToday =>
+      freezesOwned > 0 && freezesUsedThisWeek < maxFreezesPerWeek;
+}
+
+/// League tier (Duolingo-style)
+enum LeagueTier {
+  bronze,
+  silver,
+  gold,
+  platinum,
+  diamond,
+  master,
+  grandmaster;
+
+  static LeagueTier fromString(String value) {
+    return LeagueTier.values.firstWhere(
+      (t) => t.name == value.toLowerCase(),
+      orElse: () => LeagueTier.bronze,
+    );
+  }
+
+  String get displayName {
+    switch (this) {
+      case LeagueTier.bronze:
+        return 'Bronze';
+      case LeagueTier.silver:
+        return 'Silver';
+      case LeagueTier.gold:
+        return 'Gold';
+      case LeagueTier.platinum:
+        return 'Platinum';
+      case LeagueTier.diamond:
+        return 'Diamond';
+      case LeagueTier.master:
+        return 'Master';
+      case LeagueTier.grandmaster:
+        return 'Grandmaster';
+    }
+  }
+
+  LeagueTier? get nextTier {
+    final idx = index + 1;
+    return idx < LeagueTier.values.length ? LeagueTier.values[idx] : null;
+  }
+}
+
+/// Leaderboard entry
+class LeaderboardEntry {
+  final String userId;
+  final String displayName;
+  final String? profilePhotoUrl;
+  final int weeklyXP;
+  final int rank;
+  final bool isCurrentUser;
+
+  LeaderboardEntry({
+    required this.userId,
+    required this.displayName,
+    this.profilePhotoUrl,
+    required this.weeklyXP,
+    required this.rank,
+    required this.isCurrentUser,
+  });
+}
+
+/// League data
+class LeagueData {
+  final LeagueTier currentLeague;
+  final int weeklyXP;
+  final int userRank;
+  final int totalParticipants;
+  final List<LeaderboardEntry> leaderboard;
+  final int promotionZone;
+  final int demotionZone;
+  final bool isInPromotionZone;
+  final bool isInDemotionZone;
+  final int xpToNextRank;
+  final int daysUntilReset;
+
+  LeagueData({
+    required this.currentLeague,
+    required this.weeklyXP,
+    required this.userRank,
+    required this.totalParticipants,
+    required this.leaderboard,
+    required this.promotionZone,
+    required this.demotionZone,
+    required this.isInPromotionZone,
+    required this.isInDemotionZone,
+    required this.xpToNextRank,
+    required this.daysUntilReset,
+  });
+
+  factory LeagueData.empty() => LeagueData(
+        currentLeague: LeagueTier.bronze,
+        weeklyXP: 0,
+        userRank: 0,
+        totalParticipants: 0,
+        leaderboard: [],
+        promotionZone: 0,
+        demotionZone: 0,
+        isInPromotionZone: false,
+        isInDemotionZone: false,
+        xpToNextRank: 0,
+        daysUntilReset: 7,
+      );
 }

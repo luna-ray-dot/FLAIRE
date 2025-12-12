@@ -2076,4 +2076,455 @@ class MarketplaceService {
       Logger.error('Error checking revenue milestones: $e');
     }
   }
+
+  // ============================================================================
+  // ⭐ A+ DECK SALES & REVIEWS SYSTEM
+  // ============================================================================
+
+  /// Submit a detailed review for a marketplace item
+  Future<Map<String, dynamic>> submitReview({
+    required String userId,
+    required String itemId,
+    required String itemType, // 'note' or 'deck'
+    required int rating, // 1-5 stars
+    required String title,
+    required String reviewText,
+    List<String>? pros,
+    List<String>? cons,
+    bool wouldRecommend = true,
+  }) async {
+    try {
+      // Validate user has unlocked this item
+      final hasAccess = await _verifyUserHasAccess(userId, itemId, itemType);
+      if (!hasAccess) {
+        return {
+          'success': false,
+          'error': 'You must purchase this item before reviewing',
+        };
+      }
+
+      // Check if user already reviewed
+      final existingReview = await _firestore
+          .collection('marketplace_reviews')
+          .where('userId', isEqualTo: userId)
+          .where('itemId', isEqualTo: itemId)
+          .limit(1)
+          .get();
+
+      final reviewerName = await _getCreatorName(userId);
+
+      final reviewData = {
+        'userId': userId,
+        'reviewerName': reviewerName,
+        'itemId': itemId,
+        'itemType': itemType,
+        'rating': rating.clamp(1, 5),
+        'title': title,
+        'reviewText': reviewText,
+        'pros': pros ?? [],
+        'cons': cons ?? [],
+        'wouldRecommend': wouldRecommend,
+        'helpfulCount': 0,
+        'reportCount': 0,
+        'isVerifiedPurchase': true,
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      };
+
+      if (existingReview.docs.isNotEmpty) {
+        // Update existing review
+        await existingReview.docs.first.reference.update({
+          ...reviewData,
+          'isEdited': true,
+        });
+      } else {
+        // Create new review
+        await _firestore.collection('marketplace_reviews').add(reviewData);
+
+        // Award LP for first review
+        await _lpService.awardLP(
+          userId: userId,
+          amount: 10, // Small reward for reviewing
+          type: LPTransactionType.reviewSubmitted,
+          source: 'Submitted review',
+          relatedItemId: itemId,
+        );
+      }
+
+      // Recalculate item's average rating
+      await _recalculateItemRating(itemId, itemType);
+
+      // Notify creator
+      final itemDoc = await _firestore
+          .collection(
+              itemType == 'deck' ? 'marketplace_decks' : 'marketplace_notes')
+          .doc(itemId)
+          .get();
+
+      if (itemDoc.exists) {
+        final data = itemDoc.data()!;
+        await NotificationIntegration.itemRating(
+          creatorId: data['creatorId'] as String,
+          reviewerName: reviewerName,
+          itemTitle: data['title'] as String,
+          rating: rating.toDouble(),
+          itemId: itemId,
+        );
+      }
+
+      _haptics.success();
+      Logger.info('Review submitted for $itemType: $itemId');
+
+      return {'success': true, 'message': 'Review submitted successfully'};
+    } catch (e) {
+      Logger.error('Error submitting review: $e');
+      return {'success': false, 'error': 'Failed to submit review: $e'};
+    }
+  }
+
+  /// Get reviews for an item with pagination
+  Future<List<Map<String, dynamic>>> getItemReviews({
+    required String itemId,
+    String sortBy = 'recent', // 'recent', 'helpful', 'highest', 'lowest'
+    int limit = 20,
+    DocumentSnapshot? startAfter,
+  }) async {
+    try {
+      Query query = _firestore
+          .collection('marketplace_reviews')
+          .where('itemId', isEqualTo: itemId);
+
+      // Apply sorting
+      switch (sortBy) {
+        case 'helpful':
+          query = query.orderBy('helpfulCount', descending: true);
+          break;
+        case 'highest':
+          query = query.orderBy('rating', descending: true);
+          break;
+        case 'lowest':
+          query = query.orderBy('rating', descending: false);
+          break;
+        case 'recent':
+        default:
+          query = query.orderBy('createdAt', descending: true);
+      }
+
+      query = query.limit(limit);
+      if (startAfter != null) {
+        query = query.startAfterDocument(startAfter);
+      }
+
+      final snapshot = await query.get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          'userId': data['userId'],
+          'reviewerName': data['reviewerName'],
+          'rating': data['rating'],
+          'title': data['title'],
+          'reviewText': data['reviewText'],
+          'pros': List<String>.from(data['pros'] ?? []),
+          'cons': List<String>.from(data['cons'] ?? []),
+          'wouldRecommend': data['wouldRecommend'] ?? true,
+          'helpfulCount': data['helpfulCount'] ?? 0,
+          'isVerifiedPurchase': data['isVerifiedPurchase'] ?? false,
+          'createdAt': (data['createdAt'] as Timestamp?)?.toDate(),
+          'isEdited': data['isEdited'] ?? false,
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error getting reviews: $e');
+      return [];
+    }
+  }
+
+  /// Mark a review as helpful
+  Future<void> markReviewHelpful({
+    required String reviewId,
+    required String userId,
+  }) async {
+    try {
+      // Check if user already marked as helpful
+      final existingVote = await _firestore
+          .collection('review_votes')
+          .where('reviewId', isEqualTo: reviewId)
+          .where('userId', isEqualTo: userId)
+          .limit(1)
+          .get();
+
+      if (existingVote.docs.isNotEmpty) {
+        // Remove vote (toggle)
+        await existingVote.docs.first.reference.delete();
+        await _firestore
+            .collection('marketplace_reviews')
+            .doc(reviewId)
+            .update({
+          'helpfulCount': FieldValue.increment(-1),
+        });
+      } else {
+        // Add vote
+        await _firestore.collection('review_votes').add({
+          'reviewId': reviewId,
+          'userId': userId,
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+        await _firestore
+            .collection('marketplace_reviews')
+            .doc(reviewId)
+            .update({
+          'helpfulCount': FieldValue.increment(1),
+        });
+      }
+    } catch (e) {
+      Logger.error('Error marking review helpful: $e');
+    }
+  }
+
+  /// Get review statistics for an item
+  Future<Map<String, dynamic>> getReviewStats(String itemId) async {
+    try {
+      final reviews = await _firestore
+          .collection('marketplace_reviews')
+          .where('itemId', isEqualTo: itemId)
+          .get();
+
+      if (reviews.docs.isEmpty) {
+        return {
+          'totalReviews': 0,
+          'averageRating': 0.0,
+          'ratingDistribution': {1: 0, 2: 0, 3: 0, 4: 0, 5: 0},
+          'recommendationRate': 0.0,
+        };
+      }
+
+      final ratingDistribution = <int, int>{1: 0, 2: 0, 3: 0, 4: 0, 5: 0};
+      double totalRating = 0;
+      int recommendCount = 0;
+
+      for (final doc in reviews.docs) {
+        final data = doc.data();
+        final rating = (data['rating'] as num).toInt();
+        ratingDistribution[rating] = (ratingDistribution[rating] ?? 0) + 1;
+        totalRating += rating;
+        if (data['wouldRecommend'] == true) recommendCount++;
+      }
+
+      return {
+        'totalReviews': reviews.docs.length,
+        'averageRating': totalRating / reviews.docs.length,
+        'ratingDistribution': ratingDistribution,
+        'recommendationRate': (recommendCount / reviews.docs.length) * 100,
+      };
+    } catch (e) {
+      Logger.error('Error getting review stats: $e');
+      return {};
+    }
+  }
+
+  /// Get deck preview cards (before purchase)
+  Future<List<Map<String, dynamic>>> getDeckPreviewCards(String deckId) async {
+    try {
+      final snapshot = await _firestore
+          .collection('marketplace_decks')
+          .doc(deckId)
+          .collection('preview_cards')
+          .limit(5)
+          .get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'front': data['front'],
+          'back': '••• Purchase to see answer •••', // Masked answer
+          'type': data['type'] ?? 'basic',
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error getting deck preview: $e');
+      return [];
+    }
+  }
+
+  /// Get full deck cards (after purchase)
+  Future<List<Flashcard>> getUnlockedDeckCards({
+    required String userId,
+    required String deckId,
+  }) async {
+    try {
+      // Verify user has unlocked this deck
+      final hasAccess = await _verifyUserHasAccess(userId, deckId, 'deck');
+      if (!hasAccess) {
+        Logger.warning('User $userId does not have access to deck $deckId');
+        return [];
+      }
+
+      final snapshot = await _firestore
+          .collection('marketplace_decks')
+          .doc(deckId)
+          .collection('cards')
+          .get();
+
+      return snapshot.docs.map((doc) {
+        return Flashcard.fromMap({
+          'id': doc.id,
+          ...doc.data(),
+        });
+      }).toList();
+    } catch (e) {
+      Logger.error('Error getting unlocked deck cards: $e');
+      return [];
+    }
+  }
+
+  /// Verify user has access to an item
+  Future<bool> _verifyUserHasAccess(
+      String userId, String itemId, String itemType) async {
+    try {
+      final unlockDoc = await _firestore
+          .collection('marketplace_unlocks')
+          .where('userId', isEqualTo: userId)
+          .where('itemId', isEqualTo: itemId)
+          .limit(1)
+          .get();
+
+      return unlockDoc.docs.isNotEmpty;
+    } catch (e) {
+      Logger.error('Error verifying access: $e');
+      return false;
+    }
+  }
+
+  /// Recalculate item's rating from all reviews
+  Future<void> _recalculateItemRating(String itemId, String itemType) async {
+    try {
+      final reviews = await _firestore
+          .collection('marketplace_reviews')
+          .where('itemId', isEqualTo: itemId)
+          .get();
+
+      if (reviews.docs.isEmpty) return;
+
+      double totalRating = 0;
+      for (final doc in reviews.docs) {
+        totalRating += (doc.data()['rating'] as num).toDouble();
+      }
+
+      final averageRating = totalRating / reviews.docs.length;
+      final collection =
+          itemType == 'deck' ? 'marketplace_decks' : 'marketplace_notes';
+
+      await _firestore.collection(collection).doc(itemId).update({
+        'averageRating': averageRating,
+        'totalRatings': reviews.docs.length,
+      });
+    } catch (e) {
+      Logger.error('Error recalculating item rating: $e');
+    }
+  }
+
+  /// Get bestselling decks
+  Future<List<Map<String, dynamic>>> getBestsellingDecks({
+    int limit = 20,
+    String? subject,
+  }) async {
+    try {
+      Query query = _firestore
+          .collection('marketplace_decks')
+          .where('status', isEqualTo: 'published')
+          .orderBy('unlockCount', descending: true)
+          .limit(limit);
+
+      if (subject != null) {
+        query = query.where('subject', isEqualTo: subject);
+      }
+
+      final snapshot = await query.get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          'title': data['title'],
+          'description': data['description'],
+          'subject': data['subject'],
+          'creatorName': data['creatorName'],
+          'priceLP': data['priceLP'],
+          'cardCount': data['cardCount'],
+          'averageRating': data['averageRating'] ?? 0.0,
+          'totalRatings': data['totalRatings'] ?? 0,
+          'unlockCount': data['unlockCount'] ?? 0,
+          'previewCards': data['previewCards'] ?? [],
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error getting bestselling decks: $e');
+      return [];
+    }
+  }
+
+  /// Search decks by query
+  Future<List<Map<String, dynamic>>> searchDecks({
+    required String query,
+    String? subject,
+    int? minCards,
+    int? maxPrice,
+    double? minRating,
+    int limit = 20,
+  }) async {
+    try {
+      Query baseQuery = _firestore
+          .collection('marketplace_decks')
+          .where('status', isEqualTo: 'published');
+
+      // Apply filters
+      if (subject != null) {
+        baseQuery = baseQuery.where('subject', isEqualTo: subject);
+      }
+      if (minCards != null) {
+        baseQuery =
+            baseQuery.where('cardCount', isGreaterThanOrEqualTo: minCards);
+      }
+      if (maxPrice != null) {
+        baseQuery = baseQuery.where('priceLP', isLessThanOrEqualTo: maxPrice);
+      }
+      if (minRating != null) {
+        baseQuery =
+            baseQuery.where('averageRating', isGreaterThanOrEqualTo: minRating);
+      }
+
+      final snapshot = await baseQuery.limit(limit).get();
+
+      // Filter by query text in memory (Firestore doesn't support full-text search)
+      final queryLower = query.toLowerCase();
+      final results = snapshot.docs.where((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        final title = (data['title'] as String? ?? '').toLowerCase();
+        final description =
+            (data['description'] as String? ?? '').toLowerCase();
+        final tags = List<String>.from(data['tags'] ?? []);
+
+        return title.contains(queryLower) ||
+            description.contains(queryLower) ||
+            tags.any((tag) => tag.toLowerCase().contains(queryLower));
+      });
+
+      return results.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error searching decks: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // END A+ DECK SALES & REVIEWS
+  // ============================================================================
 }
