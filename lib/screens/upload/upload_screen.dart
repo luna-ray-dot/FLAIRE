@@ -19,7 +19,6 @@ import '../../utils/logger.dart';
 import '../../widgets/animations/animated_button.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
-import '../../widgets/document_processing_progress.dart';
 import '../../config/responsive_typography.dart';
 
 /// Size threshold for background processing (500KB)
@@ -432,15 +431,20 @@ class _UploadScreenState extends State<UploadScreen> {
     final largeFiles = _uploadedFiles
         .where((f) => f.size > _backgroundProcessingThreshold)
         .toList();
-    final smallFiles = _uploadedFiles
+    // Small files are processed synchronously for instant results
+    final smallFilesCount = _uploadedFiles
         .where((f) => f.size <= _backgroundProcessingThreshold)
-        .toList();
+        .length;
 
     if (largeFiles.isNotEmpty) {
       // Show info about background processing for large files
       final proceed = await _showLargeFileDialog(largeFiles);
       if (!proceed) return;
     }
+
+    // Log processing mode for debugging
+    Logger.info(
+        'Processing ${largeFiles.length} large files (background) and $smallFilesCount small files (sync)');
 
     // If unified pipeline is enabled, prompt for exam date first
     if (_enableUnifiedPipeline && _examDate == null) {
@@ -549,7 +553,7 @@ class _UploadScreenState extends State<UploadScreen> {
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.1),
+                color: Colors.blue.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Row(
