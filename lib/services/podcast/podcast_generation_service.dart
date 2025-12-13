@@ -191,7 +191,8 @@ class PodcastGenerationService {
           await _generatePodcastScriptWithGemini(documentText, length);
 
       // Step 3: Synthesize speech with ElevenLabs (40-85%)
-      await _updatePodcastStatus(podcastId, 'processing', 40);
+      await _updatePodcastStatus(podcastId, 'processing', 40,
+          stageDescription: '🎤 Synthesizing ultra-realistic speech...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: documentName,
@@ -203,7 +204,8 @@ class PodcastGenerationService {
         script: script,
         onProgress: (progress) async {
           final totalProgress = 40 + (progress * 0.45).toInt();
-          await _updatePodcastStatus(podcastId, 'processing', totalProgress);
+          await _updatePodcastStatus(podcastId, 'processing', totalProgress,
+              stageDescription: '🎤 Synthesizing speech... $progress%');
           await _notificationService.showPodcastProgressNotification(
             podcastId: podcastId,
             title: documentName,
@@ -214,7 +216,8 @@ class PodcastGenerationService {
       );
 
       // Step 4: Combine audio segments with overlap support (90%)
-      await _updatePodcastStatus(podcastId, 'processing', 90);
+      await _updatePodcastStatus(podcastId, 'processing', 90,
+          stageDescription: '🎵 Combining audio segments...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: documentName,
@@ -231,7 +234,8 @@ class PodcastGenerationService {
       );
 
       // Step 5: Upload to Firebase Storage (95%)
-      await _updatePodcastStatus(podcastId, 'processing', 95);
+      await _updatePodcastStatus(podcastId, 'processing', 95,
+          stageDescription: '☁️ Uploading podcast...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: documentName,
@@ -244,6 +248,8 @@ class PodcastGenerationService {
       // Step 6: Update podcast with final URL (100%)
       await _firestore.collection('podcasts').doc(podcastId).update({
         'status': 'completed',
+        'progress': 100,
+        'stageDescription': '✅ Your podcast is ready!',
         'audioUrl': audioUrl,
         'script': script,
         'duration': await _getAudioDuration(finalAudioPath),
@@ -262,9 +268,11 @@ class PodcastGenerationService {
     } catch (error) {
       print('Error generating podcast: $error');
 
-      // Update podcast status to failed
+      // Update podcast status to failed with UI-friendly description
       await _firestore.collection('podcasts').doc(podcastId).update({
         'status': 'failed',
+        'progress': 0,
+        'stageDescription': '❌ Generation failed',
         'error': error.toString(),
         'failedAt': FieldValue.serverTimestamp(),
       });
@@ -340,7 +348,8 @@ class PodcastGenerationService {
       );
 
       // Step 1: Extract text from all documents (0-15%)
-      await _updatePodcastStatus(podcastId, 'processing', 5);
+      await _updatePodcastStatus(podcastId, 'processing', 5,
+          stageDescription: '📄 Extracting document content...');
       final allDocumentTexts = <String>[];
       for (var i = 0; i < documentUrls.length; i++) {
         await _notificationService.showPodcastProgressNotification(
@@ -355,7 +364,8 @@ class PodcastGenerationService {
       }
 
       // NEW: Step 1.5: RAG Processing (15-20%)
-      await _updatePodcastStatus(podcastId, 'processing', 15);
+      await _updatePodcastStatus(podcastId, 'processing', 15,
+          stageDescription: '🧠 Building semantic understanding with RAG...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
@@ -371,7 +381,8 @@ class PodcastGenerationService {
       );
 
       // NEW: Step 1.6: Content Analysis (20-25%)
-      await _updatePodcastStatus(podcastId, 'processing', 20);
+      await _updatePodcastStatus(podcastId, 'processing', 20,
+          stageDescription: '📊 Analyzing themes and connections...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
@@ -387,7 +398,8 @@ class PodcastGenerationService {
       // NEW: Step 1.7: Document Synthesis (25-30%)
       String combinedText;
       if (documentUrls.length > 1) {
-        await _updatePodcastStatus(podcastId, 'processing', 25);
+        await _updatePodcastStatus(podcastId, 'processing', 25,
+            stageDescription: '📝 Synthesizing unified narrative...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
@@ -406,7 +418,8 @@ class PodcastGenerationService {
         // Single document - use RAG context directly
         combinedText = ragContext;
       } // Step 2: Generate enhanced script with Gemini (30-50%)
-      await _updatePodcastStatus(podcastId, 'processing', 30);
+      await _updatePodcastStatus(podcastId, 'processing', 30,
+          stageDescription: '✨ Generating conversational script with AI...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
@@ -423,7 +436,8 @@ class PodcastGenerationService {
       );
 
       // NEW: Step 2.5: Humanize script (33-35%)
-      await _updatePodcastStatus(podcastId, 'processing', 33);
+      await _updatePodcastStatus(podcastId, 'processing', 33,
+          stageDescription: '💬 Adding natural speech patterns...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
@@ -435,7 +449,8 @@ class PodcastGenerationService {
           _humanizationService.humanizeScript(enhancedScript);
 
       // Step 3: Synthesize speech with selected voices (35-70%)
-      await _updatePodcastStatus(podcastId, 'processing', 35);
+      await _updatePodcastStatus(podcastId, 'processing', 35,
+          stageDescription: '🎤 Synthesizing speech with premium voices...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
@@ -449,7 +464,8 @@ class PodcastGenerationService {
         preferences: preferences,
         onProgress: (progress) async {
           final totalProgress = 35 + (progress * 0.35).toInt();
-          await _updatePodcastStatus(podcastId, 'processing', totalProgress);
+          await _updatePodcastStatus(podcastId, 'processing', totalProgress,
+              stageDescription: '🎤 Synthesizing speech... $progress%');
           await _notificationService.showPodcastProgressNotification(
             podcastId: podcastId,
             title: mainDocName,
@@ -460,7 +476,8 @@ class PodcastGenerationService {
       );
 
       // Step 4: Combine audio segments (70-75%)
-      await _updatePodcastStatus(podcastId, 'processing', 70);
+      await _updatePodcastStatus(podcastId, 'processing', 70,
+          stageDescription: '🎵 Combining audio segments...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
@@ -472,7 +489,8 @@ class PodcastGenerationService {
 
       // Step 5: Enhance audio quality (75-80%)
       if (quality == 'premium') {
-        await _updatePodcastStatus(podcastId, 'processing', 75);
+        await _updatePodcastStatus(podcastId, 'processing', 75,
+            stageDescription: '✨ Enhancing audio quality...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
@@ -486,7 +504,8 @@ class PodcastGenerationService {
 
       // Step 6: Add background music (80-85%)
       if (preferences.musicMood != MusicMood.none) {
-        await _updatePodcastStatus(podcastId, 'processing', 80);
+        await _updatePodcastStatus(podcastId, 'processing', 80,
+            stageDescription: '🎶 Adding background music...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
@@ -506,7 +525,8 @@ class PodcastGenerationService {
       // Step 7: Generate chapters (85-88%)
       List<PodcastChapter>? chapters;
       if (preferences.includeChapters) {
-        await _updatePodcastStatus(podcastId, 'processing', 85);
+        await _updatePodcastStatus(podcastId, 'processing', 85,
+            stageDescription: '📑 Generating chapters...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
@@ -527,7 +547,8 @@ class PodcastGenerationService {
       // Step 8: Generate show notes (88-91%)
       ShowNotes? showNotes;
       if (preferences.includeShowNotes) {
-        await _updatePodcastStatus(podcastId, 'processing', 88);
+        await _updatePodcastStatus(podcastId, 'processing', 88,
+            stageDescription: '📝 Generating show notes...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
@@ -566,7 +587,8 @@ class PodcastGenerationService {
       // Step 9: Generate transcript (91-94%)
       String? transcriptUrl;
       if (preferences.includeTranscript) {
-        await _updatePodcastStatus(podcastId, 'processing', 91);
+        await _updatePodcastStatus(podcastId, 'processing', 91,
+            stageDescription: '📋 Generating transcript...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
@@ -597,7 +619,8 @@ class PodcastGenerationService {
       }
 
       // Step 10: Upload final audio (94-98%)
-      await _updatePodcastStatus(podcastId, 'processing', 94);
+      await _updatePodcastStatus(podcastId, 'processing', 94,
+          stageDescription: '☁️ Uploading podcast...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
@@ -610,6 +633,8 @@ class PodcastGenerationService {
       // Step 11: Update Firestore with all metadata (98-100%)
       await _firestore.collection('podcasts').doc(podcastId).update({
         'status': 'completed',
+        'progress': 100,
+        'stageDescription': '✅ Your podcast is ready!',
         'audioUrl': audioUrl,
         'script': enhancedScript,
         'duration': await _getAudioDuration(finalAudioPath),
@@ -637,6 +662,8 @@ class PodcastGenerationService {
 
       await _firestore.collection('podcasts').doc(podcastId).update({
         'status': 'failed',
+        'progress': 0,
+        'stageDescription': '❌ Generation failed',
         'error': error.toString(),
         'failedAt': FieldValue.serverTimestamp(),
       });
