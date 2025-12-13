@@ -13,6 +13,7 @@ import '../../utils/theme_helper.dart';
 import '../battle_statistics_screen.dart';
 import '../battle_replay_screen.dart';
 import '../../navigation/app_router.dart';
+import '../../services/haptic_feedback_service.dart';
 
 class BattleResultsScreen extends StatefulWidget {
   const BattleResultsScreen({
@@ -67,7 +68,24 @@ class _BattleResultsScreenState extends State<BattleResultsScreen>
       Future.delayed(const Duration(milliseconds: 500), () {
         _resultsController.forward();
       });
+      // Trigger haptic feedback based on battle result
+      _triggerResultHaptics();
     });
+  }
+
+  void _triggerResultHaptics() {
+    final battleProvider = context.read<EnhancedBattleProvider>();
+    final battle = battleProvider.currentBattle;
+    if (battle == null) return;
+
+    final isWinner = battle.results?.winner?.isWinner ?? false;
+    final haptics = HapticFeedbackService();
+
+    if (isWinner) {
+      haptics.battleVictory();
+    } else {
+      haptics.battleDefeat();
+    }
   }
 
   @override

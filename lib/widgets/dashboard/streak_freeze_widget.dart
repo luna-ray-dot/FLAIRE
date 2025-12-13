@@ -3,6 +3,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/dashboard_2_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../models/marketplace/lp_wallet.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// Streak Freeze Management Widget
 /// Allows users to purchase and manage streak freezes using LP
@@ -79,6 +80,9 @@ class _StreakFreezeWidgetState extends State<StreakFreezeWidget> {
       await _dashboardService.purchaseStreakFreeze(user.uid);
 
       if (mounted) {
+        // Haptic feedback for successful purchase
+        HapticFeedbackService().freezePurchased();
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: const Row(

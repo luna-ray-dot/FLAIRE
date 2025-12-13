@@ -26,6 +26,7 @@ import '../marketplace/publish_screen.dart';
 import '../../services/flashcard_queue_service.dart';
 import '../../widgets/study/lesson_progress_widgets.dart';
 import '../../utils/logger.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// Flashcard Session Screen for studying with flashcards
 class FlashcardSessionScreen extends StatefulWidget {
@@ -961,9 +962,13 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     // Update lesson progress
     _updateLessonProgress(rating);
 
-    // If correct answer, show XP gain animation
+    // Haptic feedback based on rating
+    final haptics = HapticFeedbackService();
     if (rating == 'easy' || rating == 'good') {
+      haptics.correctAnswer();
       _showXpGainAnimation(10);
+    } else if (rating == 'hard' || rating == 'again') {
+      haptics.wrongAnswer();
     }
 
     // Check if lesson can be completed

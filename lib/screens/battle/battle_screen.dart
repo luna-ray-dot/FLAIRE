@@ -12,6 +12,7 @@ import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import 'battle_results_screen.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../services/haptic_feedback_service.dart';
 
 class BattleScreen extends StatefulWidget {
   const BattleScreen({
@@ -89,6 +90,8 @@ class _BattleScreenState extends State<BattleScreen>
       _selectedAnswer = null;
       _isVerifying = false; // ✅ NEW: Reset verifying state
     });
+    // Haptic feedback for question start
+    HapticFeedbackService().mediumImpact();
   }
 
   void _handleTimeUp() {
@@ -99,6 +102,9 @@ class _BattleScreenState extends State<BattleScreen>
 
   void _selectAnswer(String answer) {
     if (_isAnswered) return;
+
+    // Haptic feedback on selection
+    HapticFeedbackService().selectionClick();
 
     setState(() {
       _selectedAnswer = answer;

@@ -13,6 +13,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
+import '../../services/haptic_feedback_service.dart';
 
 enum AchievementRarity {
   common,
@@ -245,7 +246,10 @@ class _AchievementsScreenState extends State<AchievementsScreen>
                 ? NeumorphicStyle.convex
                 : NeumorphicStyle.flat,
             onTap: achievement.isUnlocked
-                ? () => _showAchievementDetail(achievement)
+                ? () {
+                    HapticFeedbackService().selectionClick();
+                    _showAchievementDetail(achievement);
+                  }
                 : null,
             child: Padding(
               padding: const EdgeInsets.all(16),

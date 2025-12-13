@@ -12,6 +12,7 @@ import 'battle_screen.dart';
 import '../battle/create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new wizard
 import '../../widgets/battle/quick_match_button.dart'; // ⭐ P3.1: Quick Match
 import 'matchmaking_queue_screen.dart'; // ⭐ P3.1: Matchmaking Queue
+import '../../services/haptic_feedback_service.dart';
 
 class BattleLobbyScreen extends StatefulWidget {
   const BattleLobbyScreen({super.key});
@@ -662,6 +663,9 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
       if (result == null) {
         // ⭐ SUCCESS: Show match found confirmation
+        // Trigger haptic feedback for match found
+        HapticFeedbackService().battleStart();
+
         showDialog(
           context: context,
           barrierDismissible: false,
