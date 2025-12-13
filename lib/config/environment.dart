@@ -1,25 +1,31 @@
+/// @deprecated Use EnvironmentConfig instead - this file contains placeholder values only
+/// DO NOT use any values from this file in production code.
+/// All configuration should come from .env files via EnvironmentConfig.
+@Deprecated('Use EnvironmentConfig from environment_config.dart instead')
 class Environment {
   // API Configuration
   static const String apiBaseUrl = 'https://api.flaire.com/v1';
   static const String websocketUrl = 'wss://api.flaire.com/v1/ws';
 
-  // Firebase Configuration
+  // Firebase Configuration - PLACEHOLDERS ONLY
   static const String firebaseProjectId = 'flaire-app';
-  static const String firebaseApiKey = 'your-firebase-api-key';
+  @Deprecated('Use EnvironmentConfig.firebaseApiKey')
+  static const String firebaseApiKey = ''; // Removed placeholder
   static const String firebaseAuthDomain = 'flaire-app.firebaseapp.com';
   static const String firebaseStorageBucket = 'flaire-app.appspot.com';
 
-  // OpenAI Configuration
-  static const String openAIApiKey = 'your-openai-api-key';
+  // OpenAI Configuration - PLACEHOLDERS ONLY
+  @Deprecated('Use EnvironmentConfig.openAIApiKey')
+  static const String openAIApiKey = ''; // Removed placeholder
 
   // Code Execution API (Judge0 CE)
-  // Get free API key from: https://rapidapi.com/judge0-official/api/judge0-ce
-  // Alternative: Leave empty to use free Piston API
-  static const String judge0ApiKey = ''; // Add your RapidAPI key here
+  static const String judge0ApiKey = '';
 
-  // Security
-  static const String encryptionKey = 'your-32-character-encryption-key';
-  static const String jwtSecret = 'your-jwt-secret';
+  // Security - NEVER commit real values
+  @Deprecated('Use FlutterSecureStorage for encryption keys')
+  static const String encryptionKey = ''; // Removed placeholder
+  @Deprecated('JWT secrets should be server-side only')
+  static const String jwtSecret = ''; // Removed placeholder
 
   // Analytics
   static const bool analyticsEnabled = true;

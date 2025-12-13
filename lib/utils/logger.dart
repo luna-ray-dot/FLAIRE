@@ -1,7 +1,7 @@
 import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
-import '../config/environment.dart';
+import '../config/environment_config.dart';
 
 enum LogLevel {
   debug,
@@ -51,7 +51,7 @@ class Logger {
 
   static void _log(LogLevel level, String message, String? tag, dynamic error,
       StackTrace? stackTrace) {
-    if (!Environment.enableDebugLogging && level == LogLevel.debug) {
+    if (!EnvironmentConfig.isDevelopment && level == LogLevel.debug) {
       return;
     }
 

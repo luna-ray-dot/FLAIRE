@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
-import '../config/environment.dart';
+import '../config/environment_config.dart';
 
 // ============================================================================
 // GLOBAL ERROR HANDLER (Compatibility class for app initialization)
@@ -52,7 +52,7 @@ class GlobalErrorHandler {
       String? operation,
       String? fileName,
       Map<String, dynamic>? additionalData}) {
-    if (Environment.enableDebugLogging) {
+    if (EnvironmentConfig.isDevelopment) {
       print(
           'GlobalErrorHandler caught error${context != null ? ' in $context' : ''}: $error');
       if (stackTrace != null) print('Stack trace: $stackTrace');
@@ -130,7 +130,7 @@ class GlobalErrorHandler {
   /// Log info message
   void logInfo(String message,
       {String? context, Map<String, dynamic>? additionalData}) {
-    if (Environment.enableDebugLogging) {
+    if (EnvironmentConfig.isDevelopment) {
       final extra = additionalData != null ? ' $additionalData' : '';
       print('INFO${context != null ? ' [$context]' : ''}: $message$extra');
     }
@@ -139,7 +139,7 @@ class GlobalErrorHandler {
   /// Log warning message
   void logWarning(String message,
       {String? context, Map<String, dynamic>? additionalData}) {
-    if (Environment.enableDebugLogging) {
+    if (EnvironmentConfig.isDevelopment) {
       final extra = additionalData != null ? ' $additionalData' : '';
       print('WARNING${context != null ? ' [$context]' : ''}: $message$extra');
     }
@@ -149,7 +149,7 @@ class GlobalErrorHandler {
   void setUserContext(
       {String? userId, String? email, Map<String, dynamic>? userData}) {
     // Store user context for error reporting (would integrate with Crashlytics/Sentry)
-    if (Environment.enableDebugLogging && userId != null) {
+    if (EnvironmentConfig.isDevelopment && userId != null) {
       print('Setting user context: $userId');
     }
   }
@@ -157,7 +157,7 @@ class GlobalErrorHandler {
   /// Initialize the global error handler (called at app startup)
   static void initialize() {
     FlutterError.onError = (FlutterErrorDetails details) {
-      if (Environment.enableDebugLogging) {
+      if (EnvironmentConfig.isDevelopment) {
         FlutterError.dumpErrorToConsole(details);
       }
       _handleErrorInternal(
@@ -255,7 +255,7 @@ class ErrorHandler {
   }
 
   static AppError handleError(dynamic error, [StackTrace? stackTrace]) {
-    if (Environment.enableDebugLogging) {
+    if (EnvironmentConfig.isDevelopment) {
       print('Error: $error');
       print('StackTrace: $stackTrace');
     }
@@ -579,7 +579,7 @@ class ErrorHandler {
 
   /// Handle AI API errors with specific categorization
   static AppError handleAIError(dynamic error, [StackTrace? stackTrace]) {
-    if (Environment.enableDebugLogging) {
+    if (EnvironmentConfig.isDevelopment) {
       print('AI Error: $error');
       print('StackTrace: $stackTrace');
     }
@@ -737,7 +737,7 @@ class ErrorHandler {
       } catch (e, stackTrace) {
         lastError = handleAIError(e, stackTrace);
 
-        if (Environment.enableDebugLogging) {
+        if (EnvironmentConfig.isDevelopment) {
           print(
               '$operationName attempt ${attempt + 1} failed: ${lastError.code}');
         }
@@ -780,7 +780,7 @@ class ErrorHandler {
     } catch (e, stackTrace) {
       final primaryError = handleAIError(e, stackTrace);
 
-      if (Environment.enableDebugLogging) {
+      if (EnvironmentConfig.isDevelopment) {
         print(
             '$primaryName failed with ${primaryError.code}, trying $fallbackName...');
       }

@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:web_socket_channel/web_socket_channel.dart';
 import 'package:web_socket_channel/status.dart' as status;
-import '../config/environment.dart';
+import '../config/environment_config.dart';
 import '../models/groups/group_message.dart' as models;
 import '../utils/logger.dart';
 
@@ -60,8 +60,8 @@ class WebSocketService {
     _connectionController.add(ConnectionStatus.connecting);
 
     try {
-      final uri =
-          Uri.parse('${Environment.websocketUrl}?token=${authToken ?? ''}');
+      final uri = Uri.parse(
+          '${EnvironmentConfig.websocketUrl}?token=${authToken ?? ''}');
       _channel = WebSocketChannel.connect(uri);
 
       // Listen to messages

@@ -33,7 +33,7 @@ Future<void> main() async {
 
     // ✅ Load .env.development before anything else
     await dotenv.load(fileName: '.env.development');
-    print('Loaded ENV: ${dotenv.env['FIREBASE_PROJECT_ID']}'); // quick check
+    // Note: Don't print env variables - security risk in production logs
 
     try {
       // Initialize global error handler
