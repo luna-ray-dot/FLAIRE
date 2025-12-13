@@ -14,7 +14,13 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 /// - 44.1kHz output
 /// - Predictable billing
 class GoogleCloudTTSService {
-  final String _apiKey = dotenv.env['GOOGLE_CLOUD_TTS_API_KEY'] ?? '';
+  // Support both GOOGLE_CLOUD_TTS_API_KEY and GOOGLE_CLOUD_API_KEY
+  final String _apiKey = dotenv.env['GOOGLE_CLOUD_TTS_API_KEY'] ??
+      dotenv.env['GOOGLE_CLOUD_API_KEY'] ??
+      '';
+
+  /// Check if Google TTS is available (has API key)
+  bool get isAvailable => _apiKey.isNotEmpty;
   final _uuid = const Uuid();
 
   static const String _baseUrl =
@@ -49,7 +55,8 @@ class GoogleCloudTTSService {
   }) async {
     try {
       if (_apiKey.isEmpty) {
-        throw Exception('GOOGLE_CLOUD_TTS_API_KEY not found in environment');
+        throw Exception(
+            'Google Cloud TTS API key not found. Please set GOOGLE_CLOUD_API_KEY or GOOGLE_CLOUD_TTS_API_KEY in your .env file');
       }
 
       // Build SSML if needed

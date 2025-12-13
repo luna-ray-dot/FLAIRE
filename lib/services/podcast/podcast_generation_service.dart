@@ -151,13 +151,23 @@ class PodcastGenerationService {
       final userId = _auth.currentUser?.uid;
       if (userId == null) throw Exception('User not authenticated');
 
-      // Validate API keys
+      // Validate Gemini API key (required for script generation)
       if (_geminiApiKey.isEmpty) {
         throw Exception('GEMINI_API_KEY not found in environment');
       }
-      if (_elevenLabsApiKey.isEmpty) {
-        throw Exception('ELEVENLABS_API_KEY not found in environment');
+
+      // Validate TTS availability (at least one provider must be available)
+      final hasElevenLabs = _elevenLabsApiKey.isNotEmpty;
+      final hasGoogleTTS = _googleTTS.isAvailable;
+
+      if (!hasElevenLabs && !hasGoogleTTS) {
+        throw Exception(
+            'No TTS provider available. Please set either ELEVENLABS_API_KEY or GOOGLE_CLOUD_API_KEY in your .env file');
       }
+
+      print(
+          '🎙️ TTS Provider: ${hasGoogleTTS ? "Google Cloud TTS (primary)" : "ElevenLabs"}'
+          '${hasElevenLabs && hasGoogleTTS ? " with ElevenLabs fallback" : ""}');
 
       // Update podcast status to processing
       await _updateProgress(podcastId, documentName, 0,
@@ -284,13 +294,23 @@ class PodcastGenerationService {
       final userId = _auth.currentUser?.uid;
       if (userId == null) throw Exception('User not authenticated');
 
-      // Validate API keys
+      // Validate Gemini API key (required for script generation)
       if (_geminiApiKey.isEmpty) {
         throw Exception('GEMINI_API_KEY not found in environment');
       }
-      if (_elevenLabsApiKey.isEmpty) {
-        throw Exception('ELEVENLABS_API_KEY not found in environment');
+
+      // Validate TTS availability (at least one provider must be available)
+      final hasElevenLabs = _elevenLabsApiKey.isNotEmpty;
+      final hasGoogleTTS = _googleTTS.isAvailable;
+
+      if (!hasElevenLabs && !hasGoogleTTS) {
+        throw Exception(
+            'No TTS provider available. Please set either ELEVENLABS_API_KEY or GOOGLE_CLOUD_API_KEY in your .env file');
       }
+
+      print(
+          '🎙️ Enhanced TTS: ${hasGoogleTTS ? "Google Cloud TTS (primary)" : "ElevenLabs"}'
+          '${hasElevenLabs && hasGoogleTTS ? " with ElevenLabs fallback" : ""}');
 
       final mainDocName = documentNames.first;
 
@@ -1439,37 +1459,57 @@ Match dialogue style to these voice characteristics.''';
 
   /// Synthesize speech with emotion-aware prosody
   /// Uses emotion metadata to adjust voice characteristics
+  /// STRATEGY: Google TTS (primary, cost-effective) → ElevenLabs (fallback, premium)
   Future<String> _synthesizeWithEmotion({
     required String text,
     required String voiceId,
     required String emotion,
   }) async {
-    // STRATEGY: Try Google TTS with emotion first, then ElevenLabs
-    try {
-      final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
+    final hasGoogleTTS = _googleTTS.isAvailable;
+    final hasElevenLabs = _elevenLabsApiKey.isNotEmpty;
 
-      // Adjust prosody based on emotion
-      final (speakingRate, pitch) = _getEmotionProsody(emotion);
+    // Try Google TTS first (91% cheaper)
+    if (hasGoogleTTS) {
+      try {
+        final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
 
-      print('Attempting Google Cloud TTS with emotion: $emotion');
-      final audioPath = await _googleTTS.synthesize(
-        text: text,
-        voiceName: googleVoiceName,
-        speakingRate: speakingRate,
-        pitch: pitch,
-        emotion: emotion,
-        useSSML: true,
-      );
+        // Adjust prosody based on emotion
+        final (speakingRate, pitch) = _getEmotionProsody(emotion);
 
-      print('✅ Google Cloud TTS synthesis successful (emotion: $emotion)');
-      return audioPath;
-    } catch (googleError) {
-      print('Google TTS failed, falling back to ElevenLabs: $googleError');
+        print('🎙️ Using Google Cloud TTS with emotion: $emotion');
+        final audioPath = await _googleTTS.synthesize(
+          text: text,
+          voiceName: googleVoiceName,
+          speakingRate: speakingRate,
+          pitch: pitch,
+          emotion: emotion,
+          useSSML: true,
+        );
 
-      // Fallback to ElevenLabs (it doesn't support explicit emotion control,
-      // but the text should already have emotional cues from the script)
+        print('✅ Google Cloud TTS synthesis successful (emotion: $emotion)');
+        return audioPath;
+      } catch (googleError) {
+        print('⚠️ Google TTS failed: $googleError');
+
+        // If we have ElevenLabs, try it as fallback
+        if (hasElevenLabs) {
+          print('🔄 Falling back to ElevenLabs...');
+          return await _synthesizeWithElevenLabsDirectly(text, voiceId);
+        }
+
+        // No fallback available
+        rethrow;
+      }
+    }
+
+    // Use ElevenLabs directly if Google TTS isn't available
+    if (hasElevenLabs) {
+      print('🎙️ Using ElevenLabs TTS (Google TTS not available)');
       return await _synthesizeWithElevenLabsDirectly(text, voiceId);
     }
+
+    // Should never reach here due to early validation, but handle gracefully
+    throw Exception('No TTS provider available');
   }
 
   /// Get prosody adjustments based on emotion
@@ -1491,34 +1531,54 @@ Match dialogue style to these voice characteristics.''';
   }
 
   /// Synthesize speech with ElevenLabs Text-to-Speech API
-  /// Now with Google TTS fallback for cost savings
+  /// STRATEGY: Google TTS (primary, 91% cheaper) → ElevenLabs (fallback, premium)
   Future<String> _synthesizeWithElevenLabsTTS(
     String text,
     String voiceId,
   ) async {
-    // STRATEGY: Try Google TTS first (91% cheaper), fallback to ElevenLabs
-    try {
-      // Map ElevenLabs voice to Google Neural2 voice
-      final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
+    final hasGoogleTTS = _googleTTS.isAvailable;
+    final hasElevenLabs = _elevenLabsApiKey.isNotEmpty;
 
-      print('Attempting Google Cloud TTS (Neural2) - 91% cost savings');
-      final audioPath = await _googleTTS.synthesize(
-        text: text,
-        voiceName: googleVoiceName,
-        speakingRate: 1.0,
-        pitch: 0.0,
-        emotion: 'neutral',
-        useSSML: true,
-      );
+    // Try Google TTS first (91% cheaper)
+    if (hasGoogleTTS) {
+      try {
+        // Map ElevenLabs voice to Google Neural2 voice
+        final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
 
-      print('✅ Google Cloud TTS synthesis successful');
-      return audioPath;
-    } catch (googleError) {
-      print('Google TTS failed, falling back to ElevenLabs: $googleError');
+        print('🎙️ Using Google Cloud TTS (Neural2) - 91% cost savings');
+        final audioPath = await _googleTTS.synthesize(
+          text: text,
+          voiceName: googleVoiceName,
+          speakingRate: 1.0,
+          pitch: 0.0,
+          emotion: 'neutral',
+          useSSML: true,
+        );
 
-      // Fallback to ElevenLabs if Google TTS fails
+        print('✅ Google Cloud TTS synthesis successful');
+        return audioPath;
+      } catch (googleError) {
+        print('⚠️ Google TTS failed: $googleError');
+
+        // If we have ElevenLabs, try it as fallback
+        if (hasElevenLabs) {
+          print('🔄 Falling back to ElevenLabs...');
+          return await _synthesizeWithElevenLabsDirectly(text, voiceId);
+        }
+
+        // No fallback available
+        rethrow;
+      }
+    }
+
+    // Use ElevenLabs directly if Google TTS isn't available
+    if (hasElevenLabs) {
+      print('🎙️ Using ElevenLabs TTS (Google TTS not available)');
       return await _synthesizeWithElevenLabsDirectly(text, voiceId);
     }
+
+    // Should never reach here due to early validation
+    throw Exception('No TTS provider available');
   }
 
   /// Map voice ID to Google Studio/WaveNet voice for best quality
