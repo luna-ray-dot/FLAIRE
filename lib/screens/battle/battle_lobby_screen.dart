@@ -349,8 +349,68 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                                 .withValues(alpha: 0.7),
                           ),
                     ),
+                    // 🆕 Show word count if content preview available
+                    if (battle.contentWordCount != null) ...[
+                      const SizedBox(width: 16),
+                      Icon(
+                        Icons.article,
+                        size: 16,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${battle.contentWordCount} words',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.7),
+                            ),
+                      ),
+                    ],
                   ],
                 ),
+
+                // 🆕 Content Preview Topics (if available)
+                if (battle.allowContentPreview &&
+                    battle.contentTopics != null &&
+                    battle.contentTopics!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: battle.contentTopics!
+                        .take(4)
+                        .map((topic) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                topic,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onPrimaryContainer,
+                                      fontSize: 10,
+                                    ),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ],
+
                 const SizedBox(height: 12),
                 Row(
                   children: [

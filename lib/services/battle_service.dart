@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'dart:async'; // For TimeoutException
 import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -296,6 +297,12 @@ class Battle {
   final Map<String, dynamic>? aiAnalysis; // Post-battle AI analysis
   final bool learningModeEnabled; // Spectators can see explanations
 
+  // 🆕 Document sharing with opponents
+  final String? contentPreview; // Summary of content for opponents to see
+  final String? contentTitle; // Title of the source document/material
+  final int? contentWordCount; // Word count of source material
+  final List<String>? contentTopics; // Key topics covered in the content
+
   Battle({
     required this.id,
     required this.topicId,
@@ -318,6 +325,11 @@ class Battle {
     this.pausedAt,
     this.aiAnalysis,
     this.learningModeEnabled = true,
+    // 🆕 Document sharing fields
+    this.contentPreview,
+    this.contentTitle,
+    this.contentWordCount,
+    this.contentTopics,
   })  : participants = participants ?? [],
         questions = questions ?? [],
         spectators = spectators ?? [];
@@ -344,6 +356,11 @@ class Battle {
       'pausedAt': pausedAt?.toIso8601String(),
       'aiAnalysis': aiAnalysis,
       'learningModeEnabled': learningModeEnabled,
+      // 🆕 Document sharing fields
+      'contentPreview': contentPreview,
+      'contentTitle': contentTitle,
+      'contentWordCount': contentWordCount,
+      'contentTopics': contentTopics,
     };
   }
 
@@ -392,6 +409,13 @@ class Battle {
           map['pausedAt'] != null ? DateTime.parse(map['pausedAt']) : null,
       aiAnalysis: map['aiAnalysis'],
       learningModeEnabled: map['learningModeEnabled'] ?? true,
+      // 🆕 Document sharing fields
+      contentPreview: map['contentPreview'],
+      contentTitle: map['contentTitle'],
+      contentWordCount: map['contentWordCount'],
+      contentTopics: map['contentTopics'] != null
+          ? List<String>.from(map['contentTopics'])
+          : null,
     );
   }
 }
@@ -413,8 +437,12 @@ class BattleService implements Disposable {
 
     final battleId = 'battle_${DateTime.now().millisecondsSinceEpoch}';
 
-    // Generate questions for the battle
-    final questions = _generateQuestions(topicId, questionCount);
+    // 🆕 Generate questions using AI instead of deprecated sync method
+    final questions = await generateQuestionsFromTopic(
+      topic: topicId,
+      count: questionCount,
+      difficulty: 'medium',
+    );
 
     final battle = Battle(
       id: battleId,
@@ -482,11 +510,21 @@ class BattleService implements Disposable {
         break;
 
       case ContentSourceType.random:
-        questions = _generateQuestions(
-          contentSource.topic ?? 'General',
-          questionCount,
+        // 🆕 Use AI-generated questions instead of hardcoded samples
+        questions = await generateQuestionsFromTopic(
+          topic: contentSource.topic ?? 'General Knowledge',
+          count: questionCount,
+          difficulty: difficulty ?? 'medium',
+          subject: contentSource.subject,
         );
         break;
+    }
+
+    // Handle case where no questions were generated
+    if (questions.isEmpty) {
+      debugPrint(
+          'BattleService: ⚠️ No questions generated, battle creation aborted');
+      throw Exception('Failed to generate questions for battle');
     }
 
     // Set default time limit based on mode if not specified
@@ -816,40 +854,80 @@ class BattleService implements Disposable {
   // END SECURE ANSWER CACHING
   // ============================================================================
 
-  /// Generate sample questions for a battle
-  List<BattleQuestion> _generateQuestions(String topicId, int count) {
-    final sampleQuestions = [
-      {
-        'question': 'What is 2 + 2?',
-        'options': ['3', '4', '5', '6'],
-        'correctIndex': 1,
-        'explanation': '2 + 2 = 4',
-      },
-      {
-        'question': 'What is the capital of France?',
-        'options': ['London', 'Berlin', 'Paris', 'Madrid'],
-        'correctIndex': 2,
-        'explanation': 'Paris is the capital of France',
-      },
-      {
-        'question': 'What is 5 × 3?',
-        'options': ['12', '13', '14', '15'],
-        'correctIndex': 3,
-        'explanation': '5 × 3 = 15',
-      },
-    ];
+  /// 🆕 Generate questions for a topic using Claude AI
+  /// Production-ready question generator with real AI
+  Future<List<BattleQuestion>> generateQuestionsFromTopic({
+    required String topic,
+    required int count,
+    String difficulty = 'medium',
+    String? subject,
+  }) async {
+    debugPrint('BattleService: Generating $count questions for topic: $topic');
 
-    return List.generate(count, (index) {
-      final template = sampleQuestions[index % sampleQuestions.length];
-      return BattleQuestion(
-        id: 'question_${index}_${DateTime.now().millisecondsSinceEpoch}',
-        question: template['question'] as String,
-        options: List<String>.from(template['options'] as List),
-        correctIndex: template['correctIndex'] as int,
-        explanation: template['explanation'] as String,
-        timeLimit: 30, // 30 seconds per question
+    try {
+      final claudeService = ClaudeService();
+
+      final prompt = '''Generate exactly $count quiz questions about "$topic".
+
+Requirements:
+- Difficulty level: $difficulty
+- Subject area: ${subject ?? topic}
+- Create engaging, educational questions that test understanding
+- All questions must be multiple choice with exactly 4 options
+- Only one answer should be correct
+- Provide clear explanations for each answer
+
+Return ONLY a JSON array (no other text) in this exact format:
+[
+  {
+    "question": "Question text here?",
+    "options": ["Option A", "Option B", "Option C", "Option D"],
+    "correctIndex": 0,
+    "explanation": "Why this is the correct answer",
+    "difficulty": "$difficulty",
+    "points": 10,
+    "topic": "$topic"
+  }
+]''';
+
+      final response = await claudeService.chat(prompt).timeout(
+        const Duration(seconds: 45),
+        onTimeout: () {
+          throw TimeoutException('AI question generation timed out');
+        },
       );
-    });
+
+      // Extract JSON from response
+      final jsonStart = response.indexOf('[');
+      final jsonEnd = response.lastIndexOf(']') + 1;
+
+      if (jsonStart == -1 || jsonEnd == 0) {
+        throw Exception('No JSON array found in Claude response');
+      }
+
+      final jsonStr = response.substring(jsonStart, jsonEnd);
+      final List<dynamic> questionData = json.decode(jsonStr);
+
+      return questionData.map((q) {
+        return BattleQuestion(
+          id: 'ai_${DateTime.now().millisecondsSinceEpoch}_${questionData.indexOf(q)}',
+          question: q['question'] as String,
+          options: List<String>.from(q['options'] ?? []),
+          correctIndex: q['correctIndex'] as int? ?? 0,
+          explanation: q['explanation'] as String? ?? '',
+          timeLimit:
+              _calculateTimeLimit(q['difficulty'] as String? ?? difficulty),
+          difficulty: q['difficulty'] as String? ?? difficulty,
+          points: q['points'] as int? ?? 10,
+          subject: subject ?? topic,
+          topic: q['topic'] as String? ?? topic,
+        );
+      }).toList();
+    } catch (e) {
+      debugPrint('BattleService: Error generating questions: $e');
+      // Return empty list - UI should handle this gracefully
+      return [];
+    }
   }
 
   void _checkBattleCompletion(Battle battle) {
@@ -1272,8 +1350,18 @@ Return ONLY a JSON array (no other text) in this exact format:
       return questions;
     } catch (e) {
       debugPrint('Error generating questions from content: $e');
-      // Fallback to sample questions
-      return _generateQuestions('fallback', questionCount);
+      // 🆕 Use AI fallback instead of hardcoded samples
+      try {
+        return await generateQuestionsFromTopic(
+          topic: subject ?? 'General Knowledge',
+          count: questionCount,
+          difficulty: 'medium',
+          subject: subject,
+        );
+      } catch (fallbackError) {
+        debugPrint('Fallback AI generation also failed: $fallbackError');
+        rethrow; // Propagate error - no silent failures
+      }
     }
   }
 
@@ -1482,7 +1570,13 @@ Return ONLY a JSON array (no other text) in this exact format:
       );
     } catch (e) {
       debugPrint('Error generating questions from document: $e');
-      return _generateQuestions('fallback', questionCount);
+      // 🆕 Use AI fallback instead of hardcoded samples
+      return generateQuestionsFromTopic(
+        topic: subject ?? 'General Knowledge',
+        count: questionCount,
+        difficulty: 'medium',
+        subject: subject,
+      );
     }
   }
 
@@ -1500,8 +1594,13 @@ Return ONLY a JSON array (no other text) in this exact format:
       final weakSpots = await spacedRepService.getWeakSpots(userId);
 
       if (weakSpots.isEmpty) {
-        debugPrint('No weak spots found, using general questions');
-        return _generateQuestions('general', questionCount);
+        debugPrint('No weak spots found, using AI-generated questions');
+        return generateQuestionsFromTopic(
+          topic: subject ?? 'General Knowledge',
+          count: questionCount,
+          difficulty: 'medium',
+          subject: subject,
+        );
       }
 
       // Build prompt with weak spot topics
@@ -1542,7 +1641,13 @@ Return JSON array of questions with this format:
       final jsonEnd = response.lastIndexOf(']') + 1;
 
       if (jsonStart == -1 || jsonEnd == 0) {
-        return _generateQuestions('fallback', questionCount);
+        // 🆕 Use AI fallback instead of hardcoded samples
+        return generateQuestionsFromTopic(
+          topic: topics,
+          count: questionCount,
+          difficulty: 'easy',
+          subject: subject,
+        );
       }
 
       final jsonStr = response.substring(jsonStart, jsonEnd);
@@ -1560,7 +1665,13 @@ Return JSON array of questions with this format:
       }).toList();
     } catch (e) {
       debugPrint('Error generating questions from weak spots: $e');
-      return _generateQuestions('fallback', questionCount);
+      // 🆕 Use AI fallback instead of hardcoded samples
+      return generateQuestionsFromTopic(
+        topic: subject ?? 'General Knowledge',
+        count: questionCount,
+        difficulty: 'easy',
+        subject: subject,
+      );
     }
   }
 
@@ -1608,7 +1719,12 @@ Return JSON array of questions with this format:
       );
     } catch (e) {
       debugPrint('Error generating questions from timetable: $e');
-      return _generateQuestions('fallback', questionCount);
+      // 🆕 Use AI fallback instead of hardcoded samples
+      return generateQuestionsFromTopic(
+        topic: 'General Knowledge',
+        count: questionCount,
+        difficulty: 'medium',
+      );
     }
   }
 

@@ -201,6 +201,127 @@ class _WaitingRoomScreenState extends State<WaitingRoomScreen> {
               color: Colors.white70,
             ),
           ),
+
+          // 🆕 Content Preview for opponents
+          if (battle.allowContentPreview && battle.contentPreview != null)
+            _buildContentPreviewSection(battle),
+        ],
+      ),
+    );
+  }
+
+  /// 🆕 Build content preview section for opponents to see what they'll be tested on
+  Widget _buildContentPreviewSection(EnhancedBattle battle) {
+    return Container(
+      margin: const EdgeInsets.only(top: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Row(
+            children: [
+              const Icon(Icons.visibility, color: Colors.white70, size: 18),
+              const SizedBox(width: 8),
+              const Text(
+                'Content Preview',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 14,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              if (battle.contentWordCount != null)
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Text(
+                    '${battle.contentWordCount} words',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+
+          const SizedBox(height: 8),
+
+          // Summary
+          Text(
+            battle.contentPreview!,
+            style: const TextStyle(
+              color: Colors.white70,
+              fontSize: 13,
+              height: 1.4,
+            ),
+            maxLines: 4,
+            overflow: TextOverflow.ellipsis,
+          ),
+
+          // Key Topics
+          if (battle.contentTopics != null &&
+              battle.contentTopics!.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            const Text(
+              '📚 Key Topics:',
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: battle.contentTopics!
+                  .take(6)
+                  .map((topic) => Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(
+                          color: Colors.purple.withValues(alpha: 0.3),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                              color: Colors.purple.withValues(alpha: 0.5)),
+                        ),
+                        child: Text(
+                          topic,
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ))
+                  .toList(),
+            ),
+          ],
+
+          const SizedBox(height: 8),
+
+          // Hint text
+          Text(
+            '💡 Use this preview to prepare for the battle!',
+            style: TextStyle(
+              color: Colors.amber.shade300,
+              fontSize: 11,
+              fontStyle: FontStyle.italic,
+            ),
+          ),
         ],
       ),
     );

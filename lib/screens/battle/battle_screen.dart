@@ -1,17 +1,14 @@
-// ignore_for_file: duplicate_import
+// ignore_for_file: duplicate_import, unused_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/enhanced_battle_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../models/enhanced_battle.dart' as eb;
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/neumorphic_button.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import 'battle_results_screen.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../../services/haptic_feedback_service.dart';
 
 class BattleScreen extends StatefulWidget {
@@ -188,74 +185,249 @@ class _BattleScreenState extends State<BattleScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text(
-          '${widget.subject} Battle',
-          style: glassTextStyle(
-            Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => _showExitDialog(),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Custom App Bar with glassmorphism
+              _buildGlassAppBar(),
+              Expanded(
+                child: Consumer<EnhancedBattleProvider>(
+                  builder: (context, battleProvider, child) {
+                    if (battleProvider.isLoading) {
+                      return const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      );
+                    }
+
+                    final battle = battleProvider.currentBattle;
+                    if (battle == null) {
+                      return _buildErrorState();
+                    }
+
+                    if (battle.status == eb.BattleStatus.completed) {
+                      return _buildBattleFinished();
+                    }
+
+                    return Column(
+                      children: [
+                        _buildBattleHeader(battle),
+                        _buildProgressIndicator(battle),
+                        _buildPlayerScores(battle), // 🆕 Show player scores
+                        Expanded(
+                          child: _buildQuestionContent(battle),
+                        ),
+                        _buildBattleFooter(battle),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.getGradientForType(GradientType.battle),
+    );
+  }
+
+  /// Glassmorphism app bar matching onboarding theme
+  Widget _buildGlassAppBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.15),
+            Colors.white.withValues(alpha: 0.05),
+          ],
         ),
-        child: Consumer<EnhancedBattleProvider>(
-          builder: (context, battleProvider, child) {
-            if (battleProvider.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final battle = battleProvider.currentBattle;
-            if (battle == null) {
-              return _buildErrorState();
-            }
-
-            if (battle.status == eb.BattleStatus.completed) {
-              return _buildBattleFinished();
-            }
-
-            return Column(
-              children: [
-                _buildBattleHeader(battle),
-                _buildProgressIndicator(battle),
-                Expanded(
-                  child: _buildQuestionContent(battle),
+        border: Border(
+          bottom: BorderSide(
+            color: Colors.white.withValues(alpha: 0.2),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.close, color: Colors.white),
+            onPressed: () => _showExitDialog(),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${widget.subject} Battle',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+            ),
+          ),
+          // Timer display
+          AnimatedBuilder(
+            animation: _timerAnimation,
+            builder: (context, child) {
+              final seconds = (_timerAnimation.value * 30).round();
+              final isLow = seconds <= 10;
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isLow
+                      ? Colors.red.withValues(alpha: 0.3)
+                      : Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isLow
+                        ? Colors.red.withValues(alpha: 0.5)
+                        : Colors.white.withValues(alpha: 0.3),
+                  ),
                 ),
-                _buildBattleFooter(battle),
-              ],
-            );
-          },
-        ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.timer,
+                      color: isLow ? Colors.red : Colors.white,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${seconds}s',
+                      style: TextStyle(
+                        color: isLow ? Colors.red : Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildBattleHeader(eb.EnhancedBattle battle) {
     return Container(
+      margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.primaryColor,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.2),
+            Colors.white.withValues(alpha: 0.1),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // Question counter
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Question ${_currentQuestionIndex + 1}/${battle.questions.length}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+              Text(
+                battle.difficulty.displayName,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          // Score display
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.stars, color: Colors.amber, size: 20),
+                const SizedBox(width: 6),
+                Text(
+                  '${_calculateCurrentScore(battle)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  int _calculateCurrentScore(eb.EnhancedBattle battle) {
+    final userId = context.read<EnhancedBattleProvider>().currentUserId;
+    final participant =
+        battle.participants.where((p) => p.userId == userId).firstOrNull;
+    return participant?.score ?? 0;
+  }
+
+  Widget _buildProgressIndicator(eb.EnhancedBattle battle) {
+    final progress = (_currentQuestionIndex + 1) / battle.questions.length;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: LinearProgressIndicator(
+          value: progress,
+          minHeight: 8,
+          backgroundColor: Colors.white.withValues(alpha: 0.2),
+          valueColor: AlwaysStoppedAnimation<Color>(
+            Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerScores(eb.EnhancedBattle battle) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.15),
+            Colors.white.withValues(alpha: 0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
@@ -368,30 +540,6 @@ class _BattleScreenState extends State<BattleScreen>
           ),
         ),
       ],
-    );
-  }
-
-  Widget _buildProgressIndicator(eb.EnhancedBattle battle) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Text(
-            'Question ${_currentQuestionIndex + 1} of ${battle.questions.length}',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          const Spacer(),
-          Text(
-            '${battle.currentQuestion?.timeLimit ?? 30}s',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppTheme.primaryColor,
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-        ],
-      ),
     );
   }
 

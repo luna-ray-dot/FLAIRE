@@ -7,6 +7,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../models/enhanced_battle.dart' as eb;
 import '../services/ai_service.dart';
 import '../services/claude_ai_service.dart';
+import '../services/ai/claude_service.dart'; // 🆕 For chat functionality
 import '../services/battle_security_service.dart';
 import '../services/battle_fairness_service.dart';
 import '../utils/logger.dart';
@@ -66,6 +67,8 @@ class EnhancedBattleService {
     required List<eb.BattleModifier> modifiers,
     String? battleCode,
     eb.BattleMode mode = eb.BattleMode.turnBased, // Default to spec-compliant
+    bool allowContentPreview =
+        true, // 🆕 Allow opponents to see content preview
   }) async {
     try {
       final user = _auth.currentUser;
@@ -75,6 +78,11 @@ class EnhancedBattleService {
           error: 'User not authenticated',
         );
       }
+
+      // 🆕 Generate content preview for opponents (in parallel with questions)
+      final previewFuture = allowContentPreview
+          ? _generateContentPreview(documentText)
+          : Future.value(<String, dynamic>{});
 
       // Generate questions from document
       final questions = await _generateQuestionsFromText(
@@ -91,12 +99,15 @@ class EnhancedBattleService {
         );
       }
 
+      // Wait for content preview
+      final contentPreview = await previewFuture;
+
       // Generate battle code if private
       final code = access == eb.BattleAccess.private
           ? _generateBattleCode()
           : battleCode;
 
-      // Create battle document
+      // Create battle document with content preview for opponents
       final battle = eb.EnhancedBattle(
         id: '',
         name: name,
@@ -126,6 +137,15 @@ class EnhancedBattleService {
         currentTurnIndex: 0,
         turnStartedAt: null,
         turnTimeoutSeconds: timePerQuestion,
+        // 🆕 Store document text for opponent access
+        uploadedContentText: allowContentPreview ? documentText : null,
+        // 🆕 Content preview for opponents
+        contentPreview: contentPreview['summary'] as String?,
+        contentTopics: contentPreview['topics'] != null
+            ? List<String>.from(contentPreview['topics'] as List)
+            : null,
+        contentWordCount: contentPreview['wordCount'] as int?,
+        allowContentPreview: allowContentPreview,
       );
 
       final docRef = await _firestore.collection('battles').add(battle.toMap());
@@ -272,6 +292,9 @@ class EnhancedBattleService {
       final user = _auth.currentUser;
       if (user == null) return {'error': 'User not authenticated'};
 
+      // 🆕 Generate content preview for opponents (runs in parallel with questions)
+      final contentPreviewFuture = _generateContentPreview(documentText);
+
       // Generate questions from document
       final questions = await _generateQuestionsFromText(
         documentText: documentText,
@@ -282,12 +305,15 @@ class EnhancedBattleService {
 
       if (questions.isEmpty) return {'error': 'Failed to generate questions'};
 
+      // 🆕 Wait for content preview
+      final contentPreview = await contentPreviewFuture;
+
       // Generate battle code if private
       final code = access == eb.BattleAccess.private
           ? _generateBattleCode()
           : battleCode;
 
-      // Create battle document
+      // Create battle document with content preview for opponents
       final battle = eb.EnhancedBattle(
         id: '',
         name: name,
@@ -317,6 +343,12 @@ class EnhancedBattleService {
         currentTurnIndex: 0,
         turnStartedAt: null,
         turnTimeoutSeconds: timePerQuestion,
+        // 🆕 Content preview fields for opponents
+        contentPreview: contentPreview['summary'] as String?,
+        contentTopics: List<String>.from(contentPreview['topics'] ?? []),
+        contentWordCount: contentPreview['wordCount'] as int?,
+        allowContentPreview: true, // Enable by default
+        uploadedContentText: documentText, // Store original for reference
       );
 
       final docRef = await _firestore.collection('battles').add(battle.toMap());
@@ -1377,6 +1409,65 @@ class EnhancedBattleService {
       Iterable.generate(
           6, (_) => chars.codeUnitAt(random.nextInt(chars.length))),
     );
+  }
+
+  /// 🆕 Generate content preview for opponents
+  /// Creates a summary and extracts key topics from the uploaded content
+  Future<Map<String, dynamic>> _generateContentPreview(
+      String documentText) async {
+    try {
+      final wordCount = documentText.split(RegExp(r'\s+')).length;
+
+      // Use Claude to generate summary and extract topics
+      final prompt = '''Analyze this study content and provide:
+1. A concise summary (100-150 words) that opponents can use to prepare
+2. A list of 5-8 key topics that will be tested
+
+Content:
+${documentText.substring(0, documentText.length > 5000 ? 5000 : documentText.length)}
+
+Return ONLY valid JSON:
+{
+  "summary": "A brief summary of the content...",
+  "topics": ["Topic 1", "Topic 2", "Topic 3", "Topic 4", "Topic 5"]
+}''';
+
+      // Use ClaudeService for chat functionality
+      final claudeService = ClaudeService();
+      final response = await claudeService.chat(prompt).timeout(
+            const Duration(seconds: 30),
+            onTimeout: () =>
+                '{"summary": "Content covers various topics for study.", "topics": ["General Knowledge"]}',
+          );
+
+      // Parse JSON response
+      final jsonStart = response.indexOf('{');
+      final jsonEnd = response.lastIndexOf('}') + 1;
+
+      if (jsonStart == -1 || jsonEnd == 0) {
+        return {
+          'summary': 'Study content uploaded for this battle.',
+          'topics': ['General'],
+          'wordCount': wordCount,
+        };
+      }
+
+      final jsonStr = response.substring(jsonStart, jsonEnd);
+      final data = jsonDecode(jsonStr) as Map<String, dynamic>;
+
+      return {
+        'summary': data['summary'] ?? 'Study content uploaded for this battle.',
+        'topics': List<String>.from(data['topics'] ?? ['General']),
+        'wordCount': wordCount,
+      };
+    } catch (e) {
+      Logger.error('Error generating content preview: $e');
+      return {
+        'summary': 'Study content uploaded for this battle.',
+        'topics': ['General'],
+        'wordCount': documentText.split(RegExp(r'\s+')).length,
+      };
+    }
   }
 
   Future<void> _storeBattleCode(String code, String battleId) async {
