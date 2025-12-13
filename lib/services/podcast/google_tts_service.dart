@@ -20,14 +20,22 @@ class GoogleCloudTTSService {
   static const String _baseUrl =
       'https://texttospeech.googleapis.com/v1/text:synthesize';
 
-  // Neural2 voices (best quality/cost balance)
+  // A+ STUDIO VOICES - Best humanlike quality from Google Cloud TTS
+  // WaveNet voices for natural sound, Studio for highest quality
   static const Map<String, String> voiceLibrary = {
-    'host1_male': 'en-US-Neural2-D', // Deep, authoritative
-    'host1_female': 'en-US-Neural2-C', // Warm, friendly
-    'host2_male': 'en-US-Neural2-A', // Clear, energetic
-    'host2_female': 'en-US-Neural2-F', // Conversational, engaging
-    'narrator_male': 'en-US-Neural2-J', // Professional
-    'narrator_female': 'en-US-Neural2-H', // Calm, informative
+    // Primary conversation hosts - Studio quality (most humanlike)
+    'host1_male': 'en-US-Studio-M', // Studio male - Ultra natural
+    'host1_female': 'en-US-Studio-O', // Studio female - Warm, engaging
+    'host2_male': 'en-US-Studio-Q', // Studio male 2 - Energetic, conversational
+    'host2_female': 'en-US-Studio-O', // Studio female - Natural flow
+    // WaveNet fallbacks - Also very high quality
+    'narrator_male': 'en-US-Wavenet-D', // Deep, authoritative narrator
+    'narrator_female': 'en-US-Wavenet-F', // Clear, professional narrator
+    // Neural2 alternatives (faster, still good)
+    'host1_male_fast': 'en-US-Neural2-D', // Deep, authoritative
+    'host1_female_fast': 'en-US-Neural2-C', // Warm, friendly
+    'host2_male_fast': 'en-US-Neural2-A', // Clear, energetic
+    'host2_female_fast': 'en-US-Neural2-F', // Conversational, engaging
   };
 
   /// Synthesize speech with Google Cloud TTS

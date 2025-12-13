@@ -15,6 +15,7 @@ import '../../models/weak_spot_progress.dart';
 import '../../widgets/review/progress_timeline_widget.dart';
 import '../../widgets/review/related_notes_widget.dart';
 import '../review/failed_questions_flashcard_screen.dart';
+import '../../services/journal_service.dart';
 
 /// Phase 6: Review/Retention System
 /// Comprehensive review screen with:
@@ -49,7 +50,6 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
   List<Map<String, dynamic>> _failedExamSections = [];
   List<Map<String, dynamic>> _dueForReview = [];
   Map<String, double> _masteryLevels = {};
-  List<Map<String, dynamic>> _reviewNotes = [];
 
   @override
   void initState() {
@@ -80,7 +80,6 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
         _loadFailedExamSections(user.uid),
         _loadDueForReview(user.uid),
         _loadMasteryLevels(user.uid),
-        _loadReviewNotes(user.uid),
       ]);
     } catch (e) {
       debugPrint('Error loading review data: $e');
@@ -170,21 +169,6 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
     setState(() => _masteryLevels = masteryMap);
   }
 
-  Future<void> _loadReviewNotes(String userId) async {
-    final snapshot = await _firestore
-        .collection('users')
-        .doc(userId)
-        .collection('review_notes')
-        .orderBy('createdAt', descending: true)
-        .limit(10)
-        .get();
-
-    setState(() {
-      _reviewNotes =
-          snapshot.docs.map((doc) => {'id': doc.id, ...doc.data()}).toList();
-    });
-  }
-
   @override
   Widget build(BuildContext context) {
     return Stack(
@@ -217,7 +201,7 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
                 Tab(text: 'Failed Exams'),
                 Tab(text: 'Due Today'),
                 Tab(text: 'Mastery'),
-                Tab(text: 'Notes'),
+                Tab(text: 'Diary'),
               ],
             ),
           ),
@@ -232,7 +216,7 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
                       _buildFailedExamSectionsTab(),
                       _buildDueForReviewTab(),
                       _buildMasteryLevelsTab(),
-                      _buildReviewNotesTab(),
+                      _buildDiaryTab(),
                     ],
                   ),
                 ),
@@ -1039,60 +1023,212 @@ class _RetentionReviewScreenState extends State<RetentionReviewScreen>
     );
   }
 
-  Widget _buildReviewNotesTab() {
-    if (_reviewNotes.isEmpty) {
-      return _buildEmptyState(
-        icon: Icons.note_add,
-        title: 'No Review Notes',
-        message: 'Weekly review notes will appear here.',
-        action: ElevatedButton.icon(
-          onPressed: _createReviewNote,
-          icon: const Icon(Icons.add),
-          label: const Text('Create Note'),
-        ),
-      );
-    }
+  Widget _buildDiaryTab() {
+    final journalService = JournalService();
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: _reviewNotes.length,
-      itemBuilder: (context, index) {
-        final note = _reviewNotes[index];
-        final content = note['content'] ?? '';
-        final createdAt = note['createdAt'] as Timestamp?;
+    return FutureBuilder<void>(
+      future: journalService.initialize(),
+      builder: (context, snapshot) {
+        final entries = journalService.entries.take(10).toList();
 
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: GlassCard(
-            child: Padding(
+        return Column(
+          children: [
+            // Header with navigation to full diary
+            Padding(
               padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (createdAt != null) ...[
-                    Text(
-                      _formatDate(createdAt.toDate()),
-                      style: const TextStyle(
-                        color: Colors.white60,
-                        fontSize: 12,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                  ],
-                  Text(
-                    content,
-                    style: const TextStyle(
-                      color: Colors.white,
-                      fontSize: 14,
+              child: GlassCard(
+                child: InkWell(
+                  onTap: () =>
+                      Navigator.pushNamed(context, AppRouter.journalListRoute),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.purple.shade400,
+                                Colors.blue.shade400
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                          child: const Icon(Icons.book,
+                              color: Colors.white, size: 28),
+                        ),
+                        const SizedBox(width: 16),
+                        const Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Study Diary',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 18,
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                              SizedBox(height: 4),
+                              Text(
+                                'Record your learning journey, reflections, and insights',
+                                style: TextStyle(
+                                  color: Colors.white70,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        const Icon(Icons.arrow_forward_ios,
+                            color: Colors.white54, size: 16),
+                      ],
                     ),
                   ),
-                ],
+                ),
               ),
             ),
-          ),
+
+            // Recent entries preview
+            Expanded(
+              child: entries.isEmpty
+                  ? _buildEmptyState(
+                      icon: Icons.book_outlined,
+                      title: 'Start Your Study Diary',
+                      message:
+                          'Document your learning journey, track progress, and reflect on your studies.',
+                      action: ElevatedButton.icon(
+                        onPressed: () => Navigator.pushNamed(
+                            context, AppRouter.journalEditorRoute),
+                        icon: const Icon(Icons.edit),
+                        label: const Text('Write First Entry'),
+                      ),
+                    )
+                  : ListView.builder(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemCount: entries.length,
+                      itemBuilder: (context, index) {
+                        final entry = entries[index];
+                        return Padding(
+                          padding: const EdgeInsets.only(bottom: 12),
+                          child: GlassCard(
+                            child: InkWell(
+                              onTap: () => Navigator.pushNamed(
+                                context,
+                                AppRouter.journalEditorRoute,
+                                arguments: entry.id,
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      children: [
+                                        if (entry.mood.isNotEmpty &&
+                                            entry.mood != 'neutral') ...[
+                                          _getMoodEmoji(entry.mood),
+                                          const SizedBox(width: 8),
+                                        ],
+                                        Expanded(
+                                          child: Text(
+                                            entry.title,
+                                            style: const TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 16,
+                                              fontWeight: FontWeight.bold,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ),
+                                        if (entry.isPinned)
+                                          const Icon(Icons.push_pin,
+                                              color: Colors.amber, size: 16),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      entry.content,
+                                      style: const TextStyle(
+                                        color: Colors.white70,
+                                        fontSize: 14,
+                                      ),
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.spaceBetween,
+                                      children: [
+                                        Text(
+                                          _formatDate(entry.updatedAt),
+                                          style: const TextStyle(
+                                            color: Colors.white38,
+                                            fontSize: 12,
+                                          ),
+                                        ),
+                                        if (entry.tags.isNotEmpty)
+                                          Wrap(
+                                            spacing: 4,
+                                            children: entry.tags
+                                                .take(2)
+                                                .map((tag) => Container(
+                                                      padding: const EdgeInsets
+                                                          .symmetric(
+                                                          horizontal: 8,
+                                                          vertical: 2),
+                                                      decoration: BoxDecoration(
+                                                        color: Colors.white
+                                                            .withValues(
+                                                                alpha: 0.1),
+                                                        borderRadius:
+                                                            BorderRadius
+                                                                .circular(12),
+                                                      ),
+                                                      child: Text(
+                                                        tag,
+                                                        style: const TextStyle(
+                                                          color: Colors.white54,
+                                                          fontSize: 10,
+                                                        ),
+                                                      ),
+                                                    ))
+                                                .toList(),
+                                          ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+            ),
+          ],
         );
       },
     );
+  }
+
+  Widget _getMoodEmoji(String mood) {
+    final moodEmojis = {
+      'happy': '😊',
+      'excited': '🎉',
+      'focused': '🎯',
+      'tired': '😴',
+      'stressed': '😰',
+      'confident': '💪',
+      'confused': '🤔',
+      'motivated': '🔥',
+    };
+    return Text(moodEmojis[mood.toLowerCase()] ?? '📝',
+        style: const TextStyle(fontSize: 18));
   }
 
   Widget _buildEmptyState({
@@ -1192,51 +1328,6 @@ Return JSON array of questions with answers and explanations.''';
   Future<void> _reviewLesson(Map<String, dynamic> lesson) async {
     _showSuccess('Starting review session for ${lesson['topic']}...');
     // Would navigate to study session screen
-  }
-
-  Future<void> _createReviewNote() async {
-    final controller = TextEditingController();
-
-    final result = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Create Review Note'),
-        content: TextField(
-          controller: controller,
-          maxLines: 5,
-          decoration: const InputDecoration(
-            hintText: 'Enter your review notes...',
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(context, controller.text),
-            child: const Text('Save'),
-          ),
-        ],
-      ),
-    );
-
-    if (result != null && result.isNotEmpty) {
-      final user = FirebaseAuth.instance.currentUser;
-      if (user != null) {
-        await _firestore
-            .collection('users')
-            .doc(user.uid)
-            .collection('review_notes')
-            .add({
-          'content': result,
-          'createdAt': FieldValue.serverTimestamp(),
-        });
-
-        _loadReviewNotes(user.uid);
-        _showSuccess('Review note saved!');
-      }
-    }
   }
 
   void _showSuccess(String message) {

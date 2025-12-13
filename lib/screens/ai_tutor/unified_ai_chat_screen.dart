@@ -38,6 +38,7 @@ import '../../widgets/code_block_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import 'live_voice_chat_screen.dart'; // 🎤 Import LiveVoiceChatScreen for real-time voice
+import '../../services/ai_practice_service.dart'; // 🧠 AI Practice Backend
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
@@ -137,6 +138,17 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   bool _isGeneratingPractice = false;
   bool _practiceSavedToHistory = false; // Flag to prevent duplicate saves
 
+  // 🧠 AI Practice Backend Service State
+  late AIPracticeService _practiceService;
+  List<PracticeQuestion> _practiceQuestionsList = [];
+  String _currentSessionId = '';
+  int _totalXpEarned = 0;
+  Map<String, int> _xpBreakdown = {};
+  int _coveredMaterialsCount = 0;
+  int _weakSpotsCount = 0;
+  int _failedQuestionsCount = 0;
+  bool _practiceBackendInitialized = false;
+
   // User's subjects from profile
   List<String> _userSubjects = [];
   bool _isLoadingSubjects = false;
@@ -168,6 +180,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     });
     _loadConversations();
     _loadUserSubjects();
+    _initializePracticeService(); // 🧠 Initialize AI Practice Backend
   }
 
   /// Load user's subjects from their learning profile
@@ -228,6 +241,65 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     } catch (e) {
       Logger.error('Error loading user subjects: $e');
       setState(() => _isLoadingSubjects = false);
+    }
+  }
+
+  /// 🧠 Initialize AI Practice Backend Service
+  Future<void> _initializePracticeService() async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+
+      if (userId != null) {
+        _practiceService = AIPracticeService();
+
+        // Pre-fetch context counts for UI display
+        if (_selectedPracticeSubject.isNotEmpty) {
+          final coveredMaterials = await _practiceService
+              .getCoveredMaterials(_selectedPracticeSubject);
+          final weakSpots =
+              await _practiceService.getWeakSpots(_selectedPracticeSubject);
+          final failedQuestions = await _practiceService
+              .getFailedExamQuestions(_selectedPracticeSubject);
+
+          if (mounted) {
+            setState(() {
+              _coveredMaterialsCount = coveredMaterials.length;
+              _weakSpotsCount = weakSpots.length;
+              _failedQuestionsCount = failedQuestions.length;
+              _practiceBackendInitialized = true;
+            });
+          }
+        } else {
+          setState(() => _practiceBackendInitialized = true);
+        }
+        Logger.info('AI Practice Service initialized for user: $userId');
+      }
+    } catch (e) {
+      Logger.error('Error initializing practice service: $e');
+    }
+  }
+
+  /// 🧠 Refresh practice context when subject changes
+  Future<void> _refreshPracticeContext(String subject) async {
+    if (subject.isEmpty) return;
+
+    try {
+      final coveredMaterials =
+          await _practiceService.getCoveredMaterials(subject);
+      final weakSpots = await _practiceService.getWeakSpots(subject);
+      final failedQuestions =
+          await _practiceService.getFailedExamQuestions(subject);
+
+      if (mounted) {
+        setState(() {
+          _coveredMaterialsCount = coveredMaterials.length;
+          _weakSpotsCount = weakSpots.length;
+          _failedQuestionsCount = failedQuestions.length;
+        });
+      }
+    } catch (e) {
+      Logger.error('Error refreshing practice context: $e');
     }
   }
 
@@ -4706,6 +4778,66 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
                           color: Colors.white.withValues(alpha: 0.8),
                         ),
                       ),
+                      // 🧠 Backend context info badges
+                      if (_practiceBackendInitialized &&
+                          _selectedPracticeSubject.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            _buildContextBadge(
+                              Icons.menu_book,
+                              '$_coveredMaterialsCount Materials',
+                              Colors.blue,
+                            ),
+                            _buildContextBadge(
+                              Icons.warning_amber,
+                              '$_weakSpotsCount Weak Spots',
+                              Colors.orange,
+                            ),
+                            _buildContextBadge(
+                              Icons.replay,
+                              '$_failedQuestionsCount Failed Q\'s',
+                              Colors.red,
+                            ),
+                          ],
+                        ),
+                      ],
+                      // 🏆 XP earned display
+                      if (_totalXpEarned > 0) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.amber.shade600,
+                                Colors.orange.shade600
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.star,
+                                  color: Colors.white, size: 20),
+                              const SizedBox(width: 8),
+                              Text(
+                                '+$_totalXpEarned XP',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -4948,6 +5080,33 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
     );
   }
 
+  /// 🧠 Build context info badge for practice mode
+  Widget _buildContextBadge(IconData icon, String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSubjectChip(String subject, IconData icon) {
     final isSelected = _selectedPracticeSubject == subject;
     return GestureDetector(
@@ -4955,6 +5114,8 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
         setState(() {
           _selectedPracticeSubject = subject;
         });
+        // 🧠 Refresh backend context when subject changes
+        _refreshPracticeContext(subject);
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -5258,6 +5419,8 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
     // Save practice session to history (only once when results are first shown)
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _savePracticeToHistoryOnce(score, passed);
+      // 🧠 Complete session on backend for final XP
+      _completePracticeSessionOnBackend(score);
     });
 
     return Container(
@@ -5311,6 +5474,72 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
               color: Colors.white.withValues(alpha: 0.8),
             ),
           ),
+          // 🏆 XP Earned Display
+          if (_totalXpEarned > 0) ...[
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Colors.amber.shade600, Colors.orange.shade700],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.amber.withValues(alpha: 0.3),
+                    blurRadius: 12,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.star, color: Colors.white, size: 28),
+                      const SizedBox(width: 12),
+                      Text(
+                        '+$_totalXpEarned XP Earned!',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_xpBreakdown.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.center,
+                      children: _xpBreakdown.entries
+                          .map(
+                            (e) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${e.key}: +${e.value}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           Row(
             children: [
@@ -5354,6 +5583,32 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
     );
   }
 
+  /// 🧠 Complete practice session on backend and get final XP
+  Future<void> _completePracticeSessionOnBackend(int score) async {
+    if (_currentSessionId.isEmpty || _practiceSavedToHistory) return;
+
+    try {
+      final result = await _practiceService.completeSession(
+        sessionId: _currentSessionId,
+        correctCount: _practiceCorrectCount,
+        totalQuestions: _practiceQuestions.length,
+        difficulty: _selectedPracticeDifficulty,
+        subject: _selectedPracticeSubject,
+      );
+
+      if (mounted) {
+        setState(() {
+          _totalXpEarned = result.xpEarned;
+          _xpBreakdown = result.xpBreakdown;
+        });
+      }
+
+      Logger.info('Practice session completed. Total XP: ${result.xpEarned}');
+    } catch (e) {
+      Logger.error('Error completing practice session: $e');
+    }
+  }
+
   Future<void> _startPracticeSession() async {
     if (_selectedPracticeSubject.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -5365,51 +5620,53 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
     setState(() {
       _isGeneratingPractice = true;
       _practiceQuestions = [];
+      _practiceQuestionsList = [];
       _currentPracticeIndex = 0;
       _practiceCorrectCount = 0;
       _practiceUserAnswer = '';
+      _totalXpEarned = 0;
+      _xpBreakdown = {};
+      _currentSessionId = '';
     });
 
     try {
-      final prompt = '''
-Generate $_practiceQuestionCount multiple choice questions about $_selectedPracticeSubject.
-Difficulty: $_selectedPracticeDifficulty
-
-Format each question as JSON in this exact format:
-[
-  {
-    "question": "Question text here",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "correctAnswer": "A",
-    "explanation": "Brief explanation of why the answer is correct"
-  }
-]
-
-Make questions educational and appropriate for the difficulty level.
-Return ONLY valid JSON array, no other text.
-''';
-
-      final result = await _geminiService.sendMessage(
-        messages: [
-          {'role': 'user', 'content': prompt},
-        ],
-        systemInstruction:
-            'You are an educational quiz generator. Generate clear, well-structured multiple choice questions. Return only valid JSON.',
+      // 🧠 Use real backend service to generate questions from actual materials
+      final result = await _practiceService.generatePracticeQuestions(
+        subject: _selectedPracticeSubject,
+        difficulty: _selectedPracticeDifficulty,
+        questionCount: _practiceQuestionCount,
       );
 
-      final response = result.isSuccess
-          ? result.data!
-          : throw Exception(result.errorMessage);
+      // Store session ID for answer tracking
+      _currentSessionId = result.sessionId;
+      _practiceQuestionsList = result.questions;
 
-      // Parse JSON response
-      final jsonString =
-          response.replaceAll('```json', '').replaceAll('```', '').trim();
-      final List<dynamic> questions = jsonDecode(jsonString);
+      // Update context counts
+      _coveredMaterialsCount = result.coveredMaterialsUsed;
+      _weakSpotsCount = result.weakSpotsAddressed;
+      _failedQuestionsCount = result.failedQuestionsReinforced;
+
+      // Convert to map format for existing UI compatibility
+      final questionMaps = result.questions
+          .map((q) => {
+                'question': q.question,
+                'options': q.options,
+                'correctAnswer': q.correctAnswer,
+                'explanation': q.explanation,
+                'topic': q.topic,
+                'difficulty': q.difficulty,
+              })
+          .toList();
 
       setState(() {
-        _practiceQuestions = questions.cast<Map<String, dynamic>>();
+        _practiceQuestions = questionMaps;
         _isGeneratingPractice = false;
       });
+
+      Logger.info(
+          'Practice session started: ${result.sessionId} with ${result.questions.length} questions');
+      Logger.info(
+          'Context: ${result.coveredMaterialsUsed} materials, ${result.weakSpotsAddressed} weak spots, ${result.failedQuestionsReinforced} failed questions');
     } catch (e) {
       Logger.error('Error generating practice questions: $e');
       setState(() {
@@ -5439,8 +5696,38 @@ Return ONLY valid JSON array, no other text.
         _practiceCorrectCount++;
       });
     }
+
+    // 🧠 Submit answer to backend for XP tracking
+    _submitAnswerToBackend(isCorrect, correctAnswer);
+
     // Mark as answered by keeping _practiceUserAnswer non-empty
     setState(() {}); // Trigger rebuild to show feedback
+  }
+
+  /// 🧠 Submit answer to backend for XP and tracking
+  Future<void> _submitAnswerToBackend(
+      bool isCorrect, String correctAnswer) async {
+    if (_currentSessionId.isEmpty ||
+        _currentPracticeIndex >= _practiceQuestionsList.length) return;
+
+    try {
+      final question = _practiceQuestionsList[_currentPracticeIndex];
+      final result = await _practiceService.submitAnswer(
+        sessionId: _currentSessionId,
+        questionIndex: _currentPracticeIndex,
+        userAnswer: _practiceUserAnswer,
+        question: question,
+      );
+
+      if (result.xpEarned > 0) {
+        setState(() {
+          _totalXpEarned += result.xpEarned;
+        });
+        Logger.info('XP earned for answer: ${result.xpEarned}');
+      }
+    } catch (e) {
+      Logger.error('Error submitting answer to backend: $e');
+    }
   }
 
   void _nextPracticeQuestion() {
@@ -5453,6 +5740,7 @@ Return ONLY valid JSON array, no other text.
   void _resetPractice() {
     setState(() {
       _practiceQuestions = [];
+      _practiceQuestionsList = [];
       _currentPracticeIndex = 0;
       _practiceCorrectCount = 0;
       _practiceUserAnswer = '';
@@ -5460,6 +5748,9 @@ Return ONLY valid JSON array, no other text.
       _selectedPracticeDifficulty = 'Medium';
       _practiceQuestionCount = 10;
       _practiceSavedToHistory = false; // Reset the flag for new session
+      _currentSessionId = '';
+      _totalXpEarned = 0;
+      _xpBreakdown = {};
     });
   }
 

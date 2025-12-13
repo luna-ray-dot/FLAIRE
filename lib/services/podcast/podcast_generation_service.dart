@@ -889,26 +889,38 @@ CRITICAL: CREATE ULTRA-NATURAL CONVERSATION (Like NotebookLM!)
    - Example: "So, um, what's interesting here is..."
    - Example: "Yeah, and like, the key thing to understand..."
 
-2. NATURAL REACTIONS:
-   - "Oh wow, that's fascinating!"
-   - "Really? I didn't know that!"
-   - "Hmm, interesting..."
-   - "Right? That's what surprised me too!"
-   - "That's such a good point!"
+2. EMOTIONAL REACTIONS (A+ FEATURE - Make it feel ALIVE!):
+   - Genuine excitement: "Oh WOW, that's actually fascinating!"
+   - Curiosity: "Wait, hold on... are you saying that...?"
+   - Surprise: "No way! I had no idea!"
+   - Agreement: "Right? EXACTLY what I was thinking!"
+   - Playful disagreement: "Hmm, I don't know about that..."
+   - Deep thought: "That's... actually really profound when you think about it"
+   - Laughter moments: "[laughs] That's hilarious, but also true!"
 
-3. CONVERSATIONAL STYLE:
+3. CROSS-TALK DYNAMICS (Advanced - Like Real Friends Talking!):
+   - Finishing each other's sentences
+   - Quick agreements while other is speaking: "Mhm" "Yeah" "Exactly"
+   - Excited interruptions: "Oh! And that reminds me—"
+   - Playful back-and-forth banter
+   - One host calling out the other: "See, Alex, this is what I've been saying!"
+
+4. CONVERSATIONAL STYLE:
    - Use contractions: "it's", "that's", "we're"
    - Casual language: "you know what?", "here's the thing"
    - Questions and answers
    - Build on each other's points
    - Natural back-and-forth
+   - Rhetorical questions: "And you know what the craziest part is?"
 
-4. EMOTIONAL VARIETY:
-   - Show curiosity, excitement, thoughtfulness
-   - Vary tone throughout
-   - React genuinely to information
+5. EMOTIONAL VARIETY THROUGHOUT:
+   - Start with curiosity/intrigue
+   - Build excitement in the middle
+   - Show genuine surprise at interesting facts
+   - End with reflection/thoughtfulness
+   - Vary EVERY segment - no monotone!
 
-5. NATURAL INTERRUPTIONS (Advanced NotebookLM Feature):
+6. NATURAL INTERRUPTIONS (Advanced NotebookLM Feature):
    - Hosts can start speaking before the other finishes (mark with "overlap": true)
    - Use for reactions, agreements, excitement
    - Example: One host trailing off while other jumps in
@@ -921,27 +933,30 @@ FORMAT YOUR RESPONSE AS VALID JSON:
   "segments": [
     {
       "speaker": "host1",
-      "text": "What they say with NATURAL speech patterns",
-      "emotion": "neutral|curious|excited|thoughtful|surprised",
+      "text": "What they say with NATURAL speech patterns and GENUINE emotion",
+      "emotion": "neutral|curious|excited|thoughtful|surprised|amused|skeptical|impressed",
       "overlap": false,
       "order": 1
     },
     {
       "speaker": "host2", 
-      "text": "What they say with NATURAL speech patterns",
-      "emotion": "neutral|curious|excited|thoughtful|surprised",
+      "text": "What they say with NATURAL speech patterns and GENUINE emotion",
+      "emotion": "neutral|curious|excited|thoughtful|surprised|amused|skeptical|impressed",
       "overlap": true,
       "order": 2
     }
   ]
 }
 
-IMPORTANT: Set "overlap": true when a host should start speaking before the previous speaker finishes (creates natural interruption effect). Use sparingly (10-20% of segments) for maximum impact.
+IMPORTANT: 
+- Set "overlap": true when a host should start speaking before the previous speaker finishes (creates natural interruption effect). Use sparingly (10-20% of segments) for maximum impact.
+- VARY emotions every 2-3 segments. Never have more than 3 consecutive "neutral" segments!
+- Include at least 2-3 laugh moments [laughs] or excitement bursts
 
 DOCUMENT CONTENT:
 $documentText
 
-Remember: This should sound like TWO REAL PEOPLE talking, not a script! Think NotebookLM quality!''';
+Remember: This should sound like TWO BEST FRIENDS who are genuinely excited to talk about this topic! Think NotebookLM quality with even MORE personality!''';
 
       // Check if Gemini model is initialized
       if (_geminiModel == null) {
@@ -1036,7 +1051,7 @@ $documentText
 
 $voiceInstructions
 
-CRITICAL: CREATE ULTRA-NATURAL CONVERSATION WITH NATIVE SPEECH PATTERNS
+CRITICAL: CREATE ULTRA-NATURAL CONVERSATION WITH NATIVE SPEECH PATTERNS AND EMOTIONAL DYNAMICS
 
 1. NATIVE DISFLUENCIES (embed naturally, don't force):
    - Use "um", "uh", "like", "you know", "I mean" when hosts are thinking or transitioning
@@ -1044,27 +1059,37 @@ CRITICAL: CREATE ULTRA-NATURAL CONVERSATION WITH NATIVE SPEECH PATTERNS
    - Example: "Yeah, and, like, what really stood out to me..."
    - Example: "I mean, when you think about it..."
 
-2. NATURAL REACTIONS (genuine, spontaneous):
-   - "Wait, really? That's fascinating!"
-   - "Oh wow, I didn't know that!"
-   - "Hmm, interesting..."
-   - "Right? I was surprised too!"
-   - "No way! That's wild!"
-   - "That's such a good point!"
+2. EMOTIONAL REACTIONS (A+ FEATURE - Make hosts feel ALIVE!):
+   - Genuine excitement: "Oh WOW! Okay, this is actually fascinating!"
+   - Building intrigue: "Wait, wait, wait... are you saying that...?"
+   - Surprise: "NO way! I had absolutely no idea about this!"
+   - Strong agreement: "YES! Exactly! This is what I've been saying!"
+   - Playful challenge: "Hmm, I'm not totally sold on that..."
+   - Deep appreciation: "That's... actually really beautiful when you think about it"
+   - Humor: "[laughs] Okay that's hilarious, but honestly true!"
 
-3. CONVERSATIONAL FLOW:
+3. CROSS-TALK DYNAMICS (Like Real Best Friends!):
+   - Finish each other's sentences: "And so the result was—" "—completely unexpected, right?!"
+   - Quick agreements while other speaks: "Mhm" "Yeah" "Totally"
+   - Excited interruptions: "Oh! Oh! And you know what else—"
+   - Playful banter: "See, Sam, THIS is why I love this topic!"
+   - Calling each other out: "You're such a nerd about this! [laughs]"
+
+4. CONVERSATIONAL FLOW:
    - Hosts build on each other's thoughts
    - Natural agreements: "Exactly!", "Right!", "Yeah!"
    - Thoughtful pauses: "Let me think about that...", "Hmm..."
    - Follow-up questions: "Wait, so does that mean...?"
 
-4. EMOTIONAL VARIATION (match content):
-   - Excitement: "This is HUGE!", "That's incredible!"
-   - Curiosity: "I wonder why...", "What if...?"
-   - Emphasis: "This is the KEY point here..."
-   - Casual: "You know what's funny?", "Here's the thing..."
+5. EMOTIONAL JOURNEY (Not monotone!):
+   - Start: Curiosity and intrigue
+   - Early: Building excitement
+   - Middle: Deep dives with surprise moments
+   - Peak: Maximum enthusiasm/impact
+   - End: Reflection and appreciation
+   - VARY every 2-3 segments!
 
-5. PACING CUES (natural rhythm):
+6. PACING CUES (natural rhythm):
    - Quick pace for lists/exciting parts
    - Slow down for complex ideas
    - Pauses before revealing something important
@@ -1078,9 +1103,9 @@ FORMAT AS VALID JSON:
     {
       "speaker": "host1 or host2",
       "role": "host1 or host2",
-      "text": "What they say with NATURAL speech patterns (um, uh, like, you know)",
-      "type": "intro/question/answer/agreement/transition/analogy/summary/outro",
-      "emotion": "curious/excited/thoughtful/enthusiastic/calm/surprised",
+      "text": "What they say with NATURAL speech patterns and GENUINE emotion",
+      "type": "intro/question/answer/agreement/transition/analogy/summary/outro/interruption/reaction",
+      "emotion": "curious/excited/thoughtful/enthusiastic/calm/surprised/amused/impressed/skeptical",
       "order": 1,
       "startTime": 0,
       "endTime": 15
@@ -1089,14 +1114,16 @@ FORMAT AS VALID JSON:
 }
 
 REMEMBER:
-- This should sound like TWO REAL PEOPLE having a spontaneous, engaging conversation
+- This should sound like TWO BEST FRIENDS having an energetic, spontaneous conversation
 - NOT like a scripted presentation
-- Include natural speech patterns WITHIN the dialogue itself
-- Vary emotional tone throughout
+- Include natural speech patterns AND emotional reactions WITHIN the dialogue itself
+- VARY emotional tone every 2-3 segments - no monotone!
+- Include at least 2-3 laugh moments [laughs] or excitement bursts
+- Make hosts genuinely react to each other (not just take turns)
 - Make it ${preferences.tone.displayName.toLowerCase()} but natural
 - Return ONLY valid JSON, no markdown
 
-Think NotebookLM quality: natural, engaging, conversational!''';
+Think NotebookLM quality with even MORE personality and chemistry between hosts!''';
 
       // Check if Gemini model is initialized
       if (_geminiModel == null) {
@@ -1494,11 +1521,34 @@ Match dialogue style to these voice characteristics.''';
     }
   }
 
-  /// Map ElevenLabs voice ID to Google Neural2 voice
-  String _mapElevenLabsToGoogleVoice(String elevenLabsVoiceId) {
-    // Get all ElevenLabs voices
+  /// Map voice ID to Google Studio/WaveNet voice for best quality
+  /// A+ PODCAST VOICES - Using Google Studio voices (most humanlike)
+  String _mapElevenLabsToGoogleVoice(String voiceId) {
+    // Direct mapping for new Gemini-style voice IDs
+    switch (voiceId.toLowerCase()) {
+      case 'kore':
+      case 'host1_female':
+        return GoogleCloudTTSService.voiceLibrary['host1_female']!;
+      case 'aoede':
+      case 'host2_female':
+        return GoogleCloudTTSService.voiceLibrary['host2_female']!;
+      case 'charon':
+      case 'host1_male':
+        return GoogleCloudTTSService.voiceLibrary['host1_male']!;
+      case 'fenrir':
+      case 'host2_male':
+        return GoogleCloudTTSService.voiceLibrary['host2_male']!;
+      case 'puck':
+        return GoogleCloudTTSService.voiceLibrary['host2_male']!;
+      case 'narrator':
+        return GoogleCloudTTSService.voiceLibrary['narrator_male']!;
+      default:
+        break;
+    }
+
+    // Legacy ElevenLabs voice ID mapping (for backward compatibility)
     final allVoices = VoiceLibrary.getElevenLabsVoices();
-    final voice = allVoices.where((v) => v.id == elevenLabsVoiceId).firstOrNull;
+    final voice = allVoices.where((v) => v.id == voiceId).firstOrNull;
 
     if (voice == null) {
       // Default to conversational male if unknown

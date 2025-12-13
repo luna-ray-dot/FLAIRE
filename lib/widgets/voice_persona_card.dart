@@ -213,7 +213,7 @@ class VoicePersonaSelector extends StatelessWidget {
                       ),
                       const SizedBox(width: 4),
                       Text(
-                        'ElevenLabs',
+                        'Gemini AI',
                         style: ResponsiveTypography.caption2(context).copyWith(
                           color: Colors.white,
                           fontWeight: FontWeight.w600,

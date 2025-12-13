@@ -64,8 +64,9 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   Timer? _sessionKeepAliveTimer;
 
   // Real-time audio visualization
+  // A+ GEMINI NATIVE VOICE - Using humanlike Gemini voices
   String _selectedVoice =
-      'EXAVITQu4vr4xnSDxMaL'; // Default voice: Sarah (ElevenLabs)
+      'Kore'; // Default: Kore (Gemini native voice - warm and friendly)
   List<double> _audioLevels = List.filled(50, 0.0,
       growable: true); // For waveform (growable for removeAt/add)
   StreamSubscription<double>? _audioLevelSubscription;

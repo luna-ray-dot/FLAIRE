@@ -49,55 +49,38 @@ class OpenAIRealtimeAudioService {
   static const int channels = 1; // Mono
   static const String audioFormat = 'pcm16'; // 16-bit PCM
 
-  // Available voice personas (ElevenLabs ultra-realistic voices)
+  // A+ GEMINI NATIVE VOICES - Ultra-humanlike voices from Google
+  // These are the official Gemini 2.0 Flash native audio voices
   static const List<VoicePersona> voicePersonas = [
     VoicePersona(
-      id: 'EXAVITQu4vr4xnSDxMaL', // Sarah - ElevenLabs
-      name: 'Sarah',
-      description: 'Natural & friendly',
+      id: 'Kore',
+      name: 'Kore',
+      description: 'Warm and friendly (female)',
       emoji: '👩',
     ),
     VoicePersona(
-      id: '21m00Tcm4TlvDq8ikWAM', // Rachel - ElevenLabs
-      name: 'Rachel',
-      description: 'Professional & clear',
-      emoji: '👩‍💼',
+      id: 'Aoede',
+      name: 'Aoede',
+      description: 'Calm and clear (female)',
+      emoji: '🎵',
     ),
     VoicePersona(
-      id: 'pNInz6obpgDQGcFmaJgB', // Adam - ElevenLabs
-      name: 'Adam',
-      description: 'Deep & authoritative',
+      id: 'Charon',
+      name: 'Charon',
+      description: 'Deep and authoritative (male)',
       emoji: '👨‍💼',
     ),
     VoicePersona(
-      id: 'TxGEqnHWrfWFTfGW9XjX', // Josh - ElevenLabs
-      name: 'Josh',
-      description: 'Warm & conversational',
+      id: 'Fenrir',
+      name: 'Fenrir',
+      description: 'Energetic and engaging (male)',
       emoji: '�',
     ),
     VoicePersona(
-      id: 'MF3mGyEYCl7XYWbV9V6O', // Elli - ElevenLabs
-      name: 'Elli',
-      description: 'Energetic & bright',
+      id: 'Puck',
+      name: 'Puck',
+      description: 'Playful and expressive',
       emoji: '�',
-    ),
-    VoicePersona(
-      id: 'yoZ06aMxZJJ28mfd3POQ', // Sam - ElevenLabs
-      name: 'Sam',
-      description: 'Friendly & clear',
-      emoji: '😊',
-    ),
-    VoicePersona(
-      id: 'ThT5KcBeYPX3keUQqHPh', // Dorothy - ElevenLabs
-      name: 'Dorothy',
-      description: 'Warm British accent',
-      emoji: '🇬🇧',
-    ),
-    VoicePersona(
-      id: 'IKne3meq5aSn9XLyUdCD', // Charlie - ElevenLabs
-      name: 'Charlie',
-      description: 'British professional',
-      emoji: '🎩',
     ),
   ];
 

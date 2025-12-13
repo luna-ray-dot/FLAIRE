@@ -70,12 +70,8 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
   // 🎯 PROACTIVE AI HELP SYSTEM - A+ Enhancement
   int _consecutiveWrongAnswers = 0;
-  String? _lastStruggledTopic;
   bool _showingAIHelpOffer = false;
-  DateTime? _cardViewStartTime; // Track time spent on card
   static const int _wrongAnswerThreshold = 2; // Offer help after 2 wrong
-  static const Duration _confusionThreshold =
-      Duration(seconds: 20); // Long stare = confused
 
   @override
   void initState() {
@@ -989,7 +985,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
       // 🎯 PROACTIVE AI HELP - Track consecutive wrong answers
       _consecutiveWrongAnswers++;
-      _lastStruggledTopic = widget.topic;
 
       // Offer AI help after threshold wrong answers
       if (_consecutiveWrongAnswers >= _wrongAnswerThreshold &&
