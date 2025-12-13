@@ -24,6 +24,7 @@ import 'services/notifications/notification_service.dart'
 import 'services/background_notification_scheduler.dart';
 import 'services/journal_service.dart';
 import 'utils/logger.dart';
+import 'config/feature_flags.dart';
 
 Future<void> main() async {
   runZonedGuarded<Future<void>>(() async {
@@ -102,6 +103,10 @@ Future<void> main() async {
       // Initialize Streaming Integration Service
       await StreamingIntegrationService().initialize();
       Logger.info('✅ Streaming integration service initialized');
+
+      // Initialize Feature Flags (remote config)
+      await FeatureFlags().initialize();
+      Logger.info('✅ Feature flags initialized');
 
       // Initialize core services
       final offlineService = OfflineService();
