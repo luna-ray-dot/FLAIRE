@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import '../../theme/flaire_design_system.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// A reusable glassmorphism card widget with frosted glass effect.
 ///
@@ -93,7 +94,10 @@ class GlassCard extends StatelessWidget {
         child: Material(
           color: Colors.transparent,
           child: InkWell(
-            onTap: onTap,
+            onTap: () {
+              HapticFeedbackService().buttonPress();
+              onTap!();
+            },
             borderRadius: BorderRadius.circular(borderRadius),
             child: glassContainer,
           ),
@@ -134,7 +138,12 @@ class GlassButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return ElevatedButton(
-      onPressed: onPressed,
+      onPressed: onPressed != null
+          ? () {
+              HapticFeedbackService().buttonPress();
+              onPressed!();
+            }
+          : null,
       style: ElevatedButton.styleFrom(
         padding:
             padding ?? const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
@@ -174,7 +183,12 @@ class GlassTextButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return TextButton(
-      onPressed: onPressed,
+      onPressed: onPressed != null
+          ? () {
+              HapticFeedbackService().buttonPress();
+              onPressed!();
+            }
+          : null,
       style: TextButton.styleFrom(
         padding:
             padding ?? const EdgeInsets.symmetric(horizontal: 24, vertical: 12),

@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// A beautiful animated card with hover and tap effects
 class AnimatedCard extends StatefulWidget {
-
   const AnimatedCard({
     super.key,
     required this.child,
@@ -142,28 +142,39 @@ class _AnimatedCardState extends State<AnimatedCard>
         onTapDown: _onTapDown,
         onTapUp: _onTapUp,
         onTapCancel: _onTapCancel,
-        onTap: widget.onTap,
+        onTap: widget.onTap != null
+            ? () {
+                HapticFeedbackService().buttonPress();
+                widget.onTap!();
+              }
+            : null,
         child: AnimatedBuilder(
           animation: Listenable.merge([_hoverController, _tapController]),
           builder: (context, child) {
-            final currentScale = _isPressed 
-                ? widget.tapScale 
-                : _scaleAnimation.value;
-            
+            final currentScale =
+                _isPressed ? widget.tapScale : _scaleAnimation.value;
+
             return Transform.scale(
               scale: currentScale,
               child: Container(
                 margin: widget.margin,
                 decoration: BoxDecoration(
                   color: _colorAnimation.value,
-                  borderRadius: widget.borderRadius ?? BorderRadius.circular(12),
+                  borderRadius:
+                      widget.borderRadius ?? BorderRadius.circular(12),
                   boxShadow: _getShadows(),
                 ),
                 child: Material(
                   color: Colors.transparent,
                   child: InkWell(
-                    onTap: widget.onTap,
-                    borderRadius: widget.borderRadius ?? BorderRadius.circular(12),
+                    onTap: widget.onTap != null
+                        ? () {
+                            HapticFeedbackService().buttonPress();
+                            widget.onTap!();
+                          }
+                        : null,
+                    borderRadius:
+                        widget.borderRadius ?? BorderRadius.circular(12),
                     child: Container(
                       padding: widget.padding ?? const EdgeInsets.all(16),
                       child: widget.child,
@@ -180,14 +191,16 @@ class _AnimatedCardState extends State<AnimatedCard>
 
   List<BoxShadow> _getShadows() {
     if (widget.shadows != null) {
-      return widget.shadows!.map((shadow) => BoxShadow(
-        color: shadow.color.withValues(
-          alpha: _isHovered ? 1.0 : 0.5,
-        ),
-        blurRadius: shadow.blurRadius * (_isHovered ? 1.5 : 1.0),
-        spreadRadius: shadow.spreadRadius,
-        offset: shadow.offset,
-      )).toList();
+      return widget.shadows!
+          .map((shadow) => BoxShadow(
+                color: shadow.color.withValues(
+                  alpha: _isHovered ? 1.0 : 0.5,
+                ),
+                blurRadius: shadow.blurRadius * (_isHovered ? 1.5 : 1.0),
+                spreadRadius: shadow.spreadRadius,
+                offset: shadow.offset,
+              ))
+          .toList();
     }
 
     return [
@@ -203,7 +216,6 @@ class _AnimatedCardState extends State<AnimatedCard>
 
 /// Animated list card with staggered animation
 class AnimatedListCard extends StatelessWidget {
-
   const AnimatedListCard({
     super.key,
     required this.child,
@@ -236,7 +248,8 @@ class AnimatedListCard extends StatelessWidget {
       elevation: elevation,
       borderRadius: borderRadius,
       child: child,
-    ).animate()
+    )
+        .animate()
         .fadeIn(
           duration: 600.ms,
           delay: Duration(milliseconds: index * 100),
@@ -258,7 +271,6 @@ class AnimatedListCard extends StatelessWidget {
 
 /// Animated grid card with staggered animation
 class AnimatedGridCard extends StatelessWidget {
-
   const AnimatedGridCard({
     super.key,
     required this.child,
@@ -295,7 +307,8 @@ class AnimatedGridCard extends StatelessWidget {
       elevation: elevation,
       borderRadius: borderRadius,
       child: child,
-    ).animate()
+    )
+        .animate()
         .fadeIn(
           duration: 600.ms,
           delay: delay,
@@ -319,7 +332,6 @@ class AnimatedGridCard extends StatelessWidget {
 
 /// Animated expansion card
 class AnimatedExpansionCard extends StatefulWidget {
-
   const AnimatedExpansionCard({
     super.key,
     required this.header,
@@ -419,7 +431,6 @@ class _AnimatedExpansionCardState extends State<AnimatedExpansionCard>
 
 /// Animated shimmer card for loading states
 class AnimatedShimmerCard extends StatelessWidget {
-
   const AnimatedShimmerCard({
     super.key,
     this.width,
@@ -445,7 +456,8 @@ class AnimatedShimmerCard extends StatelessWidget {
         color: baseColor ?? Colors.grey[300],
         borderRadius: borderRadius ?? BorderRadius.circular(12),
       ),
-    ).animate()
+    )
+        .animate()
         .shimmer(
           duration: duration,
           color: highlightColor ?? Colors.grey[100],

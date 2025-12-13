@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// Settings tile widget
 class SettingsTileWidget extends StatelessWidget {
-
   const SettingsTileWidget({
     super.key,
     required this.icon,
@@ -23,7 +23,10 @@ class SettingsTileWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedbackService().buttonPress();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(AppTheme.radiusM),
       child: Container(
         padding: const EdgeInsets.symmetric(
@@ -37,16 +40,15 @@ class SettingsTileWidget extends StatelessWidget {
               width: 40,
               height: 40,
               decoration: BoxDecoration(
-                color: isDestructive 
+                color: isDestructive
                     ? AppTheme.errorColor.withValues(alpha: 0.1)
                     : AppTheme.primaryColor.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(AppTheme.radiusM),
               ),
               child: Icon(
                 icon,
-                color: isDestructive 
-                    ? AppTheme.errorColor
-                    : AppTheme.primaryColor,
+                color:
+                    isDestructive ? AppTheme.errorColor : AppTheme.primaryColor,
                 size: 20,
               ),
             ),
@@ -62,7 +64,7 @@ class SettingsTileWidget extends StatelessWidget {
                     title,
                     style: AppTheme.bodyLarge.copyWith(
                       fontWeight: FontWeight.w600,
-                      color: isDestructive 
+                      color: isDestructive
                           ? AppTheme.errorColor
                           : AppTheme.textPrimary,
                     ),
