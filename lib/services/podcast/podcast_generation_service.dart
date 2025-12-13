@@ -28,12 +28,12 @@ import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../config/ai_config.dart';
 
-/// Enterprise-grade podcast generation service powered by Google Gemini & ElevenLabs
-/// Uses Gemini 2.0 Flash for script generation and ElevenLabs for ultra-realistic audio synthesis
+/// Enterprise-grade podcast generation service powered by Google Gemini & Google Cloud TTS
+/// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS Studio voices for ultra-realistic audio
 ///
 /// Features:
 /// - Multi-voice conversational podcasts (NotebookLM style)
-/// - 11 ultra-realistic ElevenLabs AI voices
+/// - Ultra-realistic Google Cloud TTS Studio voices
 /// - Background music mixing (7 moods)
 /// - AI-generated chapters and show notes
 /// - Transcript export (TXT, SRT, PDF)

@@ -408,7 +408,7 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
   }
 
   Widget _buildQualitySelectionCard() {
-    // ElevenLabs is the only voice provider - simplified UI
+    // Google Cloud TTS Studio voices - Premium quality
     return _GlassmorphicCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -428,7 +428,7 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
-                    colors: [Colors.purple[600]!, Colors.pink[600]!],
+                    colors: [Colors.blue[600]!, Colors.cyan[600]!],
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
@@ -438,7 +438,7 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
                     Icon(Icons.auto_awesome, color: Colors.white, size: 12),
                     SizedBox(width: 4),
                     Text(
-                      'ELEVENLABS',
+                      'GOOGLE AI',
                       style: TextStyle(
                         color: Colors.white,
                         fontSize: 10,
@@ -451,21 +451,21 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
             ],
           ),
           const SizedBox(height: 16),
-          // Single ElevenLabs quality option - always selected
+          // Google TTS Studio quality option - always selected
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  const Color(0xFFE91E63).withValues(alpha: 0.3),
-                  const Color(0xFFE91E63).withValues(alpha: 0.1),
+                  Colors.blue.withValues(alpha: 0.3),
+                  Colors.cyan.withValues(alpha: 0.1),
                 ],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
-                color: const Color(0xFFE91E63),
+                color: Colors.blue,
                 width: 2,
               ),
             ),
@@ -476,15 +476,15 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
                       colors: [
-                        const Color(0xFFE91E63).withValues(alpha: 0.3),
-                        const Color(0xFFE91E63).withValues(alpha: 0.1),
+                        Colors.blue.withValues(alpha: 0.3),
+                        Colors.cyan.withValues(alpha: 0.1),
                       ],
                     ),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.stars_rounded,
-                    color: Color(0xFFE91E63),
+                    color: Colors.blue,
                     size: 24,
                   ),
                 ),
@@ -494,7 +494,7 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       const Text(
-                        'Ultra-Realistic AI Voices',
+                        'Ultra-Realistic Studio Voices',
                         style: TextStyle(
                           color: Colors.white,
                           fontWeight: FontWeight.bold,
@@ -503,7 +503,7 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        'Powered by ElevenLabs eleven_multilingual_v2',
+                        'Powered by Google Cloud TTS Studio',
                         style: TextStyle(
                           color: Colors.white.withValues(alpha: 0.7),
                           fontSize: 12,
@@ -517,7 +517,7 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
                       const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                   decoration: BoxDecoration(
                     gradient: LinearGradient(
-                      colors: [Colors.purple[400]!, Colors.pink[400]!],
+                      colors: [Colors.blue[400]!, Colors.cyan[400]!],
                     ),
                     borderRadius: BorderRadius.circular(8),
                   ),

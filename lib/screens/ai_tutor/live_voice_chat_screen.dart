@@ -367,7 +367,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       // Set initial voice
       await _realtimeService.updateVoice(_selectedVoice);
 
-      Logger.info('Gemini + ElevenLabs connection established');
+      Logger.info('Gemini Live API connection established (native voices)');
 
       setState(() {
         _isInitialized = true;
