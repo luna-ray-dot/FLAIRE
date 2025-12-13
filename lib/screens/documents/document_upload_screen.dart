@@ -1071,7 +1071,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
           if (_useUnifiedPipeline) ...[
             const SizedBox(height: 16),
 
-            // Exam date picker
+            // Exam date picker (OPTIONAL - will auto-generate 30 days if not set)
             GestureDetector(
               onTap: _selectExamDate,
               child: Container(
@@ -1096,18 +1096,39 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        _examDate != null
-                            ? 'Exam: ${_formatDate(_examDate!)}'
-                            : 'Select Exam Date *',
-                        style: TextStyle(
-                          color:
-                              _examDate != null ? Colors.white : Colors.white54,
-                          fontSize: 15,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _examDate != null
+                                ? 'Exam: ${_formatDate(_examDate!)}'
+                                : 'Exam Date (Optional)',
+                            style: TextStyle(
+                              color: _examDate != null
+                                  ? Colors.white
+                                  : Colors.white54,
+                              fontSize: 15,
+                            ),
+                          ),
+                          if (_examDate == null)
+                            Text(
+                              'Auto-generates 30-day study plan if not set',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.5),
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
                       ),
                     ),
-                    Icon(Icons.chevron_right, color: Colors.white54),
+                    if (_examDate != null)
+                      GestureDetector(
+                        onTap: () => setState(() => _examDate = null),
+                        child:
+                            Icon(Icons.close, color: Colors.white54, size: 18),
+                      )
+                    else
+                      Icon(Icons.chevron_right, color: Colors.white54),
                   ],
                 ),
               ),
@@ -1526,11 +1547,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
 
     HapticFeedbackService().buttonPress();
 
-    // Validate exam date for unified pipeline
-    if (_useUnifiedPipeline && _examDate == null) {
-      _showError('Please select an exam date for the study plan');
-      return;
-    }
+    // Note: Exam date is now optional - will auto-generate 30-day plan if not set
 
     setState(() {
       _isProcessing = true;
@@ -1583,8 +1600,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   Future<void> _processFileImport(String userId, String subjectName) async {
     if (_selectedFile == null) return;
 
-    if (_useUnifiedPipeline && _examDate != null) {
-      // Full study plan pipeline
+    if (_useUnifiedPipeline) {
+      // Full study plan pipeline (exam date optional - auto-generates 30 days if null)
       await _runUnifiedPipeline(userId, subjectName);
     } else {
       // Simple flashcard generation
@@ -1610,7 +1627,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     final result = await pipelineService.processDocumentToStudy(
       userId: userId,
       documentFile: _selectedFile!,
-      examDate: _examDate!,
+      examDate: _examDate, // Optional - will auto-generate 30 days if null
       examSubject: subjectName,
       studyHoursPerDay: _studyHoursPerDay,
       onProgress: (progress, stage) {

@@ -447,13 +447,11 @@ class _UploadScreenState extends State<UploadScreen> {
     Logger.info(
         'Processing ${largeFiles.length} large files (background) and $smallFilesCount small files (sync)');
 
-    // If unified pipeline is enabled, prompt for exam date first
+    // If unified pipeline is enabled, optionally prompt for exam date
+    // Note: Exam date is now optional - will auto-generate 30-day plan if not set
     if (_enableUnifiedPipeline && _examDate == null) {
       await _showExamDateDialog();
-      if (_examDate == null) {
-        // User cancelled, fall back to simple processing
-        _enableUnifiedPipeline = false;
-      }
+      // No longer fall back to simple processing - exam date is optional
     }
 
     setState(() => _isProcessing = true);
@@ -467,8 +465,8 @@ class _UploadScreenState extends State<UploadScreen> {
       // Show processing dialog with progress
       _showPipelineProgressDialog();
 
-      if (_enableUnifiedPipeline && _examDate != null) {
-        // === UNIFIED PIPELINE: Full automation ===
+      if (_enableUnifiedPipeline) {
+        // === UNIFIED PIPELINE: Full automation (exam date optional) ===
         await _processWithUnifiedPipeline(authProvider.user!.id);
       } else {
         // === LEGACY: Simple flashcard generation only ===
@@ -727,7 +725,7 @@ class _UploadScreenState extends State<UploadScreen> {
         final result = await pipelineService.processDocumentToStudy(
           userId: userId,
           documentFile: tempFile,
-          examDate: _examDate!,
+          examDate: _examDate, // Optional - auto-generates 30-day plan if null
           examSubject: subjectName,
           studyHoursPerDay: _studyHoursPerDay,
           onProgress: (progress, stage) {
@@ -996,8 +994,8 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
   void initState() {
     super.initState();
     _studyHours = widget.initialStudyHours;
-    // Default to 2 weeks from now
-    _selectedDate = DateTime.now().add(const Duration(days: 14));
+    // Start with null - user can optionally select a date
+    _selectedDate = null;
   }
 
   @override
@@ -1023,10 +1021,18 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
 
             // Exam Date Selection
             Text(
-              'When is your exam?',
+              'When is your exam? (Optional)',
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Leave empty for a 30-day study plan',
+              style: TextStyle(
+                color: Colors.grey.shade500,
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: 8),
             InkWell(
@@ -1041,14 +1047,22 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
                   children: [
                     const Icon(Icons.calendar_today, color: Colors.blue),
                     const SizedBox(width: 12),
-                    Text(
-                      _selectedDate != null
-                          ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
-                          : 'Select exam date',
-                      style: Theme.of(context).textTheme.bodyLarge,
+                    Expanded(
+                      child: Text(
+                        _selectedDate != null
+                            ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
+                            : 'Select exam date (optional)',
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
                     ),
-                    const Spacer(),
-                    const Icon(Icons.arrow_drop_down),
+                    if (_selectedDate != null)
+                      GestureDetector(
+                        onTap: () => setState(() => _selectedDate = null),
+                        child: const Icon(Icons.close,
+                            size: 20, color: Colors.grey),
+                      )
+                    else
+                      const Icon(Icons.arrow_drop_down),
                   ],
                 ),
               ),
@@ -1125,16 +1139,17 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: const Text('Skip (Basic Mode)'),
+          onPressed: () => Navigator.of(context).pop({
+            'examDate': null, // Will auto-generate 30-day plan
+            'studyHours': _studyHours,
+          }),
+          child: const Text('Skip (30-day plan)'),
         ),
         ElevatedButton.icon(
-          onPressed: _selectedDate != null
-              ? () => Navigator.of(context).pop({
-                    'examDate': _selectedDate,
-                    'studyHours': _studyHours,
-                  })
-              : null,
+          onPressed: () => Navigator.of(context).pop({
+            'examDate': _selectedDate,
+            'studyHours': _studyHours,
+          }),
           icon: const Icon(Icons.auto_awesome),
           label: const Text('Create Plan'),
         ),

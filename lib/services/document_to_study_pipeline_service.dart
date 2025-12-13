@@ -50,7 +50,7 @@ class DocumentToStudyPipelineService {
   ///
   /// [userId] - The user's ID
   /// [documentFile] - The PDF/DOCX/TXT file to process
-  /// [examDate] - When the exam is scheduled
+  /// [examDate] - (OPTIONAL) When the exam is scheduled. If null, auto-generates 30 days from now
   /// [examSubject] - Subject name for the exam
   /// [studyHoursPerDay] - How many hours per day user can study (default: 2)
   /// [onProgress] - Optional callback for progress updates (0.0 to 1.0)
@@ -59,15 +59,20 @@ class DocumentToStudyPipelineService {
   Future<PipelineResult> processDocumentToStudy({
     required String userId,
     required File documentFile,
-    required DateTime examDate,
+    DateTime? examDate, // Now OPTIONAL - will auto-generate if null
     required String examSubject,
     int studyHoursPerDay = 2,
     Function(double progress, String stage)? onProgress,
   }) async {
     try {
+      // Auto-generate exam date if not provided (30 days from now)
+      final effectiveExamDate =
+          examDate ?? DateTime.now().add(const Duration(days: 30));
+
       print('🚀 Starting unified document-to-study pipeline for user: $userId');
       print('📄 Document: ${documentFile.path}');
-      print('📅 Exam Date: $examDate');
+      print(
+          '📅 Exam Date: $effectiveExamDate ${examDate == null ? "(auto-generated)" : ""}');
       print('📚 Subject: $examSubject');
 
       // STAGE 1: Document Processing (0-20%)
@@ -142,7 +147,7 @@ class DocumentToStudyPipelineService {
       final lessons = timetable['dailyLessons'] as List? ?? [];
       print('   - Total Lessons: ${lessons.length}');
       print(
-          '   - Study Period: ${_formatDate(DateTime.now())} to ${_formatDate(examDate)}');
+          '   - Study Period: ${_formatDate(DateTime.now())} to ${_formatDate(effectiveExamDate)}');
 
       _updateProgress(
           onProgress, 0.6, 'Timetable created with ${lessons.length} lessons');
@@ -222,7 +227,7 @@ class DocumentToStudyPipelineService {
         flashcardsGenerated: allFlashcards.length,
         lessonsCreated: totalLessons,
         studyStartDate: DateTime.now(),
-        examDate: examDate,
+        examDate: effectiveExamDate,
         estimatedStudyHours: course.estimatedHours,
       );
 
@@ -268,7 +273,7 @@ class DocumentToStudyPipelineService {
         flashcardsGenerated: 0,
         lessonsCreated: 0,
         studyStartDate: DateTime.now(),
-        examDate: examDate,
+        examDate: examDate ?? DateTime.now().add(const Duration(days: 30)),
         estimatedStudyHours: 0,
       );
     }

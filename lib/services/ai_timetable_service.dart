@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import '../config/weekly_schedule_config.dart';
 import '../models/exam.dart';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
@@ -12,7 +13,7 @@ import 'gemini_service.dart';
 /// This service orchestrates the complete workflow:
 /// 1. User uploads exam schedule
 /// 2. System analyzes uploaded study materials
-/// 3. Claude generates personalized daily lesson plans
+/// 3. Claude generates personalized daily lesson plans (Monday-Friday only)
 /// 4. Timetable is populated with AI-generated lessons
 /// 5. Student receives daily study plan adapted to exam dates
 ///
@@ -248,6 +249,13 @@ Available materials: ${materials[exam.subject]?.length ?? 0} documents
     final systemPrompt =
         '''You are an expert educational planner specializing in exam preparation strategies.
 Create personalized study plans that maximize retention and minimize stress.
+
+CRITICAL SCHEDULE RULES (MUST FOLLOW):
+- Monday through Friday: STUDY DAYS - Schedule all lessons and study sessions
+- Saturday: EXAM DAY - NO study lessons, only weekly exams are scheduled (handled separately)
+- Sunday: REST DAY - NO study or exams, complete rest and recovery
+
+NEVER schedule study sessions on Saturday or Sunday. Only Monday-Friday are valid study days.
 Always respond with valid JSON only, no additional text.''';
 
     final prompt = '''Create an optimal study plan for these exams:
@@ -255,15 +263,22 @@ Always respond with valid JSON only, no additional text.''';
 $examContext
 
 Available study time: $studyHoursPerDay hours/day
-Study period: $totalDays days
+Study period: $totalDays days (ONLY counting Monday-Friday)
 Start date: ${startDate.toString().split(' ')[0]}
+
+IMPORTANT SCHEDULE CONSTRAINTS:
+- Schedule study sessions ONLY on Monday through Friday (weekdays)
+- Saturday = Exam day (weekly assessments - handled separately by system)
+- Sunday = Rest day (no activities scheduled)
+- Skip Saturday and Sunday entirely in dailySchedule
 
 Generate a study plan that:
 1. Prioritizes subjects based on exam dates (earlier exams get more early focus)
 2. Allocates more time to subjects with more topics
-3. Includes review sessions before each exam
+3. Includes review sessions on Fridays before Saturday exams
 4. Balances study load to avoid burnout
 5. Uses spaced repetition principles
+6. ONLY schedules activities Monday-Friday
 
 Respond with this JSON structure:
 
@@ -285,13 +300,16 @@ Respond with this JSON structure:
       "startDate": "YYYY-MM-DD",
       "subjects": ["Subject 1", "Subject 2"],
       "focus": "What to focus on this week",
-      "goals": ["Goal 1", "Goal 2"]
+      "goals": ["Goal 1", "Goal 2"],
+      "saturdayExamSubjects": ["Subjects that will be tested on Saturday"]
     }
   ],
   "dailySchedule": [
     {
       "date": "YYYY-MM-DD",
       "dayNumber": 1,
+      "weekday": "Monday|Tuesday|Wednesday|Thursday|Friday",
+      "dayType": "study",
       "subjects": [
         {
           "subject": "Subject Name",
@@ -303,8 +321,7 @@ Respond with this JSON structure:
         }
       ],
       "totalHours": 0,
-      "examDay": false,
-      "reviewDay": false
+      "isFridayReview": false
     }
   ],
   "milestones": [
@@ -317,6 +334,7 @@ Respond with this JSON structure:
   ]
 }
 
+REMEMBER: dailySchedule should ONLY contain Monday-Friday entries. No Saturday or Sunday.
 Make it realistic, achievable, and optimized for exam success.
 Respond with ONLY the JSON object.''';
 
@@ -689,44 +707,63 @@ Respond with ONLY the JSON object.''';
   }
 
   /// Fallback study plan if Claude generation fails
+  /// RESPECTS: Monday-Friday only (no weekends)
   Map<String, dynamic> _generateFallbackStudyPlan(
     List<Exam> exams,
     int totalDays,
     int studyHoursPerDay,
     DateTime startDate,
   ) {
-    Logger.info('Generating fallback study plan');
+    Logger.info('Generating fallback study plan (weekdays only)');
 
     final dailySchedule = <Map<String, dynamic>>[];
     final hoursPerSubject = studyHoursPerDay / exams.length;
 
-    for (int day = 0; day < totalDays; day++) {
-      final date = startDate.add(Duration(days: day));
-      final subjects = exams
-          .map((exam) => {
-                'subject': exam.subject,
-                'topic': exam.topics.isNotEmpty
-                    ? exam.topics[day % exam.topics.length]
-                    : 'General review',
-                'duration': (hoursPerSubject * 60).round(),
-                'type': day % 7 == 6 ? 'review' : 'learn',
-                'goals': ['Study ${exam.subject}'],
-              })
-          .toList();
+    // Get only study days (Monday-Friday) in the range
+    final studyDays = WeeklyScheduleConfig.getStudyDaysInRange(
+      startDate,
+      startDate
+          .add(Duration(days: totalDays + 14)), // Extra buffer for weekends
+    ).take(totalDays).toList();
+
+    int dayNumber = 0;
+    for (final date in studyDays) {
+      dayNumber++;
+
+      // Skip if weekend (double-check)
+      if (!WeeklyScheduleConfig.isStudyDay(date)) continue;
+
+      final weekday = WeeklyScheduleConfig.getWeekdayName(date);
+      final isFriday = date.weekday == DateTime.friday;
+
+      final subjects = exams.map((exam) {
+        return {
+          'subject': exam.subject,
+          'topic': exam.topics.isNotEmpty
+              ? exam.topics[dayNumber % exam.topics.length]
+              : 'General review',
+          'duration': (hoursPerSubject * 60).round(),
+          'type': isFriday
+              ? 'review'
+              : 'learn', // Friday = review for Saturday exam
+          'goals': ['Study ${exam.subject}'],
+        };
+      }).toList();
 
       dailySchedule.add({
         'date': date.toString().split(' ')[0],
-        'dayNumber': day + 1,
+        'dayNumber': dayNumber,
+        'weekday': weekday,
+        'dayType': 'study',
         'subjects': subjects,
         'totalHours': studyHoursPerDay,
-        'examDay': false,
-        'reviewDay': day % 7 == 6,
+        'isFridayReview': isFriday,
       });
     }
 
     return {
       'overview': {
-        'totalStudyHours': totalDays * studyHoursPerDay,
+        'totalStudyHours': studyDays.length * studyHoursPerDay,
         'distribution': Map.fromEntries(exams.map((exam) => MapEntry(
               exam.subject,
               {

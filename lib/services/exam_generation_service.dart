@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../config/weekly_schedule_config.dart';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
 import 'gemini_service.dart';
@@ -13,11 +14,16 @@ export 'gemini_service.dart' show ImageAspectRatio;
 
 /// Service for generating weekly exams based on studied material
 ///
+/// Exams are automatically scheduled for SATURDAY (Exam Day):
+/// - Monday-Friday: Study Days (no exams)
+/// - Saturday: Exam Day (10:30 AM start, 90-minute sessions)
+/// - Sunday: Rest Day (no activities)
+///
 /// Automatically generates comprehensive exams from:
 /// - Completed study sessions
 /// - Timetable lessons
 /// - Weak spots for focused testing
-/// - Diagrams and visual aids for better understanding (with user preferences)
+/// - Diagrams and visual aids via Gemini Imagen 3
 /// - Internet-sourced content for real-world context
 /// - In-app and push notifications for exam scheduling
 class ExamGenerationService {
@@ -76,29 +82,34 @@ class ExamGenerationService {
         userId: userId,
       );
 
-      // Step 4: Create exam document
+      // Step 4: Create exam document - Schedule for NEXT SATURDAY
       final examId = 'exam_${DateTime.now().millisecondsSinceEpoch}';
-      final examDate = DateTime.now();
-      final releaseTime = DateTime(
-        examDate.year,
-        examDate.month,
-        examDate.day,
-        23,
-        59,
-        59,
+
+      // Get next Saturday for exam scheduling (per WeeklyScheduleConfig)
+      final nextSaturday = WeeklyScheduleConfig.getNextSaturday(DateTime.now());
+      final examStartTime = DateTime(
+        nextSaturday.year,
+        nextSaturday.month,
+        nextSaturday.day,
+        WeeklyScheduleConfig.examStartHour,
+        WeeklyScheduleConfig.examStartMinute,
+      );
+      final examEndTime = examStartTime.add(
+        Duration(minutes: WeeklyScheduleConfig.examDurationMinutes),
       );
 
       final examData = {
         'examId': examId,
         'userId': userId,
-        'type': 'weekly_auto_generated',
-        'title': 'Weekly Review Exam - Week ${_getWeekNumber(examDate)}',
+        'type': 'saturday_weekly',
+        'title': 'Weekly Review Exam - Week ${_getWeekNumber(nextSaturday)}',
         'description':
-            'Comprehensive exam covering this week\'s studied material',
+            'Comprehensive exam covering this week\'s studied material. Scheduled for Saturday.',
         'generatedAt': FieldValue.serverTimestamp(),
-        'scheduledFor': Timestamp.fromDate(examDate),
-        'resultsReleaseTime': Timestamp.fromDate(releaseTime),
-        'durationMinutes': 60,
+        'scheduledFor': Timestamp.fromDate(examStartTime),
+        'startTime': Timestamp.fromDate(examStartTime),
+        'endTime': Timestamp.fromDate(examEndTime),
+        'durationMinutes': WeeklyScheduleConfig.examDurationMinutes,
         'totalQuestions': examQuestions.length,
         'questions': examQuestions,
         'status': 'scheduled', // scheduled, active, completed
@@ -107,6 +118,8 @@ class ExamGenerationService {
         'subjects': _extractSubjects(studiedMaterial),
         'topics': _extractTopics(studiedMaterial),
         'weakSpotsIncluded': weakSpots.isNotEmpty,
+        'dayType': 'exam', // Saturday = exam day
+        'sessionNumber': 1, // First session of the day
       };
 
       await _firestore.collection('exams').doc(examId).set(examData);
@@ -115,20 +128,21 @@ class ExamGenerationService {
       await _sendExamNotifications(
         userId: userId,
         examId: examId,
-        examTitle: 'Weekly Review Exam - Week ${_getWeekNumber(examDate)}',
-        examTime: examDate,
+        examTitle: 'Weekly Review Exam - Week ${_getWeekNumber(nextSaturday)}',
+        examTime: examStartTime,
         courseName: 'All Subjects',
       );
 
       Logger.info(
-          'Generated exam $examId with ${examQuestions.length} questions');
+          'Generated exam $examId with ${examQuestions.length} questions for Saturday ${nextSaturday.toIso8601String().split('T')[0]}');
 
       return {
         'success': true,
         'examId': examId,
         'totalQuestions': examQuestions.length,
-        'scheduledFor': examDate,
-        'resultsReleaseTime': releaseTime,
+        'scheduledFor': examStartTime,
+        'examEndTime': examEndTime,
+        'dayType': 'saturday_exam',
       };
     } catch (e, stackTrace) {
       Logger.error('Error generating weekly exam: $e\n$stackTrace');
