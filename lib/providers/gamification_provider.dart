@@ -5,6 +5,8 @@ import '../services/sound_service.dart';
 import '../utils/logger.dart';
 import '../utils/notification_integration.dart';
 import '../core/events/app_event_bus.dart';
+import '../widgets/notifications/in_app_notification_overlay.dart';
+import '../config/feature_flags.dart';
 
 class GamificationProvider extends ChangeNotifier {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -419,6 +421,11 @@ class GamificationProvider extends ChangeNotifier {
         _userProgress['currentXP'] = newCurrentXP - nextLevelXP;
         _userProgress['totalXP'] = newTotalXP;
         _userProgress['nextLevelXP'] = newNextLevelXP.toInt();
+
+        // Show in-app level up notification
+        if (featureFlags.inAppNotificationsEnabled) {
+          InAppNotificationOverlay().showLevelUpGlobal(level: newLevel);
+        }
 
         // Send level up notification
         await NotificationIntegration.levelUp(

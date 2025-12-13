@@ -77,6 +77,10 @@ import 'widgets/navigation/main_navigation_wrapper.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/email_verification_screen.dart';
+import 'widgets/notifications/in_app_notification_overlay.dart';
+
+/// Global navigator key for notifications and deep links
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 /// Main Flaire AI Study Platform App
 class FlaireApp extends StatelessWidget {
@@ -98,7 +102,11 @@ class FlaireApp extends StatelessWidget {
       // 6. UI updates instantly without app restart!
       child: Consumer2<ThemeProvider, LanguageProvider>(
         builder: (context, themeProvider, languageProvider, child) {
+          // Set navigator key for in-app notifications
+          InAppNotificationOverlay.setNavigatorKey(navigatorKey);
+
           return MaterialApp(
+            navigatorKey: navigatorKey,
             title: 'Flaire - AI Study Platform',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,

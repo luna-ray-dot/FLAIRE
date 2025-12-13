@@ -14,6 +14,17 @@ class InAppNotificationOverlay {
   OverlayEntry? _currentEntry;
   Timer? _dismissTimer;
 
+  /// Global navigator key for showing notifications without direct context
+  static GlobalKey<NavigatorState>? _navigatorKey;
+
+  /// Set the navigator key during app initialization
+  static void setNavigatorKey(GlobalKey<NavigatorState> key) {
+    _navigatorKey = key;
+  }
+
+  /// Get context from navigator key if available
+  BuildContext? get _globalContext => _navigatorKey?.currentContext;
+
   // ============================================================================
   // PUBLIC API
   // ============================================================================
@@ -187,6 +198,58 @@ class InAppNotificationOverlay {
       duration: duration,
     );
     HapticFeedbackService().levelUp();
+  }
+
+  // ============================================================================
+  // GLOBAL METHODS (No context required)
+  // ============================================================================
+
+  /// Show level up notification globally
+  void showLevelUpGlobal({required int level}) {
+    final context = _globalContext;
+    if (context != null) {
+      showLevelUp(context, level: level);
+    }
+  }
+
+  /// Show XP earned notification globally
+  void showXPGlobal({required int amount, String? source}) {
+    final context = _globalContext;
+    if (context != null) {
+      showXP(context, amount: amount, source: source);
+    }
+  }
+
+  /// Show achievement notification globally
+  void showAchievementGlobal({required String title, String? message}) {
+    final context = _globalContext;
+    if (context != null) {
+      showAchievement(context, title: title, message: message);
+    }
+  }
+
+  /// Show streak notification globally
+  void showStreakGlobal({required int days, bool atRisk = false}) {
+    final context = _globalContext;
+    if (context != null) {
+      showStreak(context, days: days, atRisk: atRisk);
+    }
+  }
+
+  /// Show success notification globally
+  void showSuccessGlobal({required String title, String? message}) {
+    final context = _globalContext;
+    if (context != null) {
+      showSuccess(context, title: title, message: message);
+    }
+  }
+
+  /// Show error notification globally
+  void showErrorGlobal({required String title, String? message}) {
+    final context = _globalContext;
+    if (context != null) {
+      showError(context, title: title, message: message);
+    }
   }
 
   /// Dismiss current notification
