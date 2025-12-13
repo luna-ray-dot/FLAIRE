@@ -1758,6 +1758,63 @@ Logger.info('✅ AI usage tracking service initialized');
 
 ---
 
-**Report Version:** 6.0  
-**Total Lines:** ~1850  
-**Next Priority:** Options F (dead code), G (test coverage), or run full test suite
+---
+
+## 26. Dead Code & Unused Imports Scan (Phase 15 - Option F)
+
+**Date Added:** 2025-12-13
+
+### Summary: Clean Codebase - Minimal Dead Code ✅
+
+#### Analyzer Status:
+```
+flutter analyze lib/: No issues found
+- 0 unused_import warnings
+- 0 unused_element warnings  
+- 0 dead_code warnings
+- 0 unused_local_variable warnings
+```
+
+#### Files Removed:
+
+| File | Reason | Lines |
+|------|--------|-------|
+| `lib/config/environment.dart` | Deprecated, no imports | 39 |
+| `lib/screens/accessibility/accessibility_settings_screen.dart.bak` | Backup file | N/A |
+
+#### Development Mode Bypasses Found (NOT DEAD CODE - Intentional):
+
+| File | Line | Issue | Production Action Required |
+|------|------|-------|---------------------------|
+| `subscription_models.dart` | 109 | `isActive => true` bypasses subscription check | Restore commented logic |
+| `subscription_enums.dart` | 72 | `isActive => true` bypasses subscription check | Restore commented logic |
+| `subscription_service.dart` | 299-358 | Stripe integration commented out | Uncomment for production |
+| `subscription_service.dart` | 359+ | Flutterwave integration commented out | Uncomment for production |
+
+⚠️ **PRODUCTION CHECKLIST**: Before release, search for `// TODO: Restore original logic` and uncomment the proper subscription validation.
+
+#### Codebase Statistics:
+
+| Metric | Count |
+|--------|-------|
+| Total .dart files | 1,058 |
+| Screen directories | 57 |
+| Service files | 100+ |
+| TODO/FIXME comments | 2 (both are production reminders) |
+
+#### Clean Areas Verified:
+
+- ✅ No orphaned backup files (removed 1)
+- ✅ No unused imports detected by analyzer
+- ✅ Deprecated `environment.dart` removed (was already unused)
+- ✅ All barrel/export files are used
+- ✅ No `*_old.dart` or `*_copy.dart` files
+
+### Verification
+- `flutter analyze lib/`: ✅ No issues found
+
+---
+
+**Report Version:** 7.0  
+**Total Lines:** ~1920  
+**Next Priority:** Option G (test coverage), or run full test suite
