@@ -21,6 +21,7 @@ import '../../services/audio_playback_service.dart';
 import '../../services/session_manager.dart';
 import '../../widgets/voice_persona_card.dart';
 import '../../widgets/realtime_waveform_painter.dart';
+import '../../services/haptic_feedback_service.dart';
 
 class LiveVoiceChatScreen extends StatefulWidget {
   const LiveVoiceChatScreen({super.key});
@@ -787,6 +788,9 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
 
     try {
       Logger.info('Starting native audio streaming to Gemini Live API...');
+
+      // Haptic feedback for start listening
+      HapticFeedbackService().mediumImpact();
 
       setState(() {
         _isListening = true;

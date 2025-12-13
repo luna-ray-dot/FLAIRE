@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../navigation/app_router.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// Real-time podcast generation progress screen with detailed stage tracking
 class PodcastGenerationProgressScreen extends StatefulWidget {
@@ -89,6 +90,9 @@ class _PodcastGenerationProgressScreenState
 
               // Navigate to player when complete
               if (status == 'completed') {
+                // Haptic feedback for successful generation
+                HapticFeedbackService().achievementUnlocked();
+
                 Future.delayed(const Duration(milliseconds: 500), () {
                   if (mounted) {
                     Navigator.pushReplacementNamed(

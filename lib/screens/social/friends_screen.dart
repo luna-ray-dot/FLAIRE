@@ -9,6 +9,7 @@ import '../../widgets/animations/animated_card.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
 import '../../navigation/app_router.dart';
+import '../../services/haptic_feedback_service.dart';
 
 class FriendsScreen extends StatefulWidget {
   const FriendsScreen({super.key});
@@ -784,6 +785,9 @@ class _FriendsScreenState extends State<FriendsScreen>
   }
 
   void _sendFriendRequest(String email) {
+    // Haptic feedback for sending friend request
+    HapticFeedbackService().success();
+
     // Implement sending friend request
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
