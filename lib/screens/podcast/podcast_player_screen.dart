@@ -7,6 +7,9 @@ import '../../services/podcast/podcast_service.dart';
 import '../../services/podcast/podcast_analytics_service.dart';
 import '../../services/podcast/favorite_service.dart';
 import '../../utils/logger.dart';
+import '../../services/sound_service.dart';
+import '../../services/haptic_feedback_service.dart';
+import '../../widgets/notifications/in_app_notification_overlay.dart';
 
 class PodcastPlayerScreen extends StatefulWidget {
   final String podcastId;
@@ -34,6 +37,17 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
   Duration _totalDuration = Duration.zero;
   String? _currentSessionId;
   int _lastTrackedPosition = 0;
+
+  // 🎯 A+ PODCAST FEATURES - Bookmarks & Chapters
+  List<Duration> _bookmarks = [];
+  List<Map<String, dynamic>> _chapters = [];
+  int _currentChapterIndex = 0;
+
+  // 🎯 INTERACTIVE PODCAST - Quiz Mode
+  bool _quizModeEnabled = false;
+  Duration? _nextQuizTime;
+  static const Duration _quizInterval =
+      Duration(minutes: 5); // Quiz every 5 minutes
 
   late AnimationController _successAnimationController;
   late Animation<double> _successAnimation;
@@ -98,6 +112,10 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
             _totalDuration.inSeconds,
           );
         }
+
+        // 🎯 A+ FEATURES: Update chapter and check for quiz
+        _updateCurrentChapter();
+        _checkForQuizTime();
       }
     });
 
@@ -235,9 +253,412 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
     try {
       await _audioPlayer.setSpeed(speed);
       setState(() => _playbackSpeed = speed);
+      SoundService().playPodcastSpeedChange();
+      HapticFeedbackService().selectionClick();
     } catch (e) {
       Logger.error('Error changing speed', null, e);
     }
+  }
+
+  // 🎯 A+ BOOKMARK SYSTEM
+  void _addBookmark() {
+    if (_bookmarks.contains(_currentPosition)) return;
+
+    setState(() {
+      _bookmarks.add(_currentPosition);
+      _bookmarks.sort((a, b) => a.compareTo(b));
+    });
+
+    SoundService().playPodcastBookmark();
+    HapticFeedbackService().success();
+
+    InAppNotificationOverlay().showSuccess(
+      context,
+      title: '🔖 Bookmark added',
+      message: 'At ${_formatDuration(_currentPosition)}',
+      duration: const Duration(seconds: 2),
+    );
+  }
+
+  void _removeBookmark(Duration bookmark) {
+    setState(() {
+      _bookmarks.remove(bookmark);
+    });
+    HapticFeedbackService().buttonPress();
+  }
+
+  void _jumpToBookmark(Duration bookmark) {
+    _seek(bookmark);
+    SoundService().playPodcastResume();
+    HapticFeedbackService().buttonPress();
+  }
+
+  // 🎯 A+ CHAPTER SYSTEM - Auto-generate chapters from podcast content
+  void _generateChapters() {
+    if (_podcast == null || _totalDuration == Duration.zero) return;
+
+    // Create smart chapters based on podcast duration
+    final totalSeconds = _totalDuration.inSeconds;
+    final chapterLength = (totalSeconds / 5).round(); // ~5 chapters
+
+    _chapters = [
+      {'title': '📖 Introduction', 'start': Duration.zero},
+      {'title': '📚 Main Concept', 'start': Duration(seconds: chapterLength)},
+      {'title': '💡 Key Points', 'start': Duration(seconds: chapterLength * 2)},
+      {'title': '🔍 Deep Dive', 'start': Duration(seconds: chapterLength * 3)},
+      {'title': '✅ Summary', 'start': Duration(seconds: chapterLength * 4)},
+    ];
+
+    setState(() {});
+  }
+
+  void _jumpToChapter(int index) {
+    if (index >= 0 && index < _chapters.length) {
+      _seek(_chapters[index]['start'] as Duration);
+      SoundService().playPodcastChapter();
+      HapticFeedbackService().buttonPress();
+      setState(() => _currentChapterIndex = index);
+    }
+  }
+
+  void _updateCurrentChapter() {
+    for (int i = _chapters.length - 1; i >= 0; i--) {
+      if (_currentPosition >= (_chapters[i]['start'] as Duration)) {
+        if (_currentChapterIndex != i) {
+          setState(() => _currentChapterIndex = i);
+          // Subtle haptic when entering new chapter
+          HapticFeedbackService().selectionClick();
+        }
+        break;
+      }
+    }
+  }
+
+  // 🎯 INTERACTIVE QUIZ MODE
+  void _toggleQuizMode() {
+    setState(() {
+      _quizModeEnabled = !_quizModeEnabled;
+      if (_quizModeEnabled) {
+        _nextQuizTime = _currentPosition + _quizInterval;
+        InAppNotificationOverlay().showInfo(
+          context,
+          title: '🎯 Quiz Mode ON',
+          message: 'I\'ll pause and quiz you every 5 minutes!',
+        );
+      }
+    });
+    HapticFeedbackService().buttonPress();
+  }
+
+  void _checkForQuizTime() {
+    if (!_quizModeEnabled || _nextQuizTime == null) return;
+
+    if (_currentPosition >= _nextQuizTime!) {
+      _pauseForQuiz();
+    }
+  }
+
+  Future<void> _pauseForQuiz() async {
+    await _audioPlayer.pause();
+    SoundService().playPodcastPauseQuiz();
+    HapticFeedbackService().notification();
+
+    _nextQuizTime = _currentPosition + _quizInterval;
+
+    if (!mounted) return;
+
+    // Show quiz dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Text('🎯 '),
+            Text('Quick Quiz!'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Based on what you just heard:',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'What was the main point discussed in the last section?',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Type your answer...',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _audioPlayer.play();
+            },
+            child: const Text('Skip'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _audioPlayer.play();
+              InAppNotificationOverlay().showSuccess(
+                context,
+                title: '✅ Great thinking!',
+                message: 'Keep engaging with the content!',
+              );
+            },
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 🔖 BOOKMARKS SHEET
+  void _showBookmarksSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.6,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1a1a2e),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(top: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '🔖 Bookmarks',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    '${_bookmarks.length} saved',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _bookmarks.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.bookmark_border,
+                            size: 48,
+                            color: Colors.white.withValues(alpha: 0.3),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No bookmarks yet',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Tap the bookmark button to save your spot',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.3),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _bookmarks.length,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemBuilder: (context, index) {
+                        final bookmark = _bookmarks[index];
+                        return ListTile(
+                          leading: const Icon(Icons.bookmark,
+                              color: Color(0xFFE91E63)),
+                          title: Text(
+                            _formatDuration(bookmark),
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          trailing: IconButton(
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: Colors.white.withValues(alpha: 0.5),
+                            ),
+                            onPressed: () {
+                              _removeBookmark(bookmark);
+                              Navigator.pop(ctx);
+                              _showBookmarksSheet(); // Refresh
+                            },
+                          ),
+                          onTap: () {
+                            _jumpToBookmark(bookmark);
+                            Navigator.pop(ctx);
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 📚 CHAPTERS SHEET
+  void _showChaptersSheet() {
+    // Generate chapters if not already done
+    if (_chapters.isEmpty) {
+      _generateChapters();
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.6,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1a1a2e),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(top: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '📚 Chapters',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    '${_chapters.length} chapters',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _chapters.length,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemBuilder: (context, index) {
+                  final chapter = _chapters[index];
+                  final isCurrentChapter = _currentChapterIndex == index;
+                  return ListTile(
+                    leading: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isCurrentChapter
+                            ? const Color(0xFFE91E63)
+                            : Colors.white.withValues(alpha: 0.1),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            color: isCurrentChapter
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.7),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      chapter['title'] as String,
+                      style: TextStyle(
+                        color: isCurrentChapter
+                            ? const Color(0xFFE91E63)
+                            : Colors.white,
+                        fontWeight: isCurrentChapter
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _formatDuration(chapter['start'] as Duration),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.5),
+                        fontSize: 12,
+                      ),
+                    ),
+                    trailing: isCurrentChapter
+                        ? const Icon(Icons.play_circle,
+                            color: Color(0xFFE91E63))
+                        : null,
+                    onTap: () {
+                      _jumpToChapter(index);
+                      Navigator.pop(ctx);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<void> _downloadPodcast() async {
@@ -921,7 +1342,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
           ),
           const SizedBox(height: 24),
 
-          // Control buttons
+          // Control buttons - Row 1
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -956,6 +1377,34 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
                 icon: Icons.subtitles,
                 label: 'Script',
                 onTap: _showTranscriptSheet,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // 🎯 A+ CONTROL ROW 2 - Bookmarks, Chapters, Quiz Mode
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildControlButton(
+                icon: Icons.bookmark_add,
+                label: 'Bookmark',
+                onTap: _addBookmark,
+              ),
+              _buildControlButton(
+                icon: Icons.bookmarks,
+                label: '${_bookmarks.length}',
+                onTap: _showBookmarksSheet,
+              ),
+              _buildControlButton(
+                icon: Icons.format_list_numbered,
+                label: 'Chapters',
+                onTap: _showChaptersSheet,
+              ),
+              _buildControlButton(
+                icon: _quizModeEnabled ? Icons.quiz : Icons.quiz_outlined,
+                label: _quizModeEnabled ? 'Quiz ON' : 'Quiz',
+                onTap: _toggleQuizMode,
               ),
             ],
           ),

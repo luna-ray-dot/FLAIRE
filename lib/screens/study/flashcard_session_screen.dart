@@ -27,6 +27,8 @@ import '../../services/flashcard_queue_service.dart';
 import '../../widgets/study/lesson_progress_widgets.dart';
 import '../../utils/logger.dart';
 import '../../services/haptic_feedback_service.dart';
+import '../../widgets/notifications/in_app_notification_overlay.dart';
+import '../../services/sound_service.dart';
 
 /// Flashcard Session Screen for studying with flashcards
 class FlashcardSessionScreen extends StatefulWidget {
@@ -65,6 +67,15 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   // XP animation state
   bool _showingXpGain = false;
   int _xpGained = 0;
+
+  // 🎯 PROACTIVE AI HELP SYSTEM - A+ Enhancement
+  int _consecutiveWrongAnswers = 0;
+  String? _lastStruggledTopic;
+  bool _showingAIHelpOffer = false;
+  DateTime? _cardViewStartTime; // Track time spent on card
+  static const int _wrongAnswerThreshold = 2; // Offer help after 2 wrong
+  static const Duration _confusionThreshold =
+      Duration(seconds: 20); // Long stare = confused
 
   @override
   void initState() {
@@ -964,16 +975,76 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
     // Haptic feedback based on rating
     final haptics = HapticFeedbackService();
+    final sounds = SoundService();
+
     if (rating == 'easy' || rating == 'good') {
       haptics.correctAnswer();
+      sounds.playCorrectAnswer();
       _showXpGainAnimation(10);
+      // Reset wrong answer counter on correct
+      _consecutiveWrongAnswers = 0;
     } else if (rating == 'hard' || rating == 'again') {
       haptics.wrongAnswer();
+      sounds.playIncorrectAnswer();
+
+      // 🎯 PROACTIVE AI HELP - Track consecutive wrong answers
+      _consecutiveWrongAnswers++;
+      _lastStruggledTopic = widget.topic;
+
+      // Offer AI help after threshold wrong answers
+      if (_consecutiveWrongAnswers >= _wrongAnswerThreshold &&
+          !_showingAIHelpOffer) {
+        _offerProactiveAIHelp();
+      }
     }
 
     // Check if lesson can be completed
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _completeLessonIfEligible();
+    });
+  }
+
+  /// 🎯 PROACTIVE AI HELP - Offer help when user is struggling
+  void _offerProactiveAIHelp() {
+    setState(() => _showingAIHelpOffer = true);
+
+    // Play suggestion sound
+    SoundService().playAISuggestion();
+    HapticFeedbackService().notification();
+
+    // Show in-app notification
+    InAppNotificationOverlay().showInfo(
+      context,
+      title: '🤖 Need help?',
+      message: 'I noticed you\'re struggling. Tap for AI explanation!',
+      duration: const Duration(seconds: 5),
+      onTap: () => _navigateToAITutorWithContext(),
+    );
+  }
+
+  /// Navigate to AI Tutor with current card context
+  void _navigateToAITutorWithContext() {
+    final studyProvider = context.read<StudyProvider>();
+    if (studyProvider.currentFlashcards.isEmpty) return;
+
+    final idx = (_currentIndex - 1)
+        .clamp(0, studyProvider.currentFlashcards.length - 1);
+    final card = studyProvider.currentFlashcards[idx];
+
+    // Navigate to AI tutor with the question pre-filled
+    Navigator.of(context).pushNamed(
+      '/ai-tutor',
+      arguments: {
+        'prefilledQuestion':
+            'Help me understand this: ${card.question}\n\nThe answer is: ${card.answer}\n\nI\'m having trouble understanding this concept. Can you explain it in a simpler way?',
+        'subject': widget.subject,
+        'topic': widget.topic,
+      },
+    );
+
+    setState(() {
+      _showingAIHelpOffer = false;
+      _consecutiveWrongAnswers = 0;
     });
   }
 

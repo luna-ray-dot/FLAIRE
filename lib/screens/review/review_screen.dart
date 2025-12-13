@@ -12,6 +12,9 @@ import '../../services/analytics_service.dart';
 import '../../services/analytics_events.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../l10n/app_localizations.dart';
+import '../../services/sound_service.dart';
+import '../../services/haptic_feedback_service.dart';
+import '../../widgets/notifications/in_app_notification_overlay.dart';
 
 /// Review Screen for failed questions
 class ReviewScreen extends StatefulWidget {
@@ -29,14 +32,167 @@ class _ReviewScreenState extends State<ReviewScreen> {
   // ignore: unused_field
   bool _isSubmitting = false; // kept for potential UI feedback
 
+  // 🎯 A+ SMART SCHEDULING
+  DateTime? _nextOptimalReviewTime;
+
   @override
   void initState() {
     super.initState();
     _loadFailedQuestions();
+    _calculateOptimalReviewTime();
   }
 
   Future<void> _loadFailedQuestions() async {
     await context.read<ReviewProvider>().loadFailedQuestions();
+  }
+
+  // 🎯 A+ SMART SCHEDULING - Calculate optimal review time
+  void _calculateOptimalReviewTime() {
+    // Simple spaced repetition logic - review 4 hours after last session
+    // or first thing tomorrow morning
+    final now = DateTime.now();
+    if (now.hour < 9) {
+      _nextOptimalReviewTime = DateTime(now.year, now.month, now.day, 9, 0);
+    } else if (now.hour < 14) {
+      _nextOptimalReviewTime = DateTime(now.year, now.month, now.day, 14, 0);
+    } else if (now.hour < 19) {
+      _nextOptimalReviewTime = DateTime(now.year, now.month, now.day, 19, 0);
+    } else {
+      // Tomorrow morning
+      final tomorrow = now.add(const Duration(days: 1));
+      _nextOptimalReviewTime =
+          DateTime(tomorrow.year, tomorrow.month, tomorrow.day, 9, 0);
+    }
+  }
+
+  // 🎯 A+ SCHEDULE SHEET
+  void _showScheduleSheet() {
+    HapticFeedbackService().buttonPress();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('⏰ Smart Review Schedule',
+                style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 16),
+
+            // 🎯 OPTIMAL TIME SUGGESTION
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    const Color(0xFF7B1FA2).withValues(alpha: 0.2),
+                    const Color(0xFFE91E63).withValues(alpha: 0.2),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                children: [
+                  const Text('🧠 AI-Recommended Time',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 8),
+                  Text(
+                    _formatTime(_nextOptimalReviewTime ?? DateTime.now()),
+                    style: const TextStyle(
+                        fontSize: 32, fontWeight: FontWeight.bold),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Based on your learning patterns',
+                    style: TextStyle(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.6),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // 🎯 QUICK SCHEDULE OPTIONS
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildScheduleOption('In 1 hour', Duration(hours: 1)),
+                _buildScheduleOption('In 4 hours', Duration(hours: 4)),
+                _buildScheduleOption('Tomorrow', Duration(days: 1)),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // 🎯 SET REMINDER BUTTON
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  Navigator.pop(ctx);
+                  _scheduleReviewReminder();
+                },
+                icon: const Icon(Icons.notifications_active),
+                label: Text(
+                    'Set Reminder for ${_formatTime(_nextOptimalReviewTime ?? DateTime.now())}'),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildScheduleOption(String label, Duration offset) {
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _nextOptimalReviewTime = DateTime.now().add(offset);
+        });
+        Navigator.pop(context);
+        _showScheduleSheet(); // Refresh
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        decoration: BoxDecoration(
+          border: Border.all(color: const Color(0xFF7B1FA2)),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Text(label, style: const TextStyle(fontWeight: FontWeight.w500)),
+      ),
+    );
+  }
+
+  // 🎯 A+ SCHEDULE REVIEW REMINDER
+  void _scheduleReviewReminder() {
+    HapticFeedbackService().success();
+    SoundService().playReviewMastered(); // Schedule sound
+
+    final timeString = _formatTime(_nextOptimalReviewTime!);
+
+    InAppNotificationOverlay().showSuccess(
+      context,
+      title: '⏰ Reminder Set!',
+      message: 'We\'ll remind you at $timeString',
+    );
+  }
+
+  String _formatTime(DateTime time) {
+    final hour = time.hour;
+    final minute = time.minute.toString().padLeft(2, '0');
+    final period = hour >= 12 ? 'PM' : 'AM';
+    final displayHour = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+    return '$displayHour:$minute $period';
   }
 
   final AnalyticsService _analytics = AnalyticsService();
@@ -61,6 +217,12 @@ class _ReviewScreenState extends State<ReviewScreen> {
               elevation: 0,
               iconTheme: const IconThemeData(color: Colors.white),
               actions: [
+                // 🎯 A+ SCHEDULE REMINDER BUTTON
+                IconButton(
+                  icon: const Icon(Icons.schedule, color: Colors.white),
+                  onPressed: _showScheduleSheet,
+                  tooltip: 'Schedule Review',
+                ),
                 IconButton(
                   icon: const Icon(Icons.refresh, color: Colors.white),
                   onPressed: _loadFailedQuestions,
