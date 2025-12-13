@@ -21,6 +21,7 @@ import '../../config/responsive_typography.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/logger.dart';
 import 'flashcard_preview_screen.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// Document Upload Screen
 class DocumentUploadScreen extends StatefulWidget {
@@ -685,6 +686,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
   Future<void> _startUpload() async {
     if (_selectedFile == null) return;
     final l10n = AppLocalizations.of(context);
+
+    // Haptic feedback for starting upload
+    HapticFeedbackService().buttonPress();
 
     // Validate subject selection
     if (_selectedSubjectId == null || _selectedSubjectId!.isEmpty) {

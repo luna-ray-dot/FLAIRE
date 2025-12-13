@@ -22,6 +22,7 @@ import '../../widgets/journal/floating_journal_button.dart';
 import '../../widgets/gamification/gamification_dashboard.dart';
 import '../../services/flashcard_progression_service.dart';
 import '../../l10n/app_localizations.dart';
+import '../../services/haptic_feedback_service.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -328,7 +329,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildActionButton(
       String title, IconData icon, Color color, VoidCallback onTap) {
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedbackService().buttonPress();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(12),
       child: GlassCard(
         padding: const EdgeInsets.all(16),
@@ -438,7 +442,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Icons.chevron_right,
         color: Colors.white.withValues(alpha: 0.7),
       ),
-      onTap: onTap,
+      onTap: () {
+        HapticFeedbackService().selectionClick();
+        onTap();
+      },
     );
   }
 
