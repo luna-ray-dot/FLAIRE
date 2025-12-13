@@ -157,25 +157,47 @@ class _TimetableScreenState extends State<TimetableScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: [
-          // Day headers
+          // Day headers with day type indicators
           Row(
             children: [
               const SizedBox(width: 60), // Time column width
-              ...days.map((day) => Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                        border: Border.all(
-                            color: context.dividerColor.withValues(alpha: 0.3)),
-                      ),
-                      child: Text(
-                        day,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
+              ...days.asMap().entries.map((entry) {
+                final dayIndex = entry.key;
+                final day = entry.value;
+                final weekday = dayIndex + 1; // Monday = 1, Sunday = 7
+                final dayType = _getDayTypeForWeekday(weekday);
+                final headerColor = _getDayTypeColor(dayType);
+
+                return Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    decoration: BoxDecoration(
+                      color: headerColor.withValues(alpha: 0.15),
+                      border: Border.all(
+                          color: context.dividerColor.withValues(alpha: 0.3)),
                     ),
-                  )),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          day,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          dayType.toUpperCase(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w500,
+                            color: headerColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ],
           ),
           // Time grid
@@ -643,16 +665,45 @@ class _TimetableScreenState extends State<TimetableScreen>
     );
   }
 
+  /// Get day type for a weekday number (1=Monday, 7=Sunday)
+  String _getDayTypeForWeekday(int weekday) {
+    if (weekday >= 1 && weekday <= 5) {
+      return 'study'; // Monday-Friday
+    } else if (weekday == 6) {
+      return 'exam'; // Saturday
+    } else {
+      return 'free'; // Sunday
+    }
+  }
+
+  /// Get color for day type
+  Color _getDayTypeColor(String dayType) {
+    switch (dayType) {
+      case 'study':
+        return AppTheme.primaryColor;
+      case 'exam':
+        return AppTheme.errorColor;
+      case 'free':
+        return Colors.grey;
+      default:
+        return AppTheme.secondaryColor;
+    }
+  }
+
   Color _getEventColor(String? type) {
     switch (type?.toLowerCase()) {
       case 'study':
         return AppTheme.primaryColor;
       case 'exam':
+      case 'saturday_exam':
         return AppTheme.errorColor;
       case 'break':
         return AppTheme.successColor;
       case 'meeting':
         return AppTheme.warningColor;
+      case 'free':
+      case 'rest':
+        return Colors.grey;
       default:
         return AppTheme.secondaryColor;
     }

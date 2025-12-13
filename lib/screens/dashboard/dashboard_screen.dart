@@ -29,6 +29,7 @@ import '../../widgets/dashboard/continue_studying_widget.dart';
 import '../../widgets/dashboard/heatmap_calendar_widget.dart';
 import '../../widgets/dashboard/streak_freeze_widget.dart';
 import '../../widgets/dashboard/league_standings_widget.dart';
+import '../../widgets/dashboard/upcoming_exams_card.dart';
 
 /// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
@@ -382,6 +383,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
                         child: const LeagueStandingsWidget(),
+                      ),
+
+                      // === NEW: UPCOMING EXAMS & SATURDAY SCHEDULE (CORE FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const UpcomingExamsCard(),
                       ),
 
                       // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===

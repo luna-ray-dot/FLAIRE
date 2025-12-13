@@ -4,10 +4,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/integration_service.dart';
 import '../services/ai_timetable_service.dart';
 import '../services/adaptive_timetable_service.dart';
+import '../services/saturday_exam_scheduler_service.dart';
 import '../services/ai/claude_service.dart';
 import '../services/document_service.dart';
 import '../services/chatgpt_service.dart';
 import '../config/environment_config.dart';
+import '../config/weekly_schedule_config.dart';
 import '../core/result/result.dart';
 import '../core/events/app_event_bus.dart';
 import '../utils/logger.dart';
@@ -37,11 +39,15 @@ class TimetableProvider extends ChangeNotifier {
   final AdaptiveTimetableService _adaptiveTimetableService =
       AdaptiveTimetableService();
 
+  // Saturday Exam Scheduler for weekly Saturday exam scheduling
+  late final SaturdayExamSchedulerService _saturdayExamScheduler;
+
   // Event bus subscriptions
   final List<StreamSubscription<dynamic>> _eventSubscriptions = [];
 
   Map<String, dynamic>? _timetable;
   List<Map<String, dynamic>> _upcomingSessions = [];
+  List<Map<String, dynamic>> _saturdayExams = []; // Saturday exam schedule
   bool _isLoading = false;
   String? _error;
   String? _currentUserId;
@@ -69,22 +75,35 @@ class TimetableProvider extends ChangeNotifier {
       _adaptationRecommendations;
   bool get isAdapting => _isAdapting;
   DateTime? get lastAdaptationCheck => _lastAdaptationCheck;
+  List<Map<String, dynamic>> get saturdayExams => _saturdayExams;
 
-  /// Initialize AI Timetable Service
+  /// Initialize AI Timetable Service and Saturday Exam Scheduler
   void _initializeAITimetableService() {
+    final claudeService = ClaudeService();
+
     _aiTimetableService = AITimetableService(
-      claudeService: ClaudeService(),
+      claudeService: claudeService,
       documentService: DocumentService(
         chatGPTService: ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey),
       ),
     );
+
+    // Initialize Saturday Exam Scheduler
+    _saturdayExamScheduler = SaturdayExamSchedulerService(
+      claudeService: claudeService,
+    );
+
     Logger.debug('📅 TimetableProvider: AI Timetable Service initialized');
+    Logger.debug('📅 TimetableProvider: Saturday Exam Scheduler initialized');
   }
 
   /// Set the current user ID for event tracking
   void setUserId(String userId) {
     _currentUserId = userId;
     Logger.debug('📅 TimetableProvider: User ID set to $userId');
+
+    // Load Saturday exams when user is set
+    _loadSaturdayExams(userId);
   }
 
   /// Initialize event bus listeners for cross-feature integration
@@ -950,6 +969,10 @@ class TimetableProvider extends ChangeNotifier {
 
       if (allAdjustments.isNotEmpty) {
         _adaptationRecommendations = combinedResult;
+
+        // Trigger Saturday exam reschedule when timetable is adapted
+        // This ensures exams are regenerated based on updated coverage
+        await triggerSaturdayExamReschedule();
       }
 
       Logger.info(
@@ -1199,5 +1222,210 @@ class TimetableProvider extends ChangeNotifier {
     _eventSubscriptions.clear();
 
     super.dispose();
+  }
+
+  // =========================================================================
+  // SATURDAY EXAM SCHEDULING (Weekly Schedule System)
+  // =========================================================================
+
+  /// Load Saturday exam schedule for current user
+  Future<void> _loadSaturdayExams(String userId) async {
+    try {
+      final nextSaturday = WeeklyScheduleConfig.getNextSaturday(DateTime.now());
+
+      // Query for this Saturday's exam schedule
+      final snapshot = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('saturday_exam_schedules')
+          .where('saturday',
+              isGreaterThanOrEqualTo: Timestamp.fromDate(
+                nextSaturday.subtract(const Duration(days: 1)),
+              ))
+          .orderBy('saturday')
+          .limit(2) // Get this week and next week
+          .get();
+
+      _saturdayExams = snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          ...data,
+          'id': doc.id,
+        };
+      }).toList();
+
+      Logger.info('📅 Loaded ${_saturdayExams.length} Saturday exam schedules');
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error loading Saturday exams: $e');
+    }
+  }
+
+  /// Schedule Saturday exams for the upcoming week
+  ///
+  /// This should be called:
+  /// - After timetable generation
+  /// - On Friday evenings (via background job)
+  /// - Manually by user request
+  Future<Result<Map<String, dynamic>>> scheduleSaturdayExams({
+    DateTime? targetSaturday,
+  }) async {
+    if (_currentUserId == null) {
+      return Result.error('No user logged in');
+    }
+
+    try {
+      _setLoading(true);
+
+      final result = await _saturdayExamScheduler.scheduleWeeklyExams(
+        userId: _currentUserId!,
+        targetSaturday: targetSaturday,
+      );
+
+      if (result.success) {
+        // Reload Saturday exams after scheduling
+        await _loadSaturdayExams(_currentUserId!);
+
+        // Also add exams to upcoming sessions for unified view
+        _addSaturdayExamsToUpcomingSessions(result);
+
+        Logger.info(
+            '✅ Saturday exams scheduled: ${result.scheduledExams.length} exams');
+
+        return Result.success({
+          'examCount': result.scheduledExams.length,
+          'saturday': result.saturday.toIso8601String(),
+          'exams': result.scheduledExams.map((e) => e.toMap()).toList(),
+        });
+      } else {
+        return Result.error(
+            result.error ?? 'Failed to schedule Saturday exams');
+      }
+    } catch (e) {
+      Logger.error('Error scheduling Saturday exams: $e');
+      return Result.error(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Add scheduled Saturday exams to upcoming sessions for unified timetable view
+  void _addSaturdayExamsToUpcomingSessions(SaturdayExamScheduleResult result) {
+    for (final exam in result.scheduledExams) {
+      final examEvent = {
+        'id': exam.examId,
+        'title': '${exam.subject} Weekly Exam',
+        'subject': exam.subject,
+        'type': 'exam',
+        'eventType': 'saturday_exam',
+        'dayType': 'exam', // Saturday = exam day
+        'startTime': exam.timeSlot.startTime.toIso8601String(),
+        'endTime': exam.timeSlot.endTime.toIso8601String(),
+        'duration': WeeklyScheduleConfig.examDurationMinutes,
+        'day': 'Saturday',
+        'hour': exam.timeSlot.startTime.hour,
+        'isScheduled': true,
+        'isSaturdayExam': true,
+        'examId': exam.examId,
+        'questionCount': exam.questionCount,
+        'topics': exam.topicsCovered,
+        'difficulty': 'medium', // Default difficulty for Saturday exams
+      };
+
+      // Remove any existing exam for same subject on same day
+      _upcomingSessions.removeWhere((e) =>
+          e['subject'] == exam.subject &&
+          e['eventType'] == 'saturday_exam' &&
+          e['day'] == 'Saturday');
+
+      _upcomingSessions.add(examEvent);
+    }
+
+    // Sort sessions by start time
+    _upcomingSessions.sort((a, b) {
+      final aTime = DateTime.tryParse(a['startTime'] ?? '') ?? DateTime.now();
+      final bTime = DateTime.tryParse(b['startTime'] ?? '') ?? DateTime.now();
+      return aTime.compareTo(bTime);
+    });
+
+    notifyListeners();
+  }
+
+  /// Get upcoming Saturday exams for display in dashboard/timetable
+  List<Map<String, dynamic>> getUpcomingSaturdayExams() {
+    return _upcomingSessions
+        .where((e) =>
+            e['eventType'] == 'saturday_exam' || e['isSaturdayExam'] == true)
+        .toList();
+  }
+
+  /// Get today's schedule respecting weekly schedule rules
+  ///
+  /// Returns appropriate events based on day type:
+  /// - Mon-Fri: Study sessions only
+  /// - Saturday: Exams only
+  /// - Sunday: Empty (rest day)
+  List<Map<String, dynamic>> getTodaysSchedule() {
+    final today = DateTime.now();
+    final dayType = WeeklyScheduleConfig.getDayType(today);
+
+    switch (dayType) {
+      case StudyDayType.study:
+        // Return study sessions for today
+        return _upcomingSessions.where((e) {
+          final eventTime = DateTime.tryParse(e['startTime'] ?? '');
+          if (eventTime == null) return false;
+          return eventTime.day == today.day &&
+              eventTime.month == today.month &&
+              eventTime.year == today.year &&
+              e['eventType'] != 'saturday_exam';
+        }).toList();
+
+      case StudyDayType.exam:
+        // Return Saturday exams
+        return getUpcomingSaturdayExams().where((e) {
+          final eventTime = DateTime.tryParse(e['startTime'] ?? '');
+          if (eventTime == null) return false;
+          return eventTime.day == today.day &&
+              eventTime.month == today.month &&
+              eventTime.year == today.year;
+        }).toList();
+
+      case StudyDayType.free:
+        // Sunday is rest day - no events
+        return [];
+    }
+  }
+
+  /// Get the day type for today (study/exam/free)
+  StudyDayType getTodayDayType() {
+    return WeeklyScheduleConfig.getDayType(DateTime.now());
+  }
+
+  /// Check if today is an exam day (Saturday)
+  bool get isExamDay => WeeklyScheduleConfig.isExamDay(DateTime.now());
+
+  /// Check if today is a free day (Sunday)
+  bool get isFreeDay => WeeklyScheduleConfig.isFreeDay(DateTime.now());
+
+  /// Check if today is a study day (Mon-Fri)
+  bool get isStudyDay => WeeklyScheduleConfig.isStudyDay(DateTime.now());
+
+  /// Trigger Saturday exam scheduling after timetable adaptation
+  ///
+  /// Called automatically when adaptive service updates the timetable
+  Future<void> triggerSaturdayExamReschedule() async {
+    if (_currentUserId == null) return;
+
+    // Only reschedule if it's before Saturday
+    final today = DateTime.now();
+    if (today.weekday == DateTime.saturday ||
+        today.weekday == DateTime.sunday) {
+      Logger.info('📅 Skipping Saturday reschedule - already weekend');
+      return;
+    }
+
+    Logger.info('📅 Triggering Saturday exam reschedule after adaptation');
+    await scheduleSaturdayExams();
   }
 }
