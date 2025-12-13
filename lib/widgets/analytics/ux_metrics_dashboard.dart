@@ -923,6 +923,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
   void _showTestDetails(UserTestSession session) async {
     final metrics = await UserTestingFramework.calculateMetrics(session.id);
 
+    if (!mounted) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

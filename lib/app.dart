@@ -218,13 +218,16 @@ class _AppInitializerState extends State<AppInitializer> {
 
   Future<void> _initializeProviders() async {
     // Initialize theme provider first
+    if (!mounted) return;
     final themeProvider = context.read<ThemeProvider>();
     await themeProvider.initialize();
 
     // Initialize language provider
+    if (!mounted) return;
     final languageProvider = context.read<LanguageProvider>();
     await languageProvider.initialize();
 
+    if (!mounted) return;
     final authProvider = context.read<AuthProvider>();
     await authProvider.initialize();
 

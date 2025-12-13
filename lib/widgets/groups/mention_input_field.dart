@@ -101,6 +101,7 @@ class _MentionInputFieldState extends State<MentionInputField> {
 
     _isShowingSuggestions = true;
     _overlayEntry = _createOverlayEntry();
+    if (!mounted) return;
     Overlay.of(context).insert(_overlayEntry!);
   }
 

@@ -950,7 +950,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard>
           ),
         ],
       ),
-    );
+    ).then((_) => reasonController.dispose());
   }
 
   void _showUnverifyDialog(User user, SuperAdminProvider provider,
@@ -1030,7 +1030,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard>
           ),
         ],
       ),
-    );
+    ).then((_) => reasonController.dispose());
   }
 
   void _showLogoutDialog() {
@@ -1365,7 +1365,11 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard>
           ],
         ),
       ),
-    );
+    ).then((_) {
+      currentPasswordController.dispose();
+      newPasswordController.dispose();
+      confirmPasswordController.dispose();
+    });
   }
 
   // ============================================================================

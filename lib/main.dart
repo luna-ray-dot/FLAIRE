@@ -23,6 +23,7 @@ import 'services/notifications/notification_service.dart'
     as advanced_notifications;
 import 'services/background_notification_scheduler.dart';
 import 'services/journal_service.dart';
+import 'services/ai/ai_usage_tracking_service.dart';
 import 'utils/logger.dart';
 import 'config/feature_flags.dart';
 
@@ -87,6 +88,10 @@ Future<void> main() async {
 
       // Initialize enhanced cache service
       EnhancedCacheService.instance.initialize();
+
+      // Initialize AI usage tracking service (requires Firebase)
+      AIUsageTrackingService.instance.initialize();
+      Logger.info('✅ AI usage tracking service initialized');
 
       // Initialize Error Monitoring (Sentry) if configured
       if (EnvironmentConfig.isSentryEnabled) {

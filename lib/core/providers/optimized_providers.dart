@@ -374,6 +374,16 @@ class OptimizedProviders {
 
   /// Create minimal providers for testing
   static List<SingleChildWidget> createTestProviders() {
+    // Tests frequently construct providers without running the real app bootstrap.
+    // Ensure the ServiceRegistry is initialized so Provider factories that call
+    // ServiceRegistry().get<T>() don't crash with ServiceNotRegisteredException.
+    //
+    // Note: initialize() is idempotent; we intentionally don't await it here.
+    // Tests that need strict ordering should await ServiceRegistry().initialize()
+    // in setUpAll().
+    // ignore: unawaited_futures
+    ServiceRegistry().initialize();
+
     return [
       ChangeNotifierProvider(create: (_) => AuthProvider()),
       ChangeNotifierProvider(create: (_) => UserProvider()),

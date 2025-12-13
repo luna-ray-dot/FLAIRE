@@ -1,20 +1,21 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import '../../config/ai_config.dart';
 import '../../core/result/result.dart';
 import 'ai_backend.dart';
 
 /// Claude backend for creative and empathetic AI tasks
-/// Leverages Anthropic's Claude 3.5 Sonnet for nuanced conversations
+/// Leverages Anthropic's Claude Sonnet 4.5 for nuanced conversations
 class ClaudeBackend implements AIBackend {
   ClaudeBackend({
     required String apiKey,
     Dio? dio,
   }) : _dio = dio ??
             Dio(BaseOptions(
-              baseUrl: 'https://api.anthropic.com/v1',
+              baseUrl: AIConfig.claudeBaseUrl,
               headers: {
                 'x-api-key': apiKey,
-                'anthropic-version': '2023-06-01',
+                'anthropic-version': AIConfig.claudeVersion,
                 'Content-Type': 'application/json',
               },
               connectTimeout: const Duration(seconds: 30),
@@ -39,8 +40,8 @@ class ClaudeBackend implements AIBackend {
         return Result.error('No messages provided');
       }
 
-      final model =
-          requestBody['model'] as String? ?? 'claude-3-5-sonnet-20241022';
+      final model = requestBody['model'] as String? ??
+          AIConfig.claudeModel; // claude-sonnet-4-20250514
       final maxTokens = requestBody['max_tokens'] as int? ?? 4096;
       final temperature =
           (requestBody['temperature'] as num?)?.toDouble() ?? 0.7;

@@ -10,6 +10,7 @@ import 'package:flaire/providers/study_provider.dart';
 import 'package:flaire/services/integration_service.dart';
 import 'package:flaire/services/database_service.dart';
 import 'package:flaire/services/chatgpt_service_v2.dart';
+import '../firebase_test_init.dart';
 
 @GenerateMocks([
   IntegrationService,
@@ -101,6 +102,8 @@ void main() {
       testWidgets('should provide services through providers correctly',
           (tester) async {
         // Arrange
+        await ensureFirebaseTestInitialized();
+        await ServiceRegistry().initialize();
         final providers = OptimizedProviders.createTestProviders();
 
         // Act
@@ -119,6 +122,8 @@ void main() {
 
       testWidgets('should handle lazy provider initialization', (tester) async {
         // Arrange
+        await ensureFirebaseTestInitialized();
+        await ServiceRegistry().initialize();
         final providers = OptimizedProviders.createFeatureProviders('study');
 
         // Act
@@ -137,6 +142,8 @@ void main() {
 
       testWidgets('should provide correct service instances', (tester) async {
         // Arrange
+        await ensureFirebaseTestInitialized();
+        await ServiceRegistry().initialize();
         final providers = OptimizedProviders.createTestProviders();
 
         // Act
@@ -158,6 +165,8 @@ void main() {
       testWidgets('should initialize study feature providers correctly',
           (tester) async {
         // Arrange
+        await ensureFirebaseTestInitialized();
+        await ServiceRegistry().initialize();
         final providers = OptimizedProviders.createFeatureProviders('study');
 
         // Act
@@ -177,6 +186,8 @@ void main() {
       testWidgets('should initialize battle feature providers correctly',
           (tester) async {
         // Arrange
+        await ensureFirebaseTestInitialized();
+        await ServiceRegistry().initialize();
         final providers = OptimizedProviders.createFeatureProviders('battle');
 
         // Act
@@ -196,6 +207,8 @@ void main() {
       testWidgets('should initialize AI feature providers correctly',
           (tester) async {
         // Arrange
+        await ensureFirebaseTestInitialized();
+        await ServiceRegistry().initialize();
         final providers = OptimizedProviders.createFeatureProviders('ai');
 
         // Act

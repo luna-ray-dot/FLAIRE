@@ -3,28 +3,12 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:flaire/services/analytics_service.dart';
 import '../firebase_test_init.dart';
-import 'dart:io';
-
-// Ensure test binding and Firebase are initialized before any test code runs
-void _initTestEnv() {
-  TestWidgetsFlutterBinding.ensureInitialized();
-}
-
-// Top-level await for Firebase initialization before any test code runs
-Future<void> _topLevelFirebaseInit = (() async {
-  _initTestEnv();
-  await ensureFirebaseTestInitialized();
-})();
+import '../utils/emulator_gates.dart';
 
 void main() {
   setUpAll(() async {
-    await _topLevelFirebaseInit;
-    // Optionally configure emulators if needed
-    final host = Platform.environment['FIREBASE_EMULATOR_HOST'] ?? 'localhost';
-    final firestorePort = int.tryParse(
-            Platform.environment['FIRESTORE_EMULATOR_PORT'] ?? '8080') ??
-        8080;
-    FirebaseFirestore.instance.useFirestoreEmulator(host, firestorePort);
+    TestWidgetsFlutterBinding.ensureInitialized();
+    await ensureFirebaseTestInitialized();
   });
 
   group('AnalyticsService integration', () {
@@ -51,7 +35,7 @@ void main() {
       final data = snap.docs.first.data();
       expect(data['eventName'], 'test_event');
       expect((data['parameters'] as Map<String, dynamic>)['k'], 'v');
-    });
+    }, skip: firestoreEmulatorSkipReason());
 
     test('analytics API does not throw on logEvent', () async {
       final analytics = FirebaseAnalytics.instance;

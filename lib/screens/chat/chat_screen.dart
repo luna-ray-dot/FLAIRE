@@ -430,20 +430,22 @@ class _ChatScreenState extends State<ChatScreen> {
       showDialog(
         context: context,
         barrierDismissible: false,
-        builder: (context) => _VoiceRecordingDialog(
+        builder: (dialogContext) => _VoiceRecordingDialog(
           onRecordingComplete: (audioPath) async {
             if (audioPath != null) {
               // Send voice message as a text placeholder for now
-              final chatProvider = context.read<ChatProvider>();
+              final chatProvider = dialogContext.read<ChatProvider>();
               await chatProvider.sendMessage('[Voice message]: $audioPath');
 
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content:
-                      Text(l10n?.voiceMessageSent ?? 'Voice message sent!'),
-                  backgroundColor: AppTheme.successColor,
-                ),
-              );
+              if (dialogContext.mounted) {
+                ScaffoldMessenger.of(dialogContext).showSnackBar(
+                  SnackBar(
+                    content:
+                        Text(l10n?.voiceMessageSent ?? 'Voice message sent!'),
+                    backgroundColor: AppTheme.successColor,
+                  ),
+                );
+              }
             }
           },
         ),

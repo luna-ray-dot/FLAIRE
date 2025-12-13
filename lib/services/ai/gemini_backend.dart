@@ -1,20 +1,22 @@
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
+import '../../config/ai_config.dart';
 import '../../core/result/result.dart';
 import 'ai_backend.dart';
 
 /// Gemini backend for multimodal AI tasks (text, image, vision)
-/// Leverages Google's Gemini Pro and Gemini Pro Vision models
+/// Uses Gemini 2.5 Flash for text and multimodal processing
+/// Uses Imagen 3 for image generation (via GeminiService)
 class GeminiBackend implements AIBackend {
   GeminiBackend({required String apiKey})
       : _model = GenerativeModel(
-          model: 'gemini-pro',
+          model: AIConfig.geminiTextModel, // gemini-2.5-flash
           apiKey: apiKey,
           generationConfig: GenerationConfig(
             temperature: 0.7,
             topK: 40,
             topP: 0.95,
-            maxOutputTokens: 2048,
+            maxOutputTokens: 4096,
           ),
           safetySettings: [
             SafetySetting(
@@ -35,8 +37,9 @@ class GeminiBackend implements AIBackend {
             ),
           ],
         ),
+        // Gemini 2.5 Flash supports vision natively - no separate model needed
         _visionModel = GenerativeModel(
-          model: 'gemini-pro-vision',
+          model: AIConfig.geminiTextModel, // gemini-2.5-flash has vision
           apiKey: apiKey,
         );
 
@@ -110,7 +113,7 @@ class GeminiBackend implements AIBackend {
           'completion_tokens': _estimateTokens([text]),
           'total_tokens': _estimateTokens(messages) + _estimateTokens([text]),
         },
-        'model': hasImages ? 'gemini-pro-vision' : 'gemini-pro',
+        'model': AIConfig.geminiTextModel, // gemini-2.5-flash
         'backend': 'gemini',
       });
     } catch (e, stackTrace) {

@@ -672,6 +672,7 @@ class _TestResultsDashboardState extends State<TestResultsDashboard> {
   void _showSessionDetails(UserTestSession session) async {
     final metrics = await UserTestingFramework.calculateMetrics(session.id);
 
+    if (!mounted) return;
     showDialog(
       context: context,
       builder: (context) => AlertDialog(

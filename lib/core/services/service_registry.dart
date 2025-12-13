@@ -129,23 +129,35 @@ class ServiceRegistry {
 
   /// Helper method to get service by Type (not generic)
   dynamic _getByType(Type type) {
-    if (!_services.containsKey(type) && !_factories.containsKey(type)) {
-      throw ServiceNotRegisteredException(type);
-    }
+    return _getByTypeInternal(type, <Type>[]);
+  }
 
+  dynamic _getByTypeInternal(Type type, List<Type> resolvingStack) {
     if (_services.containsKey(type)) {
       return _services[type];
     }
 
-    // Create instance
+    if (!_factories.containsKey(type)) {
+      throw ServiceNotRegisteredException(type);
+    }
+
+    // Cycle detection: if we're already resolving this type, we have a circular
+    // dependency in the graph.
+    if (resolvingStack.contains(type)) {
+      final chain =
+          [...resolvingStack, type].map((t) => t.toString()).join(' -> ');
+      throw Exception('Circular dependency detected: $chain');
+    }
+
     final factory = _factories[type];
     if (factory == null) {
       throw ServiceNotRegisteredException(type);
     }
 
+    final nextStack = [...resolvingStack, type];
     final dependencies = _dependencies[type] ?? [];
     final resolvedDependencies =
-        dependencies.map((dep) => _getByType(dep)).toList();
+        dependencies.map((dep) => _getByTypeInternal(dep, nextStack)).toList();
 
     final instance = factory(resolvedDependencies);
     _services[type] = instance;
@@ -186,12 +198,20 @@ class ServiceRegistry {
     // Authentication & User Management
     register<AuthService>(
       factory: (_) => AuthService(),
-      lazy: false, // Initialize immediately
+      // IMPORTANT:
+      // - `AuthService` touches Firebase (`FirebaseAuth.instance`) during
+      //   construction.
+      // - Eager construction makes tests (and any environment without Firebase
+      //   initialization) fail at registry init time.
+      // Keep it lazy and let the app initializer decide when to prewarm.
+      lazy: true,
     );
 
     register<DatabaseService>(
       factory: (_) => DatabaseService(),
-      lazy: false,
+      // `DatabaseService` uses Firestore; keep lazy to avoid hard Firebase
+      // dependency during basic DI setup (tests, tooling, etc.).
+      lazy: true,
     );
 
     register<PDFProcessingService>(
@@ -269,7 +289,9 @@ class ServiceRegistry {
       factory: (_) => ChatGPTServiceV2(
         apiKey: EnvironmentConfig.openAIApiKey,
       ),
-      lazy: false,
+      // Can be used in environments without configured API keys; keep lazy.
+      // Also avoids early dependency creation during tests/tooling.
+      lazy: true,
     );
 
     register<AIService>(
@@ -282,7 +304,8 @@ class ServiceRegistry {
 
     register<GeminiService>(
       factory: (_) => GeminiService(),
-      lazy: false, // Initialize early for media generation
+      // This can touch env/config and is not needed for most tests.
+      lazy: true,
     );
 
     // Register AI Timetable Service (Task 9)

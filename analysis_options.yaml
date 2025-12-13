@@ -255,7 +255,7 @@ analyzer:
     prefer_const_declarations: ignore
     unreachable_switch_case: ignore
     prefer_const_constructors: ignore
-    use_build_context_synchronously: ignore
+    use_build_context_synchronously: warning  # Fixed critical violations - now enabled as warning
     prefer_const_literals_to_create_immutables: ignore
   language:
     strict-raw-types: false
@@ -265,3 +265,8 @@ analyzer:
 linter:
   rules:
     - prefer_single_quotes
+    # Dead code detection - audit completed, see BRUTAL_AUDIT_REPORT.md Phase 11
+    # Found 90+ unreachable members (notification systems, schedulers, workers)
+    # These are features waiting to be integrated, not bugs
+    # Disabled after documenting findings - too aggressive for DI patterns
+    # - unreachable_from_main

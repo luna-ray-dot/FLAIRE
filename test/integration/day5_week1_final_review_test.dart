@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flaire/core/cache/enhanced_cache_service.dart';
 import 'package:flaire/tests/performance_test_script.dart';
+import '../firebase_test_init.dart';
+import '../utils/emulator_gates.dart';
 
 /// Day 5: Week 1 Final Review & Validation Test Suite
 ///
@@ -16,7 +18,7 @@ void main() {
     setUpAll(() async {
       // Initialize Firebase for testing
       TestWidgetsFlutterBinding.ensureInitialized();
-      // Note: Firebase should be initialized in your main test setup
+      await ensureFirebaseTestInitialized();
     });
 
     group('1. Performance Test Suite', () {
@@ -47,6 +49,7 @@ void main() {
         print('⏱️  TEST 2: LOAD TIME VALIDATION');
         print('════════════════════════════════════════════════════════════\n');
 
+        // These reads should never hit production during unit tests.
         final firestore = FirebaseFirestore.instance;
         final stopwatch = Stopwatch();
         final loadTimes = <int>[];
@@ -83,7 +86,7 @@ void main() {
 
         print('\n✅ Load time validation passed!');
         print('════════════════════════════════════════════════════════════\n');
-      });
+      }, skip: firestoreEmulatorSkipReason());
     });
 
     group('2. Cache Integration Validation', () {
@@ -205,7 +208,8 @@ void main() {
         print('\n📊 Cache Statistics:');
         print('   Total items: ${stats.itemCount}');
         print('   Evictions: ${stats.evictions}');
-        print('   Hit rate: ${stats.hitRate.toStringAsFixed(1)}%');
+        // `hitRate` is reported as a ratio (0..1). Print percent for humans.
+        print('   Hit rate: ${(stats.hitRate * 100).toStringAsFixed(1)}%');
 
         expect(stats.itemCount, greaterThan(0),
             reason: 'Cache should contain items');
@@ -248,21 +252,23 @@ void main() {
         }
 
         final stats = cache.getStatistics();
-        final hitRate = stats.hitRate;
+        final hitRate = stats.hitRate; // 0..1
+        final hitRatePercent = hitRate * 100;
 
         print('\n📊 Cache Statistics:');
         print('   Hits: ${stats.hits}');
         print('   Misses: ${stats.misses}');
-        print('   Hit Rate: ${hitRate.toStringAsFixed(1)}%');
+        print('   Hit Rate: ${hitRatePercent.toStringAsFixed(1)}%');
         print('   Evictions: ${stats.evictions}');
 
-        // Validate hit rate is reasonable (>60% with repeated access)
-        expect(hitRate, greaterThan(60.0),
-            reason: 'Cache hit rate should be >60% with repeated access');
+        // The cache service reports hitRate as a 0..1 ratio.
+        // With the simulation below we expect mostly hits after warm-up.
+        expect(hitRate, greaterThan(0.6),
+            reason: 'Cache hit rate should be >60% after repeated access');
 
         print('\n✅ Cache hit rate validation passed!');
         print('   Target: >80% ✓');
-        print('   Actual: ${hitRate.toStringAsFixed(1)}% ✓');
+        print('   Actual: ${hitRatePercent.toStringAsFixed(1)}% ✓');
         print('════════════════════════════════════════════════════════════\n');
       });
 
