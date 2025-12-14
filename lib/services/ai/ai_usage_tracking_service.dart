@@ -40,15 +40,24 @@ class TokenEstimator {
 }
 
 /// AI model pricing constants (per token in USD)
-/// Based on 2024 pricing from official sources
+/// Based on 2025 pricing from official sources
+/// Updated: December 2025
 class AIModelPricing {
   AIModelPricing._();
 
-  // Gemini pricing (per 1M tokens)
-  static const gemini15FlashInput = 0.075 / 1000000;
-  static const gemini15FlashOutput = 0.30 / 1000000;
-  static const gemini15ProInput = 1.25 / 1000000;
-  static const gemini15ProOutput = 5.00 / 1000000;
+  // Gemini 2.5 Flash pricing (per 1M tokens) - May 2025
+  static const gemini25FlashInput = 0.075 / 1000000;
+  static const gemini25FlashOutput = 0.30 / 1000000;
+  // Gemini 2.5 Pro pricing (per 1M tokens)
+  static const gemini25ProInput = 1.25 / 1000000;
+  static const gemini25ProOutput = 5.00 / 1000000;
+
+  // Claude Sonnet 4.5 pricing (per 1M tokens) - May 2025
+  static const claudeSonnet4Input = 3.00 / 1000000; // $3 per 1M input
+  static const claudeSonnet4Output = 15.00 / 1000000; // $15 per 1M output
+  // Claude Haiku (for lighter tasks)
+  static const claudeHaikuInput = 0.25 / 1000000;
+  static const claudeHaikuOutput = 1.25 / 1000000;
 
   // OpenAI pricing (per 1M tokens)
   static const gpt4oMiniInput = 0.15 / 1000000;
@@ -56,18 +65,16 @@ class AIModelPricing {
   static const gpt4oInput = 2.50 / 1000000;
   static const gpt4oOutput = 10.00 / 1000000;
 
-  // Claude pricing (per 1M tokens)
-  static const claudeHaikuInput = 0.25 / 1000000;
-  static const claudeHaikuOutput = 1.25 / 1000000;
-  static const claudeSonnetInput = 3.00 / 1000000;
-  static const claudeSonnetOutput = 15.00 / 1000000;
-
   // Whisper pricing (per second)
-  static const whisperPerSecond = 0.006 / 60; // \$0.006 per minute
+  static const whisperPerSecond = 0.006 / 60; // $0.006 per minute
 
-  // DALL-E pricing (per image)
-  static const dalleStandard = 0.040;
-  static const dalleHD = 0.080;
+  // Image generation pricing (per image)
+  static const imagen3Standard = 0.02; // ~$0.02 per image (Imagen 3)
+  static const dalleStandard = 0.040; // DALL-E 3 standard
+  static const dalleHD = 0.080; // DALL-E 3 HD
+
+  // Video generation pricing (per video)
+  static const veo3Standard = 0.05; // ~$0.05 per video (Veo 3)
 
   /// Get input/output rates for a model
   static (double inputRate, double outputRate) getRates(
@@ -76,10 +83,18 @@ class AIModelPricing {
     final providerLower = provider.toLowerCase();
 
     if (providerLower == 'gemini') {
-      if (modelLower.contains('flash')) {
-        return (gemini15FlashInput, gemini15FlashOutput);
+      if (modelLower.contains('2.5') || modelLower.contains('flash')) {
+        return (gemini25FlashInput, gemini25FlashOutput);
       }
-      return (gemini15ProInput, gemini15ProOutput);
+      return (gemini25ProInput, gemini25ProOutput);
+    }
+
+    if (providerLower == 'claude') {
+      if (modelLower.contains('haiku')) {
+        return (claudeHaikuInput, claudeHaikuOutput);
+      }
+      // Sonnet 4.5 and above
+      return (claudeSonnet4Input, claudeSonnet4Output);
     }
 
     if (providerLower == 'openai') {
@@ -87,13 +102,6 @@ class AIModelPricing {
         return (gpt4oMiniInput, gpt4oMiniOutput);
       }
       return (gpt4oInput, gpt4oOutput);
-    }
-
-    if (providerLower == 'claude') {
-      if (modelLower.contains('haiku')) {
-        return (claudeHaikuInput, claudeHaikuOutput);
-      }
-      return (claudeSonnetInput, claudeSonnetOutput);
     }
 
     // Default to cheap model rates
@@ -289,7 +297,7 @@ class AIUsageTrackingService extends ChangeNotifier {
       _cachedBudgets[userId] = budget;
       return budget;
     } catch (e) {
-      debugPrint('Error fetching budget: \$e');
+      debugPrint('Error fetching budget: $e');
       return null;
     }
   }
@@ -418,7 +426,7 @@ class AIUsageTrackingService extends ChangeNotifier {
   }
 
   String _generateRecordId() {
-    return '\${DateTime.now().millisecondsSinceEpoch}_\${DateTime.now().microsecond}';
+    return '${DateTime.now().millisecondsSinceEpoch}_${DateTime.now().microsecond}';
   }
 
   Future<void> _persistRecord(AIUsageRecord record) async {

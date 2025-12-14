@@ -229,6 +229,23 @@ class _LeagueStandingsWidgetState extends State<LeagueStandingsWidget> {
     final rank = _leagueData!.userRank;
     final promotionZone = _leagueData!.promotionZone; // top 10%
 
+    // Safety check: prevent division by zero
+    if (total <= 0) {
+      return Container(
+        height: 24,
+        decoration: BoxDecoration(
+          color: Colors.grey.shade800,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: const Center(
+          child: Text(
+            'No participants',
+            style: TextStyle(color: Colors.white54, fontSize: 10),
+          ),
+        ),
+      );
+    }
+
     return Container(
       height: 24,
       decoration: BoxDecoration(
@@ -243,7 +260,7 @@ class _LeagueStandingsWidgetState extends State<LeagueStandingsWidget> {
             top: 0,
             bottom: 0,
             child: Container(
-              width: (promotionZone / total) *
+              width: ((promotionZone / total).clamp(0.0, 1.0)) *
                   MediaQuery.of(context).size.width *
                   0.6,
               decoration: BoxDecoration(
@@ -262,7 +279,7 @@ class _LeagueStandingsWidgetState extends State<LeagueStandingsWidget> {
             top: 0,
             bottom: 0,
             child: Container(
-              width: (_leagueData!.demotionZone / total) *
+              width: ((_leagueData!.demotionZone / total).clamp(0.0, 1.0)) *
                   MediaQuery.of(context).size.width *
                   0.6,
               decoration: BoxDecoration(
@@ -277,7 +294,7 @@ class _LeagueStandingsWidgetState extends State<LeagueStandingsWidget> {
 
           // Current position marker
           Positioned(
-            left: ((rank - 1) / total) *
+            left: (((rank - 1) / total).clamp(0.0, 1.0)) *
                 (MediaQuery.of(context).size.width * 0.6 - 32),
             top: 2,
             bottom: 2,
