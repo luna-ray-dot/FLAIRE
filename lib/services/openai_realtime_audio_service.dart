@@ -92,7 +92,7 @@ class OpenAIRealtimeAudioService {
   /// Connect to Gemini Live API via WebSocket
   ///
   /// [voice] - Voice name (Kore, Aoede, Charon, Fenrir, Puck)
-  /// [model] - Gemini model to use (default: gemini-2.5-flash-native-audio-preview-09-2025)
+  /// [model] - Gemini model to use (default: models/gemini-2.5-flash)
   Future<void> connect({
     String voice = 'Kore',
     String? model,

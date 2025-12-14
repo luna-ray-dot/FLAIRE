@@ -181,9 +181,9 @@ class EnvironmentConfig {
   static String get geminiLiveApiWsUrl =>
       'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent';
 
+  // Updated to Gemini 2.5 Flash (latest model with multimodal live API)
   static String get geminiLiveApiModel =>
-      dotenv.env['GEMINI_LIVE_API_MODEL'] ??
-      'gemini-2.5-flash-native-audio-preview-09-2025';
+      dotenv.env['GEMINI_LIVE_API_MODEL'] ?? 'models/gemini-2.5-flash';
 
   static String get geminiLiveApiVoice =>
       dotenv.env['GEMINI_LIVE_API_VOICE'] ?? 'Kore';
