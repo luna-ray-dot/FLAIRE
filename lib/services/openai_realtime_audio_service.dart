@@ -8,12 +8,12 @@ import '../utils/logger.dart';
 import 'function_call_handler.dart';
 import 'gemini_token_manager.dart';
 
-/// Real-time audio streaming service using Gemini 2.5 Flash Live API (NATIVE AUDIO)
+/// Real-time audio streaming service using Gemini 2.0 Flash Exp Live API (NATIVE AUDIO)
 /// Provides WebSocket bidirectional audio streaming with native audio processing
 ///
 /// Architecture:
 /// User Audio → WebSocket → Gemini Live API (native audio) → Audio Response → User Hears
-/// Note: Using Gemini 2.5 Flash Live API with native audio (no STT/TTS conversion needed)
+/// Note: Using Gemini 2.0 Flash Exp - ONLY model supporting Live API with native audio (no STT/TTS conversion needed)
 ///
 /// Features:
 /// - <500ms first token latency (10x faster than hybrid)
@@ -92,7 +92,7 @@ class OpenAIRealtimeAudioService {
   /// Connect to Gemini Live API via WebSocket
   ///
   /// [voice] - Voice name (Kore, Aoede, Charon, Fenrir, Puck)
-  /// [model] - Gemini model to use (default: models/gemini-2.5-flash)
+  /// [model] - Gemini model to use (default: models/gemini-2.0-flash-exp - ONLY model supporting Live API)
   Future<void> connect({
     String voice = 'Kore',
     String? model,
