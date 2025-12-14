@@ -182,19 +182,25 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         if (event.type == RealtimeEventType.sessionCreated ||
             event.type == RealtimeEventType.sessionUpdated ||
             event.type == RealtimeEventType.connected) {
-          setState(() {
-            _isInitialized = true;
-            _isOffline = false;
-          });
+          if (mounted) {
+            setState(() {
+              _isInitialized = true;
+              _isOffline = false;
+            });
+          }
           Logger.info('WebSocket session active');
-          _showSuccess('Connected to Gemini Live API');
+          if (mounted) {
+            _showSuccess('Connected to Gemini Live API');
+          }
         } else if (event.type == RealtimeEventType.error) {
           Logger.error('WebSocket error: ${event.data}');
-          setState(() {
-            _isOffline = true;
-            _isListening = false;
-            _isSpeaking = false;
-          });
+          if (mounted) {
+            setState(() {
+              _isOffline = true;
+              _isListening = false;
+              _isSpeaking = false;
+            });
+          }
 
           // Stop animations
           _waveAnimationController.stop();
@@ -280,12 +286,14 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         } else if (event.type == RealtimeEventType.disconnected) {
           // Connection lost
           Logger.warning('WebSocket disconnected: ${event.data}');
-          setState(() {
-            _isOffline = true;
-            _isListening = false;
-            _isSpeaking = false;
-            _isProcessing = false;
-          });
+          if (mounted) {
+            setState(() {
+              _isOffline = true;
+              _isListening = false;
+              _isSpeaking = false;
+              _isProcessing = false;
+            });
+          }
 
           _waveAnimationController.stop();
           _pulseAnimationController.stop();
@@ -323,10 +331,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
         Logger.info('🔊 Received Gemini audio: ${audioChunk.length} bytes');
 
         // Update state for speaking animation
-        setState(() {
-          _isSpeaking = true;
-          _isProcessing = false;
-        });
+        if (mounted) {
+          setState(() {
+            _isSpeaking = true;
+            _isProcessing = false;
+          });
+        }
 
         // Start pulse animation
         if (!_pulseAnimationController.isAnimating) {
@@ -840,10 +850,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       Logger.info('✅ Native audio streaming started successfully');
     } catch (e) {
       Logger.error('Error starting audio streaming: $e');
-      _showError('Error: ${e.toString()}');
-      setState(() {
-        _isListening = false;
-      });
+      if (mounted) {
+        _showError('Error: ${e.toString()}');
+        setState(() {
+          _isListening = false;
+        });
+      }
       _waveAnimationController.stop();
     }
   }
@@ -859,10 +871,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       // Stop audio capture
       await _audioCaptureService.stopCapture();
 
-      setState(() {
-        _isListening = false;
-        _currentTranscript = '';
-      });
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+          _currentTranscript = '';
+        });
+      }
 
       // Commit audio buffer to ensure server processes remaining data
       try {
@@ -885,10 +899,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       Logger.info('✅ Audio streaming stopped');
     } catch (e) {
       Logger.error('Error stopping listening: $e');
-      setState(() {
-        _isListening = false;
-        _isProcessing = false;
-      });
+      if (mounted) {
+        setState(() {
+          _isListening = false;
+          _isProcessing = false;
+        });
+      }
     }
   }
 
@@ -905,11 +921,13 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
       // Stop audio playback immediately
       await _audioPlaybackService.stop();
 
-      setState(() {
-        _isSpeaking = false;
-        _isProcessing = false;
-        _currentTranscript = 'Interrupted';
-      });
+      if (mounted) {
+        setState(() {
+          _isSpeaking = false;
+          _isProcessing = false;
+          _currentTranscript = 'Interrupted';
+        });
+      }
 
       _pulseAnimationController.stop();
       _pulseAnimationController.reset();
