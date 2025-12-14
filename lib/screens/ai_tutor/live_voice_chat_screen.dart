@@ -19,7 +19,8 @@ import '../../services/openai_realtime_audio_service.dart';
 import '../../services/audio_capture_service.dart';
 import '../../services/audio_playback_service.dart';
 import '../../services/session_manager.dart';
-import '../../widgets/voice_persona_card.dart';
+// REMOVED: Voice selection UI removed (using Kore only)
+// import '../../widgets/voice_persona_card.dart';
 import '../../widgets/realtime_waveform_painter.dart';
 import '../../services/haptic_feedback_service.dart';
 
@@ -64,9 +65,9 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
   Timer? _sessionKeepAliveTimer;
 
   // Real-time audio visualization
-  // A+ GEMINI NATIVE VOICE - Using humanlike Gemini voices
-  String _selectedVoice =
-      'Kore'; // Default: Kore (Gemini native voice - warm and friendly)
+  // A+ GEMINI NATIVE VOICE - Using Kore voice only (no selection UI)
+  final String _selectedVoice =
+      'Kore'; // Hardcoded: Kore (Gemini native voice - warm and friendly)
   List<double> _audioLevels = List.filled(50, 0.0,
       growable: true); // For waveform (growable for removeAt/add)
   StreamSubscription<double>? _audioLevelSubscription;
@@ -978,7 +979,7 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
           _conversationTitle = session.conversationTitle;
           _conversationHistory = session.conversationHistory;
           _messageCount = session.messageCount;
-          _selectedVoice = session.selectedVoice;
+          // _selectedVoice is now hardcoded to 'Kore' - no need to restore
           _continuousMode = session.continuousMode;
         });
 
@@ -1159,29 +1160,29 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
     }
   }
 
-  // NEW: Show voice persona selection bottom sheet
-  void _showVoicePersonaSheet() {
-    showModalBottomSheet(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.transparent,
-      builder: (context) => VoicePersonaBottomSheet(
-        currentVoiceId: _selectedVoice,
-        onVoiceSelected: (voice) async {
-          setState(() => _selectedVoice = voice);
-          await _realtimeService.updateVoice(voice);
-
-          // Close bottom sheet
-          if (mounted) {
-            Navigator.pop(context);
-          }
-
-          // Show feedback
-          _showSuccess('Voice changed to ${voice.toUpperCase()}');
-        },
-      ),
-    );
-  }
+  // REMOVED: Voice persona selection (using Kore only)
+  // void _showVoicePersonaSheet() {
+  //   showModalBottomSheet(
+  //     context: context,
+  //     isScrollControlled: true,
+  //     backgroundColor: Colors.transparent,
+  //     builder: (context) => VoicePersonaBottomSheet(
+  //       currentVoiceId: _selectedVoice,
+  //       onVoiceSelected: (voice) async {
+  //         // _selectedVoice is now final - cannot be changed
+  //         await _realtimeService.updateVoice(voice);
+  //
+  //         // Close bottom sheet
+  //         if (mounted) {
+  //           Navigator.pop(context);
+  //         }
+  //
+  //         // Show feedback
+  //         _showSuccess('Voice changed to ${voice.toUpperCase()}');
+  //       },
+  //     ),
+  //   );
+  // }
 
   void _showError(String message) {
     if (!mounted) return;
@@ -1441,16 +1442,17 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                             ],
                           ),
                         ),
-                        const PopupMenuItem(
-                          value: 'voice',
-                          child: Row(
-                            children: [
-                              Icon(Icons.record_voice_over, size: 20),
-                              SizedBox(width: 12),
-                              Text('Change Voice'),
-                            ],
-                          ),
-                        ),
+                        // REMOVED: Voice selection menu item (using Kore only)
+                        // const PopupMenuItem(
+                        //   value: 'voice',
+                        //   child: Row(
+                        //     children: [
+                        //       Icon(Icons.record_voice_over, size: 20),
+                        //       SizedBox(width: 12),
+                        //       Text('Change Voice'),
+                        //     ],
+                        //   ),
+                        // ),
                         const PopupMenuItem(
                           value: 'copy',
                           child: Row(
@@ -1485,9 +1487,12 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                       onSelected: (value) {
                         if (value == 'mode') {
                           _toggleContinuousMode();
-                        } else if (value == 'voice') {
-                          _showVoicePersonaSheet();
-                        } else if (value == 'copy') {
+                        }
+                        // REMOVED: Voice selection (using Kore only)
+                        // else if (value == 'voice') {
+                        //   _showVoicePersonaSheet();
+                        // }
+                        else if (value == 'copy') {
                           _copyTranscriptToClipboard();
                         } else if (value == 'export') {
                           _exportConversation();
@@ -1500,66 +1505,38 @@ class _LiveVoiceChatScreenState extends State<LiveVoiceChatScreen>
                 ],
               ),
 
-              // Voice Persona Chips - Horizontal scroll
-              const SizedBox(height: 16),
-              SizedBox(
-                height: 40,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  itemCount: OpenAIRealtimeAudioService.voicePersonas.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (context, index) {
-                    final persona =
-                        OpenAIRealtimeAudioService.voicePersonas[index];
-                    final isSelected = persona.id == _selectedVoice;
-                    return GestureDetector(
-                      onTap: () async {
-                        HapticFeedback.lightImpact();
-                        setState(() => _selectedVoice = persona.id);
-                        await _realtimeService.updateVoice(persona.id);
-                        _showSuccess('Voice: ${persona.name}');
-                      },
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 200),
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 14, vertical: 8),
-                        decoration: BoxDecoration(
-                          gradient:
-                              isSelected ? AppTheme.primaryGradient : null,
-                          color: isSelected
-                              ? null
-                              : Colors.white.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: isSelected
-                                ? Colors.transparent
-                                : Colors.white.withValues(alpha: 0.3),
-                            width: 1.5,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(persona.emoji,
-                                style: const TextStyle(fontSize: 16)),
-                            const SizedBox(width: 6),
-                            Text(
-                              persona.name,
-                              style: TextStyle(
-                                color: isSelected
-                                    ? Colors.white
-                                    : context.overlayTextColor,
-                                fontWeight: isSelected
-                                    ? FontWeight.bold
-                                    : FontWeight.w500,
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
+              // Voice Selection Removed - Using Kore voice only
+              const SizedBox(height: 12),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                margin: const EdgeInsets.symmetric(horizontal: 16),
+                decoration: BoxDecoration(
+                  gradient: AppTheme.primaryGradient,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text('😊', style: TextStyle(fontSize: 16)),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Voice: Kore',
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
                       ),
-                    );
-                  },
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '(Warm, friendly tutor)',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.white.withValues(alpha: 0.85),
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
