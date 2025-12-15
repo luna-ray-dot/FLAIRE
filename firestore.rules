@@ -49,9 +49,10 @@ service cloud.firestore {
     // ============================================================================
     
     // Users collection - users can read/write their own profile
+    // NOTE: Also allows authenticated users to read other users for league leaderboard
     match /users/{userId} {
-      // Allow read if it's the user's own document
-      allow read: if isAuthenticated() && request.auth.uid == userId;
+      // Allow read if it's the user's own document OR for league leaderboard queries
+      allow read: if isAuthenticated();
       
       // Allow update if it's the user's own document
       allow update: if isAuthenticated() && request.auth.uid == userId;
@@ -116,6 +117,11 @@ service cloud.firestore {
       match /flashcards/{flashcardId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
+      
+      // Study sessions subcollection
+      match /study_sessions/{sessionId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // Student profiles
@@ -125,6 +131,27 @@ service cloud.firestore {
       allow create: if isCreatingOwnResource();
     }
     
+    // LP Wallets - users can only access their own wallet
+    match /lp_wallets/{walletId} {
+      // Allow read if user is owner (walletId is usually the userId)
+      allow read: if isAuthenticated() && 
+                     (walletId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
+      
+      // Allow create if creating own wallet
+      allow create: if isAuthenticated() && 
+                       (walletId == request.auth.uid || 
+                        request.resource.data.userId == request.auth.uid);
+      
+      // Allow update if owner
+      allow update: if isAuthenticated() && 
+                       (walletId == request.auth.uid || 
+                        resource.data.userId == request.auth.uid);
+      
+      // Never allow delete (keep wallet records)
+      allow delete: if false;
+    }
+
     // User contexts
     match /user_contexts/{userId} {
       allow read: if isOwner(userId);
@@ -644,12 +671,72 @@ service cloud.firestore {
       allow read: if isOwner(resource.data.userId);
       allow write: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
+      
+      // AI-generated timetables subcollection
+      match /ai_generated/{aiTimetableId} {
+        allow read: if isAuthenticated() && 
+                       get(/databases/$(database)/documents/timetables/$(timetableId)).data.userId == request.auth.uid;
+        allow create: if isAuthenticated() && 
+                         get(/databases/$(database)/documents/timetables/$(timetableId)).data.userId == request.auth.uid;
+        allow update, delete: if isAuthenticated() && 
+                                 get(/databases/$(database)/documents/timetables/$(timetableId)).data.userId == request.auth.uid;
+      }
     }
     
     match /timetable_events/{eventId} {
       allow read: if isOwner(resource.data.userId);
       allow write: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
+      
+      // Events subcollection for user-specific events
+      match /events/{individualEventId} {
+        allow read, write: if isAuthenticated() && 
+                              get(/databases/$(database)/documents/timetable_events/$(eventId)).data.userId == request.auth.uid;
+      }
+    }
+    
+    // Timetable completions - tracking study session completions
+    match /timetable_completions/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Completions subcollection
+      match /completions/{completionId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // Timetable adaptations - AI adaptation patterns and history
+    match /timetable_adaptations/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Adaptation history subcollection
+      match /history/{historyId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // Archive history - tracking archived mastered content
+    match /archive_history/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Archived items subcollection
+      match /archived/{archivedId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // Deletion history - tracking permanently deleted content (for analytics)
+    match /deletion_history/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Deleted items subcollection
+      match /deleted/{deletedId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // ============================================================================

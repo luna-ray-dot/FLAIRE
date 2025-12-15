@@ -506,6 +506,58 @@ class GeminiService {
     }
   }
 
+  /// Generate text using Gemini 2.5 Flash (1M context window)
+  ///
+  /// Optimized for large document analysis and content generation.
+  /// Uses the latest Gemini 2.5 Flash model for:
+  /// - 1 million token context window
+  /// - Fast, cost-effective processing
+  /// - Complex reasoning tasks
+  Future<String> generateText({
+    required String prompt,
+    double temperature = 0.7,
+    int maxTokens = 8192,
+    String? systemInstruction,
+  }) async {
+    try {
+      debugPrint(
+          '📝 Generating text with Gemini 2.5 Flash (${prompt.length} chars)');
+
+      final model = GenerativeModel(
+        model: AIConfig.geminiTextModel, // gemini-2.5-flash
+        apiKey: _apiKey,
+        generationConfig: GenerationConfig(
+          temperature: temperature,
+          topK: 40,
+          topP: 0.95,
+          maxOutputTokens: maxTokens,
+        ),
+      );
+
+      // Build content with optional system instruction
+      final systemContext = systemInstruction ??
+          'You are an expert educational content analyzer. '
+              'Return responses in clean JSON format when requested. '
+              'Be thorough and structured in your analysis.';
+
+      final fullPrompt = '''
+$systemContext
+
+$prompt
+''';
+
+      final content = [Content.text(fullPrompt)];
+      final response = await model.generateContent(content);
+      final text = response.text ?? '';
+
+      debugPrint('✅ Generated ${text.length} chars');
+      return text;
+    } catch (e, stackTrace) {
+      debugPrint('❌ Gemini generateText error: $e\n$stackTrace');
+      throw Exception('Text generation failed: ${e.toString()}');
+    }
+  }
+
   /// Send message with full conversation history (for AI Tutor)
   Future<Result<String>> sendMessage({
     required List<Map<String, String>> messages,

@@ -5,6 +5,7 @@ import '../utils/notification_integration.dart';
 import 'weekly_challenge_service.dart';
 import 'season_reward_service.dart';
 import 'ai_suggestion_service.dart';
+import 'background_pipeline_service.dart';
 
 /// Background Notification Scheduler
 ///
@@ -240,6 +241,11 @@ void callbackDispatcher() {
         case 'spacedRepetitionReview':
           await _sendSpacedRepetitionReminders();
           break;
+        case 'document_pipeline_task':
+        case 'document_pipeline_retry':
+          // Handle document pipeline background tasks
+          final success = await executePipelineTask(task, inputData);
+          return Future.value(success);
         default:
           debugPrint('BackgroundTask: Unknown task $task');
       }
@@ -256,7 +262,7 @@ void callbackDispatcher() {
 Future<void> _checkDueFlashcards() async {
   try {
     final firestore = FirebaseFirestore.instance;
-    final now = DateTime.now();
+    final now = Timestamp.fromDate(DateTime.now());
 
     // Get all users with flashcards due today
     final usersSnapshot = await firestore.collection('users').get();
@@ -264,13 +270,12 @@ Future<void> _checkDueFlashcards() async {
     for (final userDoc in usersSnapshot.docs) {
       final userId = userDoc.id;
 
-      // Get due flashcards for this user
+      // ✅ FIXED: Query root flashcards collection with userId filter
+      // (Flashcards are stored in root collection, not user subcollection)
       final flashcardsSnapshot = await firestore
-          .collection('users')
-          .doc(userId)
           .collection('flashcards')
+          .where('userId', isEqualTo: userId)
           .where('nextReviewDate', isLessThanOrEqualTo: now)
-          .where('isArchived', isEqualTo: false)
           .get();
 
       if (flashcardsSnapshot.docs.isNotEmpty) {
@@ -278,7 +283,7 @@ Future<void> _checkDueFlashcards() async {
 
         // Get first flashcard's subject for context
         final firstCard = flashcardsSnapshot.docs.first.data();
-        final subjectId = firstCard['subjectId'] as String? ?? 'general';
+        final subjectId = firstCard['subject'] as String? ?? 'general';
 
         // Send notification
         await NotificationIntegration.flashcardsDue(

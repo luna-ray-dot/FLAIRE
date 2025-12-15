@@ -22,6 +22,8 @@ import '../../l10n/app_localizations.dart';
 import '../../utils/logger.dart';
 import 'flashcard_preview_screen.dart';
 import '../../services/haptic_feedback_service.dart';
+import '../../models/course_creation_progress.dart';
+import '../../widgets/progress/course_creation_progress_overlay.dart';
 
 /// Document Upload Screen
 class DocumentUploadScreen extends StatefulWidget {
@@ -71,6 +73,10 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   double _progress = 0.0;
   String _progressStage = '';
   String _progressDetail = '';
+
+  // ✅ NEW: Detailed progress tracking for course creation
+  final CourseCreationProgress _courseProgress = CourseCreationProgress();
+  bool _useDetailedProgress = true; // Use the beautiful new progress UI
 
   // Subject selection
   String? _selectedSubjectId;
@@ -1200,7 +1206,17 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   }
 
   /// Progress view with detailed stages
+  /// Uses the new beautiful CourseCreationProgressOverlay when unified pipeline is active
   Widget _buildProgressView() {
+    // ✅ Use beautiful detailed progress for unified pipeline
+    if (_useUnifiedPipeline && _useDetailedProgress) {
+      return CourseCreationProgressOverlay(
+        progress: _courseProgress,
+        onCancel: _cancelProcessing,
+      );
+    }
+
+    // Fallback to simple progress view for other imports
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -1536,6 +1552,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       _progressStage = '';
       _progressDetail = '';
     });
+    // Reset the detailed progress tracker
+    _courseProgress.reset();
   }
 
   // ============================================================================
@@ -1611,6 +1629,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
 
   /// Unified pipeline with detailed progress
   Future<void> _runUnifiedPipeline(String userId, String subjectName) async {
+    // Start the detailed progress tracking
+    _courseProgress.start();
+
     final claudeService = ClaudeService();
     final documentService =
         DocumentService(chatGPTService: context.read<ChatGPTService>());
@@ -1624,33 +1645,65 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       claudeService: claudeService,
     );
 
-    final result = await pipelineService.processDocumentToStudy(
-      userId: userId,
-      documentFile: _selectedFile!,
-      examDate: _examDate, // Optional - will auto-generate 30 days if null
-      examSubject: subjectName,
-      studyHoursPerDay: _studyHoursPerDay,
-      onProgress: (progress, stage) {
-        if (mounted) {
-          setState(() {
-            _progress = progress;
-            _progressStage = stage;
-            _progressDetail = _getProgressDetail(progress);
-          });
-        }
-      },
-    );
-
-    if (!mounted) return;
-
-    if (result.success) {
-      HapticFeedbackService().success();
-      await _showSuccessDialog(
-        'Study Plan Created!',
-        'Course: ${result.courseName}\nLessons: ${result.lessonsCreated}\nFlashcards: ${result.flashcardsGenerated}',
+    try {
+      final result = await pipelineService.processDocumentToStudy(
+        userId: userId,
+        documentFile: _selectedFile!,
+        examDate: _examDate, // Optional - will auto-generate 30 days if null
+        examSubject: subjectName,
+        studyHoursPerDay: _studyHoursPerDay,
+        onProgress: (progress, stage) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _progressStage = stage;
+              _progressDetail = _getProgressDetail(progress);
+            });
+          }
+        },
+        // ✅ NEW: Detailed progress callback for beautiful UI
+        onDetailedProgress: (progress, stageId, subStage, detail, stats) {
+          if (mounted) {
+            _courseProgress.updateProgress(
+              progress: progress,
+              stageId: stageId,
+              subStage: subStage,
+              detail: detail,
+            );
+            if (stats != null) {
+              _courseProgress.updateFlashcardProgress(
+                totalLessons: stats['totalLessons'],
+                completedLessons: stats['completedLessons'],
+                totalFlashcards: stats['totalFlashcards'],
+                generatedFlashcards: stats['generatedFlashcards'],
+                totalDiagrams: stats['totalDiagrams'],
+                generatedDiagrams: stats['generatedDiagrams'],
+              );
+            }
+          }
+        },
       );
-    } else {
-      throw Exception(result.error ?? 'Pipeline failed');
+
+      if (!mounted) return;
+
+      if (result.success) {
+        _courseProgress.complete();
+        HapticFeedbackService().success();
+
+        // Small delay to show completion animation
+        await Future.delayed(const Duration(milliseconds: 800));
+
+        await _showSuccessDialog(
+          'Study Plan Created!',
+          'Course: ${result.courseName}\nLessons: ${result.lessonsCreated}\nFlashcards: ${result.flashcardsGenerated}',
+        );
+      } else {
+        _courseProgress.setError(result.error ?? 'Pipeline failed');
+        throw Exception(result.error ?? 'Pipeline failed');
+      }
+    } catch (e) {
+      _courseProgress.setError(e.toString());
+      rethrow;
     }
   }
 

@@ -174,11 +174,25 @@ class ConversationService {
 
   Future<void> deleteConversation(String userId, String conversationId) async {
     try {
-      // Delete the conversation document
-      await _getUserConversationsRef(userId).doc(conversationId).delete();
+      // First, delete all messages in this conversation
+      final messagesSnapshot = await _getUserConversationsRef(userId)
+          .doc(conversationId)
+          .collection('messages')
+          .get();
 
-      // Note: In a production app, you might also want to delete associated messages
-      // or move them to an archive. For now, we just delete the conversation metadata.
+      // Delete messages in batches (Firestore allows up to 500 operations per batch)
+      if (messagesSnapshot.docs.isNotEmpty) {
+        final batch = _firestore.batch();
+        for (final doc in messagesSnapshot.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+        Logger.info(
+            'Deleted ${messagesSnapshot.docs.length} messages from conversation $conversationId');
+      }
+
+      // Then delete the conversation document itself
+      await _getUserConversationsRef(userId).doc(conversationId).delete();
 
       Logger.info('Conversation deleted: $conversationId');
     } catch (e) {

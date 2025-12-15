@@ -40,8 +40,6 @@ class _AllFeaturesMenuScreenState extends State<AllFeaturesMenuScreen> {
           AppRouter.aiTutorMainRoute, 'Chat with AI tutor'),
       FeatureItem('AI Coach Hub', Icons.psychology, AppRouter.aiCoachHubRoute,
           'AI coaching center'),
-      FeatureItem('AI Voice Chat', Icons.mic, AppRouter.liveVoiceChatRoute,
-          'Voice interaction with AI'),
       // Smart Study Scheduling - runs automatically in background
       FeatureItem('Learning Paths', Icons.timeline,
           AppRouter.personalizedLearningPathsRoute, 'Personalized AI paths'),

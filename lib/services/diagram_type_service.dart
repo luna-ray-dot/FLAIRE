@@ -327,6 +327,12 @@ class DiagramTypeService {
   ///
   /// Takes the detected diagram type and content, applies user preferences,
   /// and generates an optimized prompt for the AI image generation API.
+  ///
+  /// [labelMode] controls labeling:
+  /// - 'labeled': Full labels on all parts (for learning/reference)
+  /// - 'unlabeled': No labels - for identification quizzes
+  /// - 'partial': Some parts labeled, some blank for fill-in exercises
+  /// - 'numbered': Parts numbered only (1, 2, 3...) for matching exercises
   String generatePrompt({
     required String content,
     required String diagramType,
@@ -334,6 +340,7 @@ class DiagramTypeService {
     String complexity = 'moderate',
     String colorScheme = 'standard',
     String annotationDensity = 'standard',
+    String labelMode = 'labeled', // NEW: labeled, unlabeled, partial, numbered
     String? subject,
     int? ageGroup,
   }) {
@@ -352,8 +359,10 @@ class DiagramTypeService {
     // Add color scheme modifiers
     prompt += _getColorSchemeModifier(colorScheme);
 
-    // Add annotation density modifiers
-    prompt += _getAnnotationModifier(annotationDensity);
+    // Add annotation density modifiers (only if labeled mode)
+    if (labelMode == 'labeled') {
+      prompt += _getAnnotationModifier(annotationDensity);
+    }
 
     // Add age-appropriate modifiers
     if (ageGroup != null) {
@@ -365,11 +374,41 @@ class DiagramTypeService {
       prompt += _getSubjectModifier(subject, diagramType);
     }
 
-    // Add technical requirements
-    prompt +=
-        ' Use clear labels, readable fonts, and professional design. Ensure high contrast and accessibility.';
+    // Add label mode requirements
+    prompt += _getLabelModeModifier(labelMode);
 
     return prompt;
+  }
+
+  /// Get label mode modifier for diagram prompts
+  ///
+  /// Controls whether diagram parts are labeled for learning vs quiz mode
+  String _getLabelModeModifier(String labelMode) {
+    switch (labelMode) {
+      case 'unlabeled':
+        return ' IMPORTANT: Do NOT include any text labels, annotations, or names on the diagram. '
+            'Show only the visual elements (shapes, arrows, connections, structures) without any text. '
+            'This diagram is for identification quizzes where students must name the parts themselves. '
+            'Use clear visual distinction between parts but no text whatsoever.';
+
+      case 'partial':
+        return ' Include labels on approximately 50% of the diagram parts. '
+            'Leave some key elements unlabeled for fill-in-the-blank exercises. '
+            'Use blank lines or empty boxes with arrows pointing to unlabeled parts. '
+            'Label the easier/introductory parts, leave more complex parts unlabeled.';
+
+      case 'numbered':
+        return ' Instead of text labels, use only numbers (1, 2, 3, etc.) to mark different parts. '
+            'Add small numbered circles or tags pointing to each important element. '
+            'Do not include any text names - only numeric identifiers. '
+            'This is for matching exercises where students match numbers to a separate answer key.';
+
+      case 'labeled':
+      default:
+        return ' Use clear labels, readable fonts, and professional design. '
+            'Ensure high contrast and accessibility. '
+            'Label all important parts with descriptive text annotations.';
+    }
   }
 
   /// Get all diagram types as a list

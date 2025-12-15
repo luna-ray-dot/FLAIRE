@@ -156,6 +156,12 @@ class AITutorProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Set conversation ID without clearing messages (for loading existing conversations)
+  void setCurrentConversationId(String conversationId) {
+    _currentConversationId = conversationId;
+    // Don't clear messages or notify - this is just setting the ID for loading
+  }
+
   // Send message with context
   Future<void> sendMessageWithContext(
     String conversationId,

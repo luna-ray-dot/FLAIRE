@@ -6,6 +6,7 @@ class ChatTitleGenerationService {
   final AIProxyService _aiProxy = AIProxyService();
 
   /// Generate a title for a conversation based on the first few messages
+  /// Uses advanced AI prompt engineering to match Gemini/ChatGPT quality
   Future<String> generateConversationTitle({
     required List<Map<String, String>> messages,
     int maxMessages = 3,
@@ -19,33 +20,50 @@ class ChatTitleGenerationService {
       final contextMessages = messages.take(maxMessages).toList();
       final conversationContext = contextMessages
           .map((msg) => '${msg['role']}: ${msg['content']}')
-          .join('\n');
+          .join('\n\n');
 
-      Logger.info('Generating title for conversation...');
+      Logger.info('Generating intelligent title for conversation...');
 
-      // Use AI Proxy for secure API calls
+      // Use AI Proxy with enhanced prompt matching Gemini/ChatGPT quality
       final response = await _aiProxy.openaiChat(
         messages: [
           {
             'role': 'system',
             'content':
-                'Generate a short, descriptive title (max 5 words) for this conversation. Return only the title, nothing else. Make it concise and relevant to the main topic.'
+                '''You are an expert at creating concise, intelligent conversation titles.
+
+RULES:
+1. Capture the MAIN topic or question in 3-6 words
+2. Use natural language (not robotic)
+3. NO quotes, NO punctuation at end
+4. Start with capital letter
+5. Be specific and descriptive
+6. Match the style of Gemini/ChatGPT titles
+
+EXAMPLES:
+- User asks "How do I solve quadratic equations?" → "Solving Quadratic Equations"
+- User asks "What's the best way to learn Python?" → "Learning Python Effectively"
+- User asks "Explain photosynthesis" → "Understanding Photosynthesis Process"
+- User asks "Help me with calculus derivatives" → "Calculus Derivatives Help"
+- User discusses quantum physics → "Quantum Physics Discussion"
+
+Return ONLY the title, nothing else.'''
           },
           {
             'role': 'user',
             'content':
-                'Generate a title for this conversation:\n\n$conversationContext'
+                'Create a title for this conversation:\n\n$conversationContext'
           }
         ],
-        model: 'gpt-3.5-turbo',
-        maxTokens: 20,
-        temperature: 0.7,
+        model: 'gpt-4o-mini', // Use GPT-4o-mini for better quality
+        maxTokens: 30,
+        temperature: 0.3, // Lower temperature for more consistent quality
       );
 
       final title = response.content.trim();
 
       if (title.isNotEmpty) {
-        Logger.info('Generated title: $title');
+        Logger.info('Generated intelligent title: $title');
         return _cleanTitle(title);
       }
 
@@ -57,38 +75,111 @@ class ChatTitleGenerationService {
   }
 
   /// Generate title from user's first message (fallback)
+  /// Smart extraction that mimics Gemini/ChatGPT style
   String _generateFallbackTitle(String firstMessage) {
     if (firstMessage.isEmpty) {
       return 'New Conversation';
     }
 
-    // Take first sentence or first 40 characters
-    String title = firstMessage.split(RegExp(r'[.!?]')).first.trim();
+    // Remove common question words and clean up
+    String title = firstMessage
+        .replaceFirst(
+            RegExp(
+                r'^(how do i|how to|can you|could you|please|help me|explain|what is|what are|tell me about)\s+',
+                caseSensitive: false),
+            '')
+        .split(RegExp(r'[.!?]'))
+        .first
+        .trim();
 
-    if (title.length > 40) {
-      title = '${title.substring(0, 37)}...';
+    // Capitalize first letter of each major word (title case)
+    title = _toTitleCase(title);
+
+    // Limit length smartly
+    if (title.length > 50) {
+      // Try to cut at word boundary
+      final words = title.substring(0, 50).split(' ');
+      words.removeLast(); // Remove potentially cut-off word
+      title = '${words.join(' ')}...';
     }
 
-    return title;
+    return title.isNotEmpty
+        ? title
+        : firstMessage.substring(0, firstMessage.length.clamp(0, 40));
   }
 
-  /// Clean and format the generated title
+  /// Convert string to title case (capitalize first letter of each word)
+  String _toTitleCase(String text) {
+    if (text.isEmpty) return text;
+
+    final words = text.split(' ');
+    final titleCased = words.map((word) {
+      if (word.isEmpty) return word;
+
+      // Don't capitalize small words unless they're first
+      final smallWords = {
+        'a',
+        'an',
+        'and',
+        'as',
+        'at',
+        'but',
+        'by',
+        'for',
+        'in',
+        'of',
+        'on',
+        'or',
+        'the',
+        'to',
+        'with'
+      };
+      if (word != words.first && smallWords.contains(word.toLowerCase())) {
+        return word.toLowerCase();
+      }
+
+      return word[0].toUpperCase() + word.substring(1).toLowerCase();
+    }).toList();
+
+    return titleCased.join(' ');
+  }
+
+  /// Clean and format the generated title to match Gemini/ChatGPT style
   String _cleanTitle(String title) {
-    // Remove quotes if present
-    title = title.replaceAll(RegExp(r'''^["']+|["']+$'''), '');
+    // Remove quotes if present (single or double)
+    title = title.replaceAll(RegExp(r'''^["'`]+|["'`]+$'''), '');
 
-    // Remove "Title:" prefix if AI added it
+    // Remove common AI-added prefixes
     title = title.replaceAll(
-        RegExp(r'^(Title:|Topic:)\s*', caseSensitive: false), '');
+        RegExp(r'^(Title:|Topic:|Subject:|Conversation:|Chat:)\s*',
+            caseSensitive: false),
+        '');
 
-    // Capitalize first letter
+    // Remove trailing punctuation (periods, exclamation marks, question marks)
+    title = title.replaceAll(RegExp(r'[.!?]+$'), '');
+
+    // Remove "A conversation about" or "Discussion about" type prefixes
+    title = title.replaceAll(
+        RegExp(
+            r'^(A conversation (about|on)|Discussion (about|on)|Chat (about|on))\s+',
+            caseSensitive: false),
+        '');
+
+    // Capitalize first letter (rest stays as AI generated)
     if (title.isNotEmpty) {
       title = title[0].toUpperCase() + title.substring(1);
     }
 
-    // Limit length
-    if (title.length > 50) {
-      title = '${title.substring(0, 47)}...';
+    // Limit length smartly (at word boundary)
+    if (title.length > 60) {
+      final words = title.substring(0, 60).split(' ');
+      if (words.length > 1) {
+        words.removeLast(); // Remove potentially cut-off word
+        title = words.join(' ');
+      } else {
+        title = title.substring(0, 57);
+      }
+      title = '$title...';
     }
 
     return title.trim();

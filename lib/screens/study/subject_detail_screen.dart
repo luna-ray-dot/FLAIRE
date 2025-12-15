@@ -500,6 +500,53 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> {
               _showEditSubjectDialog();
             },
           ),
+          // Mastered content management menu
+          PopupMenuButton<String>(
+            icon: const Icon(Icons.more_vert, color: Colors.white),
+            onSelected: (value) {
+              switch (value) {
+                case 'archive':
+                  _showArchiveConfirmation();
+                  break;
+                case 'delete':
+                  _showDeleteConfirmation();
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              // Only show archive/delete if subject has high mastery
+              if (widget.subject.masteryLevel >= 85) ...[
+                const PopupMenuItem(
+                  value: 'archive',
+                  child: Row(
+                    children: [
+                      Icon(Icons.archive_outlined, color: Colors.orange),
+                      SizedBox(width: 8),
+                      Text('Archive (Mastered)'),
+                    ],
+                  ),
+                ),
+                const PopupMenuItem(
+                  value: 'delete',
+                  child: Row(
+                    children: [
+                      Icon(Icons.delete_outline, color: Colors.red),
+                      SizedBox(width: 8),
+                      Text('Delete Subject'),
+                    ],
+                  ),
+                ),
+              ] else ...[
+                PopupMenuItem(
+                  enabled: false,
+                  child: Text(
+                    'Master this subject (${widget.subject.masteryLevel.toInt()}%/85%) to archive or delete',
+                    style: TextStyle(fontSize: 12, color: Colors.grey),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ],
       ),
       body: _isLoading
@@ -1565,5 +1612,312 @@ class _SubjectDetailScreenState extends State<SubjectDetailScreen> {
         ],
       ),
     );
+  }
+
+  /// Show confirmation dialog for archiving mastered content
+  void _showArchiveConfirmation() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.archive_outlined, color: Colors.orange[700]),
+            const SizedBox(width: 8),
+            const Text('Archive Subject'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'You\'ve mastered "${widget.subject.name}" with ${widget.subject.masteryLevel.toInt()}% accuracy!',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Archiving will:',
+              style: TextStyle(fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 8),
+            const Text('• Remove from daily study schedule'),
+            const Text('• Hide from flashcard queue'),
+            const Text('• Keep all your progress data'),
+            const Text('• Can be restored anytime'),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.green[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.green[200]!),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.green, size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Your progress is preserved and can be restored!',
+                      style: TextStyle(fontSize: 12, color: Colors.green),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(context);
+              await _archiveSubject();
+            },
+            icon: const Icon(Icons.archive_outlined, size: 18),
+            label: const Text('Archive'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.orange,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Show confirmation dialog for deleting mastered content
+  void _showDeleteConfirmation() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.delete_outline, color: Colors.red[700]),
+            const SizedBox(width: 8),
+            const Text('Delete Subject'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Delete "${widget.subject.name}"?',
+              style: const TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.red[50],
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.red[200]!),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.warning_amber, color: Colors.red, size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'This action cannot be undone! All flashcards and progress will be permanently deleted.',
+                      style: TextStyle(fontSize: 12, color: Colors.red),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'Consider archiving instead if you might need this later.',
+              style: TextStyle(fontSize: 12, color: Colors.grey),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              _showArchiveConfirmation();
+            },
+            child: const Text('Archive Instead'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () async {
+              Navigator.pop(context);
+              await _deleteSubject();
+            },
+            icon: const Icon(Icons.delete_forever, size: 18),
+            label: const Text('Delete Forever'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Archive the subject
+  Future<void> _archiveSubject() async {
+    try {
+      // Show loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => const AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 20),
+              Text('Archiving subject...'),
+            ],
+          ),
+        ),
+      );
+
+      // Archive in Firestore
+      await FirebaseFirestore.instance
+          .collection('subjects')
+          .doc(widget.subject.id)
+          .update({
+        'status': 'archived',
+        'archivedAt': FieldValue.serverTimestamp(),
+        'archivedReason': 'mastered',
+        'masteredAt': FieldValue.serverTimestamp(),
+      });
+
+      // Archive associated flashcards
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      if (authProvider.user != null) {
+        final flashcardsSnapshot = await FirebaseFirestore.instance
+            .collection('flashcards')
+            .where('userId', isEqualTo: authProvider.user!.id)
+            .where('subjectId', isEqualTo: widget.subject.id)
+            .get();
+
+        final batch = FirebaseFirestore.instance.batch();
+        for (final doc in flashcardsSnapshot.docs) {
+          batch.update(doc.reference, {
+            'status': 'archived',
+            'archivedAt': FieldValue.serverTimestamp(),
+          });
+        }
+        await batch.commit();
+      }
+
+      if (mounted) {
+        Navigator.pop(context); // Close loading
+        Navigator.pop(context); // Go back to subjects list
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                '✅ "${widget.subject.name}" archived! You can restore it anytime.'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context); // Close loading
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error archiving subject: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Delete the subject permanently
+  Future<void> _deleteSubject() async {
+    try {
+      // Show loading
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (ctx) => const AlertDialog(
+          content: Row(
+            children: [
+              CircularProgressIndicator(),
+              SizedBox(width: 20),
+              Text('Deleting subject...'),
+            ],
+          ),
+        ),
+      );
+
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+
+      // Delete associated flashcards first
+      if (authProvider.user != null) {
+        final flashcardsSnapshot = await FirebaseFirestore.instance
+            .collection('flashcards')
+            .where('userId', isEqualTo: authProvider.user!.id)
+            .where('subjectId', isEqualTo: widget.subject.id)
+            .get();
+
+        final batch = FirebaseFirestore.instance.batch();
+        for (final doc in flashcardsSnapshot.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+      }
+
+      // Delete subject
+      await FirebaseFirestore.instance
+          .collection('subjects')
+          .doc(widget.subject.id)
+          .delete();
+
+      // Record in deletion history for analytics
+      if (authProvider.user != null) {
+        await FirebaseFirestore.instance
+            .collection('deletion_history')
+            .doc(authProvider.user!.id)
+            .collection('deleted')
+            .add({
+          'contentId': widget.subject.id,
+          'contentType': 'subject',
+          'contentTitle': widget.subject.name,
+          'deletedAt': FieldValue.serverTimestamp(),
+          'reason': 'mastered_and_deleted',
+          'masteryLevel': widget.subject.masteryLevel,
+        });
+      }
+
+      if (mounted) {
+        Navigator.pop(context); // Close loading
+        Navigator.pop(context); // Go back to subjects list
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('🗑️ "${widget.subject.name}" deleted permanently.'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        Navigator.pop(context); // Close loading
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error deleting subject: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
   }
 }

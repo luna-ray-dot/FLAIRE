@@ -644,6 +644,21 @@ class FlashcardQueueService {
       // Update session statistics
       await _updateSessionStatistics(userId, isCorrect, timeSpent);
 
+      // ✅ CRITICAL: Get the actual lessonId from the flashcard
+      // This links flashcard answers to lesson-level spaced repetition
+      String? actualLessonId;
+      try {
+        final flashcardDoc = await _firestore
+            .collection('flashcards')
+            .doc(queueItem.flashcardId)
+            .get();
+        if (flashcardDoc.exists) {
+          actualLessonId = flashcardDoc.data()?['lessonId'] as String?;
+        }
+      } catch (e) {
+        Logger.warning('Could not get lessonId from flashcard: $e');
+      }
+
       // If correct, unlock next flashcard
       if (isCorrect) {
         await _unlockNextFlashcard(userId, queueItem.position);
@@ -655,6 +670,16 @@ class FlashcardQueueService {
           quality: 4, // Good quality (correct answer)
         );
 
+        // ✅ ALSO update the LESSON-level spaced repetition (for exam queries)
+        if (actualLessonId != null && actualLessonId.isNotEmpty) {
+          await _updateLessonSpacedRepetition(
+            userId: userId,
+            lessonId: actualLessonId,
+            quality: 4,
+            courseId: queueItem.courseId ?? queueItem.subjectId,
+          );
+        }
+
         Logger.info('Answer correct - next flashcard unlocked');
         return true;
       } else {
@@ -664,6 +689,16 @@ class FlashcardQueueService {
           lessonId: queueItem.flashcardId,
           quality: 1, // Poor quality (incorrect answer)
         );
+
+        // ✅ ALSO update the LESSON-level spaced repetition
+        if (actualLessonId != null && actualLessonId.isNotEmpty) {
+          await _updateLessonSpacedRepetition(
+            userId: userId,
+            lessonId: actualLessonId,
+            quality: 1,
+            courseId: queueItem.courseId ?? queueItem.subjectId,
+          );
+        }
 
         Logger.info('Answer incorrect - flashcard needs review');
         return false;
@@ -708,6 +743,62 @@ class FlashcardQueueService {
         e,
         stackTrace,
       );
+    }
+  }
+
+  /// Update LESSON-level spaced repetition for exam queries
+  ///
+  /// This ensures ExamGenerationService can find studied material
+  Future<void> _updateLessonSpacedRepetition({
+    required String userId,
+    required String lessonId,
+    required int quality,
+    required String courseId,
+  }) async {
+    try {
+      final docRef = _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .doc(lessonId);
+
+      final doc = await docRef.get();
+      final now = DateTime.now();
+
+      if (doc.exists) {
+        final data = doc.data()!;
+        final currentAvgQuality =
+            (data['avgQuality'] as num?)?.toDouble() ?? 0.0;
+        final totalReviews = (data['totalReviews'] as num?)?.toInt() ?? 0;
+
+        // Calculate new average quality
+        final newAvgQuality =
+            ((currentAvgQuality * totalReviews) + quality) / (totalReviews + 1);
+
+        await docRef.update({
+          'lastReview': Timestamp.fromDate(now),
+          'avgQuality': newAvgQuality,
+          'totalReviews': totalReviews + 1,
+          'weakSpot': newAvgQuality < 3.0,
+          'courseId': courseId,
+        });
+      } else {
+        // Create new record if doesn't exist
+        await docRef.set({
+          'lessonId': lessonId,
+          'courseId': courseId,
+          'avgQuality': quality.toDouble(),
+          'totalReviews': 1,
+          'lastReview': Timestamp.fromDate(now),
+          'nextReview': Timestamp.fromDate(now.add(const Duration(days: 1))),
+          'weakSpot': quality < 3,
+          'easeFactor': 2.5,
+          'interval': 1,
+          'repetitions': 1,
+        });
+      }
+    } catch (e) {
+      Logger.warning('Failed to update lesson spaced repetition: $e');
     }
   }
 

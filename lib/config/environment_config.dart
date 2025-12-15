@@ -189,6 +189,14 @@ class EnvironmentConfig {
   static String get geminiLiveApiVoice =>
       dotenv.env['GEMINI_LIVE_API_VOICE'] ?? 'Kore';
 
+  /// Google Cloud Project ID (optional - for Vertex AI image generation)
+  static String get googleCloudProjectId {
+    final projectId = const String.fromEnvironment('GOOGLE_CLOUD_PROJECT_ID');
+    if (projectId.isNotEmpty) return projectId;
+    final de = dotenv.env['GOOGLE_CLOUD_PROJECT_ID'] ?? '';
+    return de; // Return empty string if not set, allowing fallback
+  }
+
   static bool get useEphemeralTokens =>
       dotenv.env['USE_EPHEMERAL_TOKENS']?.toLowerCase() == 'true';
 

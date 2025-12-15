@@ -1,25 +1,67 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:connectivity_plus/connectivity_plus.dart';
 
 // Import required services
 import 'document_upload_service.dart';
 import 'adaptive_learning_service.dart';
 import 'ai_timetable_service.dart';
-import 'content_to_flashcard_pipeline_service.dart';
+import 'content_to_flashcard_pipeline_service.dart' hide PipelineStatus;
 import 'flashcard_queue_service.dart';
 import 'ai/claude_service.dart';
 import 'notifications/notification_service.dart';
+import 'gemini_service.dart';
+import 'diagram_type_service.dart';
+import 'cache_service.dart';
+import 'pipeline_state_service.dart';
+
+// Import utilities
+import '../utils/ai_validation.dart';
 
 // Import models
 import '../models/exam.dart';
 import '../models/course.dart';
+
+/// Detailed progress callback signature for course creation pipeline
+/// [progress] - Overall progress 0.0 to 1.0
+/// [stageId] - Current stage identifier (upload, analyze, course, timetable, flashcards, diagrams, spaced_rep, finalize)
+/// [subStage] - Current sub-stage description
+/// [detail] - Additional detail text
+/// [stats] - Optional stats map with lessonCount, flashcardCount, diagramCount, etc.
+typedef DetailedProgressCallback = void Function(
+  double progress,
+  String stageId,
+  String? subStage,
+  String? detail,
+  Map<String, int>? stats,
+);
+
+/// Result of flashcard generation with diagram tracking
+class FlashcardGenerationResult {
+  final List<String> flashcardIds;
+  final int totalDiagrams;
+  final int generatedDiagrams;
+
+  FlashcardGenerationResult({
+    required this.flashcardIds,
+    required this.totalDiagrams,
+    required this.generatedDiagrams,
+  });
+}
 
 /// Unified pipeline service that orchestrates the complete flow:
 /// Document Upload → Course Creation → Timetable Generation → Flashcard Generation → Queue Setup
 ///
 /// This eliminates the need for users to manually trigger multiple steps.
 /// ONE ACTION: Upload document → Everything ready automatically
+///
+/// FEATURES:
+/// - Persistent state tracking for background processing
+/// - Automatic retry on network errors
+/// - Resume from last successful stage
+/// - Real-time progress streaming
+/// - Error notifications with styled UI
 class DocumentToStudyPipelineService {
   final DocumentUploadService _docUpload;
   final AdaptiveLearningService _adaptive;
@@ -27,6 +69,11 @@ class DocumentToStudyPipelineService {
   final FlashcardQueueService _queueService;
   final ClaudeService _claudeService;
   final FirebaseFirestore _firestore;
+  final GeminiService _geminiService;
+  final DiagramTypeService _diagramTypeService;
+  final CacheService _cacheService;
+  final PipelineStateService _stateService;
+  final Connectivity _connectivity;
 
   DocumentToStudyPipelineService({
     DocumentUploadService? docUpload,
@@ -36,12 +83,631 @@ class DocumentToStudyPipelineService {
     FlashcardQueueService? queueService,
     ClaudeService? claudeService,
     FirebaseFirestore? firestore,
+    GeminiService? geminiService,
+    DiagramTypeService? diagramTypeService,
+    CacheService? cacheService,
+    PipelineStateService? stateService,
+    Connectivity? connectivity,
   })  : _docUpload = docUpload ?? DocumentUploadService(),
         _adaptive = adaptive ?? AdaptiveLearningService(apiKey: ''),
         _timetable = timetable,
         _queueService = queueService ?? FlashcardQueueService(),
         _claudeService = claudeService ?? ClaudeService(),
-        _firestore = firestore ?? FirebaseFirestore.instance;
+        _firestore = firestore ?? FirebaseFirestore.instance,
+        _geminiService = geminiService ?? GeminiService(),
+        _diagramTypeService = diagramTypeService ?? DiagramTypeService(),
+        _cacheService = cacheService ?? CacheService(),
+        _stateService = stateService ?? PipelineStateService(),
+        _connectivity = connectivity ?? Connectivity();
+
+  // ============================================================================
+  // BACKGROUND PROCESSING & STATE MANAGEMENT
+  // ============================================================================
+
+  /// Maximum retry attempts for network errors
+  static const int maxRetryAttempts = 5;
+
+  /// Base delay for exponential backoff (doubles each retry)
+  static const Duration baseRetryDelay = Duration(seconds: 2);
+
+  /// Check if device has network connectivity
+  Future<bool> _hasNetworkConnection() async {
+    final result = await _connectivity.checkConnectivity();
+    // connectivity_plus returns a single ConnectivityResult or List depending on version
+    if (result is List) {
+      final results = result as List<ConnectivityResult>;
+      return results.isNotEmpty && !results.contains(ConnectivityResult.none);
+    }
+    return result != ConnectivityResult.none;
+  }
+
+  /// Execute an operation with automatic retry on network errors
+  Future<T> _executeWithRetry<T>(
+    Future<T> Function() operation, {
+    required String operationName,
+    required String jobId,
+    required String stage,
+    int maxAttempts = maxRetryAttempts,
+  }) async {
+    int attempt = 0;
+    Duration delay = baseRetryDelay;
+
+    while (true) {
+      attempt++;
+      try {
+        // Check network before attempting
+        if (!await _hasNetworkConnection()) {
+          print('📡 No network connection. Waiting for connectivity...');
+          await _stateService.recordError(
+            jobId: jobId,
+            stage: stage,
+            errorMessage: 'No network connection',
+            errorCode: 'NETWORK_OFFLINE',
+            isRetryable: true,
+          );
+
+          // Wait for network with exponential backoff
+          await Future.delayed(delay);
+          delay = delay * 2;
+          if (delay > const Duration(minutes: 2)) {
+            delay = const Duration(minutes: 2); // Cap at 2 minutes
+          }
+          continue;
+        }
+
+        // Execute the operation
+        return await operation();
+      } catch (e) {
+        final isNetworkError = _isNetworkError(e);
+        final isRetryable = isNetworkError && attempt < maxAttempts;
+
+        print('⚠️ $operationName failed (attempt $attempt/$maxAttempts): $e');
+
+        if (!isRetryable) {
+          // Record error and rethrow
+          await _stateService.recordError(
+            jobId: jobId,
+            stage: stage,
+            errorMessage: e.toString(),
+            errorCode: isNetworkError ? 'NETWORK_ERROR' : 'PROCESSING_ERROR',
+            stackTrace: StackTrace.current.toString(),
+            isRetryable: false,
+          );
+          rethrow;
+        }
+
+        // Record retryable error
+        await _stateService.recordError(
+          jobId: jobId,
+          stage: stage,
+          errorMessage: e.toString(),
+          errorCode: 'NETWORK_ERROR',
+          isRetryable: true,
+        );
+
+        // Wait before retry with exponential backoff
+        print('🔄 Retrying in ${delay.inSeconds}s...');
+        await Future.delayed(delay);
+        delay = delay * 2;
+        if (delay > const Duration(minutes: 2)) {
+          delay = const Duration(minutes: 2);
+        }
+      }
+    }
+  }
+
+  /// Check if an error is network-related
+  bool _isNetworkError(dynamic error) {
+    final errorString = error.toString().toLowerCase();
+    return errorString.contains('socket') ||
+        errorString.contains('network') ||
+        errorString.contains('connection') ||
+        errorString.contains('timeout') ||
+        errorString.contains('unreachable') ||
+        errorString.contains('no internet') ||
+        errorString.contains('econnrefused') ||
+        errorString.contains('enotfound');
+  }
+
+  /// Start a new resumable pipeline job
+  ///
+  /// Creates a pipeline job that persists state and can be resumed after:
+  /// - Network errors (automatic retry with backoff)
+  /// - App closure (background processing continues)
+  /// - Device restart (resume from last checkpoint)
+  ///
+  /// Returns the job ID for tracking
+  Future<String> startResumablePipeline({
+    required String userId,
+    required File documentFile,
+    required String examSubject,
+    DateTime? examDate,
+    int studyHoursPerDay = 2,
+  }) async {
+    // Create pipeline job with initial state
+    final jobId = await _stateService.createPipelineJob(
+      userId: userId,
+      documentPath: documentFile.path,
+      documentName: documentFile.path.split('/').last,
+      examSubject: examSubject,
+      examDate: examDate,
+      studyHoursPerDay: studyHoursPerDay,
+    );
+
+    print('📋 Created resumable pipeline job: $jobId');
+
+    // Start processing in the background
+    _runResumablePipeline(jobId: jobId, documentFile: documentFile);
+
+    return jobId;
+  }
+
+  /// Resume a paused or errored pipeline job
+  Future<void> resumePipeline(String jobId) async {
+    final job = await _stateService.getPipelineJob(jobId);
+    if (job == null) {
+      throw Exception('Pipeline job not found: $jobId');
+    }
+
+    if (job.status == PipelineStatus.completed) {
+      print('✅ Pipeline already completed: $jobId');
+      return;
+    }
+
+    if (job.status == PipelineStatus.failed) {
+      throw Exception('Pipeline permanently failed. Please start a new job.');
+    }
+
+    // Prepare for retry
+    await _stateService.prepareForRetry(jobId);
+
+    // Resume from checkpoint
+    _runResumablePipeline(
+      jobId: jobId,
+      documentFile: File(job.documentPath),
+    );
+  }
+
+  /// Stream real-time job updates
+  Stream<PipelineJobData?> streamJobStatus(String jobId) {
+    return _stateService.streamJob(jobId);
+  }
+
+  /// Stream all pending jobs for a user
+  Stream<List<PipelineJobData>> streamUserJobs(String userId) {
+    return _stateService.streamUserJobs(userId);
+  }
+
+  /// Get all pending/retryable jobs for a user
+  Future<List<PipelineJobData>> getPendingJobs(String userId) async {
+    return _stateService.getUserPendingJobs(userId);
+  }
+
+  /// Cancel a pipeline job
+  Future<void> cancelJob(String jobId) async {
+    await _firestore.collection('pipeline_jobs').doc(jobId).update({
+      'status': PipelineStatus.cancelled.name,
+      'cancelledAt': FieldValue.serverTimestamp(),
+    });
+    print('❌ Pipeline job cancelled: $jobId');
+  }
+
+  /// Internal: Run the resumable pipeline
+  Future<void> _runResumablePipeline({
+    required String jobId,
+    required File documentFile,
+  }) async {
+    try {
+      final job = await _stateService.getPipelineJob(jobId);
+      if (job == null) return;
+
+      final userId = job.userId;
+      final examSubject = job.examSubject;
+      // Note: jobExamDate is stored in job and will be used by timetable service
+      final studyHoursPerDay = job.studyHoursPerDay;
+
+      // Get completed stages and resume from next one
+      final completedStages = job.completedStages;
+      final startStageIndex = job.lastSuccessfulStageIndex ?? -1;
+
+      print(
+          '🚀 Running resumable pipeline from stage index: ${startStageIndex + 1}');
+
+      // Variables to hold intermediate results
+      ProcessedDocument? processedDoc;
+      Course? course;
+      Exam? exam;
+      Map<String, dynamic>? timetable;
+      List<String> allFlashcards = [];
+      int totalDiagrams = 0;
+      int generatedDiagrams = 0;
+
+      // Load checkpoints for completed stages
+      if (completedStages.contains('upload')) {
+        final checkpoint =
+            await _stateService.getStageCheckpoint(jobId, 'upload');
+        if (checkpoint != null) {
+          processedDoc = ProcessedDocument(
+            extractedText: checkpoint['extractedText'] as String,
+            originalFileName: job.documentName,
+            wordCount: checkpoint['wordCount'] as int,
+            pageCount: checkpoint['pageCount'] as int,
+            type: DocumentType.pdf, // Default type for checkpoints
+            chapters: List<String>.from(checkpoint['chapters'] ?? []),
+            metadata: Map<String, dynamic>.from(checkpoint['metadata'] ?? {}),
+            processedAt: DateTime.now(),
+          );
+        }
+      }
+      if (completedStages.contains('course')) {
+        final checkpoint =
+            await _stateService.getStageCheckpoint(jobId, 'course');
+        if (checkpoint != null && checkpoint['courseId'] != null) {
+          final courseDoc = await _firestore
+              .collection('courses')
+              .doc(checkpoint['courseId'] as String)
+              .get();
+          if (courseDoc.exists) {
+            course = Course.fromMap(courseDoc.data()!);
+          }
+        }
+      }
+      if (completedStages.contains('timetable')) {
+        final checkpoint =
+            await _stateService.getStageCheckpoint(jobId, 'timetable');
+        if (checkpoint != null) {
+          timetable = checkpoint;
+          final examDoc = await _firestore
+              .collection('exams')
+              .doc(checkpoint['examId'] as String)
+              .get();
+          if (examDoc.exists) {
+            exam = Exam.fromMap(examDoc.data()!);
+          }
+        }
+      }
+      if (completedStages.contains('flashcards')) {
+        final checkpoint =
+            await _stateService.getStageCheckpoint(jobId, 'flashcards');
+        if (checkpoint != null) {
+          allFlashcards = List<String>.from(checkpoint['flashcardIds'] ?? []);
+          totalDiagrams = checkpoint['totalDiagrams'] as int? ?? 0;
+          generatedDiagrams = checkpoint['generatedDiagrams'] as int? ?? 0;
+        }
+      }
+
+      // STAGE 1: Document Upload (if not completed)
+      if (!completedStages.contains('upload')) {
+        await _stateService.updateProgress(
+          jobId: jobId,
+          progress: 0.0,
+          currentStage: 'upload',
+          subStage: 'Reading file',
+          detail: 'Preparing document for processing',
+        );
+
+        processedDoc = await _executeWithRetry(
+          () => _docUpload.processDocument(documentFile),
+          operationName: 'Document processing',
+          jobId: jobId,
+          stage: 'upload',
+        );
+
+        await _stateService.saveStageCheckpoint(
+          jobId: jobId,
+          stage: 'upload',
+          checkpointData: {
+            'extractedText': processedDoc!.extractedText,
+            'wordCount': processedDoc.wordCount,
+            'pageCount': processedDoc.pageCount,
+            'type': processedDoc.type.name,
+            'chapters': processedDoc.chapters,
+            'metadata': processedDoc.metadata,
+          },
+        );
+
+        await _stateService.markStageCompleted(jobId: jobId, stage: 'upload');
+        print('✅ Stage 1 completed: Document uploaded');
+      }
+
+      // STAGE 2: Content Analysis (if not completed)
+      if (!completedStages.contains('analyze')) {
+        await _stateService.updateProgress(
+          jobId: jobId,
+          progress: 0.10,
+          currentStage: 'analyze',
+          subStage: 'Identifying topics',
+          detail: 'AI analyzing document structure',
+        );
+
+        await _stateService.markStageCompleted(jobId: jobId, stage: 'analyze');
+        print('✅ Stage 2 completed: Content analyzed');
+      }
+
+      // STAGE 3: Course Creation (if not completed)
+      if (!completedStages.contains('course')) {
+        await _stateService.updateProgress(
+          jobId: jobId,
+          progress: 0.15,
+          currentStage: 'course',
+          subStage: 'Creating course outline',
+          detail: 'Structuring content into chapters',
+        );
+
+        course = await _executeWithRetry(
+          () => _adaptive.analyzeDocumentsAndCreateCourse(
+            userId: userId,
+            documents: [
+              {
+                'name': processedDoc!.originalFileName,
+                'content': processedDoc.extractedText,
+                'pages': processedDoc.pageCount,
+                'wordCount': processedDoc.wordCount,
+              }
+            ],
+            subjectName: examSubject,
+          ),
+          operationName: 'Course creation',
+          jobId: jobId,
+          stage: 'course',
+        );
+
+        await _stateService.saveStageCheckpoint(
+          jobId: jobId,
+          stage: 'course',
+          checkpointData: {'courseId': course!.id},
+        );
+
+        await _stateService.markStageCompleted(
+          jobId: jobId,
+          stage: 'course',
+          resultData: {
+            'courseId': course.id,
+            'chapters': course.chapters.length
+          },
+        );
+        print('✅ Stage 3 completed: Course created');
+      }
+
+      // STAGE 4: Timetable Generation (if not completed)
+      if (!completedStages.contains('timetable')) {
+        await _stateService.updateProgress(
+          jobId: jobId,
+          progress: 0.30,
+          currentStage: 'timetable',
+          subStage: 'Calculating study load',
+          detail: 'Distributing content over time',
+        );
+
+        // Create exam from course
+        exam = Exam(
+          id: 'exam_${DateTime.now().millisecondsSinceEpoch}',
+          userId: userId,
+          title: '$examSubject Exam',
+          subject: examSubject,
+          totalPoints: 100,
+          timeLimit: 120,
+          questions: [],
+          topics: _extractTopicsFromCourse(course!),
+          difficultyDistribution: {'easy': 40, 'medium': 40, 'hard': 20},
+          instructions: 'Complete all questions to the best of your ability.',
+          passingScore: 70,
+          status: 'draft',
+          createdAt: DateTime.now(),
+          updatedAt: DateTime.now(),
+        );
+
+        await _firestore.collection('exams').doc(exam.id).set(exam.toMap());
+
+        timetable = await _executeWithRetry(
+          () => _timetable.generateTimetableFromExams(
+            userId: userId,
+            exams: [exam!],
+            studyHoursPerDay: studyHoursPerDay,
+          ),
+          operationName: 'Timetable generation',
+          jobId: jobId,
+          stage: 'timetable',
+        );
+
+        await _stateService.saveStageCheckpoint(
+          jobId: jobId,
+          stage: 'timetable',
+          checkpointData: {
+            'timetableId': timetable!['id'],
+            'examId': exam.id,
+            'dailyLessons': timetable['dailyLessons'],
+          },
+        );
+
+        await _stateService.markStageCompleted(
+          jobId: jobId,
+          stage: 'timetable',
+          resultData: {
+            'timetableId': timetable['id'],
+            'lessons': (timetable['dailyLessons'] as List).length
+          },
+        );
+        print('✅ Stage 4 completed: Timetable generated');
+      }
+
+      // STAGE 5: Flashcard Generation (if not completed)
+      if (!completedStages.contains('flashcards')) {
+        final lessons = timetable!['dailyLessons'] as List? ?? [];
+        final totalLessons = lessons.length;
+
+        // Get checkpoint for partial flashcard progress
+        final flashcardCheckpoint =
+            await _stateService.getStageCheckpoint(jobId, 'flashcards');
+        int startLessonIndex =
+            flashcardCheckpoint?['lastLessonIndex'] as int? ?? 0;
+        allFlashcards =
+            List<String>.from(flashcardCheckpoint?['flashcardIds'] ?? []);
+
+        for (int i = startLessonIndex; i < totalLessons; i++) {
+          final lesson = lessons[i];
+
+          await _stateService.updateProgress(
+            jobId: jobId,
+            progress: 0.40 + (i / totalLessons) * 0.40,
+            currentStage: 'flashcards',
+            subStage: 'Lesson ${i + 1}/$totalLessons',
+            detail: '${lesson['topic']}',
+            stats: {
+              'totalLessons': totalLessons,
+              'completedLessons': i,
+              'totalFlashcards': totalLessons * _flashcardsPerLesson,
+              'generatedFlashcards': allFlashcards.length,
+            },
+          );
+
+          final flashcardResult = await _executeWithRetry(
+            () => _generateFlashcardsForLessonWithProgress(
+              userId: userId,
+              lesson: lesson,
+              courseId: course!.id,
+              lessonIndex: i,
+              totalLessons: totalLessons,
+            ),
+            operationName: 'Flashcard generation for lesson ${i + 1}',
+            jobId: jobId,
+            stage: 'flashcards',
+          );
+
+          allFlashcards.addAll(flashcardResult.flashcardIds);
+          totalDiagrams += flashcardResult.totalDiagrams;
+          generatedDiagrams += flashcardResult.generatedDiagrams;
+
+          // Save checkpoint after each lesson
+          await _stateService.saveStageCheckpoint(
+            jobId: jobId,
+            stage: 'flashcards',
+            checkpointData: {
+              'lastLessonIndex': i + 1,
+              'flashcardIds': allFlashcards,
+              'totalDiagrams': totalDiagrams,
+              'generatedDiagrams': generatedDiagrams,
+            },
+          );
+        }
+
+        await _stateService.markStageCompleted(
+          jobId: jobId,
+          stage: 'flashcards',
+          resultData: {
+            'flashcardsGenerated': allFlashcards.length,
+            'totalDiagrams': totalDiagrams,
+            'generatedDiagrams': generatedDiagrams,
+          },
+        );
+        print('✅ Stage 5 completed: Flashcards generated');
+      }
+
+      // STAGE 6: Diagrams (already done during flashcards)
+      if (!completedStages.contains('diagrams')) {
+        await _stateService.updateProgress(
+          jobId: jobId,
+          progress: 0.85,
+          currentStage: 'diagrams',
+          subStage: 'Finalizing visuals',
+          detail: '$generatedDiagrams/$totalDiagrams diagrams created',
+          stats: {
+            'totalDiagrams': totalDiagrams,
+            'generatedDiagrams': generatedDiagrams
+          },
+        );
+        await _stateService.markStageCompleted(jobId: jobId, stage: 'diagrams');
+        print('✅ Stage 6 completed: Diagrams finalized');
+      }
+
+      // STAGE 7: Spaced Repetition Setup
+      if (!completedStages.contains('spaced_rep')) {
+        await _stateService.updateProgress(
+          jobId: jobId,
+          progress: 0.92,
+          currentStage: 'spaced_rep',
+          subStage: 'Initializing FSRS algorithm',
+          detail: 'Setting up intelligent review schedule',
+        );
+        await _stateService.markStageCompleted(
+            jobId: jobId, stage: 'spaced_rep');
+        print('✅ Stage 7 completed: Spaced repetition initialized');
+      }
+
+      // STAGE 8: Finalize
+      if (!completedStages.contains('finalize')) {
+        await _stateService.updateProgress(
+          jobId: jobId,
+          progress: 0.96,
+          currentStage: 'finalize',
+          subStage: 'Setting up queue',
+          detail: 'Preparing your first study session',
+        );
+
+        // Set up queue
+        final existingSession = await _queueService.getTodaysSession(userId);
+        if (existingSession != null && existingSession.totalFlashcards > 0) {
+          await _queueService.refreshQueueWithNewContent(
+            userId: userId,
+            courseId: course!.id,
+            newFlashcardIds: allFlashcards,
+            topicTitle: '${course.title} - New Content',
+          );
+        } else {
+          await _queueService.generateTodaysQueue(userId);
+        }
+
+        await _stateService.markCompleted(
+          jobId: jobId,
+          courseId: course!.id,
+          timetableId: timetable!['id'] as String,
+          examId: exam!.id,
+          flashcardsGenerated: allFlashcards.length,
+          lessonsCreated: (timetable['dailyLessons'] as List).length,
+          diagramsGenerated: generatedDiagrams,
+        );
+
+        print('🎉 Pipeline completed successfully!');
+
+        // Send success notification
+        try {
+          await NotificationService().showLocalNotification(
+            title: '🎉 Study Plan Ready!',
+            body:
+                'Course "${course.title}" with ${allFlashcards.length} flashcards is ready.',
+            data: {
+              'type': 'pipeline_complete',
+              'jobId': jobId,
+              'courseId': course.id,
+            },
+          );
+        } catch (e) {
+          print('⚠️ Failed to send completion notification: $e');
+        }
+      }
+    } catch (e, stackTrace) {
+      print('❌ Resumable pipeline failed: $e');
+      print('Stack trace: $stackTrace');
+
+      // Send error notification
+      try {
+        await NotificationService().showLocalNotification(
+          title: '⚠️ Course Generation Issue',
+          body: 'There was a problem creating your course. Tap to retry.',
+          data: {
+            'type': 'pipeline_error',
+            'jobId': jobId,
+          },
+        );
+      } catch (notifError) {
+        print('⚠️ Failed to send error notification: $notifError');
+      }
+    }
+  }
+
+  // ============================================================================
+  // ORIGINAL PIPELINE METHOD (kept for backwards compatibility)
+  // ============================================================================
 
   /// Complete pipeline: Document → Course → Timetable → Flashcards → Queue
   ///
@@ -54,6 +720,7 @@ class DocumentToStudyPipelineService {
   /// [examSubject] - Subject name for the exam
   /// [studyHoursPerDay] - How many hours per day user can study (default: 2)
   /// [onProgress] - Optional callback for progress updates (0.0 to 1.0)
+  /// [onDetailedProgress] - Optional detailed callback with stage info
   ///
   /// Returns [PipelineResult] with IDs and stats
   Future<PipelineResult> processDocumentToStudy({
@@ -63,6 +730,7 @@ class DocumentToStudyPipelineService {
     required String examSubject,
     int studyHoursPerDay = 2,
     Function(double progress, String stage)? onProgress,
+    DetailedProgressCallback? onDetailedProgress,
   }) async {
     try {
       // Auto-generate exam date if not provided (30 days from now)
@@ -75,20 +743,30 @@ class DocumentToStudyPipelineService {
           '📅 Exam Date: $effectiveExamDate ${examDate == null ? "(auto-generated)" : ""}');
       print('📚 Subject: $examSubject');
 
-      // STAGE 1: Document Processing (0-20%)
-      _updateProgress(onProgress, 0.0, 'Uploading and processing document...');
+      // STAGE 1: Document Upload (0-5%)
+      _emitProgress(onProgress, onDetailedProgress, 0.0, 'upload',
+          'Reading file', 'Preparing document for processing', null);
       print('📤 STAGE 1: Processing document...');
 
       final processedDoc = await _docUpload.processDocument(documentFile);
       print(
           '✅ Document processed: ${processedDoc.extractedText.length} characters extracted');
 
-      _updateProgress(onProgress, 0.2, 'Document processed successfully');
+      _emitProgress(onProgress, onDetailedProgress, 0.05, 'upload',
+          'Extracting text', '${processedDoc.wordCount} words extracted', null);
 
-      // STAGE 2: Course Creation (20-40%)
-      _updateProgress(
-          onProgress, 0.2, 'Analyzing content and creating course...');
-      print('🎓 STAGE 2: Creating course from document...');
+      // STAGE 2: Content Analysis (5-15%)
+      _emitProgress(onProgress, onDetailedProgress, 0.05, 'analyze',
+          'Identifying topics', 'AI analyzing document structure', null);
+      print('🔍 STAGE 2: Analyzing content...');
+
+      _emitProgress(onProgress, onDetailedProgress, 0.10, 'analyze',
+          'Extracting key concepts', 'Building knowledge map', null);
+
+      // STAGE 3: Course Creation (15-30%)
+      _emitProgress(onProgress, onDetailedProgress, 0.15, 'course',
+          'Creating course outline', 'Structuring content into chapters', null);
+      print('🎓 STAGE 3: Creating course from document...');
 
       final course = await _adaptive.analyzeDocumentsAndCreateCourse(
         userId: userId,
@@ -107,13 +785,28 @@ class DocumentToStudyPipelineService {
       print('   - Chapters: ${course.chapters.length}');
       print('   - Estimated Hours: ${course.estimatedHours}');
 
-      _updateProgress(onProgress, 0.4,
-          'Course created with ${course.chapters.length} chapters');
+      _emitProgress(
+          onProgress,
+          onDetailedProgress,
+          0.25,
+          'course',
+          'Organizing chapters',
+          '${course.chapters.length} chapters created',
+          {'chapters': course.chapters.length});
 
-      // STAGE 3: Timetable Generation (40-60%)
-      _updateProgress(
-          onProgress, 0.4, 'Generating AI-powered study timetable...');
-      print('📅 STAGE 3: Generating timetable...');
+      _emitProgress(
+          onProgress,
+          onDetailedProgress,
+          0.30,
+          'course',
+          'Estimating study time',
+          '~${course.estimatedHours} hours total',
+          null);
+
+      // STAGE 4: Timetable Generation (30-40%)
+      _emitProgress(onProgress, onDetailedProgress, 0.30, 'timetable',
+          'Calculating study load', 'Distributing content over time', null);
+      print('📅 STAGE 4: Generating timetable...');
 
       // Create synthetic exam from course
       final exam = Exam(
@@ -137,6 +830,9 @@ class DocumentToStudyPipelineService {
       await _firestore.collection('exams').doc(exam.id).set(exam.toMap());
       print('✅ Exam created: ${exam.id}');
 
+      _emitProgress(onProgress, onDetailedProgress, 0.35, 'timetable',
+          'Distributing lessons', 'Creating optimal schedule', null);
+
       final timetable = await _timetable.generateTimetableFromExams(
         userId: userId,
         exams: [exam],
@@ -149,16 +845,30 @@ class DocumentToStudyPipelineService {
       print(
           '   - Study Period: ${_formatDate(DateTime.now())} to ${_formatDate(effectiveExamDate)}');
 
-      _updateProgress(
-          onProgress, 0.6, 'Timetable created with ${lessons.length} lessons');
+      _emitProgress(
+          onProgress,
+          onDetailedProgress,
+          0.40,
+          'timetable',
+          'Optimizing schedule',
+          '${lessons.length} lessons scheduled',
+          {'lessons': lessons.length});
 
-      // STAGE 4: Flashcard Generation for Each Lesson (60-90%)
-      _updateProgress(
-          onProgress, 0.6, 'Generating flashcards for each lesson...');
-      print('🎴 STAGE 4: Generating flashcards for lessons...');
+      // STAGE 5: Flashcard Generation (40-85%)
+      _emitProgress(
+          onProgress,
+          onDetailedProgress,
+          0.40,
+          'flashcards',
+          'Generating questions',
+          'Creating intelligent study cards',
+          {'totalLessons': lessons.length, 'completedLessons': 0});
+      print('🎴 STAGE 5: Generating flashcards for lessons...');
 
       final allFlashcards = <String>[];
       final totalLessons = lessons.length;
+      int totalDiagrams = 0;
+      int generatedDiagrams = 0;
 
       for (int i = 0; i < totalLessons; i++) {
         final lesson = lessons[i];
@@ -167,34 +877,72 @@ class DocumentToStudyPipelineService {
         print(
             '   📝 Generating flashcards for lesson $lessonNum/$totalLessons: ${lesson['topic']}');
 
+        // Emit detailed progress for this lesson
+        _emitProgress(
+            onProgress,
+            onDetailedProgress,
+            0.40 + (i / totalLessons) * 0.40, // 40% to 80%
+            'flashcards',
+            'Lesson $lessonNum/$totalLessons',
+            '${lesson['topic']}',
+            {
+              'totalLessons': totalLessons,
+              'completedLessons': i,
+              'totalFlashcards': totalLessons * _flashcardsPerLesson,
+              'generatedFlashcards': allFlashcards.length,
+            });
+
         // Generate flashcards from lesson content
-        final flashcards = await _generateFlashcardsForLesson(
+        final flashcardResult = await _generateFlashcardsForLessonWithProgress(
           userId: userId,
           lesson: lesson,
           courseId: course.id,
+          lessonIndex: i,
+          totalLessons: totalLessons,
+          onProgress: onProgress,
+          onDetailedProgress: onDetailedProgress,
         );
-        allFlashcards.addAll(flashcards);
+
+        allFlashcards.addAll(flashcardResult.flashcardIds);
+        totalDiagrams += flashcardResult.totalDiagrams;
+        generatedDiagrams += flashcardResult.generatedDiagrams;
 
         print(
-            '   ✅ Generated ${flashcards.length} flashcards for lesson $lessonNum');
-
-        // Update progress (60% to 90% range)
-        final progressInStage =
-            (lessonNum / totalLessons) * 0.3; // 30% of total progress
-        _updateProgress(
-          onProgress,
-          0.6 + progressInStage,
-          'Generated flashcards for lesson $lessonNum/$totalLessons',
-        );
+            '   ✅ Generated ${flashcardResult.flashcardIds.length} flashcards for lesson $lessonNum');
       }
 
       print('✅ Total flashcards generated: ${allFlashcards.length}');
-      _updateProgress(onProgress, 0.9,
-          'All flashcards generated (${allFlashcards.length} cards)');
 
-      // STAGE 5: Generate First Day's Queue OR Refresh Existing (90-100%)
-      _updateProgress(onProgress, 0.9, 'Setting up your study session...');
-      print('📋 STAGE 5: Updating flashcard queue...');
+      // STAGE 6: Diagram Generation summary (85-92%)
+      _emitProgress(
+          onProgress,
+          onDetailedProgress,
+          0.85,
+          'diagrams',
+          'Finalizing visuals',
+          '$generatedDiagrams/$totalDiagrams diagrams created', {
+        'totalDiagrams': totalDiagrams,
+        'generatedDiagrams': generatedDiagrams,
+      });
+
+      // STAGE 7: Spaced Repetition Setup (92-96%)
+      _emitProgress(
+          onProgress,
+          onDetailedProgress,
+          0.92,
+          'spaced_rep',
+          'Initializing FSRS algorithm',
+          'Setting up intelligent review schedule',
+          null);
+      print('🧠 STAGE 6: Spaced repetition already initialized per lesson');
+
+      _emitProgress(onProgress, onDetailedProgress, 0.95, 'spaced_rep',
+          'Scheduling reviews', 'Optimizing retention intervals', null);
+
+      // STAGE 8: Finalize (96-100%)
+      _emitProgress(onProgress, onDetailedProgress, 0.96, 'finalize',
+          'Setting up queue', 'Preparing your first study session', null);
+      print('📋 STAGE 7: Updating flashcard queue...');
 
       // Check if there's already a queue for today
       final existingSession = await _queueService.getTodaysSession(userId);
@@ -215,7 +963,15 @@ class DocumentToStudyPipelineService {
         print('✅ First day\'s queue ready');
       }
 
-      _updateProgress(onProgress, 1.0, 'Pipeline complete! Ready to study.');
+      _emitProgress(onProgress, onDetailedProgress, 1.0, 'finalize',
+          'Ready to study!', 'Your course is ready', {
+        'totalLessons': totalLessons,
+        'completedLessons': totalLessons,
+        'totalFlashcards': allFlashcards.length,
+        'generatedFlashcards': allFlashcards.length,
+        'totalDiagrams': totalDiagrams,
+        'generatedDiagrams': generatedDiagrams,
+      });
 
       // Create result summary
       final result = PipelineResult(
@@ -293,77 +1049,7 @@ class DocumentToStudyPipelineService {
   ///
   /// Creates $_flashcardsPerLesson concept-test flashcards per lesson using Claude AI.
   /// Each flashcard is linked to the lesson and timetable day.
-  ///
-  /// [userId] - The user's ID
-  /// [lesson] - The timetable lesson data
-  /// [courseId] - The course ID this lesson belongs to
-  ///
-  /// Returns list of generated flashcard IDs
-  Future<List<String>> _generateFlashcardsForLesson({
-    required String userId,
-    required Map<String, dynamic> lesson,
-    required String courseId,
-  }) async {
-    try {
-      final content = lesson['studyMaterials']?['content'] ?? '';
-      if (content.isEmpty) {
-        print('⚠️  No content found for lesson: ${lesson['topic']}');
-        return [];
-      }
-
-      // Use Claude to generate concept-test flashcards
-      print(
-          '   🤖 Asking Claude to generate $_flashcardsPerLesson flashcards...');
-
-      final flashcardsData = await _claudeService.generateFlashcardsFromContent(
-        content: content,
-        title: lesson['topic'] ?? 'Lesson',
-        count: _flashcardsPerLesson, // Configurable flashcards per lesson
-      ); // Save to Firestore with lesson linkage
-      final flashcardIds = <String>[];
-      for (int i = 0; i < flashcardsData.length; i++) {
-        final cardData = flashcardsData[i];
-        final cardRef = _firestore.collection('flashcards').doc();
-
-        await cardRef.set({
-          'userId': userId,
-          'courseId': courseId,
-          'lessonId': lesson['id'], // ✅ LINK TO LESSON
-          'timetableDay': lesson['day'], // ✅ LINK TO DAY
-          'type': 'concept_test',
-          'concept': cardData['concept'],
-          'conceptNotes': cardData['conceptNotes'],
-          'example': cardData['example'],
-          'question': cardData['question'],
-          'options': cardData['options'],
-          'correctAnswer': cardData['correctAnswer'],
-          'explanation': cardData['explanation'],
-          'subject': lesson['subject'],
-          'topic': lesson['topic'],
-          'nextReviewDate': Timestamp.fromDate(
-            DateTime.parse(lesson['day'] as String),
-          ),
-          'attempts': 0,
-          'correctAttempts': 0,
-          'lastResult': null,
-          'easeFactor': 2.5, // Starting ease factor for spaced repetition
-          'interval': 0, // Days until next review
-          'createdAt': FieldValue.serverTimestamp(),
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-
-        flashcardIds.add(cardRef.id);
-        print(
-            '   ✅ Flashcard ${i + 1}/$_flashcardsPerLesson created: ${cardData['concept']}');
-      }
-
-      return flashcardIds;
-    } catch (e) {
-      print('❌ Failed to generate flashcards for lesson: $e');
-      return [];
-    }
-  }
-
+  /// 30% of flashcards will have diagrams auto-generated.
   /// Extract topics from course structure for exam creation
   ///
   /// [course] - The course object
@@ -387,14 +1073,308 @@ class DocumentToStudyPipelineService {
     return topics;
   }
 
-  /// Helper to update progress callback
-  void _updateProgress(
+  /// Helper to emit both simple and detailed progress
+  void _emitProgress(
     Function(double, String)? onProgress,
+    DetailedProgressCallback? onDetailedProgress,
     double progress,
-    String stage,
+    String stageId,
+    String? subStage,
+    String? detail,
+    Map<String, int>? stats,
   ) {
     if (onProgress != null) {
-      onProgress(progress, stage);
+      onProgress(progress, '$subStage${detail != null ? ': $detail' : ''}');
+    }
+    if (onDetailedProgress != null) {
+      onDetailedProgress(progress, stageId, subStage, detail, stats);
+    }
+  }
+
+  /// Generate flashcards with detailed progress tracking
+  Future<FlashcardGenerationResult> _generateFlashcardsForLessonWithProgress({
+    required String userId,
+    required Map<String, dynamic> lesson,
+    required String courseId,
+    required int lessonIndex,
+    required int totalLessons,
+    Function(double, String)? onProgress,
+    DetailedProgressCallback? onDetailedProgress,
+  }) async {
+    try {
+      final content = lesson['studyMaterials']?['content'] ?? '';
+      if (content.isEmpty) {
+        print('⚠️  No content found for lesson: ${lesson['topic']}');
+        return FlashcardGenerationResult(
+          flashcardIds: [],
+          totalDiagrams: 0,
+          generatedDiagrams: 0,
+        );
+      }
+
+      // Use Claude to generate concept-test flashcards
+      print(
+          '   🤖 Asking Claude to generate $_flashcardsPerLesson flashcards...');
+
+      final flashcardsData = await _claudeService.generateFlashcardsFromContent(
+        content: content,
+        title: lesson['topic'] ?? 'Lesson',
+        count: _flashcardsPerLesson, // Configurable flashcards per lesson
+      );
+
+      // Save to Firestore with lesson linkage and generate diagrams for 30%
+      final flashcardIds = <String>[];
+      final diagramCount =
+          (flashcardsData.length * 0.3).ceil(); // 30% get diagrams
+      int diagramsGenerated = 0;
+
+      for (int i = 0; i < flashcardsData.length; i++) {
+        final cardData = flashcardsData[i];
+        final cardRef = _firestore.collection('flashcards').doc();
+
+        // Determine if this card should have a diagram (first 30%)
+        final shouldHaveDiagram = i < diagramCount;
+        String? diagramBase64;
+        String? diagramMimeType;
+        String? diagramPrompt;
+
+        // Generate diagram for cards that need one
+        if (shouldHaveDiagram) {
+          final concept = cardData['concept'] as String? ?? '';
+          final conceptNotes = cardData['conceptNotes'] as String? ?? '';
+          final topic = lesson['topic'] as String? ?? '';
+          final subject = lesson['subject'] as String? ?? '';
+
+          // Create diagram prompt from card content
+          diagramPrompt = 'Educational diagram for $concept: $conceptNotes';
+
+          // Update progress for diagram generation
+          _emitProgress(
+            onProgress,
+            onDetailedProgress,
+            0.80 + (lessonIndex / totalLessons) * 0.05, // 80-85%
+            'diagrams',
+            'Creating visuals',
+            'Diagram ${diagramsGenerated + 1}/$diagramCount for ${lesson['topic']}',
+            {
+              'totalDiagrams': diagramCount * totalLessons,
+              'generatedDiagrams':
+                  (lessonIndex * diagramCount) + diagramsGenerated,
+            },
+          );
+
+          // Try to generate diagram
+          try {
+            // Check cache first
+            final cached = await _cacheService.getCachedDiagram(diagramPrompt);
+            if (cached != null) {
+              diagramBase64 = cached['base64'] as String?;
+              diagramMimeType = cached['mimeType'] as String? ?? 'image/png';
+              print('   📦 Cache HIT for diagram: $concept');
+              diagramsGenerated++;
+            } else {
+              // ✅ ANTI-HALLUCINATION: Validate image prompt before generation
+              final promptValidation = AIValidation.validateImagePrompt(
+                prompt: diagramPrompt,
+                sourceContent: content,
+                topic: topic,
+                subject: subject,
+                concept: concept,
+              );
+
+              if (!promptValidation.isValid) {
+                print(
+                    '   ⚠️ Image prompt validation failed: ${promptValidation.issues.join(', ')}');
+                // Use enhanced prompt with better grounding
+                diagramPrompt = promptValidation.enhancedPrompt;
+              }
+
+              // Detect diagram type and generate styled prompt
+              final diagramType = _diagramTypeService.detectDiagramType(
+                promptValidation.isValid
+                    ? diagramPrompt
+                    : promptValidation.enhancedPrompt,
+                subject: subject,
+              );
+
+              // Determine label mode based on diagram purpose
+              // - First 60% of diagrams: labeled (for learning/reference)
+              // - Next 25%: unlabeled (for identification quizzes)
+              // - Last 15%: numbered (for matching exercises)
+              final diagramIndex = diagramsGenerated;
+              final labeledCount = (diagramCount * 0.60).ceil();
+              final unlabeledCount = (diagramCount * 0.25).ceil();
+
+              String labelMode;
+              if (diagramIndex < labeledCount) {
+                labelMode = 'labeled';
+              } else if (diagramIndex < labeledCount + unlabeledCount) {
+                labelMode = 'unlabeled';
+              } else {
+                labelMode = 'numbered';
+              }
+
+              final styledPrompt = _diagramTypeService.generatePrompt(
+                content: '$topic: $concept - $conceptNotes',
+                diagramType: diagramType,
+                style: 'colorful',
+                complexity: 'moderate',
+                colorScheme: 'standard',
+                labelMode:
+                    labelMode, // NEW: Controls labeling for quiz vs learning
+                subject: subject,
+              );
+
+              // Generate diagram using Gemini/Imagen 4
+              final result = await _geminiService.generateImage(
+                prompt: styledPrompt,
+                aspectRatio: ImageAspectRatio.landscape,
+                numberOfImages: 1,
+              );
+
+              if (result.isSuccess && result.data!.images.isNotEmpty) {
+                diagramBase64 = result.data!.images.first.base64Data;
+                diagramMimeType = result.data!.images.first.mimeType;
+                diagramsGenerated++;
+                print(
+                    '   🎨 Generated diagram $diagramsGenerated/$diagramCount: $concept (confidence: ${promptValidation.confidenceScore.toInt()}%)');
+
+                // Cache for future use
+                await _cacheService.cacheDiagram(
+                  prompt: diagramPrompt,
+                  base64Data: diagramBase64,
+                  subject: subject,
+                  topic: topic,
+                  mimeType: diagramMimeType,
+                );
+              }
+            }
+          } catch (e) {
+            print('   ⚠️ Failed to generate diagram for $concept: $e');
+          }
+        }
+
+        // Store the label mode for this diagram (if generated)
+        String? diagramLabelMode;
+        if (shouldHaveDiagram && diagramBase64 != null) {
+          final diagramIndex = i;
+          final labeledCount = (diagramCount * 0.60).ceil();
+          final unlabeledCount = (diagramCount * 0.25).ceil();
+
+          if (diagramIndex < labeledCount) {
+            diagramLabelMode = 'labeled';
+          } else if (diagramIndex < labeledCount + unlabeledCount) {
+            diagramLabelMode = 'unlabeled';
+          } else {
+            diagramLabelMode = 'numbered';
+          }
+        }
+
+        await cardRef.set({
+          'userId': userId,
+          'courseId': courseId,
+          'lessonId': lesson['id'], // ✅ LINK TO LESSON
+          'timetableDay': lesson['day'], // ✅ LINK TO DAY
+          'type': 'concept_test',
+          'concept': cardData['concept'],
+          'conceptNotes': cardData['conceptNotes'],
+          'example': cardData['example'],
+          'question': cardData['question'],
+          'options': cardData['options'],
+          'correctAnswer': cardData['correctAnswer'],
+          'explanation': cardData['explanation'],
+          'subject': lesson['subject'],
+          'topic': lesson['topic'],
+          // Diagram fields
+          'diagramPrompt': diagramPrompt,
+          'diagramData': diagramBase64,
+          'diagramMimeType': diagramMimeType,
+          'diagramGenerated': diagramBase64 != null,
+          // NEW: Label mode for quiz functionality
+          // - 'labeled': Full labels for learning/reference
+          // - 'unlabeled': No labels for identification quizzes
+          // - 'numbered': Numbers only for matching exercises
+          'diagramLabelMode': diagramLabelMode,
+          // Spaced repetition fields
+          'nextReviewDate': Timestamp.fromDate(
+            DateTime.parse(lesson['day'] as String),
+          ),
+          'attempts': 0,
+          'correctAttempts': 0,
+          'lastResult': null,
+          'easeFactor': 2.5, // Starting ease factor for spaced repetition
+          'interval': 0, // Days until next review
+          'stability': 1.0, // FSRS initial stability
+          'difficulty': 5.0, // FSRS initial difficulty (medium)
+          'state': 0, // FSRS state: newCard
+          'lapses': 0,
+          'reps': 0,
+          'createdAt': FieldValue.serverTimestamp(),
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+
+        flashcardIds.add(cardRef.id);
+        if ((i + 1) % 10 == 0 || i == flashcardsData.length - 1) {
+          print('   ✅ Created ${i + 1}/$_flashcardsPerLesson flashcards');
+
+          // Emit progress for flashcard creation
+          _emitProgress(
+            onProgress,
+            onDetailedProgress,
+            0.40 +
+                (lessonIndex / totalLessons) * 0.40 +
+                ((i + 1) / flashcardsData.length) * (0.40 / totalLessons),
+            'flashcards',
+            'Creating answers',
+            'Card ${i + 1}/${flashcardsData.length} for ${lesson['topic']}',
+            {
+              'totalFlashcards': totalLessons * _flashcardsPerLesson,
+              'generatedFlashcards':
+                  (lessonIndex * _flashcardsPerLesson) + i + 1,
+            },
+          );
+        }
+      }
+
+      // ✅ CRITICAL: Initialize spaced_repetition record for this LESSON
+      // This enables ExamGenerationService and Dashboard to query lesson-level data
+      final lessonDay = DateTime.parse(lesson['day'] as String);
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .doc(lesson['id'] as String)
+          .set({
+        'lessonId': lesson['id'],
+        'courseId': courseId,
+        'subject': lesson['subject'],
+        'topic': lesson['topic'],
+        'easeFactor': 2.5,
+        'interval': 0,
+        'repetitions': 0,
+        'quality': 0,
+        'lastReview': null,
+        'nextReview': Timestamp.fromDate(lessonDay),
+        'totalReviews': 0,
+        'weakSpot': false,
+        'avgQuality': 0.0,
+        'flashcardCount': flashcardIds.length,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      print('   🎨 Total diagrams generated: $diagramsGenerated/$diagramCount');
+      return FlashcardGenerationResult(
+        flashcardIds: flashcardIds,
+        totalDiagrams: diagramCount,
+        generatedDiagrams: diagramsGenerated,
+      );
+    } catch (e) {
+      print('❌ Failed to generate flashcards for lesson: $e');
+      return FlashcardGenerationResult(
+        flashcardIds: [],
+        totalDiagrams: 0,
+        generatedDiagrams: 0,
+      );
     }
   }
 

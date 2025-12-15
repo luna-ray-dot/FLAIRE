@@ -14,6 +14,7 @@ import '../../helpers/static_maps_helper.dart';
 import '../../config/environment_config.dart';
 import '../../services/gmail_service.dart';
 import '../../services/gemini_service.dart';
+import '../../services/image_generation_service.dart';
 import '../../services/web_search_service.dart';
 import '../../services/premium_ai_service.dart';
 import '../../widgets/enhanced_video_player.dart';
@@ -37,7 +38,6 @@ import '../../services/code_highlight_service.dart' as code;
 import '../../widgets/code_block_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
-import 'live_voice_chat_screen.dart'; // 🎤 Import LiveVoiceChatScreen for real-time voice
 import '../../services/ai_practice_service.dart'; // 🧠 AI Practice Backend
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
@@ -45,7 +45,6 @@ import '../../services/ai_practice_service.dart'; // 🧠 AI Practice Backend
 // Chat mode enumeration for multi-mode interface
 enum ChatMode {
   general, // Standard text-based chat
-  voice, // Voice mode with waveform visualization
   problemSolving, // Step-by-step problem solving mode
   practice, // Practice problems and exercises
 }
@@ -157,8 +156,8 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   void initState() {
     super.initState();
 
-    // Initialize mode TabController (4 modes: general, voice, problemSolving, practice)
-    _modeTabController = TabController(length: 4, vsync: this);
+    // Initialize mode TabController (3 modes: general, problemSolving, practice)
+    _modeTabController = TabController(length: 3, vsync: this);
     _modeTabController.addListener(_onModeChanged);
 
     _voiceAnimationController = AnimationController(
@@ -341,12 +340,36 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     });
   }
 
-  void _createNewConversation() {
-    _currentConversationId = DateTime.now().millisecondsSinceEpoch.toString();
-    _conversationTitle = 'New Chat';
-    context.read<AITutorProvider>().startNewConversation(
-          _currentConversationId,
-        );
+  Future<void> _createNewConversation() async {
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+
+    if (userId == null) return;
+
+    try {
+      // Create conversation in Firestore immediately
+      final conversation = await _conversationService.createConversation(
+        userId,
+        'New Chat',
+      );
+
+      _currentConversationId = conversation.id;
+      _conversationTitle = conversation.title;
+      context.read<AITutorProvider>().startNewConversation(
+            _currentConversationId,
+          );
+
+      // Reload conversations to show in sidebar
+      await _loadConversations();
+    } catch (e) {
+      Logger.error('Error creating conversation: $e');
+      // Fallback to local ID if Firestore fails
+      _currentConversationId = DateTime.now().millisecondsSinceEpoch.toString();
+      _conversationTitle = 'New Chat';
+      context.read<AITutorProvider>().startNewConversation(
+            _currentConversationId,
+          );
+    }
   }
 
   Future<void> _sendMessage() async {
@@ -704,7 +727,7 @@ User Question: $message
     return buffer.toString();
   }
 
-  /// Auto-generate conversation title after 2 messages (instead of waiting for 6)
+  /// Auto-generate conversation title from FIRST user message (Gemini-like experience)
   Future<void> _generateConversationTitle() async {
     final provider = context.read<AITutorProvider>();
     final authProvider = context.read<AuthProvider>();
@@ -714,14 +737,20 @@ User Question: $message
     final conversationMessages =
         provider.getConversationMessages(_currentConversationId);
 
-    // Generate title early - after just 2 messages for better user experience
+    // Generate title after FIRST AI response (when we have 2+ messages)
     // Only generate if title is still "New Chat" or empty
     if (conversationMessages.length >= 2 &&
         (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty)) {
       try {
-        // Build message history for title generation
+        // Get the first user message to generate a meaningful title
+        final firstUserMessage = conversationMessages.firstWhere(
+          (msg) => msg.sender == MessageSender.user,
+          orElse: () => conversationMessages.first,
+        );
+
+        // Build message history for title generation - use first exchange
         final messages = <Map<String, String>>[];
-        for (var msg in conversationMessages.take(6)) {
+        for (var msg in conversationMessages.take(4)) {
           messages.add({
             'role': msg.sender == MessageSender.user ? 'user' : 'assistant',
             'content': msg.content,
@@ -747,6 +776,15 @@ User Question: $message
             userId,
             _currentConversationId,
             title,
+          );
+
+          // Also update last message for preview
+          await ConversationService().updateLastMessage(
+            userId,
+            _currentConversationId,
+            firstUserMessage.content.length > 100
+                ? '${firstUserMessage.content.substring(0, 100)}...'
+                : firstUserMessage.content,
           );
 
           // Reload conversations to update sidebar
@@ -792,11 +830,53 @@ User Question: $message
       return true;
     }
 
-    // Image Generation
+    // Image Generation (prioritized - check first before video/YouTube)
     if (lowerText.contains('generate image') ||
         lowerText.contains('create image') ||
-        lowerText.contains('draw') ||
-        lowerText.contains('picture of')) {
+        lowerText.contains('generate an image') ||
+        lowerText.contains('create an image') ||
+        lowerText.contains('draw an image') ||
+        lowerText.contains('draw a picture') ||
+        lowerText.contains('draw a drawing') ||
+        lowerText.contains('make an image') ||
+        lowerText.contains('make a picture') ||
+        lowerText.contains('make a drawing') ||
+        lowerText.contains('show me an image') ||
+        lowerText.contains('show me a picture') ||
+        lowerText.contains('show me a drawing') ||
+        (lowerText.contains('image of') &&
+            (lowerText.contains('generate') ||
+                lowerText.contains('create') ||
+                lowerText.contains('draw') ||
+                lowerText.contains('make') ||
+                lowerText.contains('show'))) ||
+        (lowerText.contains('picture of') &&
+            (lowerText.contains('generate') ||
+                lowerText.contains('create') ||
+                lowerText.contains('draw') ||
+                lowerText.contains('make') ||
+                lowerText.contains('show'))) ||
+        (lowerText.contains('drawing of') &&
+            (lowerText.contains('generate') ||
+                lowerText.contains('create') ||
+                lowerText.contains('draw') ||
+                lowerText.contains('make') ||
+                lowerText.contains('show')))) {
+      // Add user message to show what was requested
+      final provider = context.read<AITutorProvider>();
+      final userMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.user,
+        content: text,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, userMessage);
+
+      // Generate the image
       await _generateImageInBackground(text);
       return true;
     }
@@ -804,7 +884,10 @@ User Question: $message
     // Video Generation
     if (lowerText.contains('generate video') ||
         lowerText.contains('create video') ||
-        lowerText.contains('video of')) {
+        lowerText.contains('generate a video') ||
+        lowerText.contains('create a video') ||
+        (lowerText.contains('video of') &&
+            (lowerText.contains('generate') || lowerText.contains('create')))) {
       await _generateVideoInBackground(text);
       return true;
     }
@@ -830,42 +913,73 @@ User Question: $message
         .replaceAll(RegExp(r'search (web|google|the web) (for |about )?'), '')
         .replaceAll(RegExp(r'look up'), '')
         .replaceAll(RegExp(r'find information about'), '')
+        .replaceAll(RegExp(r'who is'), '')
         .replaceAll(RegExp(r'what is'), '')
+        .replaceAll(RegExp(r'when is'), '')
+        .replaceAll(RegExp(r'where is'), '')
         .trim();
 
     if (searchQuery.isEmpty) {
       searchQuery = query;
     }
 
-    // Add loading message
-    final loadingMessage = ChatMessage(
+    // Add user message to show what was requested
+    final userMessage = ChatMessage(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       conversationId: _currentConversationId,
+      sender: MessageSender.user,
+      content: query,
+      timestamp: DateTime.now(),
+      type: MessageType.text,
+    );
+    provider.addMessageDirect(userMessage);
+    await provider.saveMessageToFirestore(_currentConversationId, userMessage);
+
+    // Add loading message
+    final loadingMessage = ChatMessage(
+      id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
+      conversationId: _currentConversationId,
       sender: MessageSender.ai,
-      content: '🔍 Searching the web for: "$searchQuery"...',
+      content:
+          '🔍 Searching the web for latest information...\n\n*Finding the most up-to-date results*',
       timestamp: DateTime.now(),
       type: MessageType.text,
     );
     provider.addMessageDirect(loadingMessage);
 
     try {
-      // Perform web search
-      final result = await _webSearchService.search(searchQuery);
+      // Use Gemini with Google Search Grounding for REAL web search with up-to-date information
+      final result = await _webSearchService.searchWithGemini(searchQuery);
 
       // Remove loading message
       provider.removeMessage(_currentConversationId, loadingMessage.id);
 
-      // Build response with search results
+      // Build response with search results and clickable sources
       final buffer = StringBuffer();
-      buffer.writeln('🌐 **Web Search Results for: "$searchQuery"**\n');
+      buffer.writeln('🌐 **Web Search Results**\n');
       buffer.writeln(result.answer);
+      buffer.writeln();
 
-      if (result.url != null && result.url!.isNotEmpty) {
-        buffer.writeln('\n**Source:** ${result.url}');
-        buffer.writeln('\n[📖 Read More](${result.url})');
+      // Add sources in a stylish clickable format
+      if (result.sources != null && result.sources!.isNotEmpty) {
+        buffer.writeln('\n📚 **Sources:**\n');
+        int sourceNum = 1;
+        for (final source in result.sources!) {
+          if (source.url != null && source.url!.isNotEmpty) {
+            // Create clickable source with title
+            final title = source.title ?? 'Source $sourceNum';
+            buffer.writeln('[$sourceNum. $title](${source.url})');
+            sourceNum++;
+          }
+        }
+        buffer.writeln('\n💡 *Tap any link above to read more*');
+      } else if (result.url != null && result.url!.isNotEmpty) {
+        // Fallback to single source if available
+        buffer.writeln('\n📖 **Source:** [Read more](${result.url})');
       }
 
-      buffer.writeln('\n_Source: ${result.source}_');
+      buffer.writeln(
+          '\n_Real-time Web Search • ${DateTime.now().toString().substring(0, 16)}_');
 
       // Add result message
       final resultMessage = ChatMessage(
@@ -885,16 +999,19 @@ User Question: $message
       // Remove loading message
       provider.removeMessage(_currentConversationId, loadingMessage.id);
 
-      // Add error message
+      // Add error message with helpful info
       final errorMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: _currentConversationId,
         sender: MessageSender.ai,
-        content: '❌ Web search failed: ${e.toString()}',
+        content:
+            '❌ **Web search failed**\n\nError: ${e.toString()}\n\n💡 *Tip: Try rephrasing your question or check your internet connection.*',
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
       provider.addMessageDirect(errorMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, errorMessage);
     }
   }
 
@@ -1450,19 +1567,12 @@ User Question: $message
   // ==================== IMAGE GENERATION FEATURES ====================
 
   Future<void> _generateImageInBackground(String prompt) async {
-    if (EnvironmentConfig.geminiApiKey.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('❌ Gemini API key not configured')),
-      );
-      return;
-    }
-
     setState(() => _isGeneratingMedia = true);
 
     // Show progress message
     final progressMsg = ChatMessage(
       id: 'progress_${DateTime.now().millisecondsSinceEpoch}',
-      content: '🎨 Generating image with Imagen 3...',
+      content: '🎨 Generating your image...\n\nThis may take 5-15 seconds.',
       sender: MessageSender.ai,
       timestamp: DateTime.now(),
     );
@@ -1471,51 +1581,81 @@ User Question: $message
     provider.addMessage(_currentConversationId, progressMsg);
 
     try {
-      // Generate image using Gemini service
-      final result = await _geminiService.generateImage(
+      Logger.info('🎨 Starting image generation for: $prompt');
+
+      // Generate image using Pollinations.ai service
+      final imageService = ImageGenerationService();
+      final imagePath = await imageService.generateImage(
         prompt: prompt,
-        aspectRatio: ImageAspectRatio.square,
-        numberOfImages: 1,
+        width: 1024,
+        height: 1024,
+        enhance: true,
       );
+
+      Logger.info('📊 Image generation result: imagePath=$imagePath');
 
       // Remove progress message
       provider.removeMessage(_currentConversationId, progressMsg.id);
       setState(() => _isGeneratingMedia = false);
 
-      if (result.isSuccess && result.data != null) {
-        await _displayGeneratedImage(result.data!.images.first, prompt);
+      if (imagePath != null) {
+        Logger.info('✅ Image generation successful! Path: $imagePath');
+
+        // Add success message before showing image
+        final successMsg = ChatMessage(
+          id: 'success_${DateTime.now().millisecondsSinceEpoch}',
+          content: '✅ Image generated successfully! Here\'s your image:',
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        );
+        provider.addMessage(_currentConversationId, successMsg);
+        await provider.saveMessageToFirestore(
+            _currentConversationId, successMsg);
+
+        // Display the generated image
+        await _displayGeneratedImageFromPath(imagePath, prompt);
+        Logger.info('📸 Image display completed');
       } else {
-        throw Exception(result.error ?? 'Image generation failed');
+        throw Exception('Image generation returned null path');
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      Logger.error('❌ Exception in image generation: $e');
+      Logger.error('Stack trace: $stackTrace');
+
       provider.removeMessage(_currentConversationId, progressMsg.id);
       setState(() => _isGeneratingMedia = false);
 
+      // Provide detailed error message
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: '❌ Image generation failed: ${e.toString()}',
+        content: '''❌ **Image generation failed**
+
+**Error**: ${e.toString()}
+
+**Possible causes**:
+• Network connectivity issues
+• Image generation service temporarily unavailable
+• Invalid prompt format
+
+**What to try**:
+1. Check your internet connection
+2. Try a simpler prompt
+3. Wait a moment and try again
+
+💡 *Tip: Try describing your image more clearly*''',
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
       );
       provider.addMessage(_currentConversationId, errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
     }
   }
 
-  Future<void> _displayGeneratedImage(
-    GeneratedImage image,
+  Future<void> _displayGeneratedImageFromPath(
+    String imagePath,
     String prompt,
   ) async {
     try {
-      // Decode base64 to bytes
-      final bytes = base64Decode(image.base64Data);
-
-      // Save to temporary file
-      final tempDir = await getTemporaryDirectory();
-      final fileName =
-          'generated_image_${DateTime.now().millisecondsSinceEpoch}.png';
-      final file = File('${tempDir.path}/$fileName');
-      await file.writeAsBytes(bytes);
-
       // Add image message
       final imageMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -1523,17 +1663,19 @@ User Question: $message
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
         type: MessageType.image,
-        imagePath: file.path,
+        imagePath: imagePath,
+        conversationId: _currentConversationId,
       );
 
-      context.read<AITutorProvider>().addMessage(
-            _currentConversationId,
-            imageMsg,
-          );
+      final provider = context.read<AITutorProvider>();
+      provider.addMessage(_currentConversationId, imageMsg);
+
+      // Save to Firestore
+      await provider.saveMessageToFirestore(_currentConversationId, imageMsg);
 
       // Show image dialog with actions
       if (mounted) {
-        _showImageDialog(file.path, prompt);
+        _showImageDialog(imagePath, prompt);
       }
     } catch (e) {
       ScaffoldMessenger.of(
@@ -2946,6 +3088,8 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                     duration: const Duration(milliseconds: 300),
                     curve: Curves.easeInOut,
                     width: _sidebarOpen ? 280 : 0,
+                    decoration: const BoxDecoration(),
+                    clipBehavior: Clip.hardEdge,
                     child: _sidebarOpen
                         ? (_loadingConversations
                             ? const Center(child: CircularProgressIndicator())
@@ -4054,7 +4198,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 Tab(
                     icon: Icon(Icons.chat_bubble_outline, size: 18),
                     text: 'Chat'),
-                Tab(icon: Icon(Icons.mic_none, size: 18), text: 'Voice'),
                 Tab(
                     icon: Icon(Icons.calculate_outlined, size: 18),
                     text: 'Solve'),
@@ -4073,8 +4216,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     switch (_currentMode) {
       case ChatMode.general:
         return _buildGeneralChatMode();
-      case ChatMode.voice:
-        return _buildVoiceMode();
       case ChatMode.problemSolving:
         return _buildProblemSolvingMode();
       case ChatMode.practice:
@@ -4151,17 +4292,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         _buildCompactInputArea(),
       ],
     );
-  }
-
-  // Voice mode - now uses LiveVoiceChatScreen for real-time voice with VAD, auto-start, and all features
-  Widget _buildVoiceMode() {
-    // 🎤 Use the LiveVoiceChatScreen which has:
-    // - Auto-start listening when opened
-    // - Circular waveform visualization
-    // - VAD (Voice Activity Detection) with 1.5s silence threshold
-    // - AI interruption when user speaks
-    // - Blue floating copy button in bottom-right corner
-    return const LiveVoiceChatScreen();
   }
 
   // Problem solving mode - fully functional step-by-step AI problem solving
@@ -4671,29 +4801,22 @@ ANSWER: [final answer]
       final userId = authProvider.user?.id;
       if (userId == null) return;
 
-      // Generate a title from the problem (first 50 chars)
-      final title =
-          problem.length > 50 ? '${problem.substring(0, 47)}...' : problem;
-
-      // Create conversation for this problem
-      final conversation = await _conversationService.createConversation(
-        userId,
-        '[Solve] $title',
-      );
-
-      // Add to provider as messages
+      // Use the CURRENT conversation ID instead of creating a new one
+      // This ensures all modes save to the same chat history
       final provider = context.read<AITutorProvider>();
 
       // Add user question
       final userMessage = ChatMessage(
-        id: '${conversation.id}_user',
-        conversationId: conversation.id,
+        id: '${_currentConversationId}_user_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
         sender: MessageSender.user,
         content: problem,
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
       provider.addMessageDirect(userMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, userMessage);
 
       // Add AI response with steps and answer
       final solutionContent = '''
@@ -4707,14 +4830,29 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
 ''';
 
       final aiMessage = ChatMessage(
-        id: '${conversation.id}_ai',
-        conversationId: conversation.id,
+        id: '${_currentConversationId}_ai_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
         sender: MessageSender.ai,
         content: solutionContent,
         timestamp: DateTime.now().add(const Duration(seconds: 1)),
         type: MessageType.text,
       );
       provider.addMessageDirect(aiMessage);
+      await provider.saveMessageToFirestore(_currentConversationId, aiMessage);
+
+      // Update conversation title if still "New Chat"
+      if (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty) {
+        final title =
+            problem.length > 50 ? '${problem.substring(0, 47)}...' : problem;
+        await ConversationService().updateConversationTitle(
+          userId,
+          _currentConversationId,
+          '[Solve] $title',
+        );
+        setState(() {
+          _conversationTitle = '[Solve] $title';
+        });
+      }
 
       // Reload conversations to show in sidebar
       await _loadConversations();
@@ -5766,16 +5904,8 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
       final userId = authProvider.user?.id;
       if (userId == null) return;
 
-      // Generate title
-      final title = '[Practice] $_selectedPracticeSubject - $score%';
-
-      // Create conversation for this practice session
-      final conversation = await _conversationService.createConversation(
-        userId,
-        title,
-      );
-
-      // Add to provider as messages
+      // Use the CURRENT conversation ID instead of creating a new one
+      // This ensures all modes save to the same chat history
       final provider = context.read<AITutorProvider>();
 
       // Create summary content
@@ -5806,14 +5936,28 @@ ${_practiceQuestions.asMap().entries.map((e) {
 ''';
 
       final aiMessage = ChatMessage(
-        id: '${conversation.id}_summary',
-        conversationId: conversation.id,
+        id: '${_currentConversationId}_summary_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
         sender: MessageSender.ai,
         content: summaryContent,
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
       provider.addMessageDirect(aiMessage);
+      await provider.saveMessageToFirestore(_currentConversationId, aiMessage);
+
+      // Update conversation title if still "New Chat"
+      if (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty) {
+        final title = '[Practice] $_selectedPracticeSubject - $score%';
+        await ConversationService().updateConversationTitle(
+          userId,
+          _currentConversationId,
+          title,
+        );
+        setState(() {
+          _conversationTitle = title;
+        });
+      }
 
       // Reload conversations to show in sidebar
       await _loadConversations();
@@ -5882,6 +6026,11 @@ ${_practiceQuestions.asMap().entries.map((e) {
 
     // Load messages from Firestore for this conversation
     final provider = context.read<AITutorProvider>();
+
+    // Set the conversation ID in provider WITHOUT clearing messages
+    provider.setCurrentConversationId(conversationId);
+
+    // Load messages from Firestore
     await provider.loadMessagesFromFirestore(conversationId);
 
     // Close sidebar on mobile

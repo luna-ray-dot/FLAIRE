@@ -1428,4 +1428,903 @@ class TimetableProvider extends ChangeNotifier {
     Logger.info('📅 Triggering Saturday exam reschedule after adaptation');
     await scheduleSaturdayExams();
   }
+
+  // ==========================================================================
+  // COURSE RESCHEDULING - Shift all lessons for a course to new day/time
+  // ==========================================================================
+
+  /// Reschedule all lessons for a course to a new day and time
+  ///
+  /// When a user changes a course's day/time, this method:
+  /// 1. Finds all lessons belonging to that course
+  /// 2. Shifts them to the new day of the week
+  /// 3. Updates the start/end times for all lessons
+  /// 4. Persists changes to Firestore
+  /// 5. Updates local state
+  ///
+  /// [courseId] - The ID of the course to reschedule
+  /// [courseTitle] - The title/subject of the course (for matching)
+  /// [newDayOfWeek] - The new day (1=Monday, 7=Sunday)
+  /// [newStartTime] - The new start time (e.g., TimeOfDay(hour: 9, minute: 0))
+  /// [newEndTime] - The new end time (e.g., TimeOfDay(hour: 10, minute: 30))
+  /// [applyToFutureLessons] - Whether to apply to future lessons only (default: true)
+  Future<Result<CourseRescheduleResult>> rescheduleCourseLessons({
+    required String courseId,
+    required String courseTitle,
+    required int newDayOfWeek,
+    required TimeOfDay newStartTime,
+    required TimeOfDay newEndTime,
+    bool applyToFutureLessons = true,
+  }) async {
+    if (_currentUserId == null) {
+      return Result.error('User ID not set');
+    }
+
+    // ========================================================================
+    // VALIDATE: Only allow scheduling on study days (Monday-Friday)
+    // Saturday is for exams, Sunday is free day
+    // ========================================================================
+    if (!WeeklyScheduleConfig.studyDays.contains(newDayOfWeek)) {
+      final dayName = _getDayName(newDayOfWeek);
+      if (newDayOfWeek == DateTime.saturday) {
+        return Result.error(
+            '$dayName is exam day - lessons can only be scheduled Monday-Friday');
+      } else if (newDayOfWeek == DateTime.sunday) {
+        return Result.error(
+            '$dayName is a rest day - lessons can only be scheduled Monday-Friday');
+      }
+      return Result.error(
+          'Lessons can only be scheduled on study days (Monday-Friday)');
+    }
+
+    try {
+      _setLoading(true);
+      Logger.info(
+          '📅 Rescheduling course "$courseTitle" to day $newDayOfWeek, ${newStartTime.format(_placeholderContext)} - ${newEndTime.format(_placeholderContext)}');
+
+      int lessonsUpdated = 0;
+      int lessonsSkipped = 0;
+      final updatedLessonIds = <String>[];
+      final today = DateTime.now();
+
+      // ======================================================================
+      // Step 1: Get active timetable
+      // ======================================================================
+      final timetableSnapshot = await _firestore
+          .collection('timetables')
+          .doc(_currentUserId)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .orderBy('createdAt', descending: true)
+          .limit(1)
+          .get();
+
+      if (timetableSnapshot.docs.isEmpty) {
+        Logger.warning('📅 No active timetable found');
+        _setLoading(false);
+        return Result.error('No active timetable found');
+      }
+
+      final timetableDoc = timetableSnapshot.docs.first;
+      final timetableData = timetableDoc.data();
+      final timetableId = timetableDoc.id;
+
+      // ======================================================================
+      // Step 2: Find and update lessons in the timetable structure
+      // ======================================================================
+      final weeklySchedule =
+          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
+
+      final updatedWeeklySchedule = <Map<String, dynamic>>[];
+      final updatedDailyLessons = <Map<String, dynamic>>[];
+
+      // Process weeklySchedule structure
+      for (final week in weeklySchedule) {
+        final weekMap = Map<String, dynamic>.from(week as Map<String, dynamic>);
+        final lessons =
+            List<Map<String, dynamic>>.from(weekMap['lessons'] ?? []);
+
+        final updatedLessons = <Map<String, dynamic>>[];
+
+        for (final lesson in lessons) {
+          final lessonMap = Map<String, dynamic>.from(lesson);
+          final lessonCourseId = lessonMap['courseId'] as String? ?? '';
+          final lessonSubject = lessonMap['subject'] as String? ?? '';
+
+          // Check if this lesson belongs to the course being rescheduled
+          final matchesCourse = lessonCourseId == courseId ||
+              lessonSubject.toLowerCase() == courseTitle.toLowerCase();
+
+          if (matchesCourse) {
+            final lessonDate = DateTime.tryParse(lessonMap['date'] ?? '');
+
+            // Skip past lessons if applyToFutureLessons is true
+            if (applyToFutureLessons &&
+                lessonDate != null &&
+                lessonDate.isBefore(today)) {
+              lessonsSkipped++;
+              updatedLessons.add(lessonMap);
+              continue;
+            }
+
+            // Calculate new date (shift to the target day of week)
+            final newDate =
+                _shiftToTargetDay(lessonDate ?? today, newDayOfWeek);
+
+            // Update lesson with new day/time
+            lessonMap['date'] = _formatDate(newDate);
+            lessonMap['dayOfWeek'] = newDayOfWeek;
+            lessonMap['startTime'] =
+                '${newStartTime.hour.toString().padLeft(2, '0')}:${newStartTime.minute.toString().padLeft(2, '0')}';
+            lessonMap['endTime'] =
+                '${newEndTime.hour.toString().padLeft(2, '0')}:${newEndTime.minute.toString().padLeft(2, '0')}';
+            lessonMap['durationMinutes'] = _calculateDurationMinutes(
+              newStartTime,
+              newEndTime,
+            );
+            lessonMap['rescheduledAt'] = DateTime.now().toIso8601String();
+            lessonMap['originalCourseId'] = courseId;
+
+            lessonsUpdated++;
+            final lessonId = lessonMap['lessonId'] as String?;
+            if (lessonId != null) {
+              updatedLessonIds.add(lessonId);
+            }
+          }
+
+          updatedLessons.add(lessonMap);
+        }
+
+        weekMap['lessons'] = updatedLessons;
+        updatedWeeklySchedule.add(weekMap);
+      }
+
+      // Process dailyLessons structure
+      for (final day in dailyLessons) {
+        final dayMap = Map<String, dynamic>.from(day as Map<String, dynamic>);
+        final lessons =
+            List<Map<String, dynamic>>.from(dayMap['lessons'] ?? []);
+
+        final updatedDayLessons = <Map<String, dynamic>>[];
+
+        for (final lesson in lessons) {
+          final lessonMap = Map<String, dynamic>.from(lesson);
+          final lessonCourseId = lessonMap['courseId'] as String? ?? '';
+          final lessonSubject = lessonMap['subject'] as String? ?? '';
+
+          final matchesCourse = lessonCourseId == courseId ||
+              lessonSubject.toLowerCase() == courseTitle.toLowerCase();
+
+          if (matchesCourse) {
+            final lessonDate = DateTime.tryParse(dayMap['date'] ?? '');
+
+            if (applyToFutureLessons &&
+                lessonDate != null &&
+                lessonDate.isBefore(today)) {
+              lessonsSkipped++;
+              updatedDayLessons.add(lessonMap);
+              continue;
+            }
+
+            // Update times
+            lessonMap['startTime'] =
+                '${newStartTime.hour.toString().padLeft(2, '0')}:${newStartTime.minute.toString().padLeft(2, '0')}';
+            lessonMap['endTime'] =
+                '${newEndTime.hour.toString().padLeft(2, '0')}:${newEndTime.minute.toString().padLeft(2, '0')}';
+            lessonMap['durationMinutes'] = _calculateDurationMinutes(
+              newStartTime,
+              newEndTime,
+            );
+            lessonMap['rescheduledAt'] = DateTime.now().toIso8601String();
+
+            lessonsUpdated++;
+          }
+
+          updatedDayLessons.add(lessonMap);
+        }
+
+        dayMap['lessons'] = updatedDayLessons;
+
+        // Also update the day's date if needed
+        final dayDate = DateTime.tryParse(dayMap['date'] ?? '');
+        if (dayDate != null) {
+          final newDayDate = _shiftToTargetDay(dayDate, newDayOfWeek);
+          dayMap['date'] = _formatDate(newDayDate);
+        }
+
+        updatedDailyLessons.add(dayMap);
+      }
+
+      // ======================================================================
+      // Step 3: Update Firestore with new schedule
+      // ======================================================================
+      await _firestore
+          .collection('timetables')
+          .doc(_currentUserId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .update({
+        'weeklySchedule': updatedWeeklySchedule,
+        'dailyLessons': updatedDailyLessons,
+        'lastRescheduledAt': FieldValue.serverTimestamp(),
+        'rescheduleHistory': FieldValue.arrayUnion([
+          {
+            'courseId': courseId,
+            'courseTitle': courseTitle,
+            'newDayOfWeek': newDayOfWeek,
+            'newStartTime':
+                '${newStartTime.hour}:${newStartTime.minute.toString().padLeft(2, '0')}',
+            'newEndTime':
+                '${newEndTime.hour}:${newEndTime.minute.toString().padLeft(2, '0')}',
+            'lessonsUpdated': lessonsUpdated,
+            'timestamp': DateTime.now().toIso8601String(),
+          }
+        ]),
+      });
+
+      // ======================================================================
+      // Step 4: Update course preference for future generation
+      // ======================================================================
+      await _firestore
+          .collection('course_preferences')
+          .doc(_currentUserId)
+          .set({
+        'coursePreferences': {
+          courseId: {
+            'preferredDayOfWeek': newDayOfWeek,
+            'preferredStartTime':
+                '${newStartTime.hour}:${newStartTime.minute.toString().padLeft(2, '0')}',
+            'preferredEndTime':
+                '${newEndTime.hour}:${newEndTime.minute.toString().padLeft(2, '0')}',
+            'updatedAt': FieldValue.serverTimestamp(),
+          }
+        }
+      }, SetOptions(merge: true));
+
+      // ======================================================================
+      // Step 5: Update local state
+      // ======================================================================
+      _updateLocalEventsForCourse(
+        courseId: courseId,
+        courseTitle: courseTitle,
+        newDayOfWeek: newDayOfWeek,
+        newStartTime: newStartTime,
+        newEndTime: newEndTime,
+      );
+
+      Logger.info(
+          '📅 Course rescheduled: $lessonsUpdated lessons updated, $lessonsSkipped skipped');
+
+      _setLoading(false);
+
+      return Result.success(CourseRescheduleResult(
+        courseId: courseId,
+        courseTitle: courseTitle,
+        lessonsUpdated: lessonsUpdated,
+        lessonsSkipped: lessonsSkipped,
+        updatedLessonIds: updatedLessonIds,
+        newDayOfWeek: newDayOfWeek,
+        newStartTime: newStartTime,
+        newEndTime: newEndTime,
+      ));
+    } catch (e) {
+      Logger.error('📅 Error rescheduling course: $e');
+      _setLoading(false);
+      return Result.error('Failed to reschedule course: $e');
+    }
+  }
+
+  /// Update local event state for a rescheduled course
+  void _updateLocalEventsForCourse({
+    required String courseId,
+    required String courseTitle,
+    required int newDayOfWeek,
+    required TimeOfDay newStartTime,
+    required TimeOfDay newEndTime,
+  }) {
+    for (var i = 0; i < _upcomingSessions.length; i++) {
+      final event = _upcomingSessions[i];
+      final eventCourseId = event['courseId'] as String? ?? '';
+      final eventTitle = event['title'] as String? ?? '';
+      final eventSubject = event['subject'] as String? ?? '';
+
+      final matchesCourse = eventCourseId == courseId ||
+          eventSubject.toLowerCase() == courseTitle.toLowerCase() ||
+          eventTitle.toLowerCase().contains(courseTitle.toLowerCase());
+
+      if (matchesCourse) {
+        // Update the event with new timing
+        final currentStartTime = event['startTime'];
+        DateTime? currentDateTime;
+
+        if (currentStartTime is DateTime) {
+          currentDateTime = currentStartTime;
+        } else if (currentStartTime is String) {
+          currentDateTime = DateTime.tryParse(currentStartTime);
+        }
+
+        if (currentDateTime != null) {
+          final newDate = _shiftToTargetDay(currentDateTime, newDayOfWeek);
+          final newStartDateTime = DateTime(
+            newDate.year,
+            newDate.month,
+            newDate.day,
+            newStartTime.hour,
+            newStartTime.minute,
+          );
+          final newEndDateTime = DateTime(
+            newDate.year,
+            newDate.month,
+            newDate.day,
+            newEndTime.hour,
+            newEndTime.minute,
+          );
+
+          _upcomingSessions[i] = {
+            ...event,
+            'startTime': newStartDateTime,
+            'endTime': newEndDateTime,
+            'dayOfWeek': newDayOfWeek,
+            'rescheduled': true,
+            'updatedAt': DateTime.now(),
+          };
+        }
+      }
+    }
+
+    notifyListeners();
+  }
+
+  /// Shift a date to the target day of the week (keeps the same week)
+  DateTime _shiftToTargetDay(DateTime date, int targetDayOfWeek) {
+    final currentDayOfWeek = date.weekday;
+    final daysDifference = targetDayOfWeek - currentDayOfWeek;
+    return date.add(Duration(days: daysDifference));
+  }
+
+  /// Format date as YYYY-MM-DD
+  String _formatDate(DateTime date) {
+    return '${date.year}-${date.month.toString().padLeft(2, '0')}-${date.day.toString().padLeft(2, '0')}';
+  }
+
+  /// Calculate duration in minutes between two TimeOfDay values
+  int _calculateDurationMinutes(TimeOfDay start, TimeOfDay end) {
+    final startMinutes = start.hour * 60 + start.minute;
+    final endMinutes = end.hour * 60 + end.minute;
+    return endMinutes - startMinutes;
+  }
+
+  /// Get day name from weekday number (1=Monday, 7=Sunday)
+  String _getDayName(int weekday) {
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday'
+    ];
+    return days[weekday - 1];
+  }
+
+  /// Placeholder context for TimeOfDay formatting
+  /// In production, this would be passed from the UI
+  static const _placeholderContext = _PlaceholderBuildContext();
+
+  /// Get course schedule preference (if any)
+  Future<Map<String, dynamic>?> getCoursePreference(String courseId) async {
+    if (_currentUserId == null) return null;
+
+    try {
+      final doc = await _firestore
+          .collection('course_preferences')
+          .doc(_currentUserId)
+          .get();
+
+      if (!doc.exists) return null;
+
+      final data = doc.data();
+      final preferences = data?['coursePreferences'] as Map<String, dynamic>?;
+
+      return preferences?[courseId] as Map<String, dynamic>?;
+    } catch (e) {
+      Logger.error('Error getting course preference: $e');
+      return null;
+    }
+  }
+
+  /// Get all lessons for a specific course
+  Future<List<Map<String, dynamic>>> getCourseLessons(String courseId) async {
+    if (_currentUserId == null) return [];
+
+    try {
+      final timetableSnapshot = await _firestore
+          .collection('timetables')
+          .doc(_currentUserId)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .limit(1)
+          .get();
+
+      if (timetableSnapshot.docs.isEmpty) return [];
+
+      final timetableData = timetableSnapshot.docs.first.data();
+      final lessons = <Map<String, dynamic>>[];
+
+      // Check weeklySchedule
+      final weeklySchedule =
+          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+      for (final week in weeklySchedule) {
+        final weekLessons =
+            (week as Map<String, dynamic>)['lessons'] as List<dynamic>? ?? [];
+        for (final lesson in weekLessons) {
+          final lessonMap = lesson as Map<String, dynamic>;
+          if (lessonMap['courseId'] == courseId) {
+            lessons.add(lessonMap);
+          }
+        }
+      }
+
+      // Check dailyLessons
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
+      for (final day in dailyLessons) {
+        final dayLessons =
+            (day as Map<String, dynamic>)['lessons'] as List<dynamic>? ?? [];
+        for (final lesson in dayLessons) {
+          final lessonMap = lesson as Map<String, dynamic>;
+          if (lessonMap['courseId'] == courseId) {
+            lessons.add(lessonMap);
+          }
+        }
+      }
+
+      return lessons;
+    } catch (e) {
+      Logger.error('Error getting course lessons: $e');
+      return [];
+    }
+  }
+
+  // ==========================================================================
+  // MASTERED CONTENT MANAGEMENT
+  // Delete or archive content that user has fully mastered
+  // ==========================================================================
+
+  /// Get all mastered subjects/courses for the user
+  ///
+  /// Returns courses with accuracy >= 85% (mastery threshold)
+  Future<List<MasteredContentInfo>> getMasteredContent() async {
+    if (_currentUserId == null) return [];
+
+    try {
+      final masteredContent = <MasteredContentInfo>[];
+
+      // Check adaptation history for mastered topics
+      final adaptationDoc = await _firestore
+          .collection('timetable_adaptations')
+          .doc(_currentUserId)
+          .get();
+
+      if (adaptationDoc.exists) {
+        final patterns =
+            adaptationDoc.data()?['patterns'] as Map<String, dynamic>? ?? {};
+        final subjectPerformance =
+            patterns['subjectPerformance'] as Map<String, dynamic>? ?? {};
+
+        for (final entry in subjectPerformance.entries) {
+          final accuracy = (entry.value as num?)?.toDouble() ?? 0.0;
+          if (accuracy >= 0.85) {
+            masteredContent.add(MasteredContentInfo(
+              id: entry.key,
+              title: entry.key,
+              type: MasteredContentType.subject,
+              accuracy: accuracy,
+              lastReviewedAt: DateTime.now(),
+            ));
+          }
+        }
+      }
+
+      // Also check flashcard-level mastery
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: _currentUserId)
+          .get();
+
+      // Group flashcards by subject and calculate mastery
+      final subjectStats = <String, _SubjectStats>{};
+
+      for (final doc in flashcardsSnapshot.docs) {
+        final data = doc.data();
+        final subjectId = data['subjectId'] as String? ?? '';
+        final subjectName = data['subject'] as String? ?? 'Unknown';
+        final attemptsCount = data['attemptsCount'] as int? ?? 0;
+        final correctCount = data['correctCount'] as int? ?? 0;
+        final confidence = data['confidence'] as int? ?? 3;
+
+        if (subjectId.isNotEmpty) {
+          subjectStats.putIfAbsent(
+            subjectId,
+            () => _SubjectStats(subjectId: subjectId, subjectName: subjectName),
+          );
+          subjectStats[subjectId]!.totalAttempts += attemptsCount;
+          subjectStats[subjectId]!.totalCorrect += correctCount;
+          subjectStats[subjectId]!.totalCards++;
+          subjectStats[subjectId]!.totalConfidence += confidence;
+        }
+      }
+
+      // Add subjects with mastery >= 85%
+      for (final stats in subjectStats.values) {
+        if (stats.totalAttempts > 0) {
+          final accuracy = stats.totalCorrect / stats.totalAttempts;
+          final avgConfidence = stats.totalConfidence / stats.totalCards;
+
+          // Mastered if accuracy >= 85% AND average confidence >= 4
+          if (accuracy >= 0.85 && avgConfidence >= 4) {
+            // Check if not already in list
+            final exists = masteredContent.any(
+                (m) => m.id == stats.subjectId || m.title == stats.subjectName);
+            if (!exists) {
+              masteredContent.add(MasteredContentInfo(
+                id: stats.subjectId,
+                title: stats.subjectName,
+                type: MasteredContentType.subject,
+                accuracy: accuracy,
+                cardCount: stats.totalCards,
+                avgConfidence: avgConfidence,
+                lastReviewedAt: DateTime.now(),
+              ));
+            }
+          }
+        }
+      }
+
+      Logger.info(
+          '📚 Found ${masteredContent.length} mastered subjects/topics');
+      return masteredContent;
+    } catch (e) {
+      Logger.error('Error getting mastered content: $e');
+      return [];
+    }
+  }
+
+  /// Archive mastered content (removes from active study but keeps data)
+  ///
+  /// This marks the content as "archived" so it won't appear in:
+  /// - Daily timetable
+  /// - Flashcard queues
+  /// - Study recommendations
+  ///
+  /// The data is preserved for analytics and can be restored if needed.
+  Future<Result<bool>> archiveMasteredContent({
+    required String contentId,
+    required MasteredContentType contentType,
+    String? contentTitle,
+  }) async {
+    if (_currentUserId == null) {
+      return Result.error('User ID not set');
+    }
+
+    try {
+      Logger.info(
+          '📦 Archiving mastered content: $contentId (${contentType.name})');
+
+      final batch = _firestore.batch();
+
+      if (contentType == MasteredContentType.subject) {
+        // Archive subject
+        final subjectRef = _firestore.collection('subjects').doc(contentId);
+        batch.update(subjectRef, {
+          'status': 'archived',
+          'archivedAt': FieldValue.serverTimestamp(),
+          'archivedReason': 'mastered',
+          'masteredAt': FieldValue.serverTimestamp(),
+        });
+
+        // Archive associated flashcards
+        final flashcardsSnapshot = await _firestore
+            .collection('flashcards')
+            .where('userId', isEqualTo: _currentUserId)
+            .where('subjectId', isEqualTo: contentId)
+            .get();
+
+        for (final doc in flashcardsSnapshot.docs) {
+          batch.update(doc.reference, {
+            'status': 'archived',
+            'archivedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      } else if (contentType == MasteredContentType.course) {
+        // Archive course and its lessons
+        final courseRef = _firestore.collection('courses').doc(contentId);
+        batch.update(courseRef, {
+          'status': 'archived',
+          'archivedAt': FieldValue.serverTimestamp(),
+          'archivedReason': 'mastered',
+          'masteredAt': FieldValue.serverTimestamp(),
+        });
+
+        // Archive lessons
+        final lessonsSnapshot = await _firestore
+            .collection('lessons')
+            .where('courseId', isEqualTo: contentId)
+            .get();
+
+        for (final doc in lessonsSnapshot.docs) {
+          batch.update(doc.reference, {
+            'status': 'archived',
+            'archivedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
+
+      // Record in archive history
+      batch.set(
+        _firestore
+            .collection('archive_history')
+            .doc(_currentUserId)
+            .collection('archived')
+            .doc(),
+        {
+          'contentId': contentId,
+          'contentType': contentType.name,
+          'contentTitle': contentTitle,
+          'archivedAt': FieldValue.serverTimestamp(),
+          'reason': 'mastered',
+          'userId': _currentUserId,
+        },
+      );
+
+      await batch.commit();
+
+      Logger.info('✅ Successfully archived mastered content: $contentId');
+      return Result.success(true);
+    } catch (e) {
+      Logger.error('Error archiving mastered content: $e');
+      return Result.error('Failed to archive: $e');
+    }
+  }
+
+  /// Permanently delete mastered content
+  ///
+  /// WARNING: This permanently removes the content and cannot be undone.
+  /// Only use when user explicitly confirms deletion.
+  Future<Result<bool>> deleteMasteredContent({
+    required String contentId,
+    required MasteredContentType contentType,
+    String? contentTitle,
+  }) async {
+    if (_currentUserId == null) {
+      return Result.error('User ID not set');
+    }
+
+    try {
+      Logger.info(
+          '🗑️ Deleting mastered content: $contentId (${contentType.name})');
+
+      final batch = _firestore.batch();
+
+      if (contentType == MasteredContentType.subject) {
+        // Delete subject
+        batch.delete(_firestore.collection('subjects').doc(contentId));
+
+        // Delete associated flashcards
+        final flashcardsSnapshot = await _firestore
+            .collection('flashcards')
+            .where('userId', isEqualTo: _currentUserId)
+            .where('subjectId', isEqualTo: contentId)
+            .get();
+
+        for (final doc in flashcardsSnapshot.docs) {
+          batch.delete(doc.reference);
+        }
+      } else if (contentType == MasteredContentType.course) {
+        // Delete course
+        batch.delete(_firestore.collection('courses').doc(contentId));
+
+        // Delete lessons
+        final lessonsSnapshot = await _firestore
+            .collection('lessons')
+            .where('courseId', isEqualTo: contentId)
+            .get();
+
+        for (final doc in lessonsSnapshot.docs) {
+          batch.delete(doc.reference);
+        }
+
+        // Delete associated flashcards
+        final flashcardsSnapshot = await _firestore
+            .collection('flashcards')
+            .where('userId', isEqualTo: _currentUserId)
+            .where('courseId', isEqualTo: contentId)
+            .get();
+
+        for (final doc in flashcardsSnapshot.docs) {
+          batch.delete(doc.reference);
+        }
+      }
+
+      // Record deletion in history (for analytics)
+      batch.set(
+        _firestore
+            .collection('deletion_history')
+            .doc(_currentUserId)
+            .collection('deleted')
+            .doc(),
+        {
+          'contentId': contentId,
+          'contentType': contentType.name,
+          'contentTitle': contentTitle,
+          'deletedAt': FieldValue.serverTimestamp(),
+          'reason': 'mastered_and_deleted',
+          'userId': _currentUserId,
+        },
+      );
+
+      await batch.commit();
+
+      Logger.info('✅ Successfully deleted mastered content: $contentId');
+      return Result.success(true);
+    } catch (e) {
+      Logger.error('Error deleting mastered content: $e');
+      return Result.error('Failed to delete: $e');
+    }
+  }
+
+  /// Restore archived content back to active study
+  Future<Result<bool>> restoreArchivedContent({
+    required String contentId,
+    required MasteredContentType contentType,
+  }) async {
+    if (_currentUserId == null) {
+      return Result.error('User ID not set');
+    }
+
+    try {
+      Logger.info('♻️ Restoring archived content: $contentId');
+
+      final batch = _firestore.batch();
+
+      if (contentType == MasteredContentType.subject) {
+        batch.update(_firestore.collection('subjects').doc(contentId), {
+          'status': 'active',
+          'archivedAt': FieldValue.delete(),
+          'archivedReason': FieldValue.delete(),
+          'restoredAt': FieldValue.serverTimestamp(),
+        });
+
+        // Restore flashcards
+        final flashcardsSnapshot = await _firestore
+            .collection('flashcards')
+            .where('userId', isEqualTo: _currentUserId)
+            .where('subjectId', isEqualTo: contentId)
+            .get();
+
+        for (final doc in flashcardsSnapshot.docs) {
+          batch.update(doc.reference, {
+            'status': 'active',
+            'archivedAt': FieldValue.delete(),
+          });
+        }
+      } else if (contentType == MasteredContentType.course) {
+        batch.update(_firestore.collection('courses').doc(contentId), {
+          'status': 'active',
+          'archivedAt': FieldValue.delete(),
+          'archivedReason': FieldValue.delete(),
+          'restoredAt': FieldValue.serverTimestamp(),
+        });
+      }
+
+      await batch.commit();
+
+      Logger.info('✅ Successfully restored content: $contentId');
+      return Result.success(true);
+    } catch (e) {
+      Logger.error('Error restoring content: $e');
+      return Result.error('Failed to restore: $e');
+    }
+  }
+}
+
+/// Helper class for tracking subject statistics
+class _SubjectStats {
+  final String subjectId;
+  final String subjectName;
+  int totalAttempts = 0;
+  int totalCorrect = 0;
+  int totalCards = 0;
+  int totalConfidence = 0;
+
+  _SubjectStats({required this.subjectId, required this.subjectName});
+}
+
+/// Type of mastered content
+enum MasteredContentType {
+  subject,
+  course,
+  lesson,
+  topic,
+}
+
+/// Information about mastered content
+class MasteredContentInfo {
+  final String id;
+  final String title;
+  final MasteredContentType type;
+  final double accuracy;
+  final int? cardCount;
+  final double? avgConfidence;
+  final DateTime? lastReviewedAt;
+
+  const MasteredContentInfo({
+    required this.id,
+    required this.title,
+    required this.type,
+    required this.accuracy,
+    this.cardCount,
+    this.avgConfidence,
+    this.lastReviewedAt,
+  });
+
+  String get accuracyPercent => '${(accuracy * 100).toInt()}%';
+
+  String get summary {
+    final buffer = StringBuffer('$title - $accuracyPercent mastery');
+    if (cardCount != null) {
+      buffer.write(' ($cardCount cards)');
+    }
+    return buffer.toString();
+  }
+}
+
+/// Result of course rescheduling operation
+class CourseRescheduleResult {
+  final String courseId;
+  final String courseTitle;
+  final int lessonsUpdated;
+  final int lessonsSkipped;
+  final List<String> updatedLessonIds;
+  final int newDayOfWeek;
+  final TimeOfDay newStartTime;
+  final TimeOfDay newEndTime;
+
+  const CourseRescheduleResult({
+    required this.courseId,
+    required this.courseTitle,
+    required this.lessonsUpdated,
+    required this.lessonsSkipped,
+    required this.updatedLessonIds,
+    required this.newDayOfWeek,
+    required this.newStartTime,
+    required this.newEndTime,
+  });
+
+  String get dayName {
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday'
+    ];
+    return days[newDayOfWeek - 1];
+  }
+
+  String get summary =>
+      'Moved "$courseTitle" to $dayName: $lessonsUpdated lessons updated';
+}
+
+/// Placeholder BuildContext for TimeOfDay formatting
+class _PlaceholderBuildContext implements BuildContext {
+  const _PlaceholderBuildContext();
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => null;
 }

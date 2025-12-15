@@ -80,7 +80,6 @@ import '../screens/exams/proctored_exam_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
-import '../screens/ai_tutor/live_voice_chat_screen.dart';
 import '../screens/ai/path_review_screen.dart';
 import '../screens/ai/path_preview_screen.dart';
 import '../screens/ai/learning_path_detail_screen.dart';
@@ -316,7 +315,6 @@ class AppRouter {
   static const String proctoredExamRoute = '/exams/proctored';
   static const String achievementDetailRoute = '/achievements/detail';
   static const String aiTutorMainRoute = '/ai-tutor/main';
-  static const String liveVoiceChatRoute = '/ai-tutor/voice-chat';
   static const String organizedAIChatRoute = '/ai/organized-chat';
   static const String practiceSessionRoute = '/practice-session';
   static const String pathReviewRoute = '/ai/path-review';
@@ -1267,12 +1265,6 @@ class AppRouter {
       case aiTutorMainRoute:
         return MaterialPageRoute(
           builder: (_) => const AITutorMainScreen(),
-          settings: settings,
-        );
-
-      case liveVoiceChatRoute:
-        return MaterialPageRoute(
-          builder: (_) => const LiveVoiceChatScreen(),
           settings: settings,
         );
 

@@ -564,6 +564,25 @@ class TimetableStudyService {
         }
       }
 
+      // ✅ CRITICAL: Write to lesson_completions for ExamGenerationService
+      // This enables exam generation to query completed lessons
+      final lessonData = _getLessonDetails(timetableDoc, lessonId);
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('lesson_completions')
+          .doc(lessonId)
+          .set({
+        'lessonId': lessonId,
+        'timetableId': timetableId,
+        'courseId': lessonData['courseId'] ?? timetableId,
+        'topic': lessonData['topic'] ?? '',
+        'subject': lessonData['subject'] ?? '',
+        'completedAt': FieldValue.serverTimestamp(),
+        'studyTimeMinutes': studyTimeMinutes,
+        'comprehensionScore': comprehensionScore,
+      }, SetOptions(merge: true));
+
       // Update overall course progress
       await _updateCourseProgress(userId, timetableId);
 
@@ -572,6 +591,58 @@ class TimetableStudyService {
       Logger.error('Error marking lesson as completed: $e');
       rethrow;
     }
+  }
+
+  /// Helper to extract lesson details from timetable document
+  Map<String, dynamic> _getLessonDetails(
+    DocumentSnapshot<Map<String, dynamic>> timetableDoc,
+    String lessonId,
+  ) {
+    if (!timetableDoc.exists) {
+      return {'topic': '', 'subject': '', 'courseId': ''};
+    }
+
+    final data = timetableDoc.data()!;
+    final weeklySchedule = data['weeklySchedule'] as List<dynamic>? ?? [];
+    final dailyLessons = data['dailyLessons'] as List<dynamic>? ?? [];
+
+    // Search in weeklySchedule
+    for (final week in weeklySchedule) {
+      final weekMap = week as Map<String, dynamic>;
+      final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+      for (final lesson in lessons) {
+        final lessonMap = lesson as Map<String, dynamic>;
+        if (lessonMap['lessonId'] == lessonId || lessonMap['id'] == lessonId) {
+          return {
+            'topic': lessonMap['topicTitle'] ?? lessonMap['topic'] ?? '',
+            'subject': lessonMap['subject'] ?? '',
+            'courseId': lessonMap['courseId'] ?? data['courseId'] ?? '',
+          };
+        }
+      }
+    }
+
+    // Search in dailyLessons
+    for (final day in dailyLessons) {
+      final dayMap = day as Map<String, dynamic>;
+      final lessons = dayMap['lessons'] as List<dynamic>? ?? [];
+      for (final lesson in lessons) {
+        final lessonMap = lesson as Map<String, dynamic>;
+        if (lessonMap['lessonId'] == lessonId || lessonMap['id'] == lessonId) {
+          return {
+            'topic': lessonMap['topicTitle'] ?? lessonMap['topic'] ?? '',
+            'subject': lessonMap['subject'] ?? '',
+            'courseId': lessonMap['courseId'] ?? data['courseId'] ?? '',
+          };
+        }
+      }
+    }
+
+    return {
+      'topic': '',
+      'subject': '',
+      'courseId': data['courseId'] ?? '',
+    };
   }
 
   /// Schedule a review lesson for struggling topics
