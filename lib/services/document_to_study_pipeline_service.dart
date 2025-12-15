@@ -284,9 +284,8 @@ class DocumentToStudyPipelineService {
   // ==========================================================================
 
   /// Number of flashcards to generate per lesson
-  /// User preference: 60-70 total cards per day
-  /// Assuming 5-6 lessons per day, this gives 60-72 cards daily
-  static const int _flashcardsPerLesson = 12;
+  /// User preference: 80 flashcards per lesson for comprehensive coverage
+  static const int _flashcardsPerLesson = 80;
 
   // ==========================================================================
 
