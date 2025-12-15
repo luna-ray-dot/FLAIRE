@@ -10,6 +10,7 @@ import 'document_upload_service.dart';
 import 'gemini_service.dart';
 import 'cache_service.dart';
 import 'user_preferences_service.dart';
+import 'diagram_type_service.dart';
 
 class AdaptiveLearningService {
   AdaptiveLearningService({required String apiKey}) : _apiKey = apiKey;
@@ -21,6 +22,7 @@ class AdaptiveLearningService {
   final GeminiService _geminiService = GeminiService();
   final CacheService _cacheService = CacheService();
   final UserPreferencesService _preferencesService = UserPreferencesService();
+  final DiagramTypeService _diagramTypeService = DiagramTypeService();
 
   // Phase 1: Document Analysis and Course Structure Creation
   Future<Course> analyzeDocumentsAndCreateCourse({
@@ -1348,14 +1350,19 @@ Output JSON:
               Logger.adaptive(
                   'Cache miss: Generating new diagram for $topic (style: $style)');
 
-              // Build style-aware prompt (Enhancement #2)
-              final stylePrompt = _buildStyledDiagramPrompt(
-                basePrompt: diagramPrompt,
+              // Detect diagram type and build style-aware prompt using DiagramTypeService
+              final diagramType = _diagramTypeService.detectDiagramType(
+                diagramPrompt,
+                subject: subject,
+              );
+              final stylePrompt = _diagramTypeService.generatePrompt(
+                content: '$topic: $diagramPrompt',
+                diagramType: diagramType,
                 style: style,
                 complexity: complexity,
                 colorScheme: colorScheme,
                 annotationDensity: annotationDensity,
-                context: 'flashcard',
+                subject: subject,
               );
 
               // Generate diagram using Gemini Imagen 3
@@ -1418,83 +1425,6 @@ Output JSON:
     } catch (e) {
       Logger.error('Error in automatic diagram generation for cards: $e');
       // Don't throw - cards should still be usable even if diagrams fail
-    }
-  }
-
-  /// Build styled diagram prompt based on user preferences (Enhancement #2)
-  String _buildStyledDiagramPrompt({
-    required String basePrompt,
-    required String style,
-    required String complexity,
-    required String colorScheme,
-    required String annotationDensity,
-    required String context,
-  }) {
-    final styleInstructions = _getStyleInstructions(style);
-    final complexityInstructions = _getComplexityInstructions(complexity);
-    final colorInstructions = _getColorSchemeInstructions(colorScheme);
-    final annotationInstructions =
-        _getAnnotationInstructions(annotationDensity);
-
-    return 'Educational diagram for $context: $basePrompt. '
-        '$styleInstructions $complexityInstructions '
-        '$colorInstructions $annotationInstructions '
-        'High quality, designed for quick comprehension and flashcard learning.';
-  }
-
-  String _getStyleInstructions(String style) {
-    switch (style) {
-      case 'colorful':
-        return 'Style: vibrant colors, engaging, visually appealing.';
-      case 'minimal':
-        return 'Style: minimalist, clean lines, simple shapes, uncluttered.';
-      case 'detailed':
-        return 'Style: highly detailed, comprehensive, thorough annotations.';
-      case 'academic':
-        return 'Style: academic, professional, textbook-quality, formal.';
-      default:
-        return 'Style: clean, colorful, student-friendly.';
-    }
-  }
-
-  String _getComplexityInstructions(String complexity) {
-    switch (complexity) {
-      case 'simple':
-        return 'Complexity: simple, easy to understand, beginner-friendly.';
-      case 'moderate':
-        return 'Complexity: moderate detail, balanced for general understanding.';
-      case 'advanced':
-        return 'Complexity: advanced, comprehensive, expert-level detail.';
-      default:
-        return 'Complexity: moderate.';
-    }
-  }
-
-  String _getColorSchemeInstructions(String colorScheme) {
-    switch (colorScheme) {
-      case 'standard':
-        return 'Colors: standard palette, high contrast.';
-      case 'dark':
-        return 'Colors: dark mode friendly, muted tones, good contrast.';
-      case 'light':
-        return 'Colors: light mode, bright background, clear visibility.';
-      case 'colorblind':
-        return 'Colors: colorblind-friendly palette, patterns and textures for differentiation.';
-      default:
-        return 'Colors: high contrast, clear.';
-    }
-  }
-
-  String _getAnnotationInstructions(String annotationDensity) {
-    switch (annotationDensity) {
-      case 'minimal':
-        return 'Annotations: minimal labels, only essential information.';
-      case 'standard':
-        return 'Annotations: clear labels, key information highlighted.';
-      case 'comprehensive':
-        return 'Annotations: comprehensive labels, detailed explanations, all parts labeled.';
-      default:
-        return 'Annotations: clear labels.';
     }
   }
 }

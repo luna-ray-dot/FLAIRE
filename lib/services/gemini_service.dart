@@ -1,14 +1,17 @@
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:dio/dio.dart';
 import '../config/ai_config.dart';
 import '../core/result/result.dart';
 import '../utils/retry.dart';
+import 'image_generation_service.dart';
 
-/// Gemini Service for media generation using Google's Imagen 3 and Veo 3
+/// Gemini Service for media generation using Google's Imagen 4 and Veo 3
 ///
 /// Features:
-/// - Image generation via Imagen 3 (imagen-3.0-generate-002)
+/// - Image generation via Imagen 4 (imagen-4.0-generate-001) with fallback chain
 /// - Video generation via Veo 3 (veo-3.0-generate-preview)
 /// - Multimodal chat and vision capabilities
 /// - Cost-effective media generation
@@ -19,16 +22,19 @@ class GeminiService {
           connectTimeout: const Duration(seconds: 30),
           receiveTimeout: const Duration(minutes: 5), // Video gen takes time
           validateStatus: (status) => status != null && status < 500,
-        ));
+        )),
+        _imageService = ImageGenerationService();
 
   final String _apiKey;
   final Dio _dio;
+  final ImageGenerationService _imageService;
 
   // =========================================================================
-  // IMAGEN 3 - IMAGE GENERATION
+  // IMAGEN 4 - IMAGE GENERATION
   // =========================================================================
 
-  /// Generate image using Imagen 3 Fast model
+  /// Generate image using Imagen 4 model with fallback chain
+  /// Fallback order: Direct Imagen 4 API → Cloud Function → Pollinations → Picsum
   ///
   /// Example:
   /// ```dart
@@ -44,7 +50,7 @@ class GeminiService {
     ImageSafetyLevel safetyLevel = ImageSafetyLevel.medium,
   }) async {
     try {
-      debugPrint('🎨 Generating image with Imagen 3: $prompt');
+      debugPrint('🎨 Generating image with Imagen 4: $prompt');
 
       if (_apiKey.isEmpty || _apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
         return Result.error(
@@ -52,17 +58,27 @@ class GeminiService {
         );
       }
 
-      // Use Google AI Studio REST API for Imagen 3
-      // Note: Imagen 3 is currently in preview, API may change
+      // Use Google AI Studio REST API for Imagen 4
+      // Imagen 4 uses the :predict endpoint with instances/parameters format
+      final apiUrl =
+          'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:predict';
+      debugPrint('📡 Calling Imagen 4 API: $apiUrl');
+      debugPrint('📝 Prompt: $prompt');
+
       final response = await Retry.run(
         () => _dio.post(
-          'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:generateImages',
+          apiUrl,
           queryParameters: {'key': _apiKey},
           data: {
-            'prompt': prompt,
-            'numberOfImages': numberOfImages.clamp(1, 4),
-            'aspectRatio': _getAspectRatioString(aspectRatio),
-            'safetyFilterLevel': _getSafetyLevelString(safetyLevel),
+            'instances': [
+              {'prompt': prompt}
+            ],
+            'parameters': {
+              'sampleCount': numberOfImages.clamp(1, 4),
+              'aspectRatio': _getAspectRatioString(aspectRatio),
+              'safetySetting': _getSafetyLevelString(safetyLevel),
+              'personGeneration': 'allow_adult', // Allow person generation
+            },
           },
         ),
         shouldRetry: (error) {
@@ -74,21 +90,34 @@ class GeminiService {
         },
       );
 
+      debugPrint('📥 Response status: ${response.statusCode}');
+      debugPrint('📦 Response data keys: ${response.data?.keys?.toList()}');
+
       if (response.statusCode != 200) {
+        final errorData = response.data;
         final error =
-            response.data?['error']?['message'] ?? 'Image generation failed';
-        return Result.error(error);
+            errorData?['error']?['message'] ?? 'Image generation failed';
+        final errorCode = errorData?['error']?['code'];
+        final errorStatus = errorData?['error']?['status'];
+
+        debugPrint(
+            '❌ API Error: $error (Code: $errorCode, Status: $errorStatus)');
+        debugPrint('❌ Full error response: $errorData');
+
+        return Result.error(
+            '$error ${errorCode != null ? "(Error $errorCode)" : ""}');
       }
 
-      // Parse response
+      // Parse Imagen 4 response format
+      // Response: {"predictions": [{"bytesBase64Encoded": "...", "mimeType": "image/png"}]}
       final images = <GeneratedImage>[];
-      final generatedImages = response.data['generatedImages'] as List? ?? [];
+      final predictions = response.data['predictions'] as List? ?? [];
 
-      for (final img in generatedImages) {
-        if (img is Map<String, dynamic>) {
-          // Image is returned as base64 encoded data
-          final imageData = img['imageData'] as String?;
-          final mimeType = img['mimeType'] as String? ?? 'image/png';
+      for (final prediction in predictions) {
+        if (prediction is Map<String, dynamic>) {
+          // Imagen 4 returns base64 encoded image data
+          final imageData = prediction['bytesBase64Encoded'] as String?;
+          final mimeType = prediction['mimeType'] as String? ?? 'image/png';
 
           if (imageData != null) {
             images.add(GeneratedImage(
@@ -101,10 +130,17 @@ class GeminiService {
       }
 
       if (images.isEmpty) {
-        return Result.error('No images generated');
+        // Check for content filtering
+        if (response.data.toString().contains('SAFETY') ||
+            response.data.toString().contains('blocked')) {
+          return Result.error(
+              'Image generation blocked by safety filters. Please try a different prompt.');
+        }
+        return Result.error(
+            'No images generated. The API returned an empty response.');
       }
 
-      debugPrint('✅ Generated ${images.length} image(s) with Imagen 3');
+      debugPrint('✅ Generated ${images.length} image(s) with Imagen 4');
 
       return Result.success(ImageGenerationResult(
         images: images,
@@ -114,7 +150,163 @@ class GeminiService {
             images.length * (AIConfig.costPerToken['gemini-imagen-3'] ?? 0.02),
       ));
     } catch (e, stackTrace) {
-      debugPrint('❌ Imagen 3 generation error: $e\n$stackTrace');
+      debugPrint('❌ Imagen 4 direct API error: $e\n$stackTrace');
+      debugPrint('🔄 Falling back to ImageGenerationService...');
+
+      // Fallback to ImageGenerationService which has Cloud Function + Pollinations fallbacks
+      return _fallbackToImageGenerationService(prompt);
+    }
+  }
+
+  /// Fallback method that uses ImageGenerationService for reliable image generation
+  /// This includes Cloud Function (Vertex AI), Pollinations, and Picsum fallbacks
+  Future<Result<ImageGenerationResult>> _fallbackToImageGenerationService(
+      String prompt) async {
+    try {
+      final imagePath = await _imageService.generateImage(
+        prompt: prompt,
+        width: 1024,
+        height: 1024,
+        enhance: true,
+      );
+
+      if (imagePath != null) {
+        // Read the file and convert to base64
+        final file = await _readFileAsBase64(imagePath);
+        if (file != null) {
+          debugPrint('✅ Generated image via fallback service');
+          return Result.success(ImageGenerationResult(
+            images: [
+              GeneratedImage(
+                base64Data: file,
+                mimeType: 'image/png',
+                prompt: prompt,
+              )
+            ],
+            model: 'fallback-service',
+            prompt: prompt,
+            cost: 0.01,
+          ));
+        }
+      }
+
+      return Result.error('All image generation methods failed');
+    } catch (e) {
+      debugPrint('❌ Fallback image generation also failed: $e');
+      return Result.error('Image generation failed: ${e.toString()}');
+    }
+  }
+
+  /// Helper to read a file and convert to base64
+  Future<String?> _readFileAsBase64(String filePath) async {
+    try {
+      final file = await File(filePath).readAsBytes();
+      return base64Encode(file);
+    } catch (e) {
+      debugPrint('❌ Error reading file: $e');
+      return null;
+    }
+  }
+
+  /// Generate image using Gemini's native image output capability
+  /// This is a fallback method using gemini-2.5-flash-image model
+  /// which can generate images as part of its multimodal output
+  Future<Result<ImageGenerationResult>> generateImageWithGemini({
+    required String prompt,
+    ImageAspectRatio aspectRatio = ImageAspectRatio.square,
+  }) async {
+    try {
+      debugPrint('🎨 Generating image with Gemini 2.5 Flash Image: $prompt');
+
+      if (_apiKey.isEmpty || _apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
+        return Result.error(
+          'Gemini API key not configured. Add GEMINI_API_KEY to .env.development',
+        );
+      }
+
+      // Use Gemini 2.5 Flash Image model for native image generation
+      const geminiImageModel = 'gemini-2.5-flash-preview-0520';
+      final apiUrl =
+          'https://generativelanguage.googleapis.com/v1beta/models/$geminiImageModel:generateContent';
+      debugPrint('📡 Calling Gemini Image API: $apiUrl');
+
+      final response = await Retry.run(
+        () => _dio.post(
+          apiUrl,
+          queryParameters: {'key': _apiKey},
+          data: {
+            'contents': [
+              {
+                'parts': [
+                  {'text': 'Generate an image: $prompt'}
+                ]
+              }
+            ],
+            'generationConfig': {
+              'responseModalities': ['TEXT', 'IMAGE'],
+              'responseMimeType': 'text/plain',
+            },
+          },
+        ),
+        shouldRetry: (error) {
+          final s = error.toString().toLowerCase();
+          return s.contains('socketexception') ||
+              s.contains('connection reset') ||
+              s.contains('timeout') ||
+              s.contains('503');
+        },
+      );
+
+      debugPrint('📥 Response status: ${response.statusCode}');
+
+      if (response.statusCode != 200) {
+        final errorData = response.data;
+        final error =
+            errorData?['error']?['message'] ?? 'Image generation failed';
+        return Result.error(error);
+      }
+
+      // Parse Gemini response for inline image data
+      final images = <GeneratedImage>[];
+      final candidates = response.data['candidates'] as List? ?? [];
+
+      for (final candidate in candidates) {
+        final content = candidate['content'] as Map<String, dynamic>?;
+        final parts = content?['parts'] as List? ?? [];
+
+        for (final part in parts) {
+          if (part is Map<String, dynamic>) {
+            final inlineData = part['inlineData'] as Map<String, dynamic>?;
+            if (inlineData != null) {
+              final imageData = inlineData['data'] as String?;
+              final mimeType = inlineData['mimeType'] as String? ?? 'image/png';
+
+              if (imageData != null) {
+                images.add(GeneratedImage(
+                  base64Data: imageData,
+                  mimeType: mimeType,
+                  prompt: prompt,
+                ));
+              }
+            }
+          }
+        }
+      }
+
+      if (images.isEmpty) {
+        return Result.error('No images generated from Gemini model.');
+      }
+
+      debugPrint('✅ Generated ${images.length} image(s) with Gemini Image');
+
+      return Result.success(ImageGenerationResult(
+        images: images,
+        model: geminiImageModel,
+        prompt: prompt,
+        cost: images.length * 0.01,
+      ));
+    } catch (e, stackTrace) {
+      debugPrint('❌ Gemini Image generation error: $e\n$stackTrace');
       return Result.error('Image generation failed: ${e.toString()}');
     }
   }
@@ -357,13 +549,24 @@ Guidelines:
 - Celebrate progress
 
 **Special Abilities:**
-- When students ask for video tutorials, demonstrations, or visual examples, you can search YouTube
-- To search YouTube, include this in your response: [YOUTUBE_SEARCH: query]
-- The system will automatically search and display relevant educational videos
 
-**Example:**
-User: "Can you show me a Flutter animation tutorial?"
-You: "I'll find some great video tutorials for you! [YOUTUBE_SEARCH: Flutter animation tutorial]"
+1. **IMAGE GENERATION** (for creating custom images/pictures):
+   - The system can generate real AI images using Imagen 3
+   - When students ask to "generate", "create", or "draw" an image/picture, the system automatically generates it
+   - Do NOT suggest YouTube videos for image requests
+   - Example: "generate an image of a cat" → Image is automatically generated
+   - Simply acknowledge and the system handles it: "I'll generate that image for you!"
+
+2. **YOUTUBE SEARCH** (for video tutorials/demonstrations only):
+   - Use ONLY when students explicitly ask for video tutorials, demonstrations, or want to watch videos
+   - To search YouTube, include this in your response: [YOUTUBE_SEARCH: query]
+   - The system will automatically search and display relevant educational videos
+   - Example: "show me a video tutorial on Flutter" → [YOUTUBE_SEARCH: Flutter tutorial]
+
+**IMPORTANT:** 
+- For IMAGE requests → Don't mention YouTube, the system auto-generates images
+- For VIDEO/TUTORIAL requests → Use [YOUTUBE_SEARCH: query]
+- Never suggest YouTube videos when user asks for image generation
 
 Remember: Your goal is to help students learn, not just provide answers.
 ''';
@@ -441,13 +644,24 @@ Guidelines:
 - Celebrate progress
 
 **Special Abilities:**
-- When students ask for video tutorials, demonstrations, or visual examples, you can search YouTube
-- To search YouTube, include this in your response: [YOUTUBE_SEARCH: query]
-- The system will automatically search and display relevant educational videos
 
-**Example:**
-User: "Can you show me a Flutter animation tutorial?"
-You: "I'll find some great video tutorials for you! [YOUTUBE_SEARCH: Flutter animation tutorial]"
+1. **IMAGE GENERATION** (for creating custom images/pictures):
+   - The system can generate real AI images using Imagen 3
+   - When students ask to "generate", "create", or "draw" an image/picture, the system automatically generates it
+   - Do NOT suggest YouTube videos for image requests
+   - Example: "generate an image of a cat" → Image is automatically generated
+   - Simply acknowledge and the system handles it: "I'll generate that image for you!"
+
+2. **YOUTUBE SEARCH** (for video tutorials/demonstrations only):
+   - Use ONLY when students explicitly ask for video tutorials, demonstrations, or want to watch videos
+   - To search YouTube, include this in your response: [YOUTUBE_SEARCH: query]
+   - The system will automatically search and display relevant educational videos
+   - Example: "show me a video tutorial on Flutter" → [YOUTUBE_SEARCH: Flutter tutorial]
+
+**IMPORTANT:** 
+- For IMAGE requests → Don't mention YouTube, the system auto-generates images
+- For VIDEO/TUTORIAL requests → Use [YOUTUBE_SEARCH: query]
+- Never suggest YouTube videos when user asks for image generation
 
 Remember: Your goal is to help students learn, not just provide answers.
 ''';

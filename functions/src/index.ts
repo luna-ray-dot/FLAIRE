@@ -1415,3 +1415,8 @@ export {
   moderateContent,
   reportContent,
 } from './content-moderation';
+
+// ============================================================================
+// IMAGEN 3 IMAGE GENERATION (Vertex AI)
+// ============================================================================
+export { generateImageWithImagen } from './generateImageWithImagen';

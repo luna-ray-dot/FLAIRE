@@ -7,6 +7,7 @@ import 'gemini_service.dart';
 import 'web_search_service.dart';
 import 'cache_service.dart';
 import 'user_preferences_service.dart';
+import 'diagram_type_service.dart';
 import 'notifications/notification_service.dart';
 
 // Import ImageAspectRatio enum from gemini_service
@@ -23,7 +24,7 @@ export 'gemini_service.dart' show ImageAspectRatio;
 /// - Completed study sessions
 /// - Timetable lessons
 /// - Weak spots for focused testing
-/// - Diagrams and visual aids via Gemini Imagen 3
+/// - Diagrams and visual aids via Gemini Imagen 4
 /// - Internet-sourced content for real-world context
 /// - In-app and push notifications for exam scheduling
 class ExamGenerationService {
@@ -33,6 +34,7 @@ class ExamGenerationService {
   final WebSearchService _webSearchService;
   final CacheService _cacheService;
   final UserPreferencesService _preferencesService;
+  final DiagramTypeService _diagramTypeService;
   final NotificationService _notificationService;
 
   ExamGenerationService({
@@ -42,6 +44,7 @@ class ExamGenerationService {
     WebSearchService? webSearchService,
     CacheService? cacheService,
     UserPreferencesService? preferencesService,
+    DiagramTypeService? diagramTypeService,
     NotificationService? notificationService,
   })  : _firestore = firestore ?? FirebaseFirestore.instance,
         _claudeService = claudeService,
@@ -49,6 +52,7 @@ class ExamGenerationService {
         _webSearchService = webSearchService ?? WebSearchService(),
         _cacheService = cacheService ?? CacheService(),
         _preferencesService = preferencesService ?? UserPreferencesService(),
+        _diagramTypeService = diagramTypeService ?? DiagramTypeService(),
         _notificationService = notificationService ?? NotificationService();
 
   /// Generate weekly exam for a user
@@ -787,21 +791,26 @@ Return ONLY valid JSON (no markdown):
               continue;
             }
 
-            // Cache miss - generate new diagram with user preferences
+            // Cache miss - generate new diagram with DiagramTypeService
             Logger.info(
                 'Cache miss: Generating new diagram for $topic (style: $style)');
 
-            // Build style-aware prompt (Enhancement #2)
-            final stylePrompt = _buildStyledDiagramPrompt(
-              basePrompt: diagramPrompt,
+            // Detect the best diagram type for this content
+            final diagramType =
+                _diagramTypeService.detectDiagramType(diagramPrompt);
+
+            // Build type-specific styled prompt using DiagramTypeService
+            final stylePrompt = _diagramTypeService.generatePrompt(
+              content: diagramPrompt,
+              diagramType: diagramType,
               style: style,
               complexity: complexity,
               colorScheme: colorScheme,
               annotationDensity: annotationDensity,
-              context: 'exam question',
+              subject: subject,
             );
 
-            // Generate diagram using Gemini Imagen 3
+            // Generate diagram using Gemini Imagen 4
             final result = await _geminiService.generateImage(
               prompt: stylePrompt,
               aspectRatio: ImageAspectRatio.landscape,
@@ -818,6 +827,7 @@ Return ONLY valid JSON (no markdown):
               question['diagramGenerated'] = true;
               question['fromCache'] = false;
               question['diagramStyle'] = style;
+              question['diagramType'] = diagramType;
               diagramCount++;
 
               // CACHE FOR FUTURE USE with style metadata (Enhancement #1 + #2)
@@ -862,83 +872,6 @@ Return ONLY valid JSON (no markdown):
     } catch (e) {
       Logger.error('Error in automatic diagram generation: $e');
       // Don't throw - exam should still be created even if diagrams fail
-    }
-  }
-
-  /// Build styled diagram prompt based on user preferences (Enhancement #2)
-  String _buildStyledDiagramPrompt({
-    required String basePrompt,
-    required String style,
-    required String complexity,
-    required String colorScheme,
-    required String annotationDensity,
-    required String context,
-  }) {
-    final styleInstructions = _getStyleInstructions(style);
-    final complexityInstructions = _getComplexityInstructions(complexity);
-    final colorInstructions = _getColorSchemeInstructions(colorScheme);
-    final annotationInstructions =
-        _getAnnotationInstructions(annotationDensity);
-
-    return 'Educational diagram for $context: $basePrompt. '
-        '$styleInstructions $complexityInstructions '
-        '$colorInstructions $annotationInstructions '
-        'High quality, professional, suitable for examination materials.';
-  }
-
-  String _getStyleInstructions(String style) {
-    switch (style) {
-      case 'colorful':
-        return 'Style: vibrant colors, engaging, visually appealing.';
-      case 'minimal':
-        return 'Style: minimalist, clean lines, simple shapes, uncluttered.';
-      case 'detailed':
-        return 'Style: highly detailed, comprehensive, thorough annotations.';
-      case 'academic':
-        return 'Style: academic, professional, textbook-quality, formal.';
-      default:
-        return 'Style: clean, professional.';
-    }
-  }
-
-  String _getComplexityInstructions(String complexity) {
-    switch (complexity) {
-      case 'simple':
-        return 'Complexity: simple, easy to understand, beginner-friendly.';
-      case 'moderate':
-        return 'Complexity: moderate detail, balanced for general understanding.';
-      case 'advanced':
-        return 'Complexity: advanced, comprehensive, expert-level detail.';
-      default:
-        return 'Complexity: moderate.';
-    }
-  }
-
-  String _getColorSchemeInstructions(String colorScheme) {
-    switch (colorScheme) {
-      case 'standard':
-        return 'Colors: standard palette, high contrast.';
-      case 'dark':
-        return 'Colors: dark mode friendly, muted tones, good contrast.';
-      case 'light':
-        return 'Colors: light mode, bright background, clear visibility.';
-      case 'colorblind':
-        return 'Colors: colorblind-friendly palette, patterns and textures for differentiation.';
-      default:
-        return 'Colors: high contrast, clear.';
-    }
-  }
-
-  String _getAnnotationInstructions(String annotationDensity) {
-    switch (annotationDensity) {
-      case 'minimal':
-        return 'Annotations: minimal labels, only essential information.';
-      case 'standard':
-        return 'Annotations: clear labels, key information highlighted.';
-      case 'comprehensive':
-        return 'Annotations: comprehensive labels, detailed explanations, all parts labeled.';
-      default:
-        return 'Annotations: clear labels.';
     }
   }
 
@@ -1671,24 +1604,27 @@ Return ONLY valid JSON:
             final diagramPrompt = question['diagramPrompt'] as String;
 
             // Use default diagram preferences
-            const preferences = {
-              'style': 'academic',
-              'complexity': 'moderate',
-              'colorScheme': 'standard',
-              'annotationDensity': 'standard',
-            };
+            const style = 'academic';
+            const complexity = 'moderate';
+            const colorScheme = 'standard';
+            const annotationDensity = 'standard';
 
-            // Build styled prompt
-            final styledPrompt = _buildStyledDiagramPrompt(
-              basePrompt: diagramPrompt,
-              style: preferences['style']!,
-              complexity: preferences['complexity']!,
-              colorScheme: preferences['colorScheme']!,
-              annotationDensity: preferences['annotationDensity']!,
-              context: question['topic'] ?? 'educational',
+            // Detect the best diagram type for this content
+            final diagramType =
+                _diagramTypeService.detectDiagramType(diagramPrompt);
+
+            // Build type-specific styled prompt using DiagramTypeService
+            final styledPrompt = _diagramTypeService.generatePrompt(
+              content: diagramPrompt,
+              diagramType: diagramType,
+              style: style,
+              complexity: complexity,
+              colorScheme: colorScheme,
+              annotationDensity: annotationDensity,
+              subject: question['subject'] as String?,
             );
 
-            // Generate diagram using Gemini Imagen 3
+            // Generate diagram using Gemini Imagen 4
             final result = await _geminiService.generateImage(
               prompt: styledPrompt,
               aspectRatio: ImageAspectRatio.square,
@@ -1699,8 +1635,10 @@ Return ONLY valid JSON:
               updatedQuestion['diagramGenerated'] = true;
               updatedQuestion['diagramGeneratedAt'] =
                   DateTime.now().toIso8601String();
+              updatedQuestion['diagramType'] = diagramType;
               diagramCount++;
-              Logger.info('   ✅ Generated diagram for: ${question['topic']}');
+              Logger.info(
+                  '   ✅ Generated diagram for: ${question['topic']} (type: $diagramType)');
             } else {
               updatedQuestion['diagramGenerated'] = false;
               updatedQuestion['diagramError'] =

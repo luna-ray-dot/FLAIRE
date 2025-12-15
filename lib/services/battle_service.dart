@@ -11,6 +11,8 @@ import '../services/gemini_service.dart';
 import '../services/cache_service.dart';
 import '../services/spaced_repetition_service.dart';
 import '../services/document_text_extraction_service.dart';
+import '../services/diagram_type_service.dart';
+import '../services/user_preferences_service.dart';
 import '../models/enhanced_battle.dart';
 import '../utils/notification_integration.dart';
 import 'app_sound_notification_service.dart';
@@ -1365,8 +1367,8 @@ Return ONLY a JSON array (no other text) in this exact format:
     }
   }
 
-  /// 🆕 Generate diagrams for battle questions using Gemini Imagen 3
-  /// WITH CACHING - Check cache first, generate only if needed
+  /// 🆕 Generate diagrams for battle questions using Gemini Imagen 4
+  /// WITH CACHING and DiagramTypeService for intelligent type detection
   Future<void> _generateDiagramsForBattleQuestions(
       List<BattleQuestion> questions) async {
     debugPrint(
@@ -1374,6 +1376,14 @@ Return ONLY a JSON array (no other text) in this exact format:
 
     final geminiService = GeminiService();
     final cacheService = CacheService();
+    final diagramTypeService = DiagramTypeService();
+    final preferencesService = UserPreferencesService();
+
+    // Get user diagram preferences
+    final style = preferencesService.diagramStyle;
+    final complexity = preferencesService.diagramComplexity;
+    final colorScheme = preferencesService.diagramColorScheme;
+    final annotationDensity = preferencesService.diagramAnnotationDensity;
 
     // Initialize cache if needed
     if (!cacheService.isInitialized) {
@@ -1396,9 +1406,15 @@ Return ONLY a JSON array (no other text) in this exact format:
           debugPrint(
               'BattleService: Processing diagram for question ${question.id}');
 
-          // 🆕 TRY CACHE FIRST
+          // 🆕 TRY CACHE FIRST with style preferences
           if (cacheService.isInitialized) {
-            final cached = await cacheService.getCachedDiagram(diagramPrompt);
+            final cached = await cacheService.getCachedDiagram(
+              diagramPrompt,
+              style: style,
+              complexity: complexity,
+              colorScheme: colorScheme,
+              annotationDensity: annotationDensity,
+            );
 
             if (cached != null) {
               // Cache hit! Use cached diagram
@@ -1416,11 +1432,26 @@ Return ONLY a JSON array (no other text) in this exact format:
             }
           }
 
-          // Cache miss - generate new diagram using Gemini Imagen 3
+          // Cache miss - use DiagramTypeService for intelligent prompt generation
           debugPrint('BattleService: Cache miss - Generating new diagram...');
 
+          // Detect the best diagram type for this content
+          final diagramType =
+              diagramTypeService.detectDiagramType(diagramPrompt);
+
+          // Generate type-specific optimized prompt
+          final styledPrompt = diagramTypeService.generatePrompt(
+            content: diagramPrompt,
+            diagramType: diagramType,
+            style: style,
+            complexity: complexity,
+            colorScheme: colorScheme,
+            annotationDensity: annotationDensity,
+            subject: question.subject,
+          );
+
           final result = await geminiService.generateImage(
-            prompt: diagramPrompt,
+            prompt: styledPrompt,
             aspectRatio: ImageAspectRatio.landscape,
             numberOfImages: 1,
           );
@@ -1433,8 +1464,10 @@ Return ONLY a JSON array (no other text) in this exact format:
             question.metadata?['diagramMimeType'] = imageData.mimeType;
             question.metadata?['diagramGenerated'] = true;
             question.metadata?['fromCache'] = false;
+            question.metadata?['diagramType'] = diagramType;
+            question.metadata?['diagramStyle'] = style;
 
-            // 🆕 CACHE THE GENERATED DIAGRAM for future use
+            // 🆕 CACHE THE GENERATED DIAGRAM for future use with style metadata
             if (cacheService.isInitialized) {
               await cacheService.cacheDiagram(
                 prompt: diagramPrompt,
@@ -1442,13 +1475,18 @@ Return ONLY a JSON array (no other text) in this exact format:
                 subject: question.subject ?? 'Battle',
                 topic: question.topic ?? 'Question',
                 mimeType: imageData.mimeType,
+                style: style,
+                complexity: complexity,
+                colorScheme: colorScheme,
+                annotationDensity: annotationDensity,
               );
-              debugPrint('BattleService: 💾 Diagram cached for future battles');
+              debugPrint(
+                  'BattleService: 💾 Diagram cached for future battles (type: $diagramType)');
             }
 
             diagramCount++;
             debugPrint(
-                'BattleService: ✅ Diagram $diagramCount generated successfully');
+                'BattleService: ✅ Diagram $diagramCount generated successfully (type: $diagramType)');
           } else {
             debugPrint(
                 'BattleService: ⚠️ Failed to generate diagram: ${result.error}');
