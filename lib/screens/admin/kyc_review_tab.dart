@@ -712,7 +712,7 @@ class _KYCReviewTabState extends State<KYCReviewTab>
           ),
         ],
       ),
-    );
+    ).then((_) => notesController.dispose());
   }
 
   void _showRejectDialog(VerificationRequest request) {
@@ -801,7 +801,10 @@ class _KYCReviewTabState extends State<KYCReviewTab>
           ),
         ],
       ),
-    );
+    ).then((_) {
+      reasonController.dispose();
+      notesController.dispose();
+    });
   }
 
   void _showApproveAppealDialog(BanAppeal appeal) {
@@ -869,7 +872,7 @@ class _KYCReviewTabState extends State<KYCReviewTab>
           ),
         ],
       ),
-    );
+    ).then((_) => responseController.dispose());
   }
 
   void _showRejectAppealDialog(BanAppeal appeal) {
@@ -936,7 +939,7 @@ class _KYCReviewTabState extends State<KYCReviewTab>
           ),
         ],
       ),
-    );
+    ).then((_) => responseController.dispose());
   }
 
   Future<void> _approveRequest(
@@ -946,6 +949,8 @@ class _KYCReviewTabState extends State<KYCReviewTab>
       adminId: widget.adminId,
       adminNotes: notes.isNotEmpty ? notes : null,
     );
+
+    if (!mounted) return;
 
     if (result) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -983,6 +988,8 @@ class _KYCReviewTabState extends State<KYCReviewTab>
       adminNotes: notes.isNotEmpty ? notes : null,
     );
 
+    if (!mounted) return;
+
     if (result) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1008,6 +1015,8 @@ class _KYCReviewTabState extends State<KYCReviewTab>
       response: response,
     );
 
+    if (!mounted) return;
+
     if (result) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
@@ -1032,6 +1041,8 @@ class _KYCReviewTabState extends State<KYCReviewTab>
       adminId: widget.adminId,
       response: response,
     );
+
+    if (!mounted) return;
 
     if (result) {
       ScaffoldMessenger.of(context).showSnackBar(

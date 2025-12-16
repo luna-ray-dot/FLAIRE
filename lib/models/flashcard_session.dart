@@ -221,6 +221,9 @@ class Flashcard {
     this.example,
     this.options,
     this.correctAnswerIndex,
+    // IMAGE OCCLUSION FIELDS
+    this.occlusionImageUrl,
+    this.occlusionRegions,
   });
 
   /// Create from map
@@ -253,6 +256,12 @@ class Flashcard {
       options:
           map['options'] != null ? List<String>.from(map['options']) : null,
       correctAnswerIndex: map['correctAnswerIndex'] ?? map['correctAnswer'],
+      // IMAGE OCCLUSION FIELDS
+      occlusionImageUrl: map['occlusionImageUrl'],
+      occlusionRegions: map['occlusionRegions'] != null
+          ? List<Map<String, dynamic>>.from((map['occlusionRegions'] as List)
+              .map((r) => Map<String, dynamic>.from(r)))
+          : null,
     );
   }
   final String id;
@@ -283,6 +292,15 @@ class Flashcard {
   final String? example; // Practical example
   final List<String>? options; // Multiple choice options (4 options)
   final int? correctAnswerIndex; // Index of correct option (0-3)
+
+  // IMAGE OCCLUSION FIELDS - For image-based flashcards
+  final String? occlusionImageUrl; // URL or base64 of the source image
+  final List<Map<String, dynamic>>? occlusionRegions; // Hidden regions data
+
+  /// Check if this is an image occlusion card
+  bool get isImageOcclusion =>
+      type == 'image_occlusion' &&
+      (occlusionImageUrl != null || diagramData != null);
 
   // ============================================================================
   // HELPER GETTERS FOR UNIFIED ACCESS
@@ -355,6 +373,9 @@ class Flashcard {
       'example': example,
       'options': options,
       'correctAnswerIndex': correctAnswerIndex,
+      // IMAGE OCCLUSION FIELDS
+      'occlusionImageUrl': occlusionImageUrl,
+      'occlusionRegions': occlusionRegions,
     };
   }
 
@@ -385,6 +406,9 @@ class Flashcard {
     String? example,
     List<String>? options,
     int? correctAnswerIndex,
+    // IMAGE OCCLUSION FIELDS
+    String? occlusionImageUrl,
+    List<Map<String, dynamic>>? occlusionRegions,
   }) {
     return Flashcard(
       id: id ?? this.id,
@@ -412,6 +436,9 @@ class Flashcard {
       example: example ?? this.example,
       options: options ?? this.options,
       correctAnswerIndex: correctAnswerIndex ?? this.correctAnswerIndex,
+      // IMAGE OCCLUSION FIELDS
+      occlusionImageUrl: occlusionImageUrl ?? this.occlusionImageUrl,
+      occlusionRegions: occlusionRegions ?? this.occlusionRegions,
     );
   }
 

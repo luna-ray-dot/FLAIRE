@@ -20,6 +20,11 @@ import '../../widgets/animations/animated_button.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../navigation/app_router.dart';
+
+/// Size threshold for background processing (500KB)
+/// Files larger than this will be processed by Cloud Function
+const int _backgroundProcessingThreshold = 500 * 1024; // 500KB
 
 class UploadScreen extends StatefulWidget {
   const UploadScreen({super.key});
@@ -423,13 +428,30 @@ class _UploadScreenState extends State<UploadScreen> {
   Future<void> _processFiles() async {
     if (_uploadedFiles.isEmpty) return;
 
-    // If unified pipeline is enabled, prompt for exam date first
+    // Check if any files are large (>500KB) - they'll use background processing
+    final largeFiles = _uploadedFiles
+        .where((f) => f.size > _backgroundProcessingThreshold)
+        .toList();
+    // Small files are processed synchronously for instant results
+    final smallFilesCount = _uploadedFiles
+        .where((f) => f.size <= _backgroundProcessingThreshold)
+        .length;
+
+    if (largeFiles.isNotEmpty) {
+      // Show info about background processing for large files
+      final proceed = await _showLargeFileDialog(largeFiles);
+      if (!proceed) return;
+    }
+
+    // Log processing mode for debugging
+    Logger.info(
+        'Processing ${largeFiles.length} large files (background) and $smallFilesCount small files (sync)');
+
+    // If unified pipeline is enabled, optionally prompt for exam date
+    // Note: Exam date is now optional - will auto-generate 30-day plan if not set
     if (_enableUnifiedPipeline && _examDate == null) {
       await _showExamDateDialog();
-      if (_examDate == null) {
-        // User cancelled, fall back to simple processing
-        _enableUnifiedPipeline = false;
-      }
+      // No longer fall back to simple processing - exam date is optional
     }
 
     setState(() => _isProcessing = true);
@@ -443,8 +465,8 @@ class _UploadScreenState extends State<UploadScreen> {
       // Show processing dialog with progress
       _showPipelineProgressDialog();
 
-      if (_enableUnifiedPipeline && _examDate != null) {
-        // === UNIFIED PIPELINE: Full automation ===
+      if (_enableUnifiedPipeline) {
+        // === UNIFIED PIPELINE: Full automation (exam date optional) ===
         await _processWithUnifiedPipeline(authProvider.user!.id);
       } else {
         // === LEGACY: Simple flashcard generation only ===
@@ -457,6 +479,11 @@ class _UploadScreenState extends State<UploadScreen> {
       if (mounted) {
         Navigator.of(context).pop(); // Close processing dialog
         setState(() => _isProcessing = false);
+
+        // Show background processing notification for large files
+        if (largeFiles.isNotEmpty) {
+          _showBackgroundProcessingNotification(largeFiles.length);
+        }
 
         // Clear uploaded files
         setState(() {
@@ -478,6 +505,120 @@ class _UploadScreenState extends State<UploadScreen> {
         );
       }
     }
+  }
+
+  /// Show dialog explaining background processing for large files
+  Future<bool> _showLargeFileDialog(List<UploadedFile> largeFiles) async {
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.cloud_upload,
+                color: Theme.of(context).colorScheme.primary),
+            const SizedBox(width: 12),
+            const Text('Large Files Detected'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '${largeFiles.length} file(s) will be processed in the background:',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 12),
+            ...largeFiles.take(3).map((f) => Padding(
+                  padding: const EdgeInsets.only(left: 8, bottom: 4),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.description, size: 16),
+                      const SizedBox(width: 8),
+                      Expanded(
+                          child: Text(f.name,
+                              maxLines: 1, overflow: TextOverflow.ellipsis)),
+                      Text(_formatFileSize(f.size),
+                          style: Theme.of(context).textTheme.bodySmall),
+                    ],
+                  ),
+                )),
+            if (largeFiles.length > 3)
+              Padding(
+                padding: const EdgeInsets.only(left: 8),
+                child: Text('+${largeFiles.length - 3} more files...'),
+              ),
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.info_outline, color: Colors.blue, size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'You\'ll receive a notification when processing is complete. Feel free to continue using the app!',
+                      style: TextStyle(fontSize: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Upload & Process'),
+          ),
+        ],
+      ),
+    );
+    return result ?? false;
+  }
+
+  /// Show notification that files are being processed in background
+  void _showBackgroundProcessingNotification(int count) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.cloud_upload, color: Colors.white),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                '$count large file(s) are processing in the background. You\'ll be notified when ready!',
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: Colors.blue,
+        duration: const Duration(seconds: 5),
+        action: SnackBarAction(
+          label: 'View Progress',
+          textColor: Colors.white,
+          onPressed: () {
+            // Navigate to processing progress screen
+            Navigator.of(context).pushNamed(AppRouter.processingDocumentsRoute);
+          },
+        ),
+      ),
+    );
+  }
+
+  /// Format file size for display
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
   }
 
   /// Show dialog to select exam date for unified pipeline
@@ -584,7 +725,7 @@ class _UploadScreenState extends State<UploadScreen> {
         final result = await pipelineService.processDocumentToStudy(
           userId: userId,
           documentFile: tempFile,
-          examDate: _examDate!,
+          examDate: _examDate, // Optional - auto-generates 30-day plan if null
           examSubject: subjectName,
           studyHoursPerDay: _studyHoursPerDay,
           onProgress: (progress, stage) {
@@ -853,8 +994,8 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
   void initState() {
     super.initState();
     _studyHours = widget.initialStudyHours;
-    // Default to 2 weeks from now
-    _selectedDate = DateTime.now().add(const Duration(days: 14));
+    // Start with null - user can optionally select a date
+    _selectedDate = null;
   }
 
   @override
@@ -880,10 +1021,18 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
 
             // Exam Date Selection
             Text(
-              'When is your exam?',
+              'When is your exam? (Optional)',
               style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                   ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Leave empty for a 30-day study plan',
+              style: TextStyle(
+                color: Colors.grey.shade500,
+                fontSize: 12,
+              ),
             ),
             const SizedBox(height: 8),
             InkWell(
@@ -898,14 +1047,22 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
                   children: [
                     const Icon(Icons.calendar_today, color: Colors.blue),
                     const SizedBox(width: 12),
-                    Text(
-                      _selectedDate != null
-                          ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
-                          : 'Select exam date',
-                      style: Theme.of(context).textTheme.bodyLarge,
+                    Expanded(
+                      child: Text(
+                        _selectedDate != null
+                            ? '${_selectedDate!.day}/${_selectedDate!.month}/${_selectedDate!.year}'
+                            : 'Select exam date (optional)',
+                        style: Theme.of(context).textTheme.bodyLarge,
+                      ),
                     ),
-                    const Spacer(),
-                    const Icon(Icons.arrow_drop_down),
+                    if (_selectedDate != null)
+                      GestureDetector(
+                        onTap: () => setState(() => _selectedDate = null),
+                        child: const Icon(Icons.close,
+                            size: 20, color: Colors.grey),
+                      )
+                    else
+                      const Icon(Icons.arrow_drop_down),
                   ],
                 ),
               ),
@@ -982,16 +1139,17 @@ class _ExamDateDialogState extends State<_ExamDateDialog> {
       ),
       actions: [
         TextButton(
-          onPressed: () => Navigator.of(context).pop(null),
-          child: const Text('Skip (Basic Mode)'),
+          onPressed: () => Navigator.of(context).pop({
+            'examDate': null, // Will auto-generate 30-day plan
+            'studyHours': _studyHours,
+          }),
+          child: const Text('Skip (30-day plan)'),
         ),
         ElevatedButton.icon(
-          onPressed: _selectedDate != null
-              ? () => Navigator.of(context).pop({
-                    'examDate': _selectedDate,
-                    'studyHours': _studyHours,
-                  })
-              : null,
+          onPressed: () => Navigator.of(context).pop({
+            'examDate': _selectedDate,
+            'studyHours': _studyHours,
+          }),
           icon: const Icon(Icons.auto_awesome),
           label: const Text('Create Plan'),
         ),

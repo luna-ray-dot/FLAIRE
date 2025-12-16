@@ -649,11 +649,12 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
     }
   }
 
-  void _toggleBookmark(VoiceNote voiceNote) async {
+  Future<void> _toggleBookmark(VoiceNote voiceNote) async {
     final l10n = AppLocalizations.of(context);
     try {
       await _voiceNotesProvider.toggleBookmark(voiceNote.id);
       await _loadVoiceNotes();
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(voiceNote.isBookmarked
@@ -663,6 +664,7 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
         ),
       );
     } catch (e) {
+      if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -697,24 +699,26 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
 
   void _deleteVoiceNote(VoiceNote voiceNote) {
     final l10n = AppLocalizations.of(context);
+    final parentContext = context; // Capture parent context
     showDialog(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: Text(l10n?.deleteVoiceNote ?? 'Delete Voice Note'),
         content: Text(l10n?.deleteVoiceNoteConfirmation(voiceNote.title) ??
             'Are you sure you want to delete "${voiceNote.title}"?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () => Navigator.pop(dialogContext),
             child: Text(l10n?.cancel ?? 'Cancel'),
           ),
           ElevatedButton(
             onPressed: () async {
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
               try {
                 await _voiceNotesProvider.deleteVoiceNote(voiceNote.id);
                 await _loadVoiceNotes();
-                ScaffoldMessenger.of(context).showSnackBar(
+                if (!mounted) return;
+                ScaffoldMessenger.of(parentContext).showSnackBar(
                   SnackBar(
                     content: Text(l10n?.voiceNoteDeleted ??
                         'Voice note deleted successfully'),
@@ -722,7 +726,8 @@ class _VoiceNotesScreenState extends State<VoiceNotesScreen>
                   ),
                 );
               } catch (e) {
-                ScaffoldMessenger.of(context).showSnackBar(
+                if (!mounted) return;
+                ScaffoldMessenger.of(parentContext).showSnackBar(
                   SnackBar(
                     content: Text(
                         '${l10n?.errorDeletingVoiceNoteGeneric ?? 'Error deleting voice note'}: $e'),

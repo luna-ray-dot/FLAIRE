@@ -4,13 +4,13 @@ import '../models/course.dart';
 import '../models/daily_content.dart';
 import '../models/study_session.dart' as study_session;
 import '../services/adaptive_learning_service.dart';
-import '../config/environment.dart' as env_show;
+import '../config/environment_config.dart';
 import '../utils/logger.dart';
 
 class AdaptiveLearningProvider with ChangeNotifier {
   AdaptiveLearningProvider({AdaptiveLearningService? adaptiveLearningService})
       : _adaptiveLearningService = adaptiveLearningService ??
-            AdaptiveLearningService(apiKey: env_show.Environment.openAIApiKey);
+            AdaptiveLearningService(apiKey: EnvironmentConfig.openAIApiKey);
   final AdaptiveLearningService _adaptiveLearningService;
 
   List<Course> _courses = [];

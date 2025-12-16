@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../services/haptic_feedback_service.dart';
 
 /// Modern theme toggle widget with smooth animations
 class ThemeToggleWidget extends StatefulWidget {
@@ -337,6 +338,9 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
   }
 
   void _handleThemeChange(ThemeProvider themeProvider, ThemeMode mode) async {
+    // Haptic feedback for theme change
+    HapticFeedbackService().selectionClick();
+
     // Animate the change
     _animationController.forward().then((_) {
       _animationController.reverse();

@@ -940,7 +940,7 @@ Style Guidelines:
 - Suitable for studying and memorization
 ''';
 
-      // Generate image using GeminiService (Imagen 3)
+      // Generate image using GeminiService (Imagen 4 with fallbacks)
       final result = await _gemini.generateImage(
         prompt: enhancedPrompt,
       );

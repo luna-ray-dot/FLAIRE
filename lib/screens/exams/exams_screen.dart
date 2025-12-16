@@ -35,7 +35,13 @@ class _ExamsScreenState extends State<ExamsScreen>
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
-    _loadData();
+    // Defer initial data loading until after first frame to avoid
+    // setState()/notifyListeners during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadData();
+      }
+    });
   }
 
   @override
@@ -320,39 +326,38 @@ class _ExamsScreenState extends State<ExamsScreen>
   }
 
   Widget _buildNoCoursesCard() {
-    final l10n = AppLocalizations.of(context);
     return Container(
       padding: const EdgeInsets.all(AppTheme.spacingL),
       decoration: AppTheme.cardDecoration,
       child: Column(
         children: [
           const Icon(
-            Icons.upload_file,
+            Icons.auto_awesome,
             size: 64,
-            color: AppTheme.textTertiary,
+            color: AppTheme.primaryColor,
           ),
           const SizedBox(height: AppTheme.spacingM),
           Text(
-            l10n?.noStudyMaterials ?? 'No Study Materials',
+            'Auto-Generated Exams',
             style: ResponsiveTypography.headline2(context).copyWith(
               color: AppTheme.textSecondary,
             ),
           ),
           const SizedBox(height: AppTheme.spacingS),
           Text(
-            l10n?.uploadDocumentsToCreate ??
-                'Upload documents to create subject-based exams',
+            'Exams are automatically generated based on your study progress and covered materials. Complete some study sessions or flashcards to enable exam generation.',
             style: ResponsiveTypography.body1(context).copyWith(
               color: AppTheme.textTertiary,
             ),
             textAlign: TextAlign.center,
           ),
           const SizedBox(height: AppTheme.spacingL),
-          ElevatedButton(
+          ElevatedButton.icon(
             onPressed: () {
-              AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
+              AppRouter.pushNamed(context, AppRouter.studyRoute);
             },
-            child: Text(l10n?.uploadDocument ?? 'Upload Document'),
+            icon: const Icon(Icons.school),
+            label: const Text('Start Studying'),
           ),
         ],
       ),

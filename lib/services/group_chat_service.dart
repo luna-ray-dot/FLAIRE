@@ -1580,7 +1580,11 @@ class GroupChatService {
                       'Unknown';
             }
             userNames[message.senderId] = senderName;
-          } catch (_) {}
+          } catch (e) {
+            Logger.warning(
+                'Failed to fetch username for ${message.senderId}: $e');
+            userNames[message.senderId] = 'Unknown';
+          }
         }
         senderName = userNames[message.senderId] ?? senderName;
 
@@ -1879,6 +1883,9 @@ class GroupChatService {
           break;
         case MessageType.video:
           messagePreview = '🎬 Sent a video';
+          break;
+        case MessageType.youtube:
+          messagePreview = '📺 Shared a YouTube video';
           break;
         case MessageType.flashcard:
           messagePreview = '📚 Shared a flashcard';

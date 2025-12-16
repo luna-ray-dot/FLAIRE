@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 import '../utils/logger.dart';
-import '../config/environment.dart';
 
 /// Secure Code Execution Service
 ///
@@ -68,13 +67,18 @@ class CodeExecutionService {
         };
       }
 
+      // Judge0 API key from env (optional - falls back to Piston API)
+      final judge0Key =
+          const String.fromEnvironment('JUDGE0_API_KEY', defaultValue: '');
+
       // Use Judge0 API if API key is available
-      if (Environment.judge0ApiKey.isNotEmpty) {
+      if (judge0Key.isNotEmpty) {
         return await _executeWithJudge0(
           code: code,
           input: input,
           languageId: languageId,
           timeout: timeout,
+          apiKey: judge0Key,
         );
       }
 
@@ -101,6 +105,7 @@ class CodeExecutionService {
     required String input,
     required int languageId,
     required int timeout,
+    required String apiKey,
   }) async {
     try {
       // Step 1: Submit code for execution
@@ -110,7 +115,7 @@ class CodeExecutionService {
                 '$_judge0ApiUrl/submissions?base64_encoded=true&wait=true'),
             headers: {
               'Content-Type': 'application/json',
-              'X-RapidAPI-Key': Environment.judge0ApiKey,
+              'X-RapidAPI-Key': apiKey,
               'X-RapidAPI-Host': 'judge0-ce.p.rapidapi.com',
             },
             body: jsonEncode({

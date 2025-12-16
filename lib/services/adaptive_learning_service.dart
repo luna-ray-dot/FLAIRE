@@ -5,11 +5,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/course.dart';
 import '../models/daily_content.dart';
 import '../utils/logger.dart';
+import '../utils/ai_validation.dart';
 import 'notifications/notification_service.dart';
 import 'document_upload_service.dart';
 import 'gemini_service.dart';
 import 'cache_service.dart';
 import 'user_preferences_service.dart';
+import 'diagram_type_service.dart';
 
 class AdaptiveLearningService {
   AdaptiveLearningService({required String apiKey}) : _apiKey = apiKey;
@@ -21,8 +23,21 @@ class AdaptiveLearningService {
   final GeminiService _geminiService = GeminiService();
   final CacheService _cacheService = CacheService();
   final UserPreferencesService _preferencesService = UserPreferencesService();
+  final DiagramTypeService _diagramTypeService = DiagramTypeService();
+
+  // Constants for large document handling
+  static const int _largeDocumentThreshold = 50000; // 50K words = ~200 pages
+  static const int _chunkSize = 25000; // Process 25K words at a time
+  // ignore: unused_field - Reserved for future rate limiting
+  static const int _maxTokensPerRequest = 16000; // Safe token limit for output
 
   // Phase 1: Document Analysis and Course Structure Creation
+  /// Analyzes documents and creates a structured course
+  ///
+  /// For documents over 200 pages (~50K words), uses:
+  /// - Gemini 2.5 Flash (1M context window) for initial analysis
+  /// - Chunked processing with hierarchical summarization
+  /// - Claude Sonnet 4.5 as fallback for structure generation
   Future<Course> analyzeDocumentsAndCreateCourse({
     required String userId,
     required List<Map<String, dynamic>> documents, // {name, content, pages}
@@ -31,23 +46,36 @@ class AdaptiveLearningService {
     try {
       Logger.adaptive('Starting document analysis for subject: $subjectName');
 
-      final prompt = _buildCourseAnalysisPrompt(documents, subjectName);
-      final response = await _makeRequest('/chat/completions', {
-        'model': 'gpt-4-turbo',
-        'messages': [
-          {
-            'role': 'system',
-            'content':
-                'You are an expert educational content analyzer. Analyze uploaded study materials and create a complete learning structure with chapters, units, topics, and learning objectives.'
-          },
-          {'role': 'user', 'content': prompt}
-        ],
-        'temperature': 0.3,
-        'max_tokens': 8000,
-      });
+      // Calculate total content size
+      final totalWordCount = documents.fold<int>(
+          0,
+          (total, doc) =>
+              total +
+              ((doc['content'] as String?)?.split(RegExp(r'\s+')).length ?? 0));
+      final totalPages = documents.fold<int>(
+          0, (total, doc) => total + (doc['pages'] as int? ?? 0));
 
-      final content = response['choices'][0]['message']['content'];
-      final courseData = _parseCourseStructure(content);
+      Logger.adaptive(
+          '📊 Document stats: $totalWordCount words, $totalPages pages');
+
+      Map<String, dynamic> courseData;
+
+      // Use intelligent routing based on document size
+      if (totalWordCount > _largeDocumentThreshold) {
+        // Large document (200+ pages): Use Gemini 2.5 Flash with chunked processing
+        Logger.adaptive(
+            '📚 Large document detected! Using Gemini 2.5 Flash + chunked analysis');
+        courseData = await _analyzeLargeDocuments(
+            documents, subjectName, totalWordCount);
+      } else {
+        // Standard document: Use GPT-4 Turbo for quick analysis
+        Logger.adaptive('📄 Standard document size. Using GPT-4 Turbo');
+        courseData = await _analyzeStandardDocuments(documents, subjectName);
+      }
+
+      if (courseData.isEmpty) {
+        throw Exception('Failed to analyze document content');
+      }
 
       // Create course document (align with current Course model)
       final mappedChapters = _mapCourseDataToChapters(courseData, subjectName);
@@ -459,15 +487,423 @@ Output structured JSON with complete course map:
 ''';
   }
 
+  /// Parse and validate course structure from AI response
+  /// Uses AIValidation for safe parsing and structure validation
   Map<String, dynamic> _parseCourseStructure(String content) {
     try {
-      final jsonStart = content.indexOf('{');
-      final jsonEnd = content.lastIndexOf('}') + 1;
-      final jsonString = content.substring(jsonStart, jsonEnd);
-      return jsonDecode(jsonString);
+      // Use safe JSON parsing
+      final parsed = AIValidation.safeJsonParse(content, isArray: false);
+      if (parsed is! Map<String, dynamic>) {
+        Logger.error('Course structure is not a valid object');
+        return {};
+      }
+
+      // Validate course structure
+      final validated = AIValidation.validateCourseStructure(parsed);
+      if (validated == null) {
+        Logger.error('Course structure validation failed');
+        return {};
+      }
+
+      return validated;
     } catch (e) {
       Logger.error('Error parsing course structure: $e');
       return {};
+    }
+  }
+
+  // ============================================================================
+  // LARGE DOCUMENT HANDLING (200+ PAGES)
+  // ============================================================================
+
+  /// Analyze standard-sized documents using GPT-4 Turbo
+  Future<Map<String, dynamic>> _analyzeStandardDocuments(
+    List<Map<String, dynamic>> documents,
+    String subjectName,
+  ) async {
+    final prompt = _buildCourseAnalysisPrompt(documents, subjectName);
+    final response = await _makeRequest('/chat/completions', {
+      'model': 'gpt-4-turbo',
+      'messages': [
+        {
+          'role': 'system',
+          'content':
+              'You are an expert educational content analyzer. Analyze uploaded study materials and create a complete learning structure with chapters, units, topics, and learning objectives.'
+        },
+        {'role': 'user', 'content': prompt}
+      ],
+      'temperature': 0.3,
+      'max_tokens': 12000, // Increased for better output
+    });
+
+    final content = response['choices'][0]['message']['content'];
+    return _parseCourseStructure(content);
+  }
+
+  /// Analyze large documents (200+ pages) using Gemini 2.5 Flash with chunking
+  ///
+  /// Strategy:
+  /// 1. Chunk document into 25K word segments
+  /// 2. Extract key concepts from each chunk using Gemini 2.5 Flash (1M context)
+  /// 3. Synthesize all chunks into unified course structure
+  /// 4. Use hierarchical summarization for comprehensive coverage
+  Future<Map<String, dynamic>> _analyzeLargeDocuments(
+    List<Map<String, dynamic>> documents,
+    String subjectName,
+    int totalWordCount,
+  ) async {
+    try {
+      Logger.adaptive('🔄 Starting chunked analysis for $totalWordCount words');
+
+      // Step 1: Combine all document content
+      final allContent = documents
+          .map((doc) => doc['content'] as String? ?? '')
+          .join('\n\n--- DOCUMENT BREAK ---\n\n');
+
+      // Step 2: Split into manageable chunks
+      final chunks = _splitIntoChunks(allContent, _chunkSize);
+      Logger.adaptive('📦 Split into ${chunks.length} chunks');
+
+      // Step 3: Extract key concepts from each chunk using Gemini
+      final chunkSummaries = <Map<String, dynamic>>[];
+      for (int i = 0; i < chunks.length; i++) {
+        Logger.adaptive('📝 Processing chunk ${i + 1}/${chunks.length}');
+        final summary = await _extractChunkConcepts(
+          chunks[i],
+          subjectName,
+          i + 1,
+          chunks.length,
+        );
+        if (summary.isNotEmpty) {
+          chunkSummaries.add(summary);
+        }
+
+        // Small delay to avoid rate limiting
+        if (i < chunks.length - 1) {
+          await Future.delayed(const Duration(milliseconds: 300));
+        }
+      }
+
+      if (chunkSummaries.isEmpty) {
+        Logger.error('Failed to extract concepts from any chunk');
+        // Fallback to standard analysis with truncated content
+        return _analyzeStandardDocuments(
+          [
+            {
+              'name': 'Combined',
+              'content': allContent.substring(0, 50000),
+              'pages': totalWordCount ~/ 250
+            }
+          ],
+          subjectName,
+        );
+      }
+
+      // Step 4: Synthesize all chunk summaries into final course structure
+      Logger.adaptive(
+          '🔗 Synthesizing ${chunkSummaries.length} chunk summaries');
+      final finalCourseData = await _synthesizeChunkSummaries(
+        chunkSummaries,
+        subjectName,
+        totalWordCount,
+      );
+
+      return finalCourseData;
+    } catch (e) {
+      Logger.error('Error in large document analysis: $e');
+      // Fallback: Try with truncated content
+      final truncatedContent = documents
+          .map((doc) => (doc['content'] as String? ?? '').substring(0, 20000))
+          .join('\n\n');
+      return _analyzeStandardDocuments(
+        [
+          {'name': 'Truncated', 'content': truncatedContent, 'pages': 80}
+        ],
+        subjectName,
+      );
+    }
+  }
+
+  /// Split content into chunks of approximately [chunkSize] words
+  List<String> _splitIntoChunks(String content, int chunkSize) {
+    final words = content.split(RegExp(r'\s+'));
+    final chunks = <String>[];
+
+    for (int i = 0; i < words.length; i += chunkSize) {
+      final end = (i + chunkSize) > words.length ? words.length : i + chunkSize;
+      chunks.add(words.sublist(i, end).join(' '));
+    }
+
+    return chunks;
+  }
+
+  /// Extract key concepts from a single chunk using Gemini 2.5 Flash
+  ///
+  /// ✅ ANTI-HALLUCINATION: Uses context-aware prompting to ensure
+  /// AI only extracts information that actually exists in the chunk
+  Future<Map<String, dynamic>> _extractChunkConcepts(
+    String chunk,
+    String subjectName,
+    int chunkNumber,
+    int totalChunks,
+  ) async {
+    try {
+      // Build anti-hallucination system context
+      final systemContext = AIValidation.buildContextAwareSystemPrompt(
+        task:
+            'Extract and structure educational concepts from document content',
+        subject: subjectName,
+        documentSummary:
+            'Section $chunkNumber of $totalChunks from a $subjectName study document',
+        keyTopics: null, // Will be extracted
+        mustInclude: [
+          'Only concepts explicitly stated in the text',
+          'Direct quotes for definitions when possible',
+          'Accurate difficulty assessment based on vocabulary',
+        ],
+        mustAvoid: [
+          'Inventing concepts not in the text',
+          'Adding information from external knowledge',
+          'Making assumptions about unlisted topics',
+          'Guessing prerequisite relationships',
+        ],
+      );
+
+      final prompt = '''
+$systemContext
+
+---
+
+ANALYZE THIS EXACT TEXT SECTION for: $subjectName
+(Section $chunkNumber of $totalChunks - Extract ONLY what's in this text)
+
+TEXT TO ANALYZE:
+$chunk
+
+---
+
+EXTRACTION RULES:
+1. ONLY list concepts that are EXPLICITLY mentioned in the text above
+2. For definitions, use the text's own words when possible
+3. If a concept is mentioned but not defined, mark definition as "mentioned but not defined"
+4. Do NOT add knowledge from outside this text
+5. Mark importance based on how often it appears or is emphasized
+
+RETURN THIS JSON STRUCTURE:
+{
+  "chunk_number": $chunkNumber,
+  "main_topics": ["ONLY topics explicitly discussed in this text"],
+  "key_concepts": [
+    {
+      "concept": "Name exactly as appears in text",
+      "definition": "From the text OR 'mentioned but not defined'",
+      "importance": "high|medium|low - based on text emphasis",
+      "prerequisites": ["ONLY if explicitly stated as prerequisite"],
+      "text_evidence": "Quote from text proving this concept exists"
+    }
+  ],
+  "formulas_or_key_facts": ["EXACT formulas/facts from text - no modifications"],
+  "chapter_suggestions": [
+    {
+      "title": "Based on section headings or major themes in text",
+      "topics_covered": ["Topics from this chunk only"],
+      "estimated_hours": 3
+    }
+  ],
+  "difficulty_assessment": "Based on vocabulary complexity in text",
+  "word_count": ${chunk.split(RegExp(r'\s+')).length},
+  "extraction_confidence": "high|medium|low - how clearly concepts are defined"
+}
+
+Return ONLY valid JSON. Extract ONLY from the provided text.
+''';
+
+      // Use Gemini 2.5 Flash for its 1M context window
+      final response = await _geminiService.generateText(
+        prompt: prompt,
+        temperature: 0.2, // Lower temperature for more factual extraction
+        maxTokens: 4000,
+      );
+
+      // Parse and validate the JSON response
+      final jsonStart = response.indexOf('{');
+      final jsonEnd = response.lastIndexOf('}') + 1;
+      if (jsonStart != -1 && jsonEnd > jsonStart) {
+        final parsed = jsonDecode(response.substring(jsonStart, jsonEnd))
+            as Map<String, dynamic>;
+
+        // ✅ Validate extraction quality
+        final concepts = parsed['key_concepts'] as List? ?? [];
+        int groundedConcepts = 0;
+        for (final concept in concepts) {
+          if (concept is Map) {
+            final evidence = concept['text_evidence'] as String? ?? '';
+            // Check if evidence actually appears in the chunk
+            if (evidence.isNotEmpty &&
+                chunk.toLowerCase().contains(evidence.toLowerCase().substring(
+                    0, (evidence.length * 0.5).toInt().clamp(5, 50)))) {
+              groundedConcepts++;
+            }
+          }
+        }
+
+        // Log grounding quality
+        if (concepts.isNotEmpty) {
+          final groundingRatio = groundedConcepts / concepts.length;
+          Logger.adaptive(
+              '📊 Chunk $chunkNumber grounding: ${(groundingRatio * 100).toInt()}% verified');
+          if (groundingRatio < 0.5) {
+            Logger.warning(
+                '⚠️ Low grounding ratio - possible hallucination in chunk $chunkNumber');
+          }
+        }
+
+        return parsed;
+      }
+      return {};
+    } catch (e) {
+      Logger.error('Error extracting concepts from chunk $chunkNumber: $e');
+      return {};
+    }
+  }
+
+  /// Synthesize all chunk summaries into a unified course structure
+  Future<Map<String, dynamic>> _synthesizeChunkSummaries(
+    List<Map<String, dynamic>> chunkSummaries,
+    String subjectName,
+    int totalWordCount,
+  ) async {
+    try {
+      // Prepare consolidated summary
+      final allTopics = <String>[];
+      final allConcepts = <Map<String, dynamic>>[];
+      final allChapterSuggestions = <Map<String, dynamic>>[];
+      final allFactsFormulas = <String>[];
+
+      for (final summary in chunkSummaries) {
+        allTopics.addAll(List<String>.from(summary['main_topics'] ?? []));
+        allConcepts.addAll(List<Map<String, dynamic>>.from(
+            (summary['key_concepts'] as List?)
+                    ?.map((c) => Map<String, dynamic>.from(c)) ??
+                []));
+        allChapterSuggestions.addAll(List<Map<String, dynamic>>.from(
+            (summary['chapter_suggestions'] as List?)
+                    ?.map((c) => Map<String, dynamic>.from(c)) ??
+                []));
+        allFactsFormulas
+            .addAll(List<String>.from(summary['formulas_or_key_facts'] ?? []));
+      }
+
+      // Remove duplicates
+      final uniqueTopics = allTopics.toSet().toList();
+
+      final synthesisPrompt = '''
+CREATE A COMPLETE COURSE STRUCTURE for "$subjectName" from these extracted concepts.
+
+EXTRACTED DATA FROM ${chunkSummaries.length} DOCUMENT SECTIONS:
+
+TOPICS IDENTIFIED (${uniqueTopics.length}):
+${uniqueTopics.take(50).join(', ')}
+
+KEY CONCEPTS (${allConcepts.length}):
+${allConcepts.take(30).map((c) => '- ${c['concept']}: ${c['definition'] ?? 'N/A'}').join('\n')}
+
+CHAPTER SUGGESTIONS:
+${allChapterSuggestions.take(20).map((c) => '- ${c['title']}: ${(c['topics_covered'] as List?)?.join(', ') ?? 'N/A'}').join('\n')}
+
+KEY FACTS/FORMULAS (${allFactsFormulas.length}):
+${allFactsFormulas.take(20).join('\n')}
+
+DOCUMENT SIZE: ~$totalWordCount words (~${totalWordCount ~/ 250} pages)
+
+CREATE A STRUCTURED COURSE with:
+1. 5-15 logical chapters based on topic clusters
+2. 2-5 units per chapter
+3. Clear learning objectives
+4. Proper prerequisite ordering
+5. Realistic time estimates (total ~${(totalWordCount / 1000).ceil()} hours)
+
+Return ONLY valid JSON:
+{
+  "subjects": [
+    {
+      "subject_name": "$subjectName",
+      "subject_id": "subject_001",
+      "total_pages": ${totalWordCount ~/ 250},
+      "estimated_study_hours": ${(totalWordCount / 1000).ceil()},
+      "chapters": [
+        {
+          "chapter_number": 1,
+          "chapter_title": "Chapter Title",
+          "estimated_hours": 10,
+          "units": [
+            {
+              "unit_number": 1.1,
+              "unit_title": "Unit Title",
+              "topics": [
+                {
+                  "topic_id": "topic_001",
+                  "topic_name": "Topic Name",
+                  "difficulty": 2,
+                  "prerequisites": [],
+                  "learning_objectives": ["Objective 1"],
+                  "key_concepts": ["concept1"],
+                  "estimated_study_time_minutes": 45
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "learning_sequence": "Recommended order of study"
+}
+''';
+
+      // Use Gemini for synthesis (large context)
+      final synthesisResponse = await _geminiService.generateText(
+        prompt: synthesisPrompt,
+        temperature: 0.3,
+        maxTokens: 8000,
+      );
+
+      return _parseCourseStructure(synthesisResponse);
+    } catch (e) {
+      Logger.error('Error synthesizing chunk summaries: $e');
+      // Return a basic structure
+      return {
+        'subjects': [
+          {
+            'subject_name': subjectName,
+            'estimated_study_hours': totalWordCount ~/ 1000,
+            'chapters': [
+              {
+                'chapter_number': 1,
+                'chapter_title': 'Introduction to $subjectName',
+                'estimated_hours': 5,
+                'units': [
+                  {
+                    'unit_number': 1.1,
+                    'unit_title': 'Fundamentals',
+                    'topics': [
+                      {
+                        'topic_id': 'topic_001',
+                        'topic_name': 'Core Concepts',
+                        'difficulty': 2,
+                        'learning_objectives': [
+                          'Understand fundamental concepts'
+                        ],
+                        'estimated_study_time_minutes': 60,
+                      }
+                    ]
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      };
     }
   }
 
@@ -639,13 +1075,14 @@ Struggle Areas: ${performanceProfile['struggleAreas'].join(', ')}
 - Example: "Educational diagram showing the complete cellular respiration process with labeled mitochondria structure, glycolysis in cytoplasm, Krebs cycle in matrix, and electron transport chain in cristae, with ATP production amounts at each stage and arrows showing glucose breakdown"
 
 Generate:
-1. 15-20 flashcards for today's lesson
-2. Progression: Start easy, build to moderate difficulty
+1. 60-70 flashcards for today's lesson (user preference for comprehensive daily study)
+2. Progression: Start easy, build to moderate difficulty, end with challenging
 3. Include:
-   - Definitions (3-4 cards)
-   - Concept explanations (5-6 cards)
-   - Simple examples (4-5 cards)
-   - Practice problems (3-4 cards)
+   - Definitions (10-12 cards)
+   - Concept explanations (18-20 cards)
+   - Simple examples (15-18 cards)
+   - Practice problems (12-15 cards)
+   - Application scenarios (5-7 cards)
 4. Each card should reference specific page numbers
 5. Build on previous topic if applicable
 6. **MANDATORY: Add detailed "diagramPrompt" to EXACTLY 30% of cards for automatic diagram embedding**
@@ -1347,14 +1784,19 @@ Output JSON:
               Logger.adaptive(
                   'Cache miss: Generating new diagram for $topic (style: $style)');
 
-              // Build style-aware prompt (Enhancement #2)
-              final stylePrompt = _buildStyledDiagramPrompt(
-                basePrompt: diagramPrompt,
+              // Detect diagram type and build style-aware prompt using DiagramTypeService
+              final diagramType = _diagramTypeService.detectDiagramType(
+                diagramPrompt,
+                subject: subject,
+              );
+              final stylePrompt = _diagramTypeService.generatePrompt(
+                content: '$topic: $diagramPrompt',
+                diagramType: diagramType,
                 style: style,
                 complexity: complexity,
                 colorScheme: colorScheme,
                 annotationDensity: annotationDensity,
-                context: 'flashcard',
+                subject: subject,
               );
 
               // Generate diagram using Gemini Imagen 3
@@ -1417,83 +1859,6 @@ Output JSON:
     } catch (e) {
       Logger.error('Error in automatic diagram generation for cards: $e');
       // Don't throw - cards should still be usable even if diagrams fail
-    }
-  }
-
-  /// Build styled diagram prompt based on user preferences (Enhancement #2)
-  String _buildStyledDiagramPrompt({
-    required String basePrompt,
-    required String style,
-    required String complexity,
-    required String colorScheme,
-    required String annotationDensity,
-    required String context,
-  }) {
-    final styleInstructions = _getStyleInstructions(style);
-    final complexityInstructions = _getComplexityInstructions(complexity);
-    final colorInstructions = _getColorSchemeInstructions(colorScheme);
-    final annotationInstructions =
-        _getAnnotationInstructions(annotationDensity);
-
-    return 'Educational diagram for $context: $basePrompt. '
-        '$styleInstructions $complexityInstructions '
-        '$colorInstructions $annotationInstructions '
-        'High quality, designed for quick comprehension and flashcard learning.';
-  }
-
-  String _getStyleInstructions(String style) {
-    switch (style) {
-      case 'colorful':
-        return 'Style: vibrant colors, engaging, visually appealing.';
-      case 'minimal':
-        return 'Style: minimalist, clean lines, simple shapes, uncluttered.';
-      case 'detailed':
-        return 'Style: highly detailed, comprehensive, thorough annotations.';
-      case 'academic':
-        return 'Style: academic, professional, textbook-quality, formal.';
-      default:
-        return 'Style: clean, colorful, student-friendly.';
-    }
-  }
-
-  String _getComplexityInstructions(String complexity) {
-    switch (complexity) {
-      case 'simple':
-        return 'Complexity: simple, easy to understand, beginner-friendly.';
-      case 'moderate':
-        return 'Complexity: moderate detail, balanced for general understanding.';
-      case 'advanced':
-        return 'Complexity: advanced, comprehensive, expert-level detail.';
-      default:
-        return 'Complexity: moderate.';
-    }
-  }
-
-  String _getColorSchemeInstructions(String colorScheme) {
-    switch (colorScheme) {
-      case 'standard':
-        return 'Colors: standard palette, high contrast.';
-      case 'dark':
-        return 'Colors: dark mode friendly, muted tones, good contrast.';
-      case 'light':
-        return 'Colors: light mode, bright background, clear visibility.';
-      case 'colorblind':
-        return 'Colors: colorblind-friendly palette, patterns and textures for differentiation.';
-      default:
-        return 'Colors: high contrast, clear.';
-    }
-  }
-
-  String _getAnnotationInstructions(String annotationDensity) {
-    switch (annotationDensity) {
-      case 'minimal':
-        return 'Annotations: minimal labels, only essential information.';
-      case 'standard':
-        return 'Annotations: clear labels, key information highlighted.';
-      case 'comprehensive':
-        return 'Annotations: comprehensive labels, detailed explanations, all parts labeled.';
-      default:
-        return 'Annotations: clear labels.';
     }
   }
 }

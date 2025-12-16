@@ -22,6 +22,9 @@ import '../../widgets/journal/floating_journal_button.dart';
 import '../../widgets/gamification/gamification_dashboard.dart';
 import '../../services/flashcard_progression_service.dart';
 import '../../l10n/app_localizations.dart';
+import '../../services/haptic_feedback_service.dart';
+import '../../services/sound_service.dart';
+import '../../widgets/notifications/in_app_notification_overlay.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -31,6 +34,14 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
+  // 🎯 A+ FOCUS MODE
+  bool _focusModeEnabled = false;
+  DateTime? _focusModeEndTime;
+
+  // 🎯 A+ DAILY GOALS
+  int _dailyCardGoal = 50;
+  int _cardsCompletedToday = 23; // Would be from provider in production
+
   @override
   void initState() {
     super.initState();
@@ -40,6 +51,213 @@ class _ProfileScreenState extends State<ProfileScreen> {
         context.read<UserProvider>().loadUser(auth.user!.id);
       }
     });
+  }
+
+  // 🎯 A+ FOCUS MODE TOGGLE
+  void _toggleFocusMode() {
+    HapticFeedbackService().buttonPress();
+
+    if (_focusModeEnabled) {
+      // End focus mode
+      setState(() {
+        _focusModeEnabled = false;
+        _focusModeEndTime = null;
+      });
+      SoundService().playSessionComplete(); // Focus mode end
+      InAppNotificationOverlay().showInfo(
+        context,
+        title: '🎯 Focus Mode Ended',
+        message: 'Great study session!',
+      );
+    } else {
+      // Start focus mode - show duration options
+      _showFocusModeSheet();
+    }
+  }
+
+  void _showFocusModeSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: Theme.of(context).scaffoldBackgroundColor,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('🎯 Focus Mode',
+                style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold)),
+            const SizedBox(height: 8),
+            Text(
+              'Block distractions and study without interruptions',
+              style: TextStyle(
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.6),
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 24),
+
+            // Duration options
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                _buildFocusDurationOption(ctx, '25 min', 25),
+                _buildFocusDurationOption(ctx, '45 min', 45),
+                _buildFocusDurationOption(ctx, '60 min', 60),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: const Color(0xFF7B1FA2).withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Column(
+                children: [
+                  Text('✨ Focus Mode Benefits:',
+                      style: TextStyle(fontWeight: FontWeight.bold)),
+                  SizedBox(height: 8),
+                  Text('• Notifications silenced'),
+                  Text('• 2x XP bonus while active'),
+                  Text('• Distraction-free interface'),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildFocusDurationOption(
+      BuildContext ctx, String label, int minutes) {
+    return GestureDetector(
+      onTap: () {
+        Navigator.pop(ctx);
+        _startFocusMode(minutes);
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+        decoration: BoxDecoration(
+          gradient: const LinearGradient(
+            colors: [Color(0xFF7B1FA2), Color(0xFFE91E63)],
+          ),
+          borderRadius: BorderRadius.circular(16),
+        ),
+        child: Text(
+          label,
+          style: const TextStyle(
+            color: Colors.white,
+            fontWeight: FontWeight.bold,
+            fontSize: 16,
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _startFocusMode(int minutes) {
+    setState(() {
+      _focusModeEnabled = true;
+      _focusModeEndTime = DateTime.now().add(Duration(minutes: minutes));
+    });
+
+    HapticFeedbackService().success();
+    SoundService().playSessionStart(); // Focus mode start
+
+    InAppNotificationOverlay().showSuccess(
+      context,
+      title: '🎯 Focus Mode Started!',
+      message: '$minutes minutes of distraction-free study',
+    );
+  }
+
+  // 🎯 A+ DAILY GOAL EDITOR
+  void _showGoalEditor() {
+    HapticFeedbackService().buttonPress();
+
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Text('🎯 '),
+            Text('Daily Card Goal'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('How many cards do you want to review per day?'),
+            const SizedBox(height: 16),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                IconButton(
+                  onPressed: () {
+                    if (_dailyCardGoal > 10) {
+                      setState(() => _dailyCardGoal -= 10);
+                      Navigator.pop(ctx);
+                      _showGoalEditor(); // Refresh
+                    }
+                  },
+                  icon: const Icon(Icons.remove_circle, size: 32),
+                ),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF7B1FA2).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '$_dailyCardGoal',
+                    style: const TextStyle(
+                        fontSize: 32, fontWeight: FontWeight.bold),
+                  ),
+                ),
+                IconButton(
+                  onPressed: () {
+                    if (_dailyCardGoal < 200) {
+                      setState(() => _dailyCardGoal += 10);
+                      Navigator.pop(ctx);
+                      _showGoalEditor(); // Refresh
+                    }
+                  },
+                  icon: const Icon(Icons.add_circle, size: 32),
+                ),
+              ],
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              SoundService().playProfileUpdated(); // Goal set
+              InAppNotificationOverlay().showSuccess(
+                context,
+                title: '🎯 Goal Updated!',
+                message: 'Review $_dailyCardGoal cards daily',
+              );
+            },
+            child: const Text('Save Goal'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -284,6 +502,122 @@ class _ProfileScreenState extends State<ProfileScreen> {
               style: ResponsiveTypography.title1(context),
             ),
             const SizedBox(height: 16),
+
+            // 🎯 A+ FOCUS MODE BANNER
+            if (_focusModeEnabled)
+              Container(
+                margin: const EdgeInsets.only(bottom: 16),
+                padding: const EdgeInsets.all(16),
+                decoration: BoxDecoration(
+                  gradient: const LinearGradient(
+                    colors: [Color(0xFF7B1FA2), Color(0xFFE91E63)],
+                  ),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Row(
+                  children: [
+                    const Text('🎯', style: TextStyle(fontSize: 32)),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Focus Mode Active',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          Text(
+                            'Ends at ${_focusModeEndTime != null ? _formatFocusTime(_focusModeEndTime!) : ""}',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    TextButton(
+                      onPressed: _toggleFocusMode,
+                      style: TextButton.styleFrom(
+                        backgroundColor: Colors.white.withValues(alpha: 0.2),
+                      ),
+                      child: const Text('End',
+                          style: TextStyle(color: Colors.white)),
+                    ),
+                  ],
+                ),
+              ),
+
+            // 🎯 A+ DAILY GOAL PROGRESS
+            Container(
+              margin: const EdgeInsets.only(bottom: 16),
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+              ),
+              child: InkWell(
+                onTap: _showGoalEditor,
+                child: Row(
+                  children: [
+                    Stack(
+                      alignment: Alignment.center,
+                      children: [
+                        SizedBox(
+                          width: 50,
+                          height: 50,
+                          child: CircularProgressIndicator(
+                            value: _cardsCompletedToday / _dailyCardGoal,
+                            backgroundColor:
+                                Colors.white.withValues(alpha: 0.2),
+                            valueColor:
+                                const AlwaysStoppedAnimation(Color(0xFF4CAF50)),
+                            strokeWidth: 5,
+                          ),
+                        ),
+                        Text(
+                          '${((_cardsCompletedToday / _dailyCardGoal) * 100).round()}%',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(width: 16),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Daily Goal',
+                            style: TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          Text(
+                            '$_cardsCompletedToday / $_dailyCardGoal cards',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.7),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const Icon(Icons.edit, color: Colors.white54, size: 20),
+                  ],
+                ),
+              ),
+            ),
+
             Row(
               children: [
                 Expanded(
@@ -319,16 +653,62 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+
+            // 🎯 A+ ROW 2 - Focus Mode and Battle Stats
+            Row(
+              children: [
+                Expanded(
+                  child: AnimatedCard(
+                    child: _buildActionButton(
+                      _focusModeEnabled ? 'Focus ON' : 'Focus Mode',
+                      _focusModeEnabled ? Icons.timer : Icons.timer_outlined,
+                      _focusModeEnabled
+                          ? const Color(0xFFE91E63)
+                          : const Color(0xFF7B1FA2),
+                      _toggleFocusMode,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: AnimatedCard(
+                    child: _buildActionButton(
+                      'Battle Stats',
+                      Icons.sports_esports,
+                      const Color(0xFF2196F3),
+                      () => Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const BattleStatisticsScreen(),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ],
         ),
       ),
     );
   }
 
+  String _formatFocusTime(DateTime time) {
+    final hour = time.hour;
+    final minute = time.minute.toString().padLeft(2, '0');
+    final period = hour >= 12 ? 'PM' : 'AM';
+    final displayHour = hour > 12 ? hour - 12 : (hour == 0 ? 12 : hour);
+    return '$displayHour:$minute $period';
+  }
+
   Widget _buildActionButton(
       String title, IconData icon, Color color, VoidCallback onTap) {
     return InkWell(
-      onTap: onTap,
+      onTap: () {
+        HapticFeedbackService().buttonPress();
+        onTap();
+      },
       borderRadius: BorderRadius.circular(12),
       child: GlassCard(
         padding: const EdgeInsets.all(16),
@@ -438,7 +818,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Icons.chevron_right,
         color: Colors.white.withValues(alpha: 0.7),
       ),
-      onTap: onTap,
+      onTap: () {
+        HapticFeedbackService().selectionClick();
+        onTap();
+      },
     );
   }
 

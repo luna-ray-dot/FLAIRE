@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 
 /// LP Balance Widget
@@ -40,8 +41,7 @@ class _LPBalanceWidgetState extends State<LPBalanceWidget>
   @override
   Widget build(BuildContext context) {
     final lpService = Provider.of<LPEconomyService>(context);
-    final userId =
-        Provider.of<String?>(context); // Current user ID from Provider
+    final userId = FirebaseAuth.instance.currentUser?.uid;
 
     if (userId == null) {
       return const SizedBox.shrink();

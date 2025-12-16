@@ -1,17 +1,15 @@
-// ignore_for_file: duplicate_import
+// ignore_for_file: duplicate_import, unused_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/enhanced_battle_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../models/enhanced_battle.dart' as eb;
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/neumorphic_button.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import 'battle_results_screen.dart';
-import '../../widgets/ui/glass_card.dart';
+import '../../services/haptic_feedback_service.dart';
 
 class BattleScreen extends StatefulWidget {
   const BattleScreen({
@@ -38,6 +36,7 @@ class _BattleScreenState extends State<BattleScreen>
   String? _selectedAnswer;
   bool _isAnswered = false;
   bool _showResult = false;
+  bool _isVerifying = false; // ✅ NEW: Track verification state
 
   @override
   void initState() {
@@ -86,7 +85,10 @@ class _BattleScreenState extends State<BattleScreen>
       _isAnswered = false;
       _showResult = false;
       _selectedAnswer = null;
+      _isVerifying = false; // ✅ NEW: Reset verifying state
     });
+    // Haptic feedback for question start
+    HapticFeedbackService().mediumImpact();
   }
 
   void _handleTimeUp() {
@@ -98,23 +100,27 @@ class _BattleScreenState extends State<BattleScreen>
   void _selectAnswer(String answer) {
     if (_isAnswered) return;
 
+    // Haptic feedback on selection
+    HapticFeedbackService().selectionClick();
+
     setState(() {
       _selectedAnswer = answer;
     });
   }
 
-  void _submitAnswer(String? answer) {
+  Future<void> _submitAnswer(String? answer) async {
     if (_isAnswered) return;
 
     setState(() {
       _isAnswered = true;
-      _showResult = true;
+      _isVerifying = true; // ✅ NEW: Show loading state
     });
 
     _timerController.stop();
 
-    // Submit answer to provider
-    context.read<EnhancedBattleProvider>().submitAnswer(
+    // ✅ SECURE: Get verification result from secure server-side storage
+    // The provider now uses verifyAnswer() internally
+    final error = await context.read<EnhancedBattleProvider>().submitAnswer(
           battleId: widget.battleId,
           questionIndex: _currentQuestionIndex,
           answer: answer ?? _selectedAnswer ?? '',
@@ -122,10 +128,25 @@ class _BattleScreenState extends State<BattleScreen>
               (30 - (_timerController.lastElapsedDuration?.inSeconds ?? 0)),
         );
 
-    // Show result for 2 seconds, then move to next question
-    Future.delayed(const Duration(seconds: 2), () {
-      _nextQuestion();
+    setState(() {
+      _isVerifying = false; // ✅ NEW: Hide loading state
+      _showResult = true; // ✅ Show result after verification
     });
+
+    if (error != null) {
+      // Show error message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(error)),
+        );
+      }
+    }
+
+    // Show result for 2 seconds, then move to next question
+    await Future.delayed(const Duration(seconds: 2));
+    if (mounted) {
+      _nextQuestion();
+    }
   }
 
   void _nextQuestion() {
@@ -164,74 +185,249 @@ class _BattleScreenState extends State<BattleScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text(
-          '${widget.subject} Battle',
-          style: glassTextStyle(
-            Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: () => _showExitDialog(),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Custom App Bar with glassmorphism
+              _buildGlassAppBar(),
+              Expanded(
+                child: Consumer<EnhancedBattleProvider>(
+                  builder: (context, battleProvider, child) {
+                    if (battleProvider.isLoading) {
+                      return const Center(
+                        child: CircularProgressIndicator(color: Colors.white),
+                      );
+                    }
+
+                    final battle = battleProvider.currentBattle;
+                    if (battle == null) {
+                      return _buildErrorState();
+                    }
+
+                    if (battle.status == eb.BattleStatus.completed) {
+                      return _buildBattleFinished();
+                    }
+
+                    return Column(
+                      children: [
+                        _buildBattleHeader(battle),
+                        _buildProgressIndicator(battle),
+                        _buildPlayerScores(battle), // 🆕 Show player scores
+                        Expanded(
+                          child: _buildQuestionContent(battle),
+                        ),
+                        _buildBattleFooter(battle),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.getGradientForType(GradientType.battle),
+    );
+  }
+
+  /// Glassmorphism app bar matching onboarding theme
+  Widget _buildGlassAppBar() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.15),
+            Colors.white.withValues(alpha: 0.05),
+          ],
         ),
-        child: Consumer<EnhancedBattleProvider>(
-          builder: (context, battleProvider, child) {
-            if (battleProvider.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final battle = battleProvider.currentBattle;
-            if (battle == null) {
-              return _buildErrorState();
-            }
-
-            if (battle.status == eb.BattleStatus.completed) {
-              return _buildBattleFinished();
-            }
-
-            return Column(
-              children: [
-                _buildBattleHeader(battle),
-                _buildProgressIndicator(battle),
-                Expanded(
-                  child: _buildQuestionContent(battle),
+        border: Border(
+          bottom: BorderSide(
+            color: Colors.white.withValues(alpha: 0.2),
+          ),
+        ),
+      ),
+      child: Row(
+        children: [
+          IconButton(
+            icon: const Icon(Icons.close, color: Colors.white),
+            onPressed: () => _showExitDialog(),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              '${widget.subject} Battle',
+              style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+            ),
+          ),
+          // Timer display
+          AnimatedBuilder(
+            animation: _timerAnimation,
+            builder: (context, child) {
+              final seconds = (_timerAnimation.value * 30).round();
+              final isLow = seconds <= 10;
+              return Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                decoration: BoxDecoration(
+                  color: isLow
+                      ? Colors.red.withValues(alpha: 0.3)
+                      : Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isLow
+                        ? Colors.red.withValues(alpha: 0.5)
+                        : Colors.white.withValues(alpha: 0.3),
+                  ),
                 ),
-                _buildBattleFooter(battle),
-              ],
-            );
-          },
-        ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.timer,
+                      color: isLow ? Colors.red : Colors.white,
+                      size: 18,
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      '${seconds}s',
+                      style: TextStyle(
+                        color: isLow ? Colors.red : Colors.white,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 
   Widget _buildBattleHeader(eb.EnhancedBattle battle) {
     return Container(
+      margin: const EdgeInsets.all(16),
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppTheme.primaryColor,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.1),
-            blurRadius: 4,
-            offset: const Offset(0, 2),
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.2),
+            Colors.white.withValues(alpha: 0.1),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // Question counter
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Question ${_currentQuestionIndex + 1}/${battle.questions.length}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 18,
+                ),
+              ),
+              Text(
+                battle.difficulty.displayName,
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.7),
+                  fontSize: 14,
+                ),
+              ),
+            ],
+          ),
+          // Score display
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+            decoration: BoxDecoration(
+              color:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.stars, color: Colors.amber, size: 20),
+                const SizedBox(width: 6),
+                Text(
+                  '${_calculateCurrentScore(battle)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 18,
+                  ),
+                ),
+              ],
+            ),
           ),
         ],
+      ),
+    );
+  }
+
+  int _calculateCurrentScore(eb.EnhancedBattle battle) {
+    final userId = context.read<EnhancedBattleProvider>().currentUserId;
+    final participant =
+        battle.participants.where((p) => p.userId == userId).firstOrNull;
+    return participant?.score ?? 0;
+  }
+
+  Widget _buildProgressIndicator(eb.EnhancedBattle battle) {
+    final progress = (_currentQuestionIndex + 1) / battle.questions.length;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(10),
+        child: LinearProgressIndicator(
+          value: progress,
+          minHeight: 8,
+          backgroundColor: Colors.white.withValues(alpha: 0.2),
+          valueColor: AlwaysStoppedAnimation<Color>(
+            Theme.of(context).colorScheme.primary,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildPlayerScores(eb.EnhancedBattle battle) {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.white.withValues(alpha: 0.15),
+            Colors.white.withValues(alpha: 0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
       ),
       child: Row(
         children: [
@@ -347,30 +543,6 @@ class _BattleScreenState extends State<BattleScreen>
     );
   }
 
-  Widget _buildProgressIndicator(eb.EnhancedBattle battle) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-      child: Row(
-        children: [
-          Text(
-            'Question ${_currentQuestionIndex + 1} of ${battle.questions.length}',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontWeight: FontWeight.w600,
-                ),
-          ),
-          const Spacer(),
-          Text(
-            '${battle.currentQuestion?.timeLimit ?? 30}s',
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: AppTheme.primaryColor,
-                  fontWeight: FontWeight.bold,
-                ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildQuestionContent(eb.EnhancedBattle battle) {
     if (_currentQuestionIndex >= battle.questions.length) {
       return _buildBattleFinished();
@@ -452,100 +624,113 @@ class _BattleScreenState extends State<BattleScreen>
 
                   // Answer Options
                   Expanded(
-                    child: ListView.builder(
-                      itemCount: question.options.length,
-                      itemBuilder: (context, index) {
-                        final option = question.options[index];
-                        final isSelected = _selectedAnswer == option;
-                        final isCorrect =
-                            _showResult && option == question.correctAnswer;
-                        final isWrong = _showResult &&
-                            isSelected &&
-                            option != question.correctAnswer;
-
-                        return Container(
-                          margin: const EdgeInsets.only(bottom: 12),
-                          child: MicroInteractions.pressableScale(
-                            onPressed: _isAnswered
-                                ? () {}
-                                : () {
-                                    _selectAnswer(option);
-                                    if (!_isAnswered) {
-                                      MicroInteractions.haptic(
-                                          HapticFeedbackType.selection);
-                                    }
-                                  },
-                            child: NeumorphicCard(
-                              style: isSelected
-                                  ? NeumorphicStyle.concave
-                                  : NeumorphicStyle.flat,
-                              child: Container(
-                                padding: const EdgeInsets.all(16),
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(
-                                    color: _getAnswerBorderColor(
-                                        isSelected, isCorrect, isWrong),
-                                    width: 2,
+                    child: _isVerifying
+                        ? Center(
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: const [
+                                CircularProgressIndicator(),
+                                SizedBox(height: 16),
+                                Text(
+                                  'Verifying answer...',
+                                  style: TextStyle(
+                                    fontSize: 16,
+                                    fontWeight: FontWeight.w500,
                                   ),
-                                  color: _getAnswerBackgroundColor(
-                                      isSelected, isCorrect, isWrong),
                                 ),
-                                child: Row(
-                                  children: [
-                                    Container(
-                                      width: 24,
-                                      height: 24,
+                              ],
+                            ),
+                          )
+                        : ListView.builder(
+                            itemCount: question.options.length,
+                            itemBuilder: (context, index) {
+                              final option = question.options[index];
+                              final isSelected = _selectedAnswer == option;
+                              // ✅ SECURE: Don't show correct answer since it's not in client data
+                              // We'll show feedback based on score change instead
+                              final isCorrect = false; // Hidden from client
+                              final isWrong =
+                                  false; // Will show generic feedback
+
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 12),
+                                child: MicroInteractions.pressableScale(
+                                  onPressed: _isAnswered
+                                      ? () {}
+                                      : () {
+                                          _selectAnswer(option);
+                                          if (!_isAnswered) {
+                                            MicroInteractions.haptic(
+                                                HapticFeedbackType.selection);
+                                          }
+                                        },
+                                  child: NeumorphicCard(
+                                    style: isSelected
+                                        ? NeumorphicStyle.concave
+                                        : NeumorphicStyle.flat,
+                                    child: Container(
+                                      padding: const EdgeInsets.all(16),
                                       decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: _getAnswerIconColor(
+                                        borderRadius: BorderRadius.circular(12),
+                                        border: Border.all(
+                                          color: _getAnswerBorderColor(
+                                              isSelected, isCorrect, isWrong),
+                                          width: 2,
+                                        ),
+                                        color: _getAnswerBackgroundColor(
                                             isSelected, isCorrect, isWrong),
                                       ),
-                                      child: Center(
-                                        child: Text(
-                                          String.fromCharCode(
-                                              65 + index), // A, B, C, D,
-                                          style: ResponsiveTypography.label3(
-                                                  context)
-                                              .copyWith(
-                                            color: Colors.white,
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 24,
+                                            height: 24,
+                                            decoration: BoxDecoration(
+                                              shape: BoxShape.circle,
+                                              color: _getAnswerIconColor(
+                                                  isSelected,
+                                                  isCorrect,
+                                                  isWrong),
+                                            ),
+                                            child: Center(
+                                              child: Text(
+                                                String.fromCharCode(
+                                                    65 + index), // A, B, C, D,
+                                                style:
+                                                    ResponsiveTypography.label3(
+                                                            context)
+                                                        .copyWith(
+                                                  color: Colors.white,
+                                                ),
+                                              ),
+                                            ),
                                           ),
-                                        ),
+                                          const SizedBox(width: 12),
+                                          Expanded(
+                                            child: Text(
+                                              option,
+                                              style: ResponsiveTypography.body2(
+                                                      context)
+                                                  .copyWith(
+                                                fontWeight: isSelected
+                                                    ? FontWeight.w600
+                                                    : FontWeight.normal,
+                                                color: _getAnswerTextColor(
+                                                    isSelected,
+                                                    isCorrect,
+                                                    isWrong),
+                                              ),
+                                            ),
+                                          ),
+                                          // ✅ Icons removed - feedback shown via score change
+                                        ],
                                       ),
                                     ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Text(
-                                        option,
-                                        style:
-                                            ResponsiveTypography.body2(context)
-                                                .copyWith(
-                                          fontWeight: isSelected
-                                              ? FontWeight.w600
-                                              : FontWeight.normal,
-                                          color: _getAnswerTextColor(
-                                              isSelected, isCorrect, isWrong),
-                                        ),
-                                      ),
-                                    ),
-                                    if (_showResult && isCorrect)
-                                      const Icon(
-                                        Icons.check_circle,
-                                        color: AppTheme.successColor,
-                                      ),
-                                    if (_showResult && isWrong)
-                                      const Icon(
-                                        Icons.cancel,
-                                        color: AppTheme.errorColor,
-                                      ),
-                                  ],
+                                  ),
                                 ),
-                              ),
-                            ),
+                              );
+                            },
                           ),
-                        );
-                      },
-                    ),
                   ),
                 ],
               ),

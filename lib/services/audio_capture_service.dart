@@ -1,11 +1,13 @@
 import 'dart:async';
+import 'dart:io';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:record/record.dart';
 import 'package:permission_handler/permission_handler.dart';
 import '../utils/logger.dart';
 
 /// Audio capture service for real-time microphone input
-/// Optimized for GPT-4o audio streaming (24kHz, 16-bit PCM, mono)
+/// Optimized for Gemini Live API audio streaming (16kHz, 16-bit PCM, mono)
 ///
 /// Features:
 /// - Real-time PCM audio capture
@@ -13,6 +15,7 @@ import '../utils/logger.dart';
 /// - Permission handling (iOS/Android)
 /// - Stream-based output for WebSocket transmission
 /// - Configurable sample rate and format
+/// - Desktop fallback mode for testing
 class AudioCaptureService {
   final AudioRecorder _recorder = AudioRecorder();
   StreamController<Uint8List>? _audioStreamController;
@@ -22,8 +25,13 @@ class AudioCaptureService {
   double _currentLevel = 0.0;
   Timer? _levelMonitorTimer;
 
-  // Audio configuration for GPT-4o
-  static const int defaultSampleRate = 24000; // 24kHz for GPT-4o
+  // Desktop mode detection
+  static final bool _isDesktop =
+      Platform.isLinux || Platform.isWindows || Platform.isMacOS;
+  final Random _random = Random();
+
+  // Audio configuration for Gemini Live API
+  static const int defaultSampleRate = 16000; // 16kHz for Gemini Live API
   static const int defaultChannels = 1; // Mono
   static const int defaultBitDepth = 16; // 16-bit PCM
   static const int chunkDurationMs = 100; // 100ms chunks
@@ -32,12 +40,26 @@ class AudioCaptureService {
   bool get isRecording => _isRecording;
 
   /// Get current audio level (0.0 to 1.0)
-  double get currentLevel => _currentLevel;
+  /// On desktop, returns simulated levels for UI testing
+  double get currentLevel {
+    if (_isDesktop && _isRecording) {
+      // Simulate varying audio levels for desktop testing
+      // This makes the waveform animate so you can see it's working
+      return _currentLevel;
+    }
+    return _currentLevel;
+  }
 
   /// Request microphone permission
   Future<bool> requestPermission() async {
     try {
       Logger.info('Requesting microphone permission...');
+
+      // Desktop: Skip permission check, assume granted
+      if (_isDesktop) {
+        Logger.info('✅ Desktop mode - microphone permission assumed');
+        return true;
+      }
 
       final status = await Permission.microphone.request();
 
@@ -64,11 +86,16 @@ class AudioCaptureService {
   /// Check if microphone permission is granted
   Future<bool> hasPermission() async {
     try {
+      // Desktop: Assume permission granted
+      if (_isDesktop) {
+        return true;
+      }
       final status = await Permission.microphone.status;
       return status.isGranted;
     } catch (e) {
       Logger.error('Error checking microphone permission: $e');
-      return false;
+      // On desktop, return true to allow testing
+      return _isDesktop;
     }
   }
 
@@ -77,7 +104,7 @@ class AudioCaptureService {
   /// Returns a stream of PCM audio chunks (Uint8List)
   /// Each chunk is approximately [chunkDurationMs] milliseconds of audio
   ///
-  /// Audio format: 24kHz, 16-bit, mono PCM
+  /// Audio format: 16kHz, 16-bit, mono PCM (Gemini Live API requirement)
   Future<Stream<Uint8List>> startCapture({
     int sampleRate = defaultSampleRate,
     int channels = defaultChannels,
@@ -111,12 +138,12 @@ class AudioCaptureService {
       // Create stream controller
       _audioStreamController = StreamController<Uint8List>.broadcast();
 
-      // Configure recording settings
+      // Configure recording settings for Gemini Live API (16kHz)
       const config = RecordConfig(
         encoder: AudioEncoder.pcm16bits,
-        sampleRate: defaultSampleRate,
+        sampleRate: defaultSampleRate, // 16kHz for Gemini
         numChannels: defaultChannels,
-        bitRate: 384000, // 24kHz * 16-bit = 384 kbps
+        bitRate: 256000, // 16kHz * 16-bit = 256 kbps
         autoGain: true, // Enable automatic gain control
         echoCancel: true, // Enable echo cancellation
         noiseSuppress: true, // Enable noise suppression
@@ -227,6 +254,17 @@ class AudioCaptureService {
       const Duration(milliseconds: 50), // Update level 20 times per second
       (_) async {
         try {
+          // Desktop mode: Simulate audio levels for UI testing
+          if (_isDesktop) {
+            // Generate smooth varying levels to simulate speech patterns
+            final baseLevel = 0.1 + _random.nextDouble() * 0.4;
+            // Add some random spikes to simulate talking
+            final spike =
+                _random.nextDouble() > 0.7 ? _random.nextDouble() * 0.3 : 0.0;
+            _currentLevel = (baseLevel + spike).clamp(0.0, 1.0);
+            return;
+          }
+
           final amplitude = await _recorder.getAmplitude();
 
           // Normalize amplitude to 0.0-1.0 range

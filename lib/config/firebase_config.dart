@@ -6,6 +6,7 @@ import 'package:firebase_analytics/firebase_analytics.dart';
 import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_database/firebase_database.dart';
+import 'package:firebase_app_check/firebase_app_check.dart';
 import '../firebase_options.dart';
 
 /// Firebase configuration and initialization service
@@ -55,6 +56,15 @@ class FirebaseConfig {
       _crashlytics = FirebaseCrashlytics.instance;
       _messaging = FirebaseMessaging.instance;
       _database = FirebaseDatabase.instance;
+
+      // Initialize Firebase App Check
+      // Uses Play Integrity on Android and DeviceCheck on iOS
+      // Debug provider is automatically used in debug builds
+      await FirebaseAppCheck.instance.activate(
+        androidProvider: AndroidProvider.playIntegrity,
+        appleProvider: AppleProvider.deviceCheck,
+      );
+      print('✅ Firebase App Check activated');
 
       // Configure Firestore settings
       _firestore?.settings = const Settings(

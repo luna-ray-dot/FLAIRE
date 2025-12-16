@@ -104,7 +104,7 @@ class PodcastNotificationService {
 
       // Get FCM token for cloud messaging
       final fcmToken = await _firebaseMessaging.getToken();
-      Logger.info('FCM Token: $fcmToken');
+      Logger.info('FCM Token obtained (${fcmToken?.length ?? 0} chars)');
 
       // Listen to FCM messages (when app is in foreground)
       FirebaseMessaging.onMessage.listen(_handleForegroundMessage);

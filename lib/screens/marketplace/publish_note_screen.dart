@@ -2,7 +2,10 @@ import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'dart:io';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:device_info_plus/device_info_plus.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
@@ -84,8 +87,79 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
     super.dispose();
   }
 
+  /// Request storage permissions for file access (Android 13+ compatible)
+  Future<bool> _requestStoragePermission() async {
+    // For Android 13+ (API 33), we need different permissions
+    if (Platform.isAndroid) {
+      // Check Android version
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+
+      if (androidInfo.version.sdkInt >= 33) {
+        // Android 13+: Request READ_MEDIA_IMAGES/VIDEO/AUDIO
+        // For PDF files, we actually need storage permission or use SAF (which file_picker does)
+        // file_picker uses Storage Access Framework, so we don't need explicit permissions
+        return true;
+      } else if (androidInfo.version.sdkInt >= 30) {
+        // Android 11-12: Request READ_EXTERNAL_STORAGE
+        final status = await Permission.storage.request();
+        if (status.isGranted) return true;
+        if (status.isPermanentlyDenied) {
+          _showPermissionDialog();
+          return false;
+        }
+      } else {
+        // Android 10 and below
+        final status = await Permission.storage.request();
+        return status.isGranted;
+      }
+    }
+
+    // iOS doesn't need explicit permissions for file picker
+    return true;
+  }
+
+  void _showPermissionDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Storage Permission Required'),
+        content: const Text(
+          'This app needs storage permission to access PDF files. '
+          'Please grant permission in Settings.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              openAppSettings();
+            },
+            child: const Text('Open Settings'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _pickFile() async {
     try {
+      // ✅ Request storage permission first (Android compatibility)
+      final hasPermission = await _requestStoragePermission();
+      if (!hasPermission) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('Storage permission is required to select files'),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        return;
+      }
+
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
         allowedExtensions: ['pdf'],
@@ -129,7 +203,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
     }
   }
 
-  // � Enterprise: Real deck selection from Firestore
+  // 🏢 Enterprise: Real deck selection from Firestore
   Future<void> _selectDeck() async {
     try {
       _haptics.lightImpact();
@@ -144,7 +218,19 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       );
 
       // 🏢 Fetch user's real flashcard decks from Firestore
-      final userId = context.read<dynamic>().user?.id ?? '';
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null || userId.isEmpty) {
+        if (mounted) Navigator.of(context).pop();
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: const Text('Please sign in to publish decks'),
+              backgroundColor: AppTheme.errorColor,
+            ),
+          );
+        }
+        return;
+      }
 
       final decksSnapshot = await FirebaseFirestore.instance
           .collection('users')
@@ -529,7 +615,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
       return;
     }
 
-    final userId = Provider.of<String?>(context, listen: false);
+    final userId = FirebaseAuth.instance.currentUser?.uid;
     if (userId == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Please log in to publish notes')),

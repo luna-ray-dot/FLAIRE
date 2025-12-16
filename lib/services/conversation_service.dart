@@ -49,17 +49,19 @@ class ConversationService {
   Future<List<Conversation>> getUserConversations(String userId,
       {bool includeArchived = false}) async {
     try {
-      Query query = _getUserConversationsRef(userId);
+      // Get all conversations first, then filter in memory
+      // This is because Firestore doesn't support OR queries with null values
+      final snapshot = await _getUserConversationsRef(userId).get();
 
-      if (!includeArchived) {
-        query = query.where('isArchived', isEqualTo: false);
-      }
-
-      final snapshot = await query.get();
-      final conversations = snapshot.docs
+      List<Conversation> conversations = snapshot.docs
           .map(
               (doc) => Conversation.fromMap(doc.data() as Map<String, dynamic>))
           .toList();
+
+      // Filter archived if needed
+      if (!includeArchived) {
+        conversations = conversations.where((c) => !c.isArchived).toList();
+      }
 
       // Sort: pinned first, then by most recent
       conversations.sort((a, b) {
@@ -80,17 +82,17 @@ class ConversationService {
   Stream<List<Conversation>> watchUserConversations(String userId,
       {bool includeArchived = false}) {
     try {
-      Query query = _getUserConversationsRef(userId);
-
-      if (!includeArchived) {
-        query = query.where('isArchived', isEqualTo: false);
-      }
-
-      return query.snapshots().map((snapshot) {
-        final conversations = snapshot.docs
+      // Watch all conversations and filter in memory to handle null isArchived
+      return _getUserConversationsRef(userId).snapshots().map((snapshot) {
+        List<Conversation> conversations = snapshot.docs
             .map((doc) =>
                 Conversation.fromMap(doc.data() as Map<String, dynamic>))
             .toList();
+
+        // Filter archived if needed
+        if (!includeArchived) {
+          conversations = conversations.where((c) => !c.isArchived).toList();
+        }
 
         // Sort: pinned first, then by most recent
         conversations.sort((a, b) {
@@ -172,11 +174,25 @@ class ConversationService {
 
   Future<void> deleteConversation(String userId, String conversationId) async {
     try {
-      // Delete the conversation document
-      await _getUserConversationsRef(userId).doc(conversationId).delete();
+      // First, delete all messages in this conversation
+      final messagesSnapshot = await _getUserConversationsRef(userId)
+          .doc(conversationId)
+          .collection('messages')
+          .get();
 
-      // Note: In a production app, you might also want to delete associated messages
-      // or move them to an archive. For now, we just delete the conversation metadata.
+      // Delete messages in batches (Firestore allows up to 500 operations per batch)
+      if (messagesSnapshot.docs.isNotEmpty) {
+        final batch = _firestore.batch();
+        for (final doc in messagesSnapshot.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+        Logger.info(
+            'Deleted ${messagesSnapshot.docs.length} messages from conversation $conversationId');
+      }
+
+      // Then delete the conversation document itself
+      await _getUserConversationsRef(userId).doc(conversationId).delete();
 
       Logger.info('Conversation deleted: $conversationId');
     } catch (e) {

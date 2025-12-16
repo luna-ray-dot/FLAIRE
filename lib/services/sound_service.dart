@@ -122,6 +122,48 @@ class SoundService {
     _soundPaths['study_complete'] = 'sounds/study/study_complete.mp3';
     _soundPaths['break_start'] = 'sounds/study/break_start.mp3';
     _soundPaths['break_end'] = 'sounds/study/break_end.mp3';
+
+    // AI Tutor Sounds
+    _soundPaths['ai_thinking'] = 'sounds/default/timer_tick.mp3';
+    _soundPaths['ai_response'] = 'sounds/default/notification_low.mp3';
+    _soundPaths['ai_suggestion'] = 'sounds/default/mention.mp3';
+    _soundPaths['voice_activated'] = 'sounds/default/session_start.mp3';
+    _soundPaths['voice_end'] = 'sounds/default/session_complete.mp3';
+    _soundPaths['ai_listening'] = 'sounds/minimal/tick.mp3';
+    _soundPaths['explanation_complete'] = 'sounds/default/success.mp3';
+
+    // Podcast Sounds
+    _soundPaths['podcast_generating'] = 'sounds/default/timer_tick.mp3';
+    _soundPaths['podcast_ready'] = 'sounds/default/quest_complete.mp3';
+    _soundPaths['podcast_pause_quiz'] = 'sounds/default/alert.mp3';
+    _soundPaths['podcast_resume'] = 'sounds/minimal/pop.mp3';
+    _soundPaths['podcast_bookmark'] = 'sounds/default/pin.mp3';
+    _soundPaths['podcast_speed_change'] = 'sounds/minimal/tick.mp3';
+    _soundPaths['podcast_chapter'] = 'sounds/default/page_turn.mp3';
+
+    // Review Sounds
+    _soundPaths['review_due'] = 'sounds/default/notification_high.mp3';
+    _soundPaths['review_streak_risk'] = 'sounds/default/alert.mp3';
+    _soundPaths['review_mastered'] = 'sounds/default/unlock.mp3';
+    _soundPaths['review_demoted'] = 'sounds/minimal/buzz.mp3';
+    _soundPaths['review_perfect'] = 'sounds/default/quest_complete.mp3';
+    _soundPaths['review_half'] = 'sounds/minimal/chime.mp3';
+
+    // Friends Sounds
+    _soundPaths['friend_online'] = 'sounds/default/mention.mp3';
+    _soundPaths['friend_challenge'] = 'sounds/default/promotion.mp3';
+    _soundPaths['friend_passed_you'] = 'sounds/default/alert.mp3';
+    _soundPaths['friend_studying'] = 'sounds/default/group_joined.mp3';
+    _soundPaths['duo_streak'] = 'sounds/default/verified.mp3';
+    _soundPaths['friend_applause'] = 'sounds/default/levelup.mp3';
+
+    // Profile Sounds
+    _soundPaths['profile_updated'] = 'sounds/default/success.mp3';
+    _soundPaths['goal_set'] = 'sounds/default/verified.mp3';
+    _soundPaths['focus_mode_start'] = 'sounds/default/session_start.mp3';
+    _soundPaths['focus_mode_end'] = 'sounds/default/session_complete.mp3';
+    _soundPaths['milestone_reached'] = 'sounds/default/quest_complete.mp3';
+    _soundPaths['settings_changed'] = 'sounds/minimal/pop.mp3';
   }
 
   /// Play a sound effect
@@ -448,6 +490,186 @@ class SoundService {
   /// Play break end sound
   Future<void> playBreakEnd() async {
     await playFeedback('break_end', HapticType.light);
+  }
+
+  // ============================================================================
+  // AI TUTOR SOUNDS
+  // ============================================================================
+
+  /// Play AI thinking sound
+  Future<void> playAIThinking() async {
+    await playSound('ai_thinking');
+  }
+
+  /// Play AI response sound
+  Future<void> playAIResponse() async {
+    await playFeedback('ai_response', HapticType.light);
+  }
+
+  /// Play AI suggestion sound
+  Future<void> playAISuggestion() async {
+    await playFeedback('ai_suggestion', HapticType.medium);
+  }
+
+  /// Play voice activated sound
+  Future<void> playVoiceActivated() async {
+    await playFeedback('voice_activated', HapticType.medium);
+  }
+
+  /// Play voice end sound
+  Future<void> playVoiceEnd() async {
+    await playFeedback('voice_end', HapticType.light);
+  }
+
+  /// Play AI listening sound
+  Future<void> playAIListening() async {
+    await playSound('ai_listening');
+  }
+
+  /// Play explanation complete sound
+  Future<void> playExplanationComplete() async {
+    await playFeedback('explanation_complete', HapticType.medium);
+  }
+
+  // ============================================================================
+  // PODCAST SOUNDS
+  // ============================================================================
+
+  /// Play podcast generating sound
+  Future<void> playPodcastGenerating() async {
+    await playSound('podcast_generating');
+  }
+
+  /// Play podcast ready sound
+  Future<void> playPodcastReady() async {
+    await playFeedback('podcast_ready', HapticType.heavy);
+  }
+
+  /// Play podcast pause quiz sound
+  Future<void> playPodcastPauseQuiz() async {
+    await playFeedback('podcast_pause_quiz', HapticType.medium);
+  }
+
+  /// Play podcast resume sound
+  Future<void> playPodcastResume() async {
+    await playFeedback('podcast_resume', HapticType.light);
+  }
+
+  /// Play podcast bookmark sound
+  Future<void> playPodcastBookmark() async {
+    await playFeedback('podcast_bookmark', HapticType.light);
+  }
+
+  /// Play podcast speed change sound
+  Future<void> playPodcastSpeedChange() async {
+    await playSound('podcast_speed_change');
+  }
+
+  /// Play podcast chapter sound
+  Future<void> playPodcastChapter() async {
+    await playFeedback('podcast_chapter', HapticType.light);
+  }
+
+  // ============================================================================
+  // REVIEW SOUNDS
+  // ============================================================================
+
+  /// Play review due sound
+  Future<void> playReviewDue() async {
+    await playFeedback('review_due', HapticType.medium);
+  }
+
+  /// Play review streak at risk sound
+  Future<void> playReviewStreakRisk() async {
+    await playFeedback('review_streak_risk', HapticType.heavy);
+  }
+
+  /// Play review mastered sound
+  Future<void> playReviewMastered() async {
+    await playFeedback('review_mastered', HapticType.heavy);
+  }
+
+  /// Play review demoted sound
+  Future<void> playReviewDemoted() async {
+    await playFeedback('review_demoted', HapticType.selection);
+  }
+
+  /// Play review perfect sound
+  Future<void> playReviewPerfect() async {
+    await playFeedback('review_perfect', HapticType.heavy);
+  }
+
+  /// Play review half sound
+  Future<void> playReviewHalf() async {
+    await playFeedback('review_half', HapticType.light);
+  }
+
+  // ============================================================================
+  // FRIENDS SOUNDS
+  // ============================================================================
+
+  /// Play friend online sound
+  Future<void> playFriendOnline() async {
+    await playFeedback('friend_online', HapticType.light);
+  }
+
+  /// Play friend challenge sound
+  Future<void> playFriendChallenge() async {
+    await playFeedback('friend_challenge', HapticType.heavy);
+  }
+
+  /// Play friend passed you sound
+  Future<void> playFriendPassedYou() async {
+    await playFeedback('friend_passed_you', HapticType.medium);
+  }
+
+  /// Play friend studying sound
+  Future<void> playFriendStudying() async {
+    await playFeedback('friend_studying', HapticType.light);
+  }
+
+  /// Play duo streak sound
+  Future<void> playDuoStreak() async {
+    await playFeedback('duo_streak', HapticType.heavy);
+  }
+
+  /// Play friend applause sound
+  Future<void> playFriendApplause() async {
+    await playFeedback('friend_applause', HapticType.heavy);
+  }
+
+  // ============================================================================
+  // PROFILE SOUNDS
+  // ============================================================================
+
+  /// Play profile updated sound
+  Future<void> playProfileUpdated() async {
+    await playFeedback('profile_updated', HapticType.medium);
+  }
+
+  /// Play goal set sound
+  Future<void> playGoalSet() async {
+    await playFeedback('goal_set', HapticType.heavy);
+  }
+
+  /// Play focus mode start sound
+  Future<void> playFocusModeStart() async {
+    await playFeedback('focus_mode_start', HapticType.medium);
+  }
+
+  /// Play focus mode end sound
+  Future<void> playFocusModeEnd() async {
+    await playFeedback('focus_mode_end', HapticType.medium);
+  }
+
+  /// Play milestone reached sound
+  Future<void> playMilestoneReached() async {
+    await playFeedback('milestone_reached', HapticType.heavy);
+  }
+
+  /// Play settings changed sound
+  Future<void> playSettingsChanged() async {
+    await playFeedback('settings_changed', HapticType.light);
   }
 
   // ============================================================================

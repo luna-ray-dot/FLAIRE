@@ -821,7 +821,13 @@ class _StudyRoomsScreenState extends State<StudyRoomsScreen>
           ),
         );
       },
-    );
+    ).then((_) {
+      titleController.dispose();
+      descriptionController.dispose();
+      subjectController.dispose();
+      maxParticipantsController.dispose();
+      durationController.dispose();
+    });
   }
 
   void _joinRoom(StudyRoom room) {

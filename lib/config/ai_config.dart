@@ -40,7 +40,7 @@ class AIConfig {
   static const String claudeVersion = '2023-06-01'; // API version
 
   // ============================================================================
-  // MEDIA GENERATION: Gemini (Imagen 3 + Veo 3)
+  // MEDIA GENERATION: Gemini (Imagen 4 + Veo 3)
   // ============================================================================
   /// Get Gemini API key from environment
   /// Note: In production, use AIProxyService.geminiChat() for secure API access
@@ -51,11 +51,22 @@ class AIConfig {
         : dotenv.env['GEMINI_API_KEY'] ?? '';
   }
 
-  // Imagen 3 - Latest image generation model (Nov 2025)
-  static const String geminiImageModel = 'imagen-3.0-generate-002'; // Imagen 3
+  // Imagen 4 - Latest image generation model (2025) - Available via Google AI Studio API
+  // Imagen 4 models available:
+  // - 'imagen-4.0-generate-001' (standard - balanced quality and speed)
+  // - 'imagen-4.0-ultra-generate-001' (ultra - highest quality)
+  // - 'imagen-4.0-fast-generate-001' (fast - optimized for speed)
+  // Alternative: Use Gemini with image output for conversational image generation:
+  // - 'gemini-2.5-flash-image' (fast, 1024px)
+  // - 'gemini-3-pro-image-preview' (advanced, up to 4K)
+  static const String geminiImageModel = 'imagen-4.0-generate-001'; // Imagen 4
   // Veo 3 - Latest video generation model (Nov 2025)
   static const String geminiVideoModel = 'veo-3.0-generate-preview'; // Veo 3
-  static const String geminiTextModel = 'gemini-2.0-flash-exp'; // Multimodal
+  // Gemini 2.5 Flash - Latest stable multimodal model (May 2025)
+  static const String geminiTextModel =
+      'gemini-2.5-flash'; // Updated to 2.5 Flash for better performance
+  // Gemini embedding model for RAG
+  static const String geminiEmbeddingModel = 'text-embedding-004';
   static const String geminiBaseUrl =
       'https://generativelanguage.googleapis.com';
 
@@ -102,6 +113,31 @@ class AIConfig {
           : dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
 
   // ============================================================================
+  // ELEVENLABS - PREMIUM TTS (Ultra-realistic AI Voices)
+  // ============================================================================
+  /// Get ElevenLabs API key from environment
+  /// Note: In production, use AIProxyService for secure API access
+  static String get elevenLabsAPIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('ELEVENLABS_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('ELEVENLABS_API_KEY')
+        : dotenv.env['ELEVENLABS_API_KEY'] ?? '';
+  }
+
+  static const String elevenLabsBaseUrl = 'https://api.elevenlabs.io/v1';
+
+  // ============================================================================
+  // GOOGLE CLOUD TTS - Standard Quality TTS
+  // ============================================================================
+  /// Get Google Cloud API key from environment
+  static String get googleCloudAPIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('GOOGLE_CLOUD_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('GOOGLE_CLOUD_API_KEY')
+        : dotenv.env['GOOGLE_CLOUD_API_KEY'] ?? '';
+  }
+
+  // ============================================================================
   // API ENDPOINTS
   // ============================================================================
   static const String youtubeBaseUrl = 'https://www.googleapis.com/youtube/v3';
@@ -113,7 +149,7 @@ class AIConfig {
     'text': ['claude-sonnet-4.5', 'gpt-4-turbo'], // Text generation priority
     'reasoning': ['claude-sonnet-4.5', 'gpt-4-turbo'], // Complex reasoning
     'tutoring': ['claude-sonnet-4.5', 'gpt-4-turbo'], // AI tutoring
-    'image': ['gemini-imagen-3', 'dall-e-3'], // Image generation
+    'image': ['gemini-imagen-4', 'dall-e-3'], // Image generation (Imagen 4)
     'video': ['gemini-veo-3'], // Video generation
     'multimodal': ['gemini-2.0', 'gpt-4-vision'], // Vision + text
   };
@@ -127,7 +163,8 @@ class AIConfig {
     'gpt-4-turbo-input': 0.00001, // $10 per 1M input tokens
     'gpt-4-turbo-output': 0.00003, // $30 per 1M output tokens
     'gemini-veo-3': 0.05, // ~$0.05 per video generation
-    'gemini-imagen-3': 0.02, // ~$0.02 per image generation
+    'gemini-imagen-4': 0.02, // ~$0.02 per image generation (Imagen 4)
+    'gemini-imagen-3': 0.02, // Legacy key for backwards compatibility
   };
 
   // ============================================================================
@@ -140,7 +177,7 @@ class AIConfig {
   @Deprecated('Use geminiVideoModel (Veo 3) instead')
   static const String univideoModel = 'ByteDance/Animatediff';
 
-  @Deprecated('Use geminiImageModel (Imagen 3) instead')
+  @Deprecated('Use geminiImageModel (Imagen 4) instead')
   static const String imageModel = 'stabilityai/stable-diffusion-xl-base-1.0';
 
   @Deprecated('Use geminiVideoModel (Veo 3) instead')

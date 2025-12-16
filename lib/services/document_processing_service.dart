@@ -25,7 +25,13 @@ class DocumentProcessingService {
   final DocumentSummaryCacheService _summaryCache =
       DocumentSummaryCacheService.instance;
 
+  /// Size threshold for background processing (500KB)
+  /// Files larger than this will be processed by Cloud Function
+  static const int _backgroundProcessingThreshold = 500 * 1024; // 500KB
+
   // Process uploaded document
+  // For large files (>500KB), triggers Cloud Function for background processing
+  // For small files, processes synchronously for instant results
   Future<Document> processDocument({
     required String userId,
     required String subjectId,
@@ -33,6 +39,7 @@ class DocumentProcessingService {
   }) async {
     try {
       Logger.info('Starting document processing for: ${file.name}');
+      Logger.info('File size: ${file.size} bytes');
 
       // Upload file to Firebase Storage
       final String fileName =
@@ -44,7 +51,16 @@ class DocumentProcessingService {
       final TaskSnapshot snapshot = await uploadTask;
       final String downloadUrl = await snapshot.ref.getDownloadURL();
 
-      // Create document record
+      // Determine processing mode based on file size
+      final bool useBackgroundProcessing =
+          file.size > _backgroundProcessingThreshold;
+
+      Logger.info(
+          'Processing mode: ${useBackgroundProcessing ? "BACKGROUND (Cloud Function)" : "SYNC (instant)"}');
+
+      // Create document record with initial status
+      // For large files: status = 'pending' (Cloud Function will pick it up)
+      // For small files: status = 'processing' (we process immediately)
       final Document document = Document(
         id: '',
         userId: userId,
@@ -53,26 +69,109 @@ class DocumentProcessingService {
         fileUrl: downloadUrl,
         fileSize: file.size,
         uploadedAt: DateTime.now(),
-        processingStatus: ProcessingStatus.processing,
+        processingStatus: useBackgroundProcessing
+            ? ProcessingStatus.pending
+            : ProcessingStatus.processing,
         totalPages: 0,
         extractedTopics: [],
         generatedCardCount: 0,
       );
 
-      // Save to Firestore
+      // Save to Firestore - this triggers Cloud Function for large files
       final DocumentReference docRef =
           await _firestore.collection('documents').add(document.toFirestore());
 
       final Document savedDocument = document.copyWith(id: docRef.id);
 
-      // Process document content
-      await _processDocumentContent(savedDocument, file.bytes!);
+      if (useBackgroundProcessing) {
+        // Large file: Cloud Function will process in background
+        // User gets instant return, notification when done
+        Logger.info(
+            '📄 Large document uploaded. Cloud Function will process in background.');
+        Logger.info('   Document ID: ${savedDocument.id}');
+        Logger.info('   User will receive push notification when ready.');
 
-      return savedDocument;
+        // Create a tracking record in processing_documents for the list screen
+        await _firestore
+            .collection('users')
+            .doc(userId)
+            .collection('processing_documents')
+            .doc(savedDocument.id)
+            .set({
+          'documentId': savedDocument.id,
+          'fileName': file.name,
+          'fileSize': file.size,
+          'status': 'pending',
+          'progress': 0,
+          'currentPhase': 'Uploading to cloud...',
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        // Return immediately - Cloud Function handles the rest
+        return savedDocument;
+      } else {
+        // Small file: Process synchronously for instant results
+        await _processDocumentContent(savedDocument, file.bytes!);
+        return savedDocument;
+      }
     } catch (e) {
       Logger.error('Error processing document: $e');
       rethrow;
     }
+  }
+
+  /// Listen to document processing progress
+  /// Returns a stream of progress updates (0-100)
+  Stream<Map<String, dynamic>> watchDocumentProgress(String documentId) {
+    return _firestore
+        .collection('documents')
+        .doc(documentId)
+        .snapshots()
+        .map((snapshot) {
+      if (!snapshot.exists) return {'progress': 0, 'status': 'not_found'};
+
+      final data = snapshot.data()!;
+      return {
+        'progress': data['processingProgress'] ?? 0,
+        'status': data['processingStatus'] ?? 'pending',
+        'totalChunks': data['totalChunks'] ?? 0,
+        'processedChunks': data['processedChunks'] ?? 0,
+        'error': data['processingError'],
+        'topics': data['extractedTopics'] ?? [],
+        'chapters': data['chapters'] ?? [],
+        'flashcardCount': data['generatedCardCount'] ?? 0,
+      };
+    });
+  }
+
+  /// Check if document processing is complete
+  Future<bool> isDocumentReady(String documentId) async {
+    final doc = await _firestore.collection('documents').doc(documentId).get();
+    if (!doc.exists) return false;
+
+    final status = doc.data()?['processingStatus'];
+    return status == 'completed';
+  }
+
+  /// Get processed document with all extracted content
+  Future<Map<String, dynamic>?> getProcessedDocument(String documentId) async {
+    final doc = await _firestore.collection('documents').doc(documentId).get();
+    if (!doc.exists) return null;
+
+    final data = doc.data()!;
+    if (data['processingStatus'] != 'completed') return null;
+
+    return {
+      'id': documentId,
+      'fileName': data['fileName'],
+      'status': 'completed',
+      'totalPages': data['totalPages'],
+      'topics': data['extractedTopics'] ?? [],
+      'concepts': data['extractedConcepts'] ?? [],
+      'chapters': data['chapters'] ?? [],
+      'flashcardCount': data['generatedCardCount'] ?? 0,
+      'estimatedStudyHours': data['estimatedStudyHours'] ?? 0,
+    };
   }
 
   // Extract text from document based on file type

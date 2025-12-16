@@ -49,9 +49,10 @@ service cloud.firestore {
     // ============================================================================
     
     // Users collection - users can read/write their own profile
+    // NOTE: Also allows authenticated users to read other users for league leaderboard
     match /users/{userId} {
-      // Allow read if it's the user's own document
-      allow read: if isAuthenticated() && request.auth.uid == userId;
+      // Allow read if it's the user's own document OR for league leaderboard queries
+      allow read: if isAuthenticated();
       
       // Allow update if it's the user's own document
       allow update: if isAuthenticated() && request.auth.uid == userId;
@@ -101,6 +102,26 @@ service cloud.firestore {
       match /flashcard_progress/{progressId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
+      
+      // Chat history subcollection (for AI tutor)
+      match /chat_history/{chatId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
+      // Notifications subcollection
+      match /notifications/{notificationId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
+      // User flashcards subcollection
+      match /flashcards/{flashcardId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
+      // Study sessions subcollection
+      match /study_sessions/{sessionId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // Student profiles
@@ -110,6 +131,27 @@ service cloud.firestore {
       allow create: if isCreatingOwnResource();
     }
     
+    // LP Wallets - users can only access their own wallet
+    match /lp_wallets/{walletId} {
+      // Allow read if user is owner (walletId is usually the userId)
+      allow read: if isAuthenticated() && 
+                     (walletId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
+      
+      // Allow create if creating own wallet
+      allow create: if isAuthenticated() && 
+                       (walletId == request.auth.uid || 
+                        request.resource.data.userId == request.auth.uid);
+      
+      // Allow update if owner
+      allow update: if isAuthenticated() && 
+                       (walletId == request.auth.uid || 
+                        resource.data.userId == request.auth.uid);
+      
+      // Never allow delete (keep wallet records)
+      allow delete: if false;
+    }
+
     // User contexts
     match /user_contexts/{userId} {
       allow read: if isOwner(userId);
@@ -291,6 +333,24 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && 
                        resource.data.hostId == request.auth.uid;
     }
+
+    // ============================================================================
+    // ✅ BATTLE ANSWERS (SECURE - SERVER-SIDE ONLY)
+    // ============================================================================
+    // This collection stores correct answers for battle questions
+    // Clients CANNOT read this data to prevent cheating
+    // Only Cloud Functions or Admin SDK can access
+    
+    match /battle_answers/{battleId} {
+      // ❌ NO CLIENT READ ACCESS - prevents cheating
+      allow read: if false;
+      
+      // ✅ Only server/admin can write (via Cloud Functions or Admin SDK)
+      // Clients cannot create or modify answers
+      allow write: if false;
+      
+      // Note: Cloud Functions use Admin SDK which bypasses these rules
+    }
     
     // ============================================================================
     // USER PROGRESSION & ACHIEVEMENTS
@@ -315,6 +375,73 @@ service cloud.firestore {
     // MARKETPLACE (NOTES & RESOURCES)
     // ============================================================================
     
+    // ✅ UNIFIED: marketplace_items collection (NEW - replaces marketplace_notes)
+    match /marketplace_items/{itemId} {
+      // Anyone can read published marketplace items
+      allow read: if true;
+      
+      // Allow list queries for searching
+      allow list: if true;
+      
+      // Only authenticated users can create items
+      allow create: if isAuthenticated() && 
+                       (request.resource.data.creatorId == request.auth.uid ||
+                        request.resource.data.sellerId == request.auth.uid);
+      
+      // Only creator can update/delete their items
+      allow update, delete: if isAuthenticated() && 
+                               (resource.data.creatorId == request.auth.uid ||
+                                resource.data.sellerId == request.auth.uid);
+      
+      // Subcollection for deck cards (if type is 'deck')
+      match /cards/{cardId} {
+        allow read: if true;
+        allow write: if isAuthenticated() && 
+                        get(/databases/$(database)/documents/marketplace_items/$(itemId)).data.creatorId == request.auth.uid;
+      }
+    }
+    
+    // Marketplace unlocks (purchase records)
+    match /marketplace_unlocks/{unlockId} {
+      // Users can read their own unlocks
+      allow read: if isAuthenticated();
+      
+      // Allow list queries
+      allow list: if isAuthenticated();
+      
+      // Only authenticated users can create unlocks (via purchase)
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      
+      // Unlocks should not be modified after creation
+      allow update, delete: if false;
+    }
+    
+    // Marketplace decks (legacy)
+    match /marketplace_decks/{deckId} {
+      // Anyone can read published decks
+      allow read: if true;
+      
+      // Allow list queries
+      allow list: if true;
+      
+      // Only authenticated users can create decks
+      allow create: if isAuthenticated() && 
+                       request.resource.data.creatorId == request.auth.uid;
+      
+      // Only creator can update/delete their decks
+      allow update, delete: if isAuthenticated() && 
+                               resource.data.creatorId == request.auth.uid;
+      
+      // Cards subcollection
+      match /cards/{cardId} {
+        allow read: if true;
+        allow write: if isAuthenticated() && 
+                        get(/databases/$(database)/documents/marketplace_decks/$(deckId)).data.creatorId == request.auth.uid;
+      }
+    }
+    
+    // LEGACY: marketplace_notes (keeping for backward compatibility)
     match /marketplace_notes/{noteId} {
       // Anyone can read published marketplace notes
       allow read: if true;
@@ -544,12 +671,72 @@ service cloud.firestore {
       allow read: if isOwner(resource.data.userId);
       allow write: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
+      
+      // AI-generated timetables subcollection
+      match /ai_generated/{aiTimetableId} {
+        allow read: if isAuthenticated() && 
+                       get(/databases/$(database)/documents/timetables/$(timetableId)).data.userId == request.auth.uid;
+        allow create: if isAuthenticated() && 
+                         get(/databases/$(database)/documents/timetables/$(timetableId)).data.userId == request.auth.uid;
+        allow update, delete: if isAuthenticated() && 
+                                 get(/databases/$(database)/documents/timetables/$(timetableId)).data.userId == request.auth.uid;
+      }
     }
     
     match /timetable_events/{eventId} {
       allow read: if isOwner(resource.data.userId);
       allow write: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
+      
+      // Events subcollection for user-specific events
+      match /events/{individualEventId} {
+        allow read, write: if isAuthenticated() && 
+                              get(/databases/$(database)/documents/timetable_events/$(eventId)).data.userId == request.auth.uid;
+      }
+    }
+    
+    // Timetable completions - tracking study session completions
+    match /timetable_completions/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Completions subcollection
+      match /completions/{completionId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // Timetable adaptations - AI adaptation patterns and history
+    match /timetable_adaptations/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Adaptation history subcollection
+      match /history/{historyId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // Archive history - tracking archived mastered content
+    match /archive_history/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Archived items subcollection
+      match /archived/{archivedId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // Deletion history - tracking permanently deleted content (for analytics)
+    match /deletion_history/{userId} {
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      allow write: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Deleted items subcollection
+      match /deleted/{deletedId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // ============================================================================
@@ -730,6 +917,32 @@ service cloud.firestore {
       allow update, delete: if false; // Achievements are immutable
     }
     
+    // Daily Goals - users can only access their own
+    match /daily_goals/{goalId} {
+      allow read: if isAuthenticated() && 
+                     (goalId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && 
+                       (goalId == request.auth.uid || 
+                        request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isAuthenticated() && 
+                              (goalId == request.auth.uid || 
+                               resource.data.userId == request.auth.uid);
+    }
+    
+    // Streaks - users can only access their own
+    match /streaks/{streakId} {
+      allow read: if isAuthenticated() && 
+                     (streakId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
+      allow create: if isAuthenticated() && 
+                       (streakId == request.auth.uid || 
+                        request.resource.data.userId == request.auth.uid);
+      allow update, delete: if isAuthenticated() && 
+                              (streakId == request.auth.uid || 
+                               resource.data.userId == request.auth.uid);
+    }
+
     // ============================================================================
     // ADVANCED SOCIAL FEATURES
     // ============================================================================
@@ -791,14 +1004,15 @@ service cloud.firestore {
     // USER PROGRESS & INTERVENTIONS
     // ============================================================================
     
-    // User Progress - users can only access their own
-    match /user_progress/{progressId} {
+    // User Progress - users can only access their own (document ID = userId)
+    match /user_progress/{userId} {
       allow read: if isAuthenticated() && 
-                     resource.data.userId == request.auth.uid;
+                     (userId == request.auth.uid || 
+                      resource.data.userId == request.auth.uid);
       allow create: if isAuthenticated() && 
-                       request.resource.data.userId == request.auth.uid;
+                       userId == request.auth.uid;
       allow update, delete: if isAuthenticated() && 
-                              resource.data.userId == request.auth.uid;
+                              userId == request.auth.uid;
     }
     
     // Interventions - users can only access their own
@@ -1295,9 +1509,10 @@ service cloud.firestore {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
       
       // Users can create their own podcasts
+      // Required fields: userId, title, status (createdAt is auto-set as Timestamp)
       allow create: if isAuthenticated() && 
         request.resource.data.userId == request.auth.uid &&
-        request.resource.data.keys().hasAll(['userId', 'title', 'status', 'createdAt']);
+        request.resource.data.keys().hasAll(['userId', 'title', 'status']);
       
       // Users can update their own podcasts
       allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
@@ -1312,7 +1527,11 @@ service cloud.firestore {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
       
       // Users can create/update their own analytics
-      allow create, update: if isAuthenticated() && 
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid;
+      
+      // Allow update without checking resource (for new analytics records)
+      allow update: if isAuthenticated() && 
         request.resource.data.userId == request.auth.uid;
       
       // Users can delete their own analytics
@@ -1333,6 +1552,126 @@ service cloud.firestore {
       
       // Users can delete their own generation records
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // PODCAST FEATURE COLLECTIONS
+    // ============================================================================
+    
+    // User podcasts collection
+    match /user_podcasts/{podcastId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated and owns the data
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['title', 'userId', 'status', 'createdAt']);
+      
+      // Allow update if owner and not changing userId
+      allow update: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == request.auth.uid;
+      
+      // Allow delete if owner
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // RAG vectors collection (for semantic search)
+    match /podcast_rag_vectors/{vectorId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated and owns the data
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'sessionId', 'chunkId', 'text', 'embedding']);
+      
+      // Allow update if owner
+      allow update: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.userId == request.auth.uid;
+      
+      // Allow delete if owner
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Podcast analytics collection
+    match /podcast_analytics/{analyticsId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes (analytics are immutable)
+      allow update, delete: if false;
+    }
+    
+    // Error logs collection
+    match /error_logs/{errorId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes
+      allow update, delete: if false;
+    }
+    
+    // User feedback collection
+    match /user_feedback/{feedbackId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // Allow update if owner (for editing feedback)
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow delete if owner
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Bug reports collection
+    match /bug_reports/{reportId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes (reports are immutable)
+      allow update, delete: if false;
+    }
+    
+    // Feature requests collection
+    match /feature_requests/{requestId} {
+      // Anyone authenticated can read feature requests
+      allow read: if isAuthenticated();
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // Allow update for voting
+      allow update: if isAuthenticated();
+      
+      // Only owner can delete
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Analytics events collection
+    match /analytics_events/{eventId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes
+      allow update, delete: if false;
     }
     
     // ============================================================================

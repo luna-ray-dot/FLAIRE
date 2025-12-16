@@ -1,22 +1,26 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../../models/podcast/podcast.dart';
 import '../../utils/logger.dart';
 import '../analytics_service.dart';
+import 'podcast_notification_service.dart';
+import 'podcast_generation_service.dart';
 
 class PodcastService {
   static final PodcastService _instance = PodcastService._internal();
   factory PodcastService() => _instance;
-  PodcastService._internal();
+  PodcastService._internal() {
+    // Initialize generation service
+    _generationService = PodcastGenerationService(PodcastNotificationService());
+  }
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseStorage _storage = FirebaseStorage.instance;
-  final FirebaseFunctions _functions = FirebaseFunctions.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final AnalyticsService _analytics = AnalyticsService();
+  late final PodcastGenerationService _generationService;
 
   /// Get current user ID
   String? get _userId => _auth.currentUser?.uid;
@@ -102,8 +106,8 @@ class PodcastService {
         },
       );
 
-      // Trigger the generation process
-      _triggerGeneration(docRef.id, documentUrl, quality, length);
+      // Trigger the generation process with document name
+      _triggerGeneration(docRef.id, documentUrl, documentName, quality, length);
 
       return docRef.id;
     } catch (e) {
@@ -118,24 +122,28 @@ class PodcastService {
     }
   }
 
-  /// Trigger podcast generation via Cloud Function
+  /// Trigger podcast generation with local service (using ElevenLabs + Gemini)
   Future<void> _triggerGeneration(
     String podcastId,
     String documentUrl,
+    String documentName,
     PodcastQuality quality,
     PodcastLength length,
   ) async {
     try {
-      final callable = _functions.httpsCallable('generatePodcast');
+      Logger.info(
+          'Starting podcast generation with ElevenLabs for: $podcastId');
 
-      await callable.call({
-        'podcastId': podcastId,
-        'documentUrl': documentUrl,
-        'quality': quality.name,
-        'length': length.name,
-      });
+      // Call the local PodcastGenerationService with ElevenLabs + Gemini
+      await _generationService.generatePodcast(
+        podcastId: podcastId,
+        documentUrl: documentUrl,
+        documentName: documentName,
+        quality: quality.name,
+        length: length.name,
+      );
 
-      Logger.info('Podcast generation triggered for: $podcastId');
+      Logger.info('Podcast generation completed successfully for: $podcastId');
     } catch (e) {
       Logger.error('Error triggering podcast generation', null, e);
 
@@ -286,8 +294,8 @@ class PodcastService {
     // Estimate characters based on length (approx 150 words per minute, 5 chars per word)
     final estimatedChars = length.estimatedMinutes * 150 * 5;
 
-    // Google Cloud TTS Neural2 voices: $16 per 1M characters ($0.016 per 1K)
-    const costPer1K = 0.016;
+    // ElevenLabs TTS: approximately $0.30 per 1K characters
+    const costPer1K = 0.30;
 
     return (estimatedChars / 1000) * costPer1K;
   }

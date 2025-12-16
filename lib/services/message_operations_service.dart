@@ -38,7 +38,7 @@ class MessageOperationsService {
         'views': 0,
       });
 
-      Logger.info('Generated share link: $shareToken');
+      Logger.info('Generated share link successfully');
       return shareToken;
     } catch (e) {
       Logger.error('Failed to generate share link: $e');

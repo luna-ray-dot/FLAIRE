@@ -5,8 +5,6 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
 import '../../providers/enhanced_battle_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
-import '../../config/responsive_typography.dart';
 import '../../models/enhanced_battle.dart' as eb;
 import '../../models/battle_statistics.dart';
 import '../../widgets/stats/battle_history_card.dart';
@@ -14,6 +12,7 @@ import 'battle_screen.dart';
 import '../battle/create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new wizard
 import '../../widgets/battle/quick_match_button.dart'; // ⭐ P3.1: Quick Match
 import 'matchmaking_queue_screen.dart'; // ⭐ P3.1: Matchmaking Queue
+import '../../services/haptic_feedback_service.dart';
 
 class BattleLobbyScreen extends StatefulWidget {
   const BattleLobbyScreen({super.key});
@@ -56,28 +55,33 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+      backgroundColor: Colors.transparent,
       appBar: AppBar(
-        title: AppTheme.gradientText(
+        title: Text(
           'Battle Lobby',
-          style: ResponsiveTypography.headline1(context),
+          style: TextStyle(
+            fontSize: 24,
+            fontWeight: FontWeight.bold,
+            color: Theme.of(context).colorScheme.onSurface,
+          ),
         ),
         backgroundColor: Colors.transparent,
         elevation: 0,
-        iconTheme: IconThemeData(color: context.overlayIconColor),
+        iconTheme:
+            IconThemeData(color: Theme.of(context).colorScheme.onSurface),
         actions: [
           IconButton(
-            icon: Icon(Icons.search, color: context.overlayIconColor),
+            icon: Icon(Icons.search,
+                color: Theme.of(context).colorScheme.onSurface),
             tooltip: 'Discover Battles',
             onPressed: () {
               Navigator.pushNamed(context, '/battle/discovery');
             },
           ),
           IconButton(
-            icon: Icon(Icons.add, color: context.overlayIconColor),
+            icon:
+                Icon(Icons.add, color: Theme.of(context).colorScheme.onSurface),
             tooltip: 'Create Battle',
             onPressed: () {
               Navigator.push(
@@ -92,9 +96,10 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         ],
         bottom: TabBar(
           controller: _tabController,
-          indicatorColor: context.overlayIconColor,
-          labelColor: context.overlayTextColor,
-          unselectedLabelColor: context.overlayTextColor.withValues(alpha: 0.7),
+          indicatorColor: Theme.of(context).colorScheme.primary,
+          labelColor: Theme.of(context).colorScheme.onSurface,
+          unselectedLabelColor:
+              Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
           tabs: const [
             Tab(text: 'Available'),
             Tab(text: 'My Battles'),
@@ -102,10 +107,17 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
           ],
         ),
       ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
+      body: Container(
         decoration: BoxDecoration(
-          gradient: gradientProvider.getGradientForType(GradientType.battle),
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
         ),
         child: Consumer<EnhancedBattleProvider>(
           builder: (context, battleProvider, child) {
@@ -337,8 +349,68 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
                                 .withValues(alpha: 0.7),
                           ),
                     ),
+                    // 🆕 Show word count if content preview available
+                    if (battle.contentWordCount != null) ...[
+                      const SizedBox(width: 16),
+                      Icon(
+                        Icons.article,
+                        size: 16,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${battle.contentWordCount} words',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.7),
+                            ),
+                      ),
+                    ],
                   ],
                 ),
+
+                // 🆕 Content Preview Topics (if available)
+                if (battle.allowContentPreview &&
+                    battle.contentTopics != null &&
+                    battle.contentTopics!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 4,
+                    children: battle.contentTopics!
+                        .take(4)
+                        .map((topic) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 2),
+                              decoration: BoxDecoration(
+                                color: Theme.of(context)
+                                    .colorScheme
+                                    .primaryContainer
+                                    .withValues(alpha: 0.5),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                topic,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodySmall
+                                    ?.copyWith(
+                                      color: Theme.of(context)
+                                          .colorScheme
+                                          .onPrimaryContainer,
+                                      fontSize: 10,
+                                    ),
+                              ),
+                            ))
+                        .toList(),
+                  ),
+                ],
+
                 const SizedBox(height: 12),
                 Row(
                   children: [
@@ -651,6 +723,9 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
       if (result == null) {
         // ⭐ SUCCESS: Show match found confirmation
+        // Trigger haptic feedback for match found
+        HapticFeedbackService().battleStart();
+
         showDialog(
           context: context,
           barrierDismissible: false,

@@ -31,6 +31,7 @@ class _EnhancedPodcastPlayerScreenState
   Duration _totalDuration = Duration.zero;
   PodcastChapter? _currentChapter;
   bool _showChapters = false;
+  double _playbackSpeed = 1.0; // NEW: Playback speed
 
   @override
   void initState() {
@@ -142,6 +143,32 @@ class _EnhancedPodcastPlayerScreenState
     }
   }
 
+  /// NEW: Share podcast
+  Future<void> _sharePodcast() async {
+    try {
+      final shareText = '''
+🎙️ ${widget.podcast.title}
+
+${widget.podcast.showNotes?.summary ?? 'Check out this podcast!'}
+
+Duration: ${_formatDuration(_totalDuration)}
+${widget.podcast.audioUrl != null ? '\n🔗 Listen: ${widget.podcast.audioUrl}' : ''}
+      '''
+          .trim();
+
+      await Share.share(
+        shareText,
+        subject: widget.podcast.title,
+      );
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Share failed: $e')),
+        );
+      }
+    }
+  }
+
   @override
   void dispose() {
     _audioPlayer.dispose();
@@ -162,6 +189,12 @@ class _EnhancedPodcastPlayerScreenState
               tooltip: 'Chapters',
               onPressed: () => setState(() => _showChapters = !_showChapters),
             ),
+          // NEW: Share button
+          IconButton(
+            icon: const Icon(Icons.share),
+            tooltip: 'Share',
+            onPressed: _sharePodcast,
+          ),
         ],
       ),
       body: Stack(
@@ -326,39 +359,72 @@ class _EnhancedPodcastPlayerScreenState
   Widget _buildPlaybackControls() {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
+      child: Column(
         children: [
-          IconButton(
-            icon: const Icon(Icons.replay_10),
-            iconSize: 36,
-            onPressed: () =>
-                _seekTo(_currentPosition - const Duration(seconds: 10)),
-          ),
-          const SizedBox(width: 24),
-          Container(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: LinearGradient(
-                colors: [Colors.purple.shade700, Colors.pink.shade600],
+          // Main playback controls
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconButton(
+                icon: const Icon(Icons.replay_10),
+                iconSize: 36,
+                onPressed: () =>
+                    _seekTo(_currentPosition - const Duration(seconds: 10)),
               ),
-            ),
-            child: IconButton(
-              icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
-              iconSize: 48,
-              color: Colors.white,
-              onPressed: _togglePlayPause,
-            ),
+              const SizedBox(width: 24),
+              Container(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [Colors.purple.shade700, Colors.pink.shade600],
+                  ),
+                ),
+                child: IconButton(
+                  icon: Icon(_isPlaying ? Icons.pause : Icons.play_arrow),
+                  iconSize: 48,
+                  color: Colors.white,
+                  onPressed: _togglePlayPause,
+                ),
+              ),
+              const SizedBox(width: 24),
+              IconButton(
+                icon: const Icon(Icons.forward_10),
+                iconSize: 36,
+                onPressed: () =>
+                    _seekTo(_currentPosition + const Duration(seconds: 10)),
+              ),
+            ],
           ),
-          const SizedBox(width: 24),
-          IconButton(
-            icon: const Icon(Icons.forward_10),
-            iconSize: 36,
-            onPressed: () =>
-                _seekTo(_currentPosition + const Duration(seconds: 10)),
-          ),
+          const SizedBox(height: 16),
+          // NEW: Playback speed control
+          _buildPlaybackSpeedControl(),
         ],
       ),
+    );
+  }
+
+  /// NEW: Playback speed control widget
+  Widget _buildPlaybackSpeedControl() {
+    final speeds = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+
+    return Wrap(
+      spacing: 8,
+      alignment: WrapAlignment.center,
+      children: speeds
+          .map(
+            (speed) => ChoiceChip(
+              label: Text('${speed}x'),
+              selected: _playbackSpeed == speed,
+              selectedColor: Colors.purple.shade200,
+              onSelected: (selected) {
+                if (selected) {
+                  setState(() => _playbackSpeed = speed);
+                  _audioPlayer.setPlaybackRate(speed);
+                }
+              },
+            ),
+          )
+          .toList(),
     );
   }
 

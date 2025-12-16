@@ -99,11 +99,11 @@ class SmartNotificationService {
     try {
       // Get FCM token
       final token = await _firebaseMessaging.getToken();
-      Logger.info('FCM Token: $token');
+      Logger.info('FCM Token obtained (${token?.length ?? 0} chars)');
 
       // Listen to token refresh
       _firebaseMessaging.onTokenRefresh.listen((newToken) {
-        Logger.info('FCM Token refreshed: $newToken');
+        Logger.info('FCM Token refreshed');
         _updateFCMToken(newToken);
       });
 

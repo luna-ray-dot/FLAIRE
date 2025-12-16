@@ -13,6 +13,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import '../models/user.dart';
 import '../core/result/result.dart';
 import '../utils/error_handler.dart';
+import '../utils/logger.dart';
 import '../core/validation/validators.dart';
 
 class AuthService {
@@ -149,7 +150,10 @@ class AuthService {
         await FirebaseFunctions.instance
             .httpsCallable('updateUserLastLogin')
             .call();
-      } catch (_) {}
+      } catch (e) {
+        Logger.warning('Failed to update last login timestamp: $e');
+        // Non-critical - continue with login
+      }
 
       return Result.success(user);
     } catch (e) {
@@ -242,7 +246,10 @@ class AuthService {
         await FirebaseFunctions.instance
             .httpsCallable('updateUserLastLogin')
             .call();
-      } catch (_) {}
+      } catch (e) {
+        Logger.warning('Failed to update last login timestamp: $e');
+        // Non-critical - continue with login
+      }
 
       return Result.success(user);
     } catch (e) {
@@ -538,7 +545,11 @@ class AuthService {
             await FirebaseFunctions.instance
                 .httpsCallable('updateUserLastLogin')
                 .call();
-          } catch (_) {}
+          } catch (e) {
+            Logger.warning(
+                'Failed to update last login for Google sign-in: $e');
+            // Non-critical - continue with login
+          }
         }
 
         // Set user context for error reporting
@@ -567,7 +578,10 @@ class AuthService {
         // Clear cached credentials and retry
         try {
           await _googleSignIn.disconnect();
-        } catch (_) {}
+        } catch (disconnectError) {
+          Logger.warning(
+              'Failed to disconnect Google account: $disconnectError');
+        }
         throw Exception('User mismatch. Please try signing in again.');
       } else if (e.toString().contains('Account reauth failed') ||
           e.toString().contains('[16]') ||
@@ -576,7 +590,10 @@ class AuthService {
         // DEVELOPER_ERROR (code 10) - SHA-1 or OAuth configuration issue
         try {
           await _googleSignIn.disconnect();
-        } catch (_) {}
+        } catch (disconnectError) {
+          Logger.warning(
+              'Failed to disconnect on developer error: $disconnectError');
+        }
         throw Exception(
             'Google Sign-In configuration error. Please contact support if this persists.');
       } else if (e.toString().contains('12500') ||
@@ -855,7 +872,10 @@ class AuthService {
             await FirebaseFunctions.instance
                 .httpsCallable('updateUserLastLogin')
                 .call();
-          } catch (_) {}
+          } catch (e) {
+            Logger.warning('Failed to update last login for Apple sign-in: $e');
+            // Non-critical - continue with login
+          }
         }
 
         // Set user context for error reporting

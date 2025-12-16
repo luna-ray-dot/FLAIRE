@@ -5,7 +5,7 @@ import '../models/ai_models.dart';
 import '../models/podcast/podcast.dart';
 import '../models/enhanced_battle.dart'; // For BattleDifficulty enum
 import '../models/exam.dart'; // For Exam model
-import '../screens/onboarding/optimized_onboarding_screen.dart';
+import '../screens/onboarding/onboarding_screen.dart';
 import '../screens/dashboard/dashboard_screen.dart';
 import '../screens/study/study_screen.dart';
 import '../screens/exams/exams_screen.dart';
@@ -25,6 +25,8 @@ import '../screens/auth/parental_consent_screen.dart';
 import '../screens/auth/pending_consent_screen.dart';
 import '../screens/documents/documents_screen.dart';
 import '../screens/documents/document_upload_screen.dart';
+import '../screens/documents/document_processing_screen.dart'; // Single document processing progress
+import '../screens/documents/processing_documents_list_screen.dart'; // All processing documents list
 import '../screens/adaptive_learning/course_detail_screen.dart';
 import '../screens/study/flashcard_session_screen.dart';
 import '../screens/exams/exam_taking_screen.dart';
@@ -67,7 +69,6 @@ import '../screens/upload/upload_screen.dart';
 import '../screens/splash/splash_screen.dart';
 import '../screens/legal/privacy_policy_screen.dart';
 import '../screens/legal/terms_of_service_screen.dart';
-import '../screens/onboarding/upload_screen.dart' as onboarding_upload;
 import '../screens/study/add_subject_screen.dart';
 import '../screens/marketplace/marketplace_home_screen.dart';
 import '../screens/marketplace/pdf_viewer_screen.dart';
@@ -79,7 +80,6 @@ import '../screens/exams/proctored_exam_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
-import '../screens/ai_tutor/live_voice_chat_screen.dart';
 import '../screens/ai/path_review_screen.dart';
 import '../screens/ai/path_preview_screen.dart';
 import '../screens/ai/learning_path_detail_screen.dart';
@@ -117,6 +117,7 @@ import '../screens/analytics/advanced_reports_generation_screen.dart'
     show AdvancedReportsGenerationScreen;
 import '../screens/analytics/enhanced_performance_metrics_screen.dart';
 import '../screens/analytics/ai_analytics_dashboard.dart';
+import '../screens/analytics/knowledge_graph_screen.dart'; // A+ Knowledge Graph Visualization
 import '../screens/ai/ai_scheduler_screen.dart';
 import '../screens/ai/predictive_interventions_screen.dart';
 import '../screens/ai/contextual_study_suggestions_screen.dart';
@@ -136,6 +137,7 @@ import '../screens/podcast/podcast_library_screen.dart';
 import '../screens/podcast/enhanced_podcast_generator_screen.dart';
 import '../screens/podcast/enhanced_podcast_player_screen.dart';
 import '../screens/podcast/podcast_analytics_screen.dart';
+import '../screens/podcast/podcast_generation_progress_screen.dart';
 import '../screens/journal/journal_list_screen.dart';
 import '../screens/journal/journal_editor_screen.dart';
 import '../screens/practice/practice_home_screen.dart';
@@ -209,6 +211,10 @@ class AppRouter {
   static const String settingsRoute = '/settings';
   static const String documentsRoute = '/documents';
   static const String documentUploadRoute = '/documents/upload';
+  static const String processingDocumentsRoute =
+      '/processing-documents'; // All processing documents list
+  static const String processingDocumentDetailRoute =
+      '/processing-documents/detail'; // Single document progress
   static const String courseDetailRoute = '/documents/course';
   static const String flashcardSessionRoute = '/study/session';
   static const String examTakingRoute = '/exams/taking';
@@ -301,7 +307,6 @@ class AppRouter {
   static const String splashRoute = '/splash';
   static const String privacyPolicyRoute = '/privacy-policy';
   static const String termsOfServiceRoute = '/terms-of-service';
-  static const String onboardingUploadRoute = '/onboarding/upload';
   static const String addSubjectRoute = '/study/add-subject';
   static const String flashcardPlayerRoute = '/study/flashcard-player';
   static const String subjectsRoute = '/study/subjects';
@@ -310,7 +315,6 @@ class AppRouter {
   static const String proctoredExamRoute = '/exams/proctored';
   static const String achievementDetailRoute = '/achievements/detail';
   static const String aiTutorMainRoute = '/ai-tutor/main';
-  static const String liveVoiceChatRoute = '/ai-tutor/voice-chat';
   static const String organizedAIChatRoute = '/ai/organized-chat';
   static const String practiceSessionRoute = '/practice-session';
   static const String pathReviewRoute = '/ai/path-review';
@@ -319,6 +323,8 @@ class AppRouter {
   static const String learningModuleRoute = '/ai/learning-module';
   static const String weakSpotPracticeRoute = '/ai/weak-spot-practice';
   static const String analyticsDashboardRoute = '/analytics/dashboard';
+  static const String knowledgeGraphRoute =
+      '/analytics/knowledge-graph'; // A+ Knowledge Graph Visualization
   static const String registerRoute = '/register';
   static const String studyStatsRoute = '/profile/stats';
   static const String liveChatRoute = '/profile/live-chat';
@@ -390,6 +396,7 @@ class AppRouter {
   static const String podcastGeneratorRoute = '/podcast';
   static const String podcastPlayerRoute = '/podcast/player';
   static const String podcastLibraryRoute = '/podcast/library';
+  static const String podcastGenerationProgressRoute = '/podcast/progress';
 
   // 🎙️ Enhanced Podcast Routes
   static const String enhancedPodcastGeneratorRoute =
@@ -616,7 +623,7 @@ class AppRouter {
 
       case onboardingRoute:
         return MaterialPageRoute(
-          builder: (_) => const OptimizedOnboardingScreen(),
+          builder: (_) => const OnboardingScreen(),
           settings: settings,
         );
 
@@ -703,6 +710,23 @@ class AppRouter {
       case documentUploadRoute:
         return MaterialPageRoute(
           builder: (_) => const DocumentUploadScreen(),
+          settings: settings,
+        );
+
+      case processingDocumentsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ProcessingDocumentsListScreen(),
+          settings: settings,
+        );
+
+      case processingDocumentDetailRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => DocumentProcessingScreen(
+            documentId: args?['documentId'] ?? '',
+            fileName: args?['fileName'] ?? 'Document',
+            onComplete: args?['onComplete'],
+          ),
           settings: settings,
         );
 
@@ -1192,12 +1216,6 @@ class AppRouter {
           settings: settings,
         );
 
-      case onboardingUploadRoute:
-        return MaterialPageRoute(
-          builder: (_) => const onboarding_upload.UploadScreen(),
-          settings: settings,
-        );
-
       case addSubjectRoute:
         return MaterialPageRoute(
           builder: (_) => const AddSubjectScreen(),
@@ -1247,12 +1265,6 @@ class AppRouter {
       case aiTutorMainRoute:
         return MaterialPageRoute(
           builder: (_) => const AITutorMainScreen(),
-          settings: settings,
-        );
-
-      case liveVoiceChatRoute:
-        return MaterialPageRoute(
-          builder: (_) => const LiveVoiceChatScreen(),
           settings: settings,
         );
 
@@ -1350,6 +1362,16 @@ class AppRouter {
       case analyticsDashboardRoute:
         return MaterialPageRoute(
           builder: (_) => const AnalyticsDashboardScreen(),
+          settings: settings,
+        );
+
+      case knowledgeGraphRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => KnowledgeGraphScreen(
+            subjectId: args?['subjectId'] as String?,
+            topicId: args?['topicId'] as String?,
+          ),
           settings: settings,
         );
 
@@ -1644,6 +1666,14 @@ class AppRouter {
       case podcastLibraryRoute:
         return MaterialPageRoute(
           builder: (_) => const PodcastLibraryScreen(),
+          settings: settings,
+        );
+
+      case podcastGenerationProgressRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        final podcastId = args['podcastId'] as String;
+        return MaterialPageRoute(
+          builder: (_) => PodcastGenerationProgressScreen(podcastId: podcastId),
           settings: settings,
         );
 

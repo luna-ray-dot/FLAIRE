@@ -139,6 +139,10 @@ class LPTransaction {
         return 'Cart Checkout';
       case LPTransactionType.bundlePurchased:
         return 'Bundle Purchased';
+      case LPTransactionType.reviewSubmitted:
+        return 'Review Submitted';
+      case LPTransactionType.streakFreezePurchase:
+        return 'Streak Freeze Purchased';
       case LPTransactionType.other:
         return source;
     }
@@ -165,6 +169,8 @@ enum LPTransactionType {
   bonus, // Special bonus (contests, events)
   referral, // Refer a friend
   bundleSold, // Bundle purchased by someone
+  reviewSubmitted, // Submit a review (small bonus)
+  streakFreezePurchase, // Purchase streak freeze
 
   // Spending LP
   notePurchased, // Buy a note from marketplace

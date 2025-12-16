@@ -551,6 +551,89 @@ class EnhancedBattleProvider extends ChangeNotifier {
     return _spectatorService.watchSpectatorChat(battleId);
   }
 
+  // ============================================================================
+  // ⭐ A+ ELO RATING & MATCHMAKING METHODS
+  // ============================================================================
+
+  /// Get current user's ELO rating data
+  Future<Map<String, dynamic>> getMyEloData() async {
+    if (_currentUserId == null) return {};
+    return await _battleService.getUserEloData(_currentUserId!);
+  }
+
+  /// Get ELO data for any user
+  Future<Map<String, dynamic>> getUserEloData(String userId) async {
+    return await _battleService.getUserEloData(userId);
+  }
+
+  /// Get global ELO leaderboard
+  Future<List<Map<String, dynamic>>> getEloLeaderboard({
+    int limit = 100,
+    String? league,
+  }) async {
+    return await _battleService.getEloLeaderboard(limit: limit, league: league);
+  }
+
+  /// Find opponents with similar ELO for matchmaking
+  Future<List<Map<String, dynamic>>> findMatchmakingOpponents({
+    int ratingRange = 200,
+    int limit = 10,
+  }) async {
+    if (_currentUserId == null) return [];
+    return await _battleService.findMatchmakingOpponents(
+      userId: _currentUserId!,
+      ratingRange: ratingRange,
+      limit: limit,
+    );
+  }
+
+  /// Create a rematch from a previous battle
+  Future<String?> createRematch(String originalBattleId) async {
+    _setLoading(true);
+    try {
+      final result = await _battleService.createRematch(originalBattleId);
+      if (result.isSuccess) {
+        await loadPublicBattles();
+        await loadUserBattles();
+        return result.battleId;
+      }
+      return null;
+    } catch (e) {
+      _setError('Failed to create rematch: $e');
+      return null;
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Get active weekly challenges
+  Future<List<Map<String, dynamic>>> getWeeklyChallenges() async {
+    return await _battleService.getWeeklyChallenges();
+  }
+
+  /// Join a weekly challenge
+  Future<String?> joinWeeklyChallenge(String challengeId) async {
+    _setLoading(true);
+    try {
+      final result = await _battleService.joinWeeklyChallenge(challengeId);
+      return result;
+    } catch (e) {
+      _setError('Failed to join weekly challenge: $e');
+      return 'Failed to join weekly challenge: $e';
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Get league color for display
+  static int getLeagueColor(String league) {
+    return EnhancedBattleService.getLeagueColor(league);
+  }
+
+  // ============================================================================
+  // END A+ ELO & MATCHMAKING
+  // ============================================================================
+
   // Utility methods
   void setCurrentBattle(EnhancedBattle? battle) {
     _currentBattle = battle;

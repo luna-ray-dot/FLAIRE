@@ -1,11 +1,20 @@
 import 'package:flutter/foundation.dart';
 import '../../core/result/result.dart';
 import 'ai_backend.dart';
+import 'ai_usage_tracking_service.dart';
 
 class AIRouter {
   AIRouter({required List<AIBackend> backends}) : _backends = backends;
 
   final List<AIBackend> _backends;
+
+  // User ID for tracking (set by auth service)
+  String? _currentUserId;
+
+  /// Set the current user ID for usage tracking
+  void setCurrentUser(String? userId) {
+    _currentUserId = userId;
+  }
 
   /// Intelligent backend selection based on task classification
   /// Task routing heuristics:
@@ -219,12 +228,31 @@ class AIRouter {
   }
 
   /// Route chat request through intelligent backend selection
+  ///
+  /// Tracks usage for billing if user is authenticated and tracking is enabled.
   Future<Result<Map<String, dynamic>>> chat(
       Map<String, dynamic> requestBody) async {
     final backend = _pickBackend(requestBody);
 
+    // Check budget before making request
+    if (_currentUserId != null) {
+      try {
+        final canProceed = await AIUsageTrackingService.instance.canMakeRequest(
+          userId: _currentUserId!,
+        );
+        if (!canProceed) {
+          return Result.error(
+              'Budget exceeded. Please upgrade your plan or wait for the next billing cycle.');
+        }
+      } catch (e) {
+        // If tracking service not initialized, continue anyway
+        debugPrint('AIRouter: Budget check skipped (service not initialized)');
+      }
+    }
+
     // Try primary backend with fallback chain
     var result = await backend.chat(requestBody);
+    String usedBackendName = backend.name;
 
     // If primary fails, try fallback chain
     if (!result.isSuccess) {
@@ -240,12 +268,106 @@ class AIRouter {
 
         if (result.isSuccess) {
           debugPrint('AIRouter: Fallback to ${fallback.name} succeeded');
+          usedBackendName = fallback.name;
           break;
         }
       }
     }
 
+    // Track usage on success
+    if (result.isSuccess && _currentUserId != null) {
+      _trackUsage(
+        userId: _currentUserId!,
+        backendName: usedBackendName,
+        request: requestBody,
+        response: result.data!,
+      );
+    }
+
     return result;
+  }
+
+  /// Track AI usage for billing
+  void _trackUsage({
+    required String userId,
+    required String backendName,
+    required Map<String, dynamic> request,
+    required Map<String, dynamic> response,
+  }) {
+    try {
+      final trackingService = AIUsageTrackingService.instance;
+      if (!trackingService.isInitialized) return;
+
+      // Estimate tokens from request/response
+      final messages = request['messages'] as List<dynamic>? ?? [];
+      final inputText = messages
+          .map((m) => m is Map ? (m['content'] ?? '').toString() : m.toString())
+          .join(' ');
+
+      final outputText = response['content']?.toString() ??
+          response['text']?.toString() ??
+          response['message']?.toString() ??
+          '';
+
+      final promptTokens = _estimateTokens(inputText);
+      final completionTokens = _estimateTokens(outputText);
+
+      final model = response['model']?.toString() ??
+          request['model']?.toString() ??
+          _getDefaultModel(backendName);
+
+      final taskType = request['task']?.toString() ?? 'chat';
+
+      // Fire and forget - don't block on tracking
+      // ignore: unawaited_futures
+      trackingService.trackUsage(
+        userId: userId,
+        provider: backendName.toLowerCase(),
+        model: model,
+        taskType: taskType,
+        promptTokens: promptTokens,
+        completionTokens: completionTokens,
+        metadata: {
+          'backend': backendName,
+          'hasImages': request.containsKey('images'),
+        },
+      ).then((_) {
+        // Successfully tracked
+      }).catchError((e) {
+        debugPrint('AIRouter: Usage tracking error: $e');
+        return null as dynamic; // Fire-and-forget, swallow errors
+      });
+    } catch (e) {
+      // Never let tracking errors affect the main request
+      debugPrint('AIRouter: Usage tracking failed: $e');
+    }
+  }
+
+  /// Get default model name for a provider
+  String _getDefaultModel(String provider) {
+    switch (provider.toLowerCase()) {
+      case 'gemini':
+        return 'gemini-2.5-flash'; // Latest Gemini model
+      case 'claude':
+        return 'claude-sonnet-4-20250514'; // Latest Claude Sonnet 4.5
+      case 'openai':
+        return 'gpt-4o-mini';
+      case 'whisper':
+        return 'whisper-1';
+      case 'dalle':
+        return 'dall-e-3';
+      case 'imagen':
+        return 'imagen-3.0-generate-002'; // Latest Imagen 3
+      default:
+        return 'gpt-4o-mini';
+    }
+  }
+
+  /// Estimate tokens from text using a simple heuristic
+  /// ~4 characters per token for English text
+  int _estimateTokens(String text) {
+    if (text.isEmpty) return 0;
+    return (text.length / 4).ceil();
   }
 
   /// Get available backend names

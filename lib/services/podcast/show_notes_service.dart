@@ -2,6 +2,7 @@ import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
+import '../../config/ai_config.dart';
 import 'dart:convert';
 
 /// Enterprise-grade show notes generation service using Gemini AI
@@ -13,7 +14,7 @@ class ShowNotesService {
   ShowNotesService() {
     if (_geminiApiKey.isNotEmpty) {
       _geminiModel = GenerativeModel(
-        model: 'gemini-2.0-flash-exp',
+        model: AIConfig.geminiTextModel,
         apiKey: _geminiApiKey,
         generationConfig: GenerationConfig(
           temperature: 0.7,

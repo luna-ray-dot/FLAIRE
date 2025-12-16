@@ -5,12 +5,19 @@ import '../models/exam.dart';
 import '../services/integration_service.dart';
 import '../core/result/result.dart';
 import '../core/events/app_event_bus.dart';
+import '../core/services/service_registry.dart';
+import '../services/cat_engine_service.dart';
+import '../services/irt_adaptive_testing_service.dart';
 import '../utils/logger.dart';
 
 /// Exam provider for managing exams and exam sessions
 ///
 /// Enterprise-grade provider with event bus integration for cross-feature
 /// communication with Timetable, Gamification, and Analytics systems.
+///
+/// Supports two exam modes:
+/// - Standard Mode: Fixed question sequence
+/// - Adaptive Mode (CAT): Uses IRT/3PL model for optimal question selection
 class ExamProvider extends ChangeNotifier {
   ExamProvider({required IntegrationService integrationService})
       : _integrationService = integrationService;
@@ -27,6 +34,25 @@ class ExamProvider extends ChangeNotifier {
 
   // Session tracking for event emission
   final Map<String, _ExamTrackingData> _activeExamData = {};
+
+  // =========================================================================
+  // ADAPTIVE TESTING (CAT) STATE
+  // =========================================================================
+  AdaptiveTestSession? _catSession;
+  CATEngineService? _catEngine;
+  bool _isAdaptiveMode = false;
+  double _currentAbilityEstimate = 0.0;
+  double _abilityStandardError = 1.0;
+  List<IRTItem> _itemPool = [];
+
+  // CAT Getters
+  bool get isAdaptiveMode => _isAdaptiveMode;
+  double get currentAbility => _currentAbilityEstimate;
+  double get abilityError => _abilityStandardError;
+  AdaptiveTestSession? get catSession => _catSession;
+  int get adaptiveQuestionsAnswered => _catSession?.itemsAnswered ?? 0;
+  bool get catSessionComplete =>
+      _catSession?.state == CATSessionState.completed;
 
   // Getters
   List<Map<String, dynamic>> get upcomingExams => _upcomingExams;
@@ -218,6 +244,311 @@ class ExamProvider extends ChangeNotifier {
     } finally {
       _setLoading(false);
     }
+  }
+
+  // =========================================================================
+  // ADAPTIVE TESTING (CAT) METHODS
+  // =========================================================================
+
+  /// Initialize CAT engine
+  void _initCATEngine() {
+    if (_catEngine != null) return;
+    try {
+      final registry = ServiceRegistry();
+      _catEngine = registry.get<CATEngineService>();
+    } catch (e) {
+      Logger.debug('CAT Engine not available: $e');
+    }
+  }
+
+  /// Start an adaptive exam session
+  ///
+  /// Uses IRT/3PL model for optimal question selection based on
+  /// estimated ability level. Questions are selected to maximize
+  /// information gain.
+  Future<Result<Map<String, dynamic>>> startAdaptiveExam({
+    required String examId,
+    required List<Map<String, dynamic>> questions,
+    String? timetableEventId,
+    double initialAbility = 0.0,
+    int maxQuestions = 30,
+    int minQuestions = 10,
+    double stoppingCriteriaSE = 0.3,
+  }) async {
+    _setLoading(true);
+    try {
+      _initCATEngine();
+      if (_catEngine == null) {
+        return Result.error('CAT Engine not available');
+      }
+
+      // Convert questions to IRT items
+      _itemPool = questions.asMap().entries.map((entry) {
+        final q = entry.value;
+        return IRTItem(
+          id: q['id']?.toString() ?? 'q_${entry.key}',
+          difficulty: (q['difficulty'] as num?)?.toDouble() ?? 0.0,
+          discrimination: (q['discrimination'] as num?)?.toDouble() ?? 1.0,
+          guessing: (q['guessing'] as num?)?.toDouble() ?? 0.25,
+          contentArea: q['topic'] ?? q['contentArea'] ?? 'general',
+        );
+      }).toList();
+
+      // Store question metadata separately
+      final questionMetadata = <String, Map<String, dynamic>>{};
+      for (int i = 0; i < questions.length; i++) {
+        final id = questions[i]['id']?.toString() ?? 'q_$i';
+        questionMetadata[id] = questions[i];
+      }
+
+      // Create CAT configuration
+      final config = CATConfiguration(
+        minItems: minQuestions,
+        maxItems: maxQuestions,
+        targetSEM: stoppingCriteriaSE,
+        initialTheta: initialAbility,
+      );
+
+      // Create CAT session
+      final sessionResult = await _catEngine!.createSession(
+        testId: examId,
+        userId: _currentUserId ?? 'anonymous',
+        itemPool: _itemPool,
+        config: config,
+      );
+
+      if (sessionResult.isError) {
+        return Result.error(
+            sessionResult.errorMessage ?? 'Failed to create session');
+      }
+
+      _catSession = sessionResult.data;
+
+      _isAdaptiveMode = true;
+      _currentAbilityEstimate = initialAbility;
+      _abilityStandardError = 1.0;
+
+      // Get first question
+      final firstItemResult = _catEngine!.getNextItem(_catSession!);
+      if (firstItemResult.isError || firstItemResult.data == null) {
+        return Result.error('No suitable questions in item pool');
+      }
+
+      final firstItem = firstItemResult.data!;
+      final firstContentArea = firstItem.contentArea ?? 'general';
+
+      // Track exam data
+      _activeExamData[examId] = _ExamTrackingData(
+        userId: _currentUserId ?? '',
+        examTitle: 'Adaptive Exam',
+        subject: firstContentArea,
+        startTime: DateTime.now(),
+        timetableEventId: timetableEventId,
+      );
+
+      // Emit event
+      ExamStartedEvent(
+        userId: _currentUserId ?? '',
+        examId: examId,
+        examTitle: 'Adaptive Exam',
+        subject: firstContentArea,
+        timetableEventId: timetableEventId,
+        metadata: {
+          'mode': 'adaptive',
+          'itemPoolSize': _itemPool.length,
+          'maxQuestions': maxQuestions,
+          'initialAbility': initialAbility,
+        },
+      ).emit();
+
+      Logger.info(
+          '🎯 Adaptive exam started: $examId (${_itemPool.length} items in pool)');
+
+      notifyListeners();
+      return Result.success({
+        'sessionId': _catSession!.sessionId,
+        'currentQuestion':
+            questionMetadata[firstItem.id] ?? {'id': firstItem.id},
+        'questionNumber': 1,
+        'estimatedAbility': _currentAbilityEstimate,
+        'standardError': _abilityStandardError,
+      });
+    } catch (e) {
+      _isAdaptiveMode = false;
+      return Result.error(e.toString());
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Submit answer in adaptive mode and get next question
+  ///
+  /// Returns next question or null if test is complete.
+  /// Updates ability estimate after each response.
+  Future<Result<Map<String, dynamic>?>> submitAdaptiveAnswer({
+    required String examId,
+    required String itemId,
+    required bool isCorrect,
+    Duration? responseTime,
+  }) async {
+    if (!_isAdaptiveMode || _catSession == null || _catEngine == null) {
+      return Result.error('No active adaptive session');
+    }
+
+    try {
+      // Find the item
+      final item = _itemPool.firstWhere(
+        (i) => i.id == itemId,
+        orElse: () => throw Exception('Item not found: $itemId'),
+      );
+
+      // Process response
+      final updatedSessionResult = _catEngine!.processResponse(
+        session: _catSession!,
+        item: item,
+        correct: isCorrect,
+        responseTime: responseTime ?? const Duration(seconds: 30),
+      );
+
+      if (updatedSessionResult.isError) {
+        return Result.error(
+            updatedSessionResult.errorMessage ?? 'Failed to process response');
+      }
+
+      _catSession = updatedSessionResult.data;
+
+      // Update ability estimate
+      _currentAbilityEstimate = _catSession!.currentTheta;
+      _abilityStandardError = _catSession!.standardError;
+
+      // Get next question
+      final nextItemResult = _catEngine!.getNextItem(_catSession!);
+
+      if (nextItemResult.isError) {
+        return Result.error(
+            nextItemResult.errorMessage ?? 'Failed to get next item');
+      }
+
+      final nextItem = nextItemResult.data;
+      if (nextItem == null) {
+        // Test is complete
+        final completionData = await _completeAdaptiveExam(examId);
+        notifyListeners();
+        return Result.success(completionData);
+      }
+
+      notifyListeners();
+      return Result.success({
+        'currentQuestion': {
+          'id': nextItem.id,
+          'contentArea': nextItem.contentArea
+        },
+        'questionNumber': _catSession!.itemsAnswered + 1,
+        'estimatedAbility': _currentAbilityEstimate,
+        'standardError': _abilityStandardError,
+        'isComplete': false,
+      });
+    } catch (e) {
+      return Result.error(e.toString());
+    }
+  }
+
+  /// Complete adaptive exam and get final results
+  Future<Map<String, dynamic>> _completeAdaptiveExam(String examId) async {
+    if (_catSession == null || _catEngine == null) {
+      return {'error': 'No active session'};
+    }
+
+    final resultResult = _catEngine!.completeTest(_catSession!);
+    if (resultResult.isError) {
+      return {'error': resultResult.errorMessage};
+    }
+
+    final testResult = resultResult.data!;
+    final trackingData = _activeExamData.remove(examId);
+    final duration = trackingData?.startTime != null
+        ? DateTime.now().difference(trackingData!.startTime)
+        : Duration.zero;
+
+    // Calculate score from responses
+    final correctCount = testResult.correctCount;
+    final totalAnswered = testResult.totalItems;
+    final score =
+        totalAnswered > 0 ? (correctCount / totalAnswered) * 100 : 0.0;
+
+    // Emit completion event
+    ExamCompletedEvent(
+      userId: _currentUserId ?? '',
+      examId: examId,
+      examTitle: 'Adaptive Exam',
+      subject: trackingData?.subject ?? '',
+      score: score,
+      totalQuestions: totalAnswered,
+      correctAnswers: correctCount,
+      duration: duration,
+      timetableEventId: trackingData?.timetableEventId,
+      passed: testResult.proficiency != ProficiencyLevel.beginning,
+      metadata: {
+        'mode': 'adaptive',
+        'finalAbility': testResult.theta,
+        'standardError': testResult.standardError,
+        'proficiencyLevel': testResult.proficiency.name,
+        'stopReason': testResult.stopReason.name,
+      },
+    ).emit();
+
+    Logger.info('✅ Adaptive exam completed: $examId '
+        '(θ=${testResult.theta.toStringAsFixed(2)}, '
+        'SE=${testResult.standardError.toStringAsFixed(2)}, '
+        '${testResult.proficiency.name})');
+
+    // Reset adaptive state
+    _isAdaptiveMode = false;
+    _catSession = null;
+
+    return {
+      'isComplete': true,
+      'finalAbility': testResult.theta,
+      'standardError': testResult.standardError,
+      'proficiencyLevel': testResult.proficiency.name,
+      'score': testResult.score,
+      'percentile': testResult.percentile,
+      'correctAnswers': correctCount,
+      'totalQuestions': totalAnswered,
+      'duration': duration.inSeconds,
+    };
+  }
+
+  /// Get CAT session statistics
+  Map<String, dynamic>? getCATStatistics() {
+    if (_catSession == null) return null;
+
+    return {
+      'itemsAnswered': _catSession!.itemsAnswered,
+      'maxItems': _catSession!.config.maxItems,
+      'minItems': _catSession!.config.minItems,
+      'currentTheta': _catSession!.currentTheta,
+      'standardError': _catSession!.standardError,
+      'state': _catSession!.state.name,
+      'usedItems': _catSession!.usedItemIds.length,
+      'progress': _catSession!.progress,
+      'responses': _catSession!.responses
+          .map((r) => {
+                'itemId': r.item.id,
+                'isCorrect': r.correct,
+                'responseTime': r.responseTime.inMilliseconds,
+              })
+          .toList(),
+    };
+  }
+
+  /// Cancel adaptive session
+  void cancelAdaptiveSession() {
+    _isAdaptiveMode = false;
+    _catSession = null;
+    _currentAbilityEstimate = 0.0;
+    _abilityStandardError = 1.0;
+    notifyListeners();
   }
 
   void _setLoading(bool loading) {

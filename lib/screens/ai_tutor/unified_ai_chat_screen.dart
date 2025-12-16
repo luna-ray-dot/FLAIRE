@@ -2,17 +2,23 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
-import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../../helpers/static_maps_helper.dart';
 import '../../config/environment_config.dart';
 import '../../services/gmail_service.dart';
 import '../../services/gemini_service.dart';
+import '../../services/image_generation_service.dart';
+import '../../services/web_search_service.dart';
+import '../../services/premium_ai_service.dart';
 import '../../widgets/enhanced_video_player.dart';
+import '../../widgets/groups/link_preview_widget.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/ai_tutor_provider.dart';
@@ -25,7 +31,6 @@ import '../../theme/app_theme.dart';
 import '../../services/conversation_service.dart';
 import '../../services/chat_title_generation_service.dart';
 import '../../models/conversation.dart';
-import '../../models/chat_conversation.dart';
 import '../../widgets/chat_history_sidebar.dart';
 import '../../services/latex_service.dart' as latex;
 import '../../widgets/latex_renderer.dart';
@@ -33,14 +38,13 @@ import '../../services/code_highlight_service.dart' as code;
 import '../../widgets/code_block_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
-import '../../services/chatgpt_service.dart';
+import '../../services/ai_practice_service.dart'; // 🧠 AI Practice Backend
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
 // Chat mode enumeration for multi-mode interface
 enum ChatMode {
   general, // Standard text-based chat
-  voice, // Voice mode with waveform visualization
   problemSolving, // Step-by-step problem solving mode
   practice, // Practice problems and exercises
 }
@@ -62,8 +66,8 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Service instances for premium features
   final GmailService _gmailService = GmailService();
   final GeminiService _geminiService = GeminiService();
-  final ChatGPTService _chatGPTService =
-      ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey);
+  final WebSearchService _webSearchService = WebSearchService();
+  final PremiumAIService _premiumAIService = PremiumAIService();
 
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
@@ -72,6 +76,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   bool _isSpeaking = false;
   bool _isLiveVoiceMode = false;
   bool _isGeneratingMedia = false;
+  bool _isProcessingImage = false;
   String _currentConversationId = '';
   String _conversationTitle = 'New Chat';
 
@@ -86,7 +91,13 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
 
   // Voice mode state
   String _currentTranscript = '';
-  String _lastAIResponse = '';
+  Timer? _silenceTimer;
+  DateTime? _lastSpeechTime;
+
+  // Voice settings - saved to SharedPreferences
+  double _speechRate = 0.5; // 0.0 to 1.0 (slow to fast)
+  double _speechPitch = 1.0; // 0.5 to 2.0 (low to high)
+  double _speechVolume = 1.0; // 0.0 to 1.0 (quiet to loud)
 
   // Chat history sidebar state
   bool _sidebarOpen = false;
@@ -124,13 +135,29 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   int _practiceCorrectCount = 0;
   String _practiceUserAnswer = '';
   bool _isGeneratingPractice = false;
+  bool _practiceSavedToHistory = false; // Flag to prevent duplicate saves
+
+  // 🧠 AI Practice Backend Service State
+  late AIPracticeService _practiceService;
+  List<PracticeQuestion> _practiceQuestionsList = [];
+  String _currentSessionId = '';
+  int _totalXpEarned = 0;
+  Map<String, int> _xpBreakdown = {};
+  int _coveredMaterialsCount = 0;
+  int _weakSpotsCount = 0;
+  int _failedQuestionsCount = 0;
+  bool _practiceBackendInitialized = false;
+
+  // User's subjects from profile
+  List<String> _userSubjects = [];
+  bool _isLoadingSubjects = false;
 
   @override
   void initState() {
     super.initState();
 
-    // Initialize mode TabController (4 modes: general, voice, problemSolving, practice)
-    _modeTabController = TabController(length: 4, vsync: this);
+    // Initialize mode TabController (3 modes: general, problemSolving, practice)
+    _modeTabController = TabController(length: 3, vsync: this);
     _modeTabController.addListener(_onModeChanged);
 
     _voiceAnimationController = AnimationController(
@@ -144,9 +171,135 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
       ),
     );
 
+    _loadVoiceSettings();
     _initializeServices();
-    _createNewConversation();
+    // Delay provider notification until after build is complete
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _createNewConversation();
+    });
     _loadConversations();
+    _loadUserSubjects();
+    _initializePracticeService(); // 🧠 Initialize AI Practice Backend
+  }
+
+  /// Load user's subjects from their learning profile
+  Future<void> _loadUserSubjects() async {
+    if (!mounted) return;
+
+    setState(() => _isLoadingSubjects = true);
+
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+
+      if (userId == null) {
+        setState(() => _isLoadingSubjects = false);
+        return;
+      }
+
+      // First try to get subjects from learning profile
+      final profileDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .collection('profile')
+          .doc('learning_profile')
+          .get();
+
+      if (profileDoc.exists && profileDoc.data() != null) {
+        final subjects = profileDoc.data()!['subjects'];
+        if (subjects != null && subjects is List && subjects.isNotEmpty) {
+          setState(() {
+            _userSubjects = List<String>.from(subjects);
+            _isLoadingSubjects = false;
+          });
+          return;
+        }
+      }
+
+      // Fallback: try onboardingAnswers from user document
+      final userDoc = await FirebaseFirestore.instance
+          .collection('users')
+          .doc(userId)
+          .get();
+
+      if (userDoc.exists && userDoc.data() != null) {
+        final onboardingAnswers = userDoc.data()!['onboardingAnswers'];
+        if (onboardingAnswers != null && onboardingAnswers is Map) {
+          final subjects = onboardingAnswers['1']; // Question 1 is subjects
+          if (subjects != null && subjects is List && subjects.isNotEmpty) {
+            setState(() {
+              _userSubjects = List<String>.from(subjects);
+              _isLoadingSubjects = false;
+            });
+            return;
+          }
+        }
+      }
+
+      setState(() => _isLoadingSubjects = false);
+    } catch (e) {
+      Logger.error('Error loading user subjects: $e');
+      setState(() => _isLoadingSubjects = false);
+    }
+  }
+
+  /// 🧠 Initialize AI Practice Backend Service
+  Future<void> _initializePracticeService() async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+
+      if (userId != null) {
+        _practiceService = AIPracticeService();
+
+        // Pre-fetch context counts for UI display
+        if (_selectedPracticeSubject.isNotEmpty) {
+          final coveredMaterials = await _practiceService
+              .getCoveredMaterials(_selectedPracticeSubject);
+          final weakSpots =
+              await _practiceService.getWeakSpots(_selectedPracticeSubject);
+          final failedQuestions = await _practiceService
+              .getFailedExamQuestions(_selectedPracticeSubject);
+
+          if (mounted) {
+            setState(() {
+              _coveredMaterialsCount = coveredMaterials.length;
+              _weakSpotsCount = weakSpots.length;
+              _failedQuestionsCount = failedQuestions.length;
+              _practiceBackendInitialized = true;
+            });
+          }
+        } else {
+          setState(() => _practiceBackendInitialized = true);
+        }
+        Logger.info('AI Practice Service initialized for user: $userId');
+      }
+    } catch (e) {
+      Logger.error('Error initializing practice service: $e');
+    }
+  }
+
+  /// 🧠 Refresh practice context when subject changes
+  Future<void> _refreshPracticeContext(String subject) async {
+    if (subject.isEmpty) return;
+
+    try {
+      final coveredMaterials =
+          await _practiceService.getCoveredMaterials(subject);
+      final weakSpots = await _practiceService.getWeakSpots(subject);
+      final failedQuestions =
+          await _practiceService.getFailedExamQuestions(subject);
+
+      if (mounted) {
+        setState(() {
+          _coveredMaterialsCount = coveredMaterials.length;
+          _weakSpotsCount = weakSpots.length;
+          _failedQuestionsCount = failedQuestions.length;
+        });
+      }
+    } catch (e) {
+      Logger.error('Error refreshing practice context: $e');
+    }
   }
 
   void _onModeChanged() {
@@ -159,6 +312,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   @override
   void dispose() {
     _streamSubscription?.cancel();
+    _silenceTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
     _voiceAnimationController.dispose();
@@ -171,15 +325,51 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   Future<void> _initializeServices() async {
     await _speechToText.initialize();
     await _flutterTts.setLanguage('en-US');
-    await _flutterTts.setSpeechRate(0.5);
+    await _flutterTts.setSpeechRate(_speechRate);
+    await _flutterTts.setPitch(_speechPitch);
+    await _flutterTts.setVolume(_speechVolume);
   }
 
-  void _createNewConversation() {
-    _currentConversationId = DateTime.now().millisecondsSinceEpoch.toString();
-    _conversationTitle = 'New Chat';
-    context.read<AITutorProvider>().startNewConversation(
-          _currentConversationId,
-        );
+  /// Load voice settings from SharedPreferences
+  Future<void> _loadVoiceSettings() async {
+    final prefs = await SharedPreferences.getInstance();
+    setState(() {
+      _speechRate = prefs.getDouble('voice_speech_rate') ?? 0.5;
+      _speechPitch = prefs.getDouble('voice_speech_pitch') ?? 1.0;
+      _speechVolume = prefs.getDouble('voice_speech_volume') ?? 1.0;
+    });
+  }
+
+  Future<void> _createNewConversation() async {
+    final authProvider = context.read<AuthProvider>();
+    final userId = authProvider.user?.id;
+
+    if (userId == null) return;
+
+    try {
+      // Create conversation in Firestore immediately
+      final conversation = await _conversationService.createConversation(
+        userId,
+        'New Chat',
+      );
+
+      _currentConversationId = conversation.id;
+      _conversationTitle = conversation.title;
+      context.read<AITutorProvider>().startNewConversation(
+            _currentConversationId,
+          );
+
+      // Reload conversations to show in sidebar
+      await _loadConversations();
+    } catch (e) {
+      Logger.error('Error creating conversation: $e');
+      // Fallback to local ID if Firestore fails
+      _currentConversationId = DateTime.now().millisecondsSinceEpoch.toString();
+      _conversationTitle = 'New Chat';
+      context.read<AITutorProvider>().startNewConversation(
+            _currentConversationId,
+          );
+    }
   }
 
   Future<void> _sendMessage() async {
@@ -261,53 +451,76 @@ User Question: $message
     });
 
     try {
+      // 🆕 Check if web search is needed for current information
+      final needsWebSearch = _needsRealTimeInfo(contextualMessage);
+      String webContext = '';
+
+      if (needsWebSearch) {
+        // Perform quick web search for context
+        final searchQuery = _extractSearchQuery(contextualMessage);
+        if (searchQuery.isNotEmpty) {
+          try {
+            final searchResult = await _webSearchService.search(searchQuery);
+            webContext =
+                '\n\n[Web Search Context for "$searchQuery"]: ${searchResult.answer}\n';
+
+            // Add subtle indicator that web search was used
+            provider.updateStreamingMessage(
+                aiMessageId, '🌐 Searching web...\n');
+            await Future.delayed(const Duration(milliseconds: 500));
+          } catch (e) {
+            // Silent fail - continue without web context
+            Logger.info('Web search failed, continuing without: $e');
+          }
+        }
+      }
+
       // Build message history for context
-      final conversationHistory = <Map<String, dynamic>>[
+      final conversationHistory = <Map<String, String>>[
         {
           'role': 'user',
-          'content': contextualMessage,
+          'content': contextualMessage + webContext,
         }
       ];
 
-      // Stream response token by token
-      final stream = provider.chatGPTService.streamRequest(
+      // Stream response token by token using Gemini
+      final streamResult = provider.geminiService.sendMessageStream(
         messages: conversationHistory,
-        model: provider.selectedModel ?? 'gpt-4',
       );
 
       String accumulatedContent = '';
-      _streamSubscription = stream.listen(
-        (token) {
-          if (!_isPaused) {
-            accumulatedContent += token;
-            provider.updateStreamingMessage(aiMessageId, accumulatedContent);
-          }
-        },
-        onDone: () async {
-          // Save final message to Firestore
-          final finalMessage = aiMessage.copyWith(content: accumulatedContent);
-          await provider.saveMessageToFirestore(
-              _currentConversationId, finalMessage);
+      await for (final result in streamResult) {
+        if (_isPaused) continue;
 
-          setState(() {
-            _currentStreamingMessageId = '';
-          });
-
-          // 🆕 Show marketplace recommendations based on conversation topic
-          await _showMarketplaceRecommendations(
-            originalMessage,
-            accumulatedContent,
-          );
-        },
-        onError: (error) {
+        if (result.isSuccess) {
+          accumulatedContent += result.data!;
+          provider.updateStreamingMessage(aiMessageId, accumulatedContent);
+        } else {
+          // Handle error
           provider.updateStreamingMessage(
             aiMessageId,
-            'Error: ${error.toString()}',
+            'Error: ${result.errorMessage}',
           );
-          setState(() {
-            _currentStreamingMessageId = '';
-          });
-        },
+          break;
+        }
+      }
+
+      // Save final message to Firestore
+      final finalMessage = aiMessage.copyWith(content: accumulatedContent);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, finalMessage);
+
+      setState(() {
+        _currentStreamingMessageId = '';
+      });
+
+      // 🆕 Check for YouTube search triggers in AI response
+      await _checkForYouTubeSearchTrigger(accumulatedContent);
+
+      // 🆕 Show marketplace recommendations based on conversation topic
+      await _showMarketplaceRecommendations(
+        originalMessage,
+        accumulatedContent,
       );
     } catch (e) {
       provider.updateStreamingMessage(
@@ -451,6 +664,46 @@ User Question: $message
     return null; // No clear subject detected
   }
 
+  /// Check if message needs real-time web information
+  bool _needsRealTimeInfo(String message) {
+    final lowerMessage = message.toLowerCase();
+
+    // Keywords indicating need for current information
+    final realTimeKeywords = [
+      'latest',
+      'current',
+      'today',
+      'recent',
+      'now',
+      'this year',
+      '2024',
+      '2025',
+      'news',
+      'update',
+      'what happened',
+      'breaking',
+      'current events',
+      'right now',
+    ];
+
+    return realTimeKeywords.any((keyword) => lowerMessage.contains(keyword));
+  }
+
+  /// Extract search query from message
+  String _extractSearchQuery(String message) {
+    // Remove common conversational fluff
+    String query = message
+        .replaceAll(
+            RegExp(
+                r'(can you|could you|please|tell me about|what is|what are)'),
+            '')
+        .replaceAll(RegExp(r'(the latest|current|recent)'), '')
+        .trim();
+
+    // Take first 100 characters to avoid huge queries
+    return query.substring(0, query.length.clamp(0, 100));
+  }
+
   /// Build recommendation message text
   String _buildRecommendationText(List<MarketplaceItem> items, String subject) {
     final buffer = StringBuffer();
@@ -474,55 +727,100 @@ User Question: $message
     return buffer.toString();
   }
 
-  /// Auto-generate conversation title after 6 messages
+  /// Auto-generate conversation title from FIRST user message (Gemini-like experience)
   Future<void> _generateConversationTitle() async {
     final provider = context.read<AITutorProvider>();
     final authProvider = context.read<AuthProvider>();
     final userId = authProvider.user?.id ?? '';
 
-    // Get the conversation from the list
-    final conversation = provider.conversations.firstWhere(
-      (conv) => conv.id == _currentConversationId,
-      orElse: () => ChatConversation(
-        id: _currentConversationId,
-        title: 'New Chat',
-        lastMessage: '',
-        lastMessageTime: DateTime.now(),
-        messageCount: 0,
-      ),
-    );
+    // Get messages for current conversation
+    final conversationMessages =
+        provider.getConversationMessages(_currentConversationId);
 
-    // Only generate title once, after 6 messages
-    if (conversation.messageCount >= 6 && _conversationTitle == 'New Chat') {
+    // Generate title after FIRST AI response (when we have 2+ messages)
+    // Only generate if title is still "New Chat" or empty
+    if (conversationMessages.length >= 2 &&
+        (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty)) {
       try {
-        // Build simple message history for title generation
-        final messages = <Map<String, String>>[
-          {'role': 'user', 'content': 'Generate title from conversation'}
-        ];
+        // Get the first user message to generate a meaningful title
+        final firstUserMessage = conversationMessages.firstWhere(
+          (msg) => msg.sender == MessageSender.user,
+          orElse: () => conversationMessages.first,
+        );
+
+        // Build message history for title generation - use first exchange
+        final messages = <Map<String, String>>[];
+        for (var msg in conversationMessages.take(4)) {
+          messages.add({
+            'role': msg.sender == MessageSender.user ? 'user' : 'assistant',
+            'content': msg.content,
+          });
+        }
+
+        // Use fallback if no messages found
+        if (messages.isEmpty) {
+          return;
+        }
 
         final title = await _titleService.generateConversationTitle(
           messages: messages,
         );
 
-        setState(() {
-          _conversationTitle = title;
-        });
+        if (mounted && title.isNotEmpty && title != 'New Conversation') {
+          setState(() {
+            _conversationTitle = title;
+          });
 
-        // Save to Firestore
-        await ConversationService().updateConversationTitle(
-          userId,
-          _currentConversationId,
-          title,
-        );
+          // Save to Firestore
+          await ConversationService().updateConversationTitle(
+            userId,
+            _currentConversationId,
+            title,
+          );
+
+          // Also update last message for preview
+          await ConversationService().updateLastMessage(
+            userId,
+            _currentConversationId,
+            firstUserMessage.content.length > 100
+                ? '${firstUserMessage.content.substring(0, 100)}...'
+                : firstUserMessage.content,
+          );
+
+          // Reload conversations to update sidebar
+          await _loadConversations();
+        }
       } catch (e) {
         debugPrint('Failed to generate title: $e');
       }
     }
   }
 
-  /// Handle special feature requests (Gmail, Maps, Image/Video generation)
+  /// Handle special feature requests (Gmail, Maps, Image/Video generation, Web Search)
   Future<bool> _handleSpecialFeatures(String text) async {
     final lowerText = text.toLowerCase();
+
+    // Web Search
+    if (lowerText.contains('search web') ||
+        lowerText.contains('search the web') ||
+        lowerText.contains('search google') ||
+        lowerText.contains('search for') ||
+        lowerText.contains('look up') ||
+        lowerText.contains('find information about') ||
+        lowerText.contains('what is') && lowerText.contains('search')) {
+      await _performWebSearch(text);
+      return true;
+    }
+
+    // Website Crawling
+    if (lowerText.contains('crawl website') ||
+        lowerText.contains('scrape') ||
+        lowerText.contains('get content from') ||
+        (lowerText.contains('http') &&
+            (lowerText.contains('crawl') || lowerText.contains('fetch')))) {
+      await _crawlWebsite(text);
+      return true;
+    }
 
     // Gmail/Email
     if (lowerText.contains('send email') ||
@@ -532,11 +830,53 @@ User Question: $message
       return true;
     }
 
-    // Image Generation
+    // Image Generation (prioritized - check first before video/YouTube)
     if (lowerText.contains('generate image') ||
         lowerText.contains('create image') ||
-        lowerText.contains('draw') ||
-        lowerText.contains('picture of')) {
+        lowerText.contains('generate an image') ||
+        lowerText.contains('create an image') ||
+        lowerText.contains('draw an image') ||
+        lowerText.contains('draw a picture') ||
+        lowerText.contains('draw a drawing') ||
+        lowerText.contains('make an image') ||
+        lowerText.contains('make a picture') ||
+        lowerText.contains('make a drawing') ||
+        lowerText.contains('show me an image') ||
+        lowerText.contains('show me a picture') ||
+        lowerText.contains('show me a drawing') ||
+        (lowerText.contains('image of') &&
+            (lowerText.contains('generate') ||
+                lowerText.contains('create') ||
+                lowerText.contains('draw') ||
+                lowerText.contains('make') ||
+                lowerText.contains('show'))) ||
+        (lowerText.contains('picture of') &&
+            (lowerText.contains('generate') ||
+                lowerText.contains('create') ||
+                lowerText.contains('draw') ||
+                lowerText.contains('make') ||
+                lowerText.contains('show'))) ||
+        (lowerText.contains('drawing of') &&
+            (lowerText.contains('generate') ||
+                lowerText.contains('create') ||
+                lowerText.contains('draw') ||
+                lowerText.contains('make') ||
+                lowerText.contains('show')))) {
+      // Add user message to show what was requested
+      final provider = context.read<AITutorProvider>();
+      final userMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.user,
+        content: text,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, userMessage);
+
+      // Generate the image
       await _generateImageInBackground(text);
       return true;
     }
@@ -544,7 +884,10 @@ User Question: $message
     // Video Generation
     if (lowerText.contains('generate video') ||
         lowerText.contains('create video') ||
-        lowerText.contains('video of')) {
+        lowerText.contains('generate a video') ||
+        lowerText.contains('create a video') ||
+        (lowerText.contains('video of') &&
+            (lowerText.contains('generate') || lowerText.contains('create')))) {
       await _generateVideoInBackground(text);
       return true;
     }
@@ -558,6 +901,196 @@ User Question: $message
     }
 
     return false;
+  }
+
+  // ==================== WEB SEARCH & CRAWLING FEATURES ====================
+
+  Future<void> _performWebSearch(String query) async {
+    final provider = context.read<AITutorProvider>();
+
+    // Extract actual search query
+    String searchQuery = query
+        .replaceAll(RegExp(r'search (web|google|the web) (for |about )?'), '')
+        .replaceAll(RegExp(r'look up'), '')
+        .replaceAll(RegExp(r'find information about'), '')
+        .replaceAll(RegExp(r'who is'), '')
+        .replaceAll(RegExp(r'what is'), '')
+        .replaceAll(RegExp(r'when is'), '')
+        .replaceAll(RegExp(r'where is'), '')
+        .trim();
+
+    if (searchQuery.isEmpty) {
+      searchQuery = query;
+    }
+
+    // Add user message to show what was requested
+    final userMessage = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      conversationId: _currentConversationId,
+      sender: MessageSender.user,
+      content: query,
+      timestamp: DateTime.now(),
+      type: MessageType.text,
+    );
+    provider.addMessageDirect(userMessage);
+    await provider.saveMessageToFirestore(_currentConversationId, userMessage);
+
+    // Add loading message
+    final loadingMessage = ChatMessage(
+      id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
+      conversationId: _currentConversationId,
+      sender: MessageSender.ai,
+      content:
+          '🔍 Searching the web for latest information...\n\n*Finding the most up-to-date results*',
+      timestamp: DateTime.now(),
+      type: MessageType.text,
+    );
+    provider.addMessageDirect(loadingMessage);
+
+    try {
+      // Use Gemini with Google Search Grounding for REAL web search with up-to-date information
+      final result = await _webSearchService.searchWithGemini(searchQuery);
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Build response with search results and clickable sources
+      final buffer = StringBuffer();
+      buffer.writeln('🌐 **Web Search Results**\n');
+      buffer.writeln(result.answer);
+      buffer.writeln();
+
+      // Add sources in a stylish clickable format
+      if (result.sources != null && result.sources!.isNotEmpty) {
+        buffer.writeln('\n📚 **Sources:**\n');
+        int sourceNum = 1;
+        for (final source in result.sources!) {
+          if (source.url != null && source.url!.isNotEmpty) {
+            // Create clickable source with title
+            final title = source.title ?? 'Source $sourceNum';
+            buffer.writeln('[$sourceNum. $title](${source.url})');
+            sourceNum++;
+          }
+        }
+        buffer.writeln('\n💡 *Tap any link above to read more*');
+      } else if (result.url != null && result.url!.isNotEmpty) {
+        // Fallback to single source if available
+        buffer.writeln('\n📖 **Source:** [Read more](${result.url})');
+      }
+
+      buffer.writeln(
+          '\n_Real-time Web Search • ${DateTime.now().toString().substring(0, 16)}_');
+
+      // Add result message
+      final resultMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: buffer.toString(),
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(resultMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, resultMessage);
+
+      if (mounted) setState(() {});
+    } catch (e) {
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Add error message with helpful info
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '❌ **Web search failed**\n\nError: ${e.toString()}\n\n💡 *Tip: Try rephrasing your question or check your internet connection.*',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, errorMessage);
+    }
+  }
+
+  Future<void> _crawlWebsite(String text) async {
+    final provider = context.read<AITutorProvider>();
+
+    // Extract URL from the text
+    final urlPattern = RegExp(r'https?://[^\s]+');
+    final match = urlPattern.firstMatch(text);
+
+    if (match == null) {
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '❌ No valid URL found. Please provide a URL like: https://example.com',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMessage);
+      return;
+    }
+
+    final url = match.group(0)!;
+
+    // Add loading message
+    final loadingMessage = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      conversationId: _currentConversationId,
+      sender: MessageSender.ai,
+      content: '🕷️ Crawling website: $url...',
+      timestamp: DateTime.now(),
+      type: MessageType.text,
+    );
+    provider.addMessageDirect(loadingMessage);
+
+    try {
+      // Crawl the website
+      final content = await _webSearchService.getPageContent(url);
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Build response with page content
+      final buffer = StringBuffer();
+      buffer.writeln('📄 **Website Content from: $url**\n');
+      buffer.writeln(content);
+      buffer.writeln('\n[🔗 Visit Website]($url)');
+
+      // Add result message
+      final resultMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: buffer.toString(),
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(resultMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, resultMessage);
+
+      if (mounted) setState(() {});
+    } catch (e) {
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMessage.id);
+
+      // Add error message
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ Failed to crawl website: ${e.toString()}',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMessage);
+    }
   }
 
   // ==================== GMAIL FEATURES ====================
@@ -653,19 +1186,25 @@ User Question: $message
     // Show sending message
     final sendingMsg = ChatMessage(
       id: 'sending_${DateTime.now().millisecondsSinceEpoch}',
-      content: '📧 Sending email to $to...',
+      conversationId: _currentConversationId,
       sender: MessageSender.ai,
+      content: '📧 Sending email to $to...',
       timestamp: DateTime.now(),
+      type: MessageType.text,
     );
 
     final provider = context.read<AITutorProvider>();
-    provider.addMessage(_currentConversationId, sendingMsg);
+    provider.addMessageDirect(sendingMsg);
 
     try {
-      // Initialize Gmail service
+      // Initialize Gmail service with better error handling
       final initialized = await _gmailService.initialize();
       if (!initialized) {
-        throw Exception('Gmail authentication failed');
+        throw Exception('Gmail authentication failed. Please ensure:\n'
+            '1. You\'re signed in with Google\n'
+            '2. Gmail API is enabled in Google Cloud Console\n'
+            '3. OAuth 2.0 credentials are configured\n'
+            '4. Gmail scopes are authorized');
       }
 
       // Send email
@@ -681,55 +1220,359 @@ User Question: $message
       if (sent) {
         final successMsg = ChatMessage(
           id: DateTime.now().millisecondsSinceEpoch.toString(),
-          content: '✅ Email sent successfully to $to!\n\nSubject: $subject',
+          conversationId: _currentConversationId,
           sender: MessageSender.ai,
+          content:
+              '✅ Email sent successfully to $to!\n\n**Subject:** $subject\n**Body Preview:** ${body.substring(0, body.length.clamp(0, 100))}${body.length > 100 ? "..." : ""}',
           timestamp: DateTime.now(),
+          type: MessageType.text,
         );
-        provider.addMessage(_currentConversationId, successMsg);
+        provider.addMessageDirect(successMsg);
+        await provider.saveMessageToFirestore(
+            _currentConversationId, successMsg);
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('✅ Email sent successfully!'),
-            backgroundColor: Colors.green,
-          ),
-        );
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Email sent successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
       } else {
-        throw Exception('Failed to send email');
+        throw Exception('Failed to send email - Gmail API returned false');
       }
     } catch (e) {
       // Remove sending message if exists
       provider.removeMessage(_currentConversationId, sendingMsg.id);
 
+      String errorDetails = e.toString();
+      String helpText = '';
+
+      if (errorDetails.contains('authentication') ||
+          errorDetails.contains('auth')) {
+        helpText = '\n\n**Quick Fix:**\n'
+            '1. Go to Google Cloud Console\n'
+            '2. Enable Gmail API\n'
+            '3. Create OAuth 2.0 credentials\n'
+            '4. Add authorized redirect URIs\n'
+            '5. Download credentials JSON\n'
+            '\n**Alternative:** Use "mailto:" links to open default email app instead.';
+      }
+
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: '❌ Failed to send email: ${e.toString()}',
+        conversationId: _currentConversationId,
         sender: MessageSender.ai,
+        content:
+            '❌ **Email Failed**\n\n$errorDetails$helpText\n\n💡 **Tip:** You can still use regular email by saying "open mailto:$to"',
         timestamp: DateTime.now(),
+        type: MessageType.text,
       );
-      provider.addMessage(_currentConversationId, errorMsg);
+      provider.addMessageDirect(errorMsg);
 
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('❌ Error: ${e.toString()}')));
+      if (mounted) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(
+          SnackBar(
+            content: Text('❌ Failed to send email: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
+  }
+
+  // ==================== YOUTUBE SEARCH FEATURES ====================
+
+  /// Shows YouTube search dialog
+  Future<void> _showYouTubeSearchDialog() async {
+    final TextEditingController searchController = TextEditingController();
+
+    final query = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: Colors.grey[900],
+        title: Row(
+          children: [
+            Icon(Icons.video_library, color: Colors.red[400]),
+            const SizedBox(width: 12),
+            const Text(
+              'Search YouTube',
+              style: TextStyle(color: Colors.white),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: searchController,
+              style: const TextStyle(color: Colors.white),
+              decoration: InputDecoration(
+                hintText: 'e.g. "Flutter animations tutorial"',
+                hintStyle: TextStyle(color: Colors.grey[600]),
+                prefixIcon: Icon(Icons.search, color: Colors.grey[500]),
+                filled: true,
+                fillColor: Colors.grey[800],
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                  borderSide: BorderSide.none,
+                ),
+              ),
+              autofocus: true,
+              onSubmitted: (value) {
+                if (value.trim().isNotEmpty) {
+                  Navigator.pop(context, value.trim());
+                }
+              },
+            ),
+            const SizedBox(height: 12),
+            Text(
+              'I\'ll search YouTube and show you the top educational videos',
+              style: TextStyle(
+                color: Colors.grey[500],
+                fontSize: 12,
+              ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final text = searchController.text.trim();
+              if (text.isNotEmpty) {
+                Navigator.pop(context, text);
+              }
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red[700],
+            ),
+            child: const Text('Search'),
+          ),
+        ],
+      ),
+    );
+
+    if (query != null && query.isNotEmpty) {
+      await _searchAndDisplayYouTubeVideos(query);
+    }
+  }
+
+  /// Searches YouTube and displays results in chat
+  Future<void> _searchAndDisplayYouTubeVideos(String query) async {
+    final provider = context.read<AITutorProvider>();
+
+    try {
+      // Show user's search request
+      final userMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.user,
+        content: 'Search YouTube for: "$query"',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, userMsg);
+
+      // Show loading state
+      final loadingMsg = ChatMessage(
+        id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '🔍 Searching YouTube...',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(loadingMsg);
+
+      // Search YouTube using PremiumAIService
+      final videos = await _premiumAIService.searchYouTube(
+        query,
+        maxResults: 5, // Get top 5 videos
+      );
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMsg.id);
+
+      if (videos.isEmpty) {
+        final noResultMsg = ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          conversationId: _currentConversationId,
+          sender: MessageSender.ai,
+          content:
+              '❌ No videos found for "$query". Try a different search term!',
+          timestamp: DateTime.now(),
+          type: MessageType.text,
+        );
+        provider.addMessageDirect(noResultMsg);
+        await provider.saveMessageToFirestore(
+            _currentConversationId, noResultMsg);
+        return;
+      }
+
+      // Add AI response with video count
+      final introMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '📺 I found ${videos.length} educational videos about "$query":\n\nTap any video to watch it on YouTube!',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(introMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, introMsg);
+
+      // Add each video as a YouTube message
+      for (var i = 0; i < videos.length; i++) {
+        final video = videos[i];
+        await Future.delayed(const Duration(milliseconds: 100));
+
+        final videoMsg = ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          conversationId: _currentConversationId,
+          sender: MessageSender.ai,
+          content: video.title,
+          timestamp: DateTime.now(),
+          type: MessageType.youtube,
+          youtubeVideoId: video.id,
+          youtubeVideoTitle: video.title,
+          youtubeChannelTitle: video.channelTitle,
+          youtubeThumbnailUrl: video.thumbnailUrl,
+          youtubeVideoUrl: video.youtubeUrl,
+        );
+        provider.addMessageDirect(videoMsg);
+        await provider.saveMessageToFirestore(_currentConversationId, videoMsg);
+      }
+
+      // Add helpful tip
+      final tipMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '💡 Tip: Tap the play button on any video to open it in YouTube!',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(tipMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, tipMsg);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Found ${videos.length} videos!'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Failed to search YouTube: $e');
+
+      // Remove loading message if exists
+      try {
+        provider.removeMessage(_currentConversationId,
+            'loading_${DateTime.now().millisecondsSinceEpoch}');
+      } catch (removeError) {
+        Logger.debug('Failed to remove loading message: $removeError');
+      }
+
+      String errorDetails = e.toString();
+      String helpText = '';
+
+      if (errorDetails.contains('API key') ||
+          errorDetails.contains('apikey') ||
+          errorDetails.contains('key')) {
+        helpText = '\n\n**Quick Fix:**\n'
+            '1. Get YouTube API key from Google Cloud Console\n'
+            '2. Enable YouTube Data API v3\n'
+            '3. Add key to .env file: YOUTUBE_API_KEY=your_key\n'
+            '\n**Free Tier:** 100 searches/day at no cost!';
+      }
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ **YouTube Search Failed**\n\n$errorDetails$helpText',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Failed to search YouTube: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Checks if AI response contains YouTube search trigger and executes search
+  Future<void> _checkForYouTubeSearchTrigger(String aiResponse) async {
+    // Look for pattern: [YOUTUBE_SEARCH: query] or similar triggers
+    final youtubePattern = RegExp(
+      r'\[YOUTUBE[_\s]SEARCH:\s*([^\]]+)\]',
+      caseSensitive: false,
+    );
+    final match = youtubePattern.firstMatch(aiResponse);
+
+    if (match != null) {
+      final query = match.group(1)!.trim();
+      Logger.info('AI triggered YouTube search: $query');
+
+      // Execute YouTube search automatically
+      await Future.delayed(const Duration(milliseconds: 500));
+      await _searchAndDisplayYouTubeVideos(query);
+    }
+  }
+
+  /// Launches YouTube URL in external browser/app
+  Future<void> _launchYouTubeURL(String url) async {
+    try {
+      final uri = Uri.parse(url);
+      if (await canLaunchUrl(uri)) {
+        await launchUrl(uri, mode: LaunchMode.externalApplication);
+      } else {
+        throw Exception('Could not launch $url');
+      }
+    } catch (e) {
+      Logger.error('Failed to launch YouTube URL: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Could not open video: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
     }
   }
 
   // ==================== IMAGE GENERATION FEATURES ====================
 
   Future<void> _generateImageInBackground(String prompt) async {
-    if (EnvironmentConfig.geminiApiKey.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('❌ Gemini API key not configured')),
-      );
-      return;
-    }
-
     setState(() => _isGeneratingMedia = true);
 
     // Show progress message
     final progressMsg = ChatMessage(
       id: 'progress_${DateTime.now().millisecondsSinceEpoch}',
-      content: '🎨 Generating image with Imagen 3...',
+      content: '🎨 Generating your image...\n\nThis may take 5-15 seconds.',
       sender: MessageSender.ai,
       timestamp: DateTime.now(),
     );
@@ -738,51 +1581,81 @@ User Question: $message
     provider.addMessage(_currentConversationId, progressMsg);
 
     try {
-      // Generate image using Gemini service
-      final result = await _geminiService.generateImage(
+      Logger.info('🎨 Starting image generation for: $prompt');
+
+      // Generate image using Pollinations.ai service
+      final imageService = ImageGenerationService();
+      final imagePath = await imageService.generateImage(
         prompt: prompt,
-        aspectRatio: ImageAspectRatio.square,
-        numberOfImages: 1,
+        width: 1024,
+        height: 1024,
+        enhance: true,
       );
+
+      Logger.info('📊 Image generation result: imagePath=$imagePath');
 
       // Remove progress message
       provider.removeMessage(_currentConversationId, progressMsg.id);
       setState(() => _isGeneratingMedia = false);
 
-      if (result.isSuccess && result.data != null) {
-        await _displayGeneratedImage(result.data!.images.first, prompt);
+      if (imagePath != null) {
+        Logger.info('✅ Image generation successful! Path: $imagePath');
+
+        // Add success message before showing image
+        final successMsg = ChatMessage(
+          id: 'success_${DateTime.now().millisecondsSinceEpoch}',
+          content: '✅ Image generated successfully! Here\'s your image:',
+          sender: MessageSender.ai,
+          timestamp: DateTime.now(),
+        );
+        provider.addMessage(_currentConversationId, successMsg);
+        await provider.saveMessageToFirestore(
+            _currentConversationId, successMsg);
+
+        // Display the generated image
+        await _displayGeneratedImageFromPath(imagePath, prompt);
+        Logger.info('📸 Image display completed');
       } else {
-        throw Exception(result.error ?? 'Image generation failed');
+        throw Exception('Image generation returned null path');
       }
-    } catch (e) {
+    } catch (e, stackTrace) {
+      Logger.error('❌ Exception in image generation: $e');
+      Logger.error('Stack trace: $stackTrace');
+
       provider.removeMessage(_currentConversationId, progressMsg.id);
       setState(() => _isGeneratingMedia = false);
 
+      // Provide detailed error message
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: '❌ Image generation failed: ${e.toString()}',
+        content: '''❌ **Image generation failed**
+
+**Error**: ${e.toString()}
+
+**Possible causes**:
+• Network connectivity issues
+• Image generation service temporarily unavailable
+• Invalid prompt format
+
+**What to try**:
+1. Check your internet connection
+2. Try a simpler prompt
+3. Wait a moment and try again
+
+💡 *Tip: Try describing your image more clearly*''',
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
       );
       provider.addMessage(_currentConversationId, errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
     }
   }
 
-  Future<void> _displayGeneratedImage(
-    GeneratedImage image,
+  Future<void> _displayGeneratedImageFromPath(
+    String imagePath,
     String prompt,
   ) async {
     try {
-      // Decode base64 to bytes
-      final bytes = base64Decode(image.base64Data);
-
-      // Save to temporary file
-      final tempDir = await getTemporaryDirectory();
-      final fileName =
-          'generated_image_${DateTime.now().millisecondsSinceEpoch}.png';
-      final file = File('${tempDir.path}/$fileName');
-      await file.writeAsBytes(bytes);
-
       // Add image message
       final imageMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
@@ -790,17 +1663,19 @@ User Question: $message
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
         type: MessageType.image,
-        imagePath: file.path,
+        imagePath: imagePath,
+        conversationId: _currentConversationId,
       );
 
-      context.read<AITutorProvider>().addMessage(
-            _currentConversationId,
-            imageMsg,
-          );
+      final provider = context.read<AITutorProvider>();
+      provider.addMessage(_currentConversationId, imageMsg);
+
+      // Save to Firestore
+      await provider.saveMessageToFirestore(_currentConversationId, imageMsg);
 
       // Show image dialog with actions
       if (mounted) {
-        _showImageDialog(file.path, prompt);
+        _showImageDialog(imagePath, prompt);
       }
     } catch (e) {
       ScaffoldMessenger.of(
@@ -1253,19 +2128,43 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
       setState(() {
         _isListening = true;
+        _currentTranscript = '';
+        _lastSpeechTime = null;
       });
 
       _voiceAnimationController.repeat(reverse: true);
 
       await _speechToText.listen(
         onResult: (result) {
-          if (result.finalResult) {
-            _messageController.text = result.recognizedWords;
-            _stopListening();
+          _currentTranscript = result.recognizedWords;
+          _lastSpeechTime = DateTime.now();
+
+          // Update message controller
+          _messageController.text = result.recognizedWords;
+
+          // Reset silence timer on each speech detected
+          _silenceTimer?.cancel();
+          _silenceTimer = Timer(const Duration(seconds: 5), () {
+            // 5 seconds of silence detected - auto-send
+            if (_currentTranscript.isNotEmpty) {
+              _autoSendVoiceMessage();
+            }
+          });
+
+          setState(() {});
+        },
+        onSoundLevelChange: (level) {
+          // If sound level drops below threshold, start counting silence
+          if (level < 0.1 && _lastSpeechTime != null) {
+            final silenceDuration = DateTime.now().difference(_lastSpeechTime!);
+            if (silenceDuration.inSeconds >= 5 &&
+                _currentTranscript.isNotEmpty) {
+              _autoSendVoiceMessage();
+            }
           }
         },
-        listenFor: const Duration(seconds: 30),
-        pauseFor: const Duration(seconds: 3),
+        listenFor: const Duration(seconds: 60), // Increased for auto-mode
+        pauseFor: const Duration(seconds: 5), // Changed to 5 seconds
       );
     } catch (e) {
       if (mounted) {
@@ -1278,6 +2177,101 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ),
         );
       }
+    }
+  }
+
+  void _autoSendVoiceMessage() {
+    _silenceTimer?.cancel();
+
+    if (_currentTranscript.isNotEmpty && mounted) {
+      // Check for voice commands first
+      _processVoiceCommand(_currentTranscript);
+
+      // If not a command, send as normal message
+      if (!_isVoiceCommand(_currentTranscript)) {
+        _messageController.text = _currentTranscript;
+        _sendMessage();
+
+        setState(() {
+          _currentTranscript = '';
+          _lastSpeechTime = null;
+        });
+
+        // Continue listening if in live voice mode
+        if (_isLiveVoiceMode) {
+          Future.delayed(const Duration(milliseconds: 800), () {
+            if (_isLiveVoiceMode && mounted) {
+              _startListening();
+            }
+          });
+        } else {
+          _stopListening();
+        }
+      }
+    }
+  }
+
+  bool _isVoiceCommand(String transcript) {
+    final lower = transcript.toLowerCase();
+    return lower.contains(RegExp(r'\b(pause|stop|wait)\b')) ||
+        lower.contains("don't understand") ||
+        lower.contains("dont understand");
+  }
+
+  void _processVoiceCommand(String transcript) {
+    final lower = transcript.toLowerCase();
+
+    // Check for pause/stop/wait commands
+    if (lower.contains(RegExp(r'\b(pause|stop|wait)\b'))) {
+      // Pause AI speech if speaking
+      if (_isSpeaking) {
+        _flutterTts.pause();
+      }
+
+      setState(() {
+        _isPaused = true;
+        _isListening = true;
+      });
+
+      // Show feedback
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('AI paused - listening to you'),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.blue,
+        ),
+      );
+
+      // Continue listening
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) {
+          _startListening();
+        }
+      });
+      return;
+    }
+
+    // Check for "I don't understand" phrase
+    if (lower.contains("don't understand") ||
+        lower.contains("dont understand")) {
+      setState(() {
+        _currentTranscript = '';
+      });
+
+      // Send clarification request
+      _messageController.text =
+          "I don't understand. Please explain: what specifically would you like me to clarify or explain in more detail?";
+      _sendMessage();
+
+      // Show feedback
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('AI will ask for clarification'),
+          duration: Duration(seconds: 2),
+          backgroundColor: Colors.green,
+        ),
+      );
+      return;
     }
   }
 
@@ -1375,17 +2369,86 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   }
 
   void _uploadImage() async {
-    final result = await FilePicker.platform.pickFiles(
-      type: FileType.image,
-      allowMultiple: false,
-    );
+    setState(() => _isProcessingImage = true);
 
-    if (result != null && result.files.isNotEmpty) {
-      final file = result.files.first;
+    try {
+      // Show options dialog
+      final ImageSource? source = await showModalBottomSheet<ImageSource>(
+        context: context,
+        backgroundColor: Colors.transparent,
+        builder: (context) => Container(
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: SafeArea(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.photo_library),
+                  title: const Text('Choose from Gallery'),
+                  onTap: () => Navigator.pop(context, ImageSource.gallery),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.camera_alt),
+                  title: const Text('Take Photo'),
+                  onTap: () => Navigator.pop(context, ImageSource.camera),
+                ),
+                ListTile(
+                  leading: const Icon(Icons.cancel),
+                  title: const Text('Cancel'),
+                  onTap: () => Navigator.pop(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+
+      if (source == null) {
+        setState(() => _isProcessingImage = false);
+        return;
+      }
+
+      // Pick image
+      final ImagePicker picker = ImagePicker();
+      final XFile? image = await picker.pickImage(
+        source: source,
+        maxWidth: 1920,
+        maxHeight: 1920,
+        imageQuality: 85,
+      );
+
+      if (image == null) {
+        setState(() => _isProcessingImage = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('No image selected'),
+              duration: Duration(seconds: 2),
+            ),
+          );
+        }
+        return;
+      }
 
       // Show dialog with image preview and custom prompt input
       if (mounted) {
-        _showImageAnalysisDialog(file.path!, file.name);
+        setState(() => _isProcessingImage = false);
+        _showImageAnalysisDialog(image.path, image.name);
+      }
+    } catch (e) {
+      Logger.error('Error picking image: $e');
+      setState(() => _isProcessingImage = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error selecting image: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
       }
     }
   }
@@ -1536,9 +2599,14 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
   void _copyMessage(String text) {
     // Copy to clipboard
+    Clipboard.setData(ClipboardData(text: text));
     ScaffoldMessenger.of(
       context,
-    ).showSnackBar(const SnackBar(content: Text('Copied to clipboard')));
+    ).showSnackBar(const SnackBar(
+      content: Text('Copied to clipboard'),
+      backgroundColor: Colors.green,
+      duration: Duration(seconds: 2),
+    ));
   }
 
   void _readAloud(String text) async {
@@ -1998,52 +3066,89 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Scaffold(
-      resizeToAvoidBottomInset: true,
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                colorScheme.primary.withValues(alpha: 0.08),
-                colorScheme.secondary.withValues(alpha: 0.08),
-                colorScheme.tertiary.withValues(alpha: 0.08),
-              ]),
-        ),
-        child: SafeArea(
-          child: Row(
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 300),
-                curve: Curves.easeInOut,
-                width: _sidebarOpen ? 280 : 0,
-                child: _sidebarOpen
-                    ? (_loadingConversations
-                        ? const Center(child: CircularProgressIndicator())
-                        : ChatHistorySidebar(
-                            conversations: _conversations,
-                            currentConversationId: _currentConversationId,
-                            onConversationSelected: _onConversationSelected,
-                            onNewConversation: _onNewConversation,
-                            onDeleteConversation: _onDeleteConversation,
-                            onPinConversation: _onPinConversation,
-                            onClose: _toggleSidebar,
-                          ))
-                    : const SizedBox.shrink(),
+    return Stack(
+      children: [
+        Scaffold(
+          resizeToAvoidBottomInset: true,
+          body: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    colorScheme.primary.withValues(alpha: 0.08),
+                    colorScheme.secondary.withValues(alpha: 0.08),
+                    colorScheme.tertiary.withValues(alpha: 0.08),
+                  ]),
+            ),
+            child: SafeArea(
+              child: Row(
+                children: [
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 300),
+                    curve: Curves.easeInOut,
+                    width: _sidebarOpen ? 280 : 0,
+                    decoration: const BoxDecoration(),
+                    clipBehavior: Clip.hardEdge,
+                    child: _sidebarOpen
+                        ? (_loadingConversations
+                            ? const Center(child: CircularProgressIndicator())
+                            : ChatHistorySidebar(
+                                conversations: _conversations,
+                                currentConversationId: _currentConversationId,
+                                onConversationSelected: _onConversationSelected,
+                                onNewConversation: _onNewConversation,
+                                onDeleteConversation: _onDeleteConversation,
+                                onPinConversation: _onPinConversation,
+                                onClose: _toggleSidebar,
+                              ))
+                        : const SizedBox.shrink(),
+                  ),
+                  Expanded(
+                    child: Column(
+                      children: [
+                        _buildModeSelector(),
+                        Expanded(child: _buildModeContent()),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: Column(
-                  children: [
-                    _buildModeSelector(),
-                    Expanded(child: _buildModeContent()),
-                  ],
-                ),
-              ),
-            ],
+            ),
           ),
         ),
-      ),
+
+        // Loading overlay for image processing
+        if (_isProcessingImage)
+          Container(
+            color: Colors.black.withValues(alpha: 0.7),
+            child: Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                  ),
+                  const SizedBox(height: 24),
+                  Text(
+                    'Processing image...',
+                    style: ResponsiveTypography.body1(context).copyWith(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Please wait',
+                    style: ResponsiveTypography.caption1(context).copyWith(
+                      color: Colors.white.withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -2444,6 +3549,22 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                             return _imageErrorPlaceholder();
                           },
                         ),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  // YouTube video preview
+                  if (message.type == MessageType.youtube &&
+                      message.youtubeVideoUrl != null) ...[
+                    Container(
+                      constraints: const BoxConstraints(maxWidth: 320),
+                      child: YouTubeLinkPreview(
+                        url: message.youtubeVideoUrl!,
+                        title: message.youtubeVideoTitle,
+                        channelName: message.youtubeChannelTitle,
+                        thumbnailUrl: message.youtubeThumbnailUrl,
+                        onTap: () =>
+                            _launchYouTubeURL(message.youtubeVideoUrl!),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -3009,7 +4130,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
   Widget _buildModeSelector() {
     return Container(
-      height: 48,
+      height: 56,
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.15),
         border: Border(
@@ -3019,20 +4140,73 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ),
         ),
       ),
-      child: TabBar(
-        controller: _modeTabController,
-        indicatorColor: Colors.white,
-        indicatorWeight: 2,
-        labelColor: Colors.white,
-        unselectedLabelColor: Colors.white.withValues(alpha: 0.5),
-        labelStyle: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
-        unselectedLabelStyle: const TextStyle(fontSize: 11),
-        labelPadding: const EdgeInsets.symmetric(horizontal: 8),
-        tabs: const [
-          Tab(icon: Icon(Icons.chat_bubble_outline, size: 18), text: 'Chat'),
-          Tab(icon: Icon(Icons.mic_none, size: 18), text: 'Voice'),
-          Tab(icon: Icon(Icons.calculate_outlined, size: 18), text: 'Solve'),
-          Tab(icon: Icon(Icons.quiz_outlined, size: 18), text: 'Practice'),
+      child: Row(
+        children: [
+          // History toggle button
+          IconButton(
+            icon: Icon(
+              _sidebarOpen ? Icons.menu_open : Icons.history,
+              color: Colors.white.withValues(alpha: 0.8),
+              size: 22,
+            ),
+            onPressed: _toggleSidebar,
+            tooltip: _sidebarOpen ? 'Close History' : 'Chat History',
+          ),
+          // New Chat button
+          IconButton(
+            icon: Icon(
+              Icons.add_comment_outlined,
+              color: Colors.white.withValues(alpha: 0.8),
+              size: 22,
+            ),
+            onPressed: () {
+              _onNewConversation();
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('New conversation started'),
+                  duration: Duration(seconds: 1),
+                  backgroundColor: Colors.green,
+                ),
+              );
+            },
+            tooltip: 'New Chat',
+          ),
+          // YouTube Search button
+          IconButton(
+            icon: Icon(
+              Icons.video_library,
+              color: Colors.red.withValues(alpha: 0.9),
+              size: 22,
+            ),
+            onPressed: _showYouTubeSearchDialog,
+            tooltip: 'Search YouTube Videos',
+          ),
+          const SizedBox(width: 4),
+          // Tab bar
+          Expanded(
+            child: TabBar(
+              controller: _modeTabController,
+              indicatorColor: Colors.white,
+              indicatorWeight: 2,
+              labelColor: Colors.white,
+              unselectedLabelColor: Colors.white.withValues(alpha: 0.5),
+              labelStyle:
+                  const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+              unselectedLabelStyle: const TextStyle(fontSize: 11),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              tabs: const [
+                Tab(
+                    icon: Icon(Icons.chat_bubble_outline, size: 18),
+                    text: 'Chat'),
+                Tab(
+                    icon: Icon(Icons.calculate_outlined, size: 18),
+                    text: 'Solve'),
+                Tab(
+                    icon: Icon(Icons.quiz_outlined, size: 18),
+                    text: 'Practice'),
+              ],
+            ),
+          ),
         ],
       ),
     );
@@ -3042,8 +4216,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     switch (_currentMode) {
       case ChatMode.general:
         return _buildGeneralChatMode();
-      case ChatMode.voice:
-        return _buildVoiceMode();
       case ChatMode.problemSolving:
         return _buildProblemSolvingMode();
       case ChatMode.practice:
@@ -3122,520 +4294,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
-  // Voice mode - fully implemented with speech-to-text and text-to-speech
-  Widget _buildVoiceMode() {
-    return Column(
-      children: [
-        // Main voice visualization area
-        Expanded(
-          child: Center(
-            child: SingleChildScrollView(
-              child: Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    // Animated Wave Visualization
-                    _buildVoiceWaveVisualization(),
-
-                    const SizedBox(height: 40),
-
-                    // Current Transcript Display
-                    if (_currentTranscript.isNotEmpty) ...[
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.15),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.3),
-                            width: 1,
-                          ),
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                const Icon(
-                                  Icons.person,
-                                  color: Colors.white,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 8),
-                                Text(
-                                  'You said:',
-                                  style: ResponsiveTypography.caption1(context)
-                                      .copyWith(
-                                    color: Colors.white.withValues(
-                                      alpha: 0.8,
-                                    ),
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 12),
-                            Text(
-                              _currentTranscript,
-                              style: ResponsiveTypography.body1(
-                                context,
-                              ).copyWith(color: Colors.white, height: 1.5),
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 20),
-                    ],
-
-                    // Last AI Response Display
-                    if (_lastAIResponse.isNotEmpty) ...[
-                      AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        padding: const EdgeInsets.all(24),
-                        decoration: BoxDecoration(
-                          gradient: LinearGradient(
-                            begin: Alignment.topLeft,
-                            end: Alignment.bottomRight,
-                            colors: [
-                              AppTheme.primaryColor.withValues(alpha: 0.4),
-                              AppTheme.accentColor.withValues(alpha: 0.4),
-                            ],
-                          ),
-                          borderRadius: BorderRadius.circular(24),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.5),
-                            width: 2,
-                          ),
-                          boxShadow: [
-                            BoxShadow(
-                              color: AppTheme.primaryColor.withValues(
-                                alpha: 0.3,
-                              ),
-                              blurRadius: 20,
-                              spreadRadius: 2,
-                            ),
-                          ],
-                        ),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Container(
-                                  padding: const EdgeInsets.all(8),
-                                  decoration: BoxDecoration(
-                                    gradient: AppTheme.primaryGradient,
-                                    shape: BoxShape.circle,
-                                  ),
-                                  child: const Icon(
-                                    Icons.auto_awesome,
-                                    color: Colors.white,
-                                    size: 20,
-                                  ),
-                                ),
-                                const SizedBox(width: 12),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        'AI Tutor Response',
-                                        style: ResponsiveTypography.caption1(
-                                          context,
-                                        ).copyWith(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 14,
-                                        ),
-                                      ),
-                                      if (_isSpeaking)
-                                        Text(
-                                          '🔊 Speaking now...',
-                                          style: ResponsiveTypography.caption2(
-                                            context,
-                                          ).copyWith(
-                                            color: Colors.white.withValues(
-                                              alpha: 0.8,
-                                            ),
-                                            fontSize: 12,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            Text(
-                              _lastAIResponse,
-                              style:
-                                  ResponsiveTypography.body1(context).copyWith(
-                                color: Colors.white,
-                                height: 1.6,
-                                fontSize: 18,
-                                fontWeight: FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-
-        // Voice Controls at bottom
-        _buildVoiceControls(),
-      ],
-    );
-  }
-
-  // Voice wave visualization with sound-level responsiveness
-  Widget _buildVoiceWaveVisualization() {
-    return GestureDetector(
-      onTap: () {
-        if (_isSpeaking) {
-          _flutterTts.stop();
-          setState(() {
-            _isSpeaking = false;
-          });
-        }
-      },
-      child: AnimatedBuilder(
-        animation: _voiceAnimation,
-        builder: (context, child) {
-          final soundLevelMultiplier = _isListening ? 1.2 : 1.0;
-
-          return Stack(
-            alignment: Alignment.center,
-            children: [
-              // Outer rings
-              for (int i = 3; i > 0; i--)
-                Container(
-                  width: (200.0 + (i * 40.0)) * soundLevelMultiplier,
-                  height: (200.0 + (i * 40.0)) * soundLevelMultiplier,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: Colors.white.withValues(
-                        alpha: _isListening
-                            ? (0.1 + _voiceAnimation.value * 0.2) / i
-                            : _isSpeaking
-                                ? (0.1 + _voiceAnimation.value * 0.15) / i
-                                : 0.05,
-                      ),
-                      width: 2,
-                    ),
-                  ),
-                ),
-
-              // Center circle
-              Container(
-                width: 200 * soundLevelMultiplier,
-                height: 200 * soundLevelMultiplier,
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  gradient: RadialGradient(
-                    colors: [
-                      _isListening
-                          ? AppTheme.primaryColor.withValues(alpha: 0.6)
-                          : _isSpeaking
-                              ? AppTheme.accentColor.withValues(alpha: 0.6)
-                              : Colors.white.withValues(alpha: 0.3),
-                      Colors.transparent,
-                    ],
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: (_isListening || _isSpeaking)
-                          ? AppTheme.primaryColor.withValues(alpha: 0.5)
-                          : Colors.transparent,
-                      blurRadius: 30,
-                      spreadRadius: 10,
-                    ),
-                  ],
-                ),
-                child: Icon(
-                  _isListening
-                      ? Icons.mic
-                      : _isSpeaking
-                          ? Icons.volume_up
-                          : Icons.mic_none,
-                  size: 80,
-                  color: Colors.white,
-                ),
-              ),
-
-              // Tap hint when AI is speaking
-              if (_isSpeaking)
-                Positioned(
-                  bottom: -60,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.black.withValues(alpha: 0.6),
-                      borderRadius: BorderRadius.circular(20),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.touch_app, color: Colors.white70, size: 16),
-                        SizedBox(width: 8),
-                        Text(
-                          'Tap to interrupt',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  // Voice controls at bottom
-  Widget _buildVoiceControls() {
-    return Container(
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: 0.2), width: 1),
-        ),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-        children: [
-          // Listen/Stop Button
-          FloatingActionButton(
-            heroTag: 'voice_listen',
-            onPressed:
-                _isListening ? _stopVoiceListening : _startVoiceListening,
-            backgroundColor: _isListening ? Colors.red : AppTheme.primaryColor,
-            child: Icon(
-              _isListening ? Icons.stop : Icons.mic,
-              color: Colors.white,
-            ),
-          ),
-
-          // Status Indicator
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(30),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.3),
-                width: 1,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: _isListening
-                        ? Colors.red
-                        : _isSpeaking
-                            ? Colors.blue
-                            : Colors.green,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  _isListening
-                      ? 'Listening'
-                      : _isSpeaking
-                          ? 'Speaking'
-                          : 'Ready',
-                  style: ResponsiveTypography.caption1(
-                    context,
-                  ).copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
-          ),
-
-          // Voice Settings Button
-          IconButton(
-            icon: const Icon(Icons.tune, color: Colors.white),
-            onPressed: _showVoiceSettings,
-            iconSize: 28,
-          ),
-        ],
-      ),
-    );
-  }
-
-  // Voice listening methods
-  void _startVoiceListening() async {
-    if (!_speechToText.isAvailable) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Speech recognition not available'),
-          backgroundColor: Colors.red,
-        ),
-      );
-      return;
-    }
-
-    setState(() {
-      _isListening = true;
-      _currentTranscript = '';
-    });
-
-    _voiceAnimationController.repeat(reverse: true);
-
-    await _speechToText.listen(
-      onResult: (result) {
-        setState(() {
-          _currentTranscript = result.recognizedWords;
-        });
-      },
-    );
-  }
-
-  void _stopVoiceListening() async {
-    await _speechToText.stop();
-    _voiceAnimationController.stop();
-    _voiceAnimationController.reset();
-
-    setState(() {
-      _isListening = false;
-    });
-
-    // Process the transcript
-    if (_currentTranscript.isNotEmpty) {
-      _processVoiceInput(_currentTranscript);
-    }
-  }
-
-  Future<void> _processVoiceInput(String text) async {
-    // Add user message
-    final userMessage = ChatMessage(
-      id: DateTime.now().millisecondsSinceEpoch.toString(),
-      content: text,
-      sender: MessageSender.user,
-      timestamp: DateTime.now(),
-      conversationId: _currentConversationId,
-    );
-
-    context.read<AITutorProvider>().addMessage(
-          _currentConversationId,
-          userMessage,
-        );
-
-    // Get AI response via provider's sendMessage
-    try {
-      // Send message and let provider handle the AI response
-      await context.read<AITutorProvider>().sendMessage(
-            _currentConversationId,
-            text,
-            MessageType.text,
-          );
-
-      // Get the latest AI message from provider
-      final messages = context.read<AITutorProvider>().getConversationMessages(
-            _currentConversationId,
-          );
-
-      if (messages.isNotEmpty) {
-        final lastMessage = messages.last;
-        if (lastMessage.sender == MessageSender.ai) {
-          setState(() {
-            _lastAIResponse = lastMessage.content;
-          });
-
-          // Speak the response
-          _speakResponse(lastMessage.content);
-        }
-      }
-    } catch (e) {
-      Logger.error('Error processing voice input: $e');
-      setState(() {
-        _lastAIResponse = 'Sorry, I encountered an error. Please try again.';
-      });
-      _speakResponse(_lastAIResponse);
-    }
-  }
-
-  Future<void> _speakResponse(String text) async {
-    setState(() {
-      _isSpeaking = true;
-    });
-
-    _voiceAnimationController.repeat(reverse: true);
-
-    await _flutterTts.speak(text);
-
-    // Note: The completion is handled by TTS completion handler
-    // which will set _isSpeaking to false
-  }
-
-  void _showVoiceSettings() {
-    showDialog(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Row(
-          children: [
-            Icon(Icons.tune, color: AppTheme.primaryColor),
-            SizedBox(width: 12),
-            Text('Voice Settings'),
-          ],
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(
-              leading: const Icon(Icons.volume_up),
-              title: const Text('Volume'),
-              subtitle: const Text('Adjust speech volume'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Navigator.pop(context);
-                // Could expand this to show volume slider
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.speed),
-              title: const Text('Speech Rate'),
-              subtitle: const Text('Adjust speaking speed'),
-              trailing: const Icon(Icons.chevron_right),
-              onTap: () {
-                Navigator.pop(context);
-                // Could expand this to show speed slider
-              },
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Close'),
-          ),
-        ],
-      ),
-    );
-  }
-
   // Problem solving mode - fully functional step-by-step AI problem solving
   Widget _buildProblemSolvingMode() {
     return Column(
@@ -3705,18 +4363,31 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                   ),
                 ),
                 const SizedBox(height: 12),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    _buildProblemTypeChip('Math', Icons.calculate),
-                    _buildProblemTypeChip('Physics', Icons.science),
-                    _buildProblemTypeChip('Chemistry', Icons.biotech),
-                    _buildProblemTypeChip('Coding', Icons.code),
-                    _buildProblemTypeChip('Logic', Icons.psychology),
-                    _buildProblemTypeChip('Word Problem', Icons.description),
-                  ],
-                ),
+                if (_isLoadingSubjects)
+                  const Center(
+                    child: Padding(
+                      padding: EdgeInsets.all(16.0),
+                      child: CircularProgressIndicator(color: Colors.white),
+                    ),
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      // Always include general problem types
+                      _buildProblemTypeChip('Math', Icons.calculate),
+                      _buildProblemTypeChip('Coding', Icons.code),
+                      _buildProblemTypeChip('Logic', Icons.psychology),
+                      _buildProblemTypeChip('Word Problem', Icons.description),
+                      // Add user's subjects
+                      ..._userSubjects
+                          .where((s) =>
+                              !['Mathematics', 'Computer Science'].contains(s))
+                          .map((subject) => _buildProblemTypeChip(
+                              subject, _getSubjectIcon(subject))),
+                    ],
+                  ),
                 const SizedBox(height: 24),
 
                 // Solution Display (if available)
@@ -4053,16 +4724,16 @@ STEP 2: [step description]
 ANSWER: [final answer]
 ''';
 
-      final response = await _chatGPTService.getChatCompletion(
+      final result = await _geminiService.sendMessage(
         messages: [
-          {
-            'role': 'system',
-            'content':
-                'You are an expert tutor who provides clear, step-by-step solutions to problems. Use LaTeX for mathematical expressions when appropriate.',
-          },
           {'role': 'user', 'content': prompt},
         ],
+        systemInstruction:
+            'You are an expert tutor who provides clear, step-by-step solutions to problems. Use LaTeX for mathematical expressions when appropriate.',
       );
+
+      final response =
+          result.isSuccess ? result.data! : 'Error: ${result.errorMessage}';
 
       // Parse the response into steps and answer
       final lines = response.split('\n');
@@ -4105,6 +4776,10 @@ ANSWER: [final answer]
             answer.isNotEmpty ? answer : 'See steps above for solution';
         _isSolvingProblem = false;
       });
+
+      // Save to conversation history
+      await _saveProblemToHistory(
+          problem, steps, answer.isNotEmpty ? answer : 'See steps above');
     } catch (e) {
       Logger.error('Error solving problem: $e');
       setState(() {
@@ -4115,6 +4790,74 @@ ANSWER: [final answer]
           SnackBar(content: Text('Error solving problem: ${e.toString()}')),
         );
       }
+    }
+  }
+
+  /// Save a problem solving session to conversation history
+  Future<void> _saveProblemToHistory(
+      String problem, List<String> steps, String answer) async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+      if (userId == null) return;
+
+      // Use the CURRENT conversation ID instead of creating a new one
+      // This ensures all modes save to the same chat history
+      final provider = context.read<AITutorProvider>();
+
+      // Add user question
+      final userMessage = ChatMessage(
+        id: '${_currentConversationId}_user_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
+        sender: MessageSender.user,
+        content: problem,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, userMessage);
+
+      // Add AI response with steps and answer
+      final solutionContent = '''
+**Solution Steps:**
+
+${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n\n')}
+
+---
+
+**Final Answer:** $answer
+''';
+
+      final aiMessage = ChatMessage(
+        id: '${_currentConversationId}_ai_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: solutionContent,
+        timestamp: DateTime.now().add(const Duration(seconds: 1)),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(aiMessage);
+      await provider.saveMessageToFirestore(_currentConversationId, aiMessage);
+
+      // Update conversation title if still "New Chat"
+      if (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty) {
+        final title =
+            problem.length > 50 ? '${problem.substring(0, 47)}...' : problem;
+        await ConversationService().updateConversationTitle(
+          userId,
+          _currentConversationId,
+          '[Solve] $title',
+        );
+        setState(() {
+          _conversationTitle = '[Solve] $title';
+        });
+      }
+
+      // Reload conversations to show in sidebar
+      await _loadConversations();
+    } catch (e) {
+      Logger.error('Error saving problem to history: $e');
     }
   }
 
@@ -4173,6 +4916,66 @@ ANSWER: [final answer]
                           color: Colors.white.withValues(alpha: 0.8),
                         ),
                       ),
+                      // 🧠 Backend context info badges
+                      if (_practiceBackendInitialized &&
+                          _selectedPracticeSubject.isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            _buildContextBadge(
+                              Icons.menu_book,
+                              '$_coveredMaterialsCount Materials',
+                              Colors.blue,
+                            ),
+                            _buildContextBadge(
+                              Icons.warning_amber,
+                              '$_weakSpotsCount Weak Spots',
+                              Colors.orange,
+                            ),
+                            _buildContextBadge(
+                              Icons.replay,
+                              '$_failedQuestionsCount Failed Q\'s',
+                              Colors.red,
+                            ),
+                          ],
+                        ),
+                      ],
+                      // 🏆 XP earned display
+                      if (_totalXpEarned > 0) ...[
+                        const SizedBox(height: 12),
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              colors: [
+                                Colors.amber.shade600,
+                                Colors.orange.shade600
+                              ],
+                            ),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const Icon(Icons.star,
+                                  color: Colors.white, size: 20),
+                              const SizedBox(width: 8),
+                              Text(
+                                '+$_totalXpEarned XP',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 16,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -4232,20 +5035,59 @@ ANSWER: [final answer]
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
-                    children: [
-                      _buildSubjectChip('Mathematics', Icons.calculate),
-                      _buildSubjectChip('Physics', Icons.science),
-                      _buildSubjectChip('Chemistry', Icons.biotech),
-                      _buildSubjectChip('Biology', Icons.eco),
-                      _buildSubjectChip('History', Icons.history_edu),
-                      _buildSubjectChip('Geography', Icons.public),
-                      _buildSubjectChip('English', Icons.menu_book),
-                      _buildSubjectChip('Computer Science', Icons.computer),
-                    ],
-                  ),
+                  if (_isLoadingSubjects)
+                    const Center(
+                      child: Padding(
+                        padding: EdgeInsets.all(16.0),
+                        child: CircularProgressIndicator(color: Colors.white),
+                      ),
+                    )
+                  else if (_userSubjects.isEmpty)
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Column(
+                        children: [
+                          Icon(
+                            Icons.school_outlined,
+                            size: 48,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No subjects found',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.8),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Complete your profile setup to see your subjects here',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.6),
+                              fontSize: 12,
+                            ),
+                            textAlign: TextAlign.center,
+                          ),
+                        ],
+                      ),
+                    )
+                  else
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: _userSubjects
+                          .map((subject) => _buildSubjectChip(
+                              subject, _getSubjectIcon(subject)))
+                          .toList(),
+                    ),
                   const SizedBox(height: 24),
 
                   // Difficulty Selection
@@ -4376,6 +5218,33 @@ ANSWER: [final answer]
     );
   }
 
+  /// 🧠 Build context info badge for practice mode
+  Widget _buildContextBadge(IconData icon, String label, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 14, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSubjectChip(String subject, IconData icon) {
     final isSelected = _selectedPracticeSubject == subject;
     return GestureDetector(
@@ -4383,6 +5252,8 @@ ANSWER: [final answer]
         setState(() {
           _selectedPracticeSubject = subject;
         });
+        // 🧠 Refresh backend context when subject changes
+        _refreshPracticeContext(subject);
       },
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
@@ -4412,6 +5283,34 @@ ANSWER: [final answer]
         ),
       ),
     );
+  }
+
+  /// Get icon for a subject based on its name
+  IconData _getSubjectIcon(String subject) {
+    final lowerSubject = subject.toLowerCase();
+    if (lowerSubject.contains('math')) return Icons.calculate;
+    if (lowerSubject.contains('physics')) return Icons.science;
+    if (lowerSubject.contains('chemistry')) return Icons.biotech;
+    if (lowerSubject.contains('biology')) return Icons.eco;
+    if (lowerSubject.contains('history')) return Icons.history_edu;
+    if (lowerSubject.contains('geography')) return Icons.public;
+    if (lowerSubject.contains('english') || lowerSubject.contains('literature'))
+      return Icons.menu_book;
+    if (lowerSubject.contains('computer') ||
+        lowerSubject.contains('programming')) return Icons.computer;
+    if (lowerSubject.contains('economics')) return Icons.attach_money;
+    if (lowerSubject.contains('psychology')) return Icons.psychology;
+    if (lowerSubject.contains('business')) return Icons.business;
+    if (lowerSubject.contains('engineering')) return Icons.engineering;
+    if (lowerSubject.contains('medicine') || lowerSubject.contains('health'))
+      return Icons.medical_services;
+    if (lowerSubject.contains('law')) return Icons.gavel;
+    if (lowerSubject.contains('art') || lowerSubject.contains('design'))
+      return Icons.palette;
+    if (lowerSubject.contains('language')) return Icons.translate;
+    if (lowerSubject.contains('philosophy')) return Icons.auto_stories;
+    if (lowerSubject.contains('statistics')) return Icons.bar_chart;
+    return Icons.school; // Default icon
   }
 
   Widget _buildDifficultyOption(String difficulty, Color color) {
@@ -4655,6 +5554,13 @@ ANSWER: [final answer]
         : 0;
     final passed = score >= 70;
 
+    // Save practice session to history (only once when results are first shown)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _savePracticeToHistoryOnce(score, passed);
+      // 🧠 Complete session on backend for final XP
+      _completePracticeSessionOnBackend(score);
+    });
+
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
@@ -4706,6 +5612,72 @@ ANSWER: [final answer]
               color: Colors.white.withValues(alpha: 0.8),
             ),
           ),
+          // 🏆 XP Earned Display
+          if (_totalXpEarned > 0) ...[
+            const SizedBox(height: 20),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Colors.amber.shade600, Colors.orange.shade700],
+                ),
+                borderRadius: BorderRadius.circular(16),
+                boxShadow: [
+                  BoxShadow(
+                    color: Colors.amber.withValues(alpha: 0.3),
+                    blurRadius: 12,
+                    spreadRadius: 2,
+                  ),
+                ],
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.star, color: Colors.white, size: 28),
+                      const SizedBox(width: 12),
+                      Text(
+                        '+$_totalXpEarned XP Earned!',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 20,
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (_xpBreakdown.isNotEmpty) ...[
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      alignment: WrapAlignment.center,
+                      children: _xpBreakdown.entries
+                          .map(
+                            (e) => Container(
+                              padding: const EdgeInsets.symmetric(
+                                  horizontal: 8, vertical: 4),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.2),
+                                borderRadius: BorderRadius.circular(8),
+                              ),
+                              child: Text(
+                                '${e.key}: +${e.value}',
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                          )
+                          .toList(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
           const SizedBox(height: 24),
           Row(
             children: [
@@ -4749,6 +5721,32 @@ ANSWER: [final answer]
     );
   }
 
+  /// 🧠 Complete practice session on backend and get final XP
+  Future<void> _completePracticeSessionOnBackend(int score) async {
+    if (_currentSessionId.isEmpty || _practiceSavedToHistory) return;
+
+    try {
+      final result = await _practiceService.completeSession(
+        sessionId: _currentSessionId,
+        correctCount: _practiceCorrectCount,
+        totalQuestions: _practiceQuestions.length,
+        difficulty: _selectedPracticeDifficulty,
+        subject: _selectedPracticeSubject,
+      );
+
+      if (mounted) {
+        setState(() {
+          _totalXpEarned = result.xpEarned;
+          _xpBreakdown = result.xpBreakdown;
+        });
+      }
+
+      Logger.info('Practice session completed. Total XP: ${result.xpEarned}');
+    } catch (e) {
+      Logger.error('Error completing practice session: $e');
+    }
+  }
+
   Future<void> _startPracticeSession() async {
     if (_selectedPracticeSubject.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -4760,50 +5758,53 @@ ANSWER: [final answer]
     setState(() {
       _isGeneratingPractice = true;
       _practiceQuestions = [];
+      _practiceQuestionsList = [];
       _currentPracticeIndex = 0;
       _practiceCorrectCount = 0;
       _practiceUserAnswer = '';
+      _totalXpEarned = 0;
+      _xpBreakdown = {};
+      _currentSessionId = '';
     });
 
     try {
-      final prompt = '''
-Generate $_practiceQuestionCount multiple choice questions about $_selectedPracticeSubject.
-Difficulty: $_selectedPracticeDifficulty
-
-Format each question as JSON in this exact format:
-[
-  {
-    "question": "Question text here",
-    "options": ["Option A", "Option B", "Option C", "Option D"],
-    "correctAnswer": "A",
-    "explanation": "Brief explanation of why the answer is correct"
-  }
-]
-
-Make questions educational and appropriate for the difficulty level.
-Return ONLY valid JSON array, no other text.
-''';
-
-      final response = await _chatGPTService.getChatCompletion(
-        messages: [
-          {
-            'role': 'system',
-            'content':
-                'You are an educational quiz generator. Generate clear, well-structured multiple choice questions. Return only valid JSON.',
-          },
-          {'role': 'user', 'content': prompt},
-        ],
+      // 🧠 Use real backend service to generate questions from actual materials
+      final result = await _practiceService.generatePracticeQuestions(
+        subject: _selectedPracticeSubject,
+        difficulty: _selectedPracticeDifficulty,
+        questionCount: _practiceQuestionCount,
       );
 
-      // Parse JSON response
-      final jsonString =
-          response.replaceAll('```json', '').replaceAll('```', '').trim();
-      final List<dynamic> questions = jsonDecode(jsonString);
+      // Store session ID for answer tracking
+      _currentSessionId = result.sessionId;
+      _practiceQuestionsList = result.questions;
+
+      // Update context counts
+      _coveredMaterialsCount = result.coveredMaterialsUsed;
+      _weakSpotsCount = result.weakSpotsAddressed;
+      _failedQuestionsCount = result.failedQuestionsReinforced;
+
+      // Convert to map format for existing UI compatibility
+      final questionMaps = result.questions
+          .map((q) => {
+                'question': q.question,
+                'options': q.options,
+                'correctAnswer': q.correctAnswer,
+                'explanation': q.explanation,
+                'topic': q.topic,
+                'difficulty': q.difficulty,
+              })
+          .toList();
 
       setState(() {
-        _practiceQuestions = questions.cast<Map<String, dynamic>>();
+        _practiceQuestions = questionMaps;
         _isGeneratingPractice = false;
       });
+
+      Logger.info(
+          'Practice session started: ${result.sessionId} with ${result.questions.length} questions');
+      Logger.info(
+          'Context: ${result.coveredMaterialsUsed} materials, ${result.weakSpotsAddressed} weak spots, ${result.failedQuestionsReinforced} failed questions');
     } catch (e) {
       Logger.error('Error generating practice questions: $e');
       setState(() {
@@ -4820,13 +5821,51 @@ Return ONLY valid JSON array, no other text.
 
   void _checkPracticeAnswer(String correctAnswer) {
     final isCorrect = _practiceUserAnswer == correctAnswer;
+
+    // Store the user's answer and result in the question data
+    if (_currentPracticeIndex < _practiceQuestions.length) {
+      _practiceQuestions[_currentPracticeIndex]['userAnswer'] =
+          _practiceUserAnswer;
+      _practiceQuestions[_currentPracticeIndex]['isCorrect'] = isCorrect;
+    }
+
     if (isCorrect) {
       setState(() {
         _practiceCorrectCount++;
       });
     }
+
+    // 🧠 Submit answer to backend for XP tracking
+    _submitAnswerToBackend(isCorrect, correctAnswer);
+
     // Mark as answered by keeping _practiceUserAnswer non-empty
     setState(() {}); // Trigger rebuild to show feedback
+  }
+
+  /// 🧠 Submit answer to backend for XP and tracking
+  Future<void> _submitAnswerToBackend(
+      bool isCorrect, String correctAnswer) async {
+    if (_currentSessionId.isEmpty ||
+        _currentPracticeIndex >= _practiceQuestionsList.length) return;
+
+    try {
+      final question = _practiceQuestionsList[_currentPracticeIndex];
+      final result = await _practiceService.submitAnswer(
+        sessionId: _currentSessionId,
+        questionIndex: _currentPracticeIndex,
+        userAnswer: _practiceUserAnswer,
+        question: question,
+      );
+
+      if (result.xpEarned > 0) {
+        setState(() {
+          _totalXpEarned += result.xpEarned;
+        });
+        Logger.info('XP earned for answer: ${result.xpEarned}');
+      }
+    } catch (e) {
+      Logger.error('Error submitting answer to backend: $e');
+    }
   }
 
   void _nextPracticeQuestion() {
@@ -4839,13 +5878,92 @@ Return ONLY valid JSON array, no other text.
   void _resetPractice() {
     setState(() {
       _practiceQuestions = [];
+      _practiceQuestionsList = [];
       _currentPracticeIndex = 0;
       _practiceCorrectCount = 0;
       _practiceUserAnswer = '';
       _selectedPracticeSubject = '';
       _selectedPracticeDifficulty = 'Medium';
       _practiceQuestionCount = 10;
+      _practiceSavedToHistory = false; // Reset the flag for new session
+      _currentSessionId = '';
+      _totalXpEarned = 0;
+      _xpBreakdown = {};
     });
+  }
+
+  /// Save practice session to history (only once)
+  Future<void> _savePracticeToHistoryOnce(int score, bool passed) async {
+    if (_practiceSavedToHistory) return; // Already saved
+    if (_practiceQuestions.isEmpty) return;
+
+    _practiceSavedToHistory = true;
+
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+      if (userId == null) return;
+
+      // Use the CURRENT conversation ID instead of creating a new one
+      // This ensures all modes save to the same chat history
+      final provider = context.read<AITutorProvider>();
+
+      // Create summary content
+      final summaryContent = '''
+**Practice Session Summary**
+
+📚 **Subject:** $_selectedPracticeSubject
+📊 **Difficulty:** $_selectedPracticeDifficulty
+❓ **Questions:** ${_practiceQuestions.length}
+✅ **Correct:** $_practiceCorrectCount
+📈 **Score:** $score%
+${passed ? '🎉 **Status:** Passed!' : '📝 **Status:** Keep practicing!'}
+
+---
+
+**Questions & Answers:**
+
+${_practiceQuestions.asMap().entries.map((e) {
+        final q = e.value;
+        final idx = e.key + 1;
+        return '''
+**Q$idx:** ${q['question']}
+- Your Answer: ${q['userAnswer'] ?? 'Not answered'}
+- Correct Answer: ${q['correctAnswer']}
+- ${q['isCorrect'] == true ? '✅ Correct' : '❌ Incorrect'}
+''';
+      }).join('\n')}
+''';
+
+      final aiMessage = ChatMessage(
+        id: '${_currentConversationId}_summary_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: summaryContent,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(aiMessage);
+      await provider.saveMessageToFirestore(_currentConversationId, aiMessage);
+
+      // Update conversation title if still "New Chat"
+      if (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty) {
+        final title = '[Practice] $_selectedPracticeSubject - $score%';
+        await ConversationService().updateConversationTitle(
+          userId,
+          _currentConversationId,
+          title,
+        );
+        setState(() {
+          _conversationTitle = title;
+        });
+      }
+
+      // Reload conversations to show in sidebar
+      await _loadConversations();
+    } catch (e) {
+      Logger.error('Error saving practice to history: $e');
+    }
   }
 
   // ============================================================================
@@ -4888,7 +6006,7 @@ Return ONLY valid JSON array, no other text.
     });
   }
 
-  void _onConversationSelected(String conversationId) {
+  void _onConversationSelected(String conversationId) async {
     // Find the conversation
     final conversation = _conversations.firstWhere(
       (c) => c.id == conversationId,
@@ -4905,6 +6023,15 @@ Return ONLY valid JSON array, no other text.
       _currentConversationId = conversationId;
       _conversationTitle = conversation.title;
     });
+
+    // Load messages from Firestore for this conversation
+    final provider = context.read<AITutorProvider>();
+
+    // Set the conversation ID in provider WITHOUT clearing messages
+    provider.setCurrentConversationId(conversationId);
+
+    // Load messages from Firestore
+    await provider.loadMessagesFromFirestore(conversationId);
 
     // Close sidebar on mobile
     if (MediaQuery.of(context).size.width < 768) {

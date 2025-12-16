@@ -77,6 +77,10 @@ import 'widgets/navigation/main_navigation_wrapper.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/email_verification_screen.dart';
+import 'widgets/notifications/in_app_notification_overlay.dart';
+
+/// Global navigator key for notifications and deep links
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 /// Main Flaire AI Study Platform App
 class FlaireApp extends StatelessWidget {
@@ -98,7 +102,11 @@ class FlaireApp extends StatelessWidget {
       // 6. UI updates instantly without app restart!
       child: Consumer2<ThemeProvider, LanguageProvider>(
         builder: (context, themeProvider, languageProvider, child) {
+          // Set navigator key for in-app notifications
+          InAppNotificationOverlay.setNavigatorKey(navigatorKey);
+
           return MaterialApp(
+            navigatorKey: navigatorKey,
             title: 'Flaire - AI Study Platform',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,
@@ -210,13 +218,16 @@ class _AppInitializerState extends State<AppInitializer> {
 
   Future<void> _initializeProviders() async {
     // Initialize theme provider first
+    if (!mounted) return;
     final themeProvider = context.read<ThemeProvider>();
     await themeProvider.initialize();
 
     // Initialize language provider
+    if (!mounted) return;
     final languageProvider = context.read<LanguageProvider>();
     await languageProvider.initialize();
 
+    if (!mounted) return;
     final authProvider = context.read<AuthProvider>();
     await authProvider.initialize();
 
@@ -284,9 +295,12 @@ class _AppNavigatorState extends State<AppNavigator> {
         }
 
         // Initialize user-dependent providers once authenticated
+        // Use addPostFrameCallback to avoid setState during build
         if (!_userProvidersInitialized && authProvider.user != null) {
-          _initializeUserProviders(context, authProvider.user!.id);
           _userProvidersInitialized = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            _initializeUserProviders(context, authProvider.user!.id);
+          });
         }
 
         // 🔐 SECURITY: Check email verification status

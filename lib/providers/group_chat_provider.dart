@@ -44,15 +44,33 @@ class GroupChatProvider extends ChangeNotifier {
 
   // Load groups for current user and discoverable public groups
   Future<void> loadUserGroups() async {
-    if (_currentUserId == null) return;
+    if (_currentUserId == null) {
+      Logger.warning('Cannot load groups: userId is null');
+      _userGroups = [];
+      _publicGroups = [];
+      _isLoading = false;
+      notifyListeners();
+      return;
+    }
+
     try {
       _isLoading = true;
       notifyListeners();
 
-      _userGroups = await _groupChatService.getUserGroups(_currentUserId!);
-      _publicGroups = await _groupChatService.getPublicGroups();
-    } catch (e) {
-      Logger.error('Error loading user/public groups: $e');
+      // Safely load with error handling
+      try {
+        _userGroups = await _groupChatService.getUserGroups(_currentUserId!);
+      } catch (e) {
+        Logger.error('Error loading user groups: $e');
+        _userGroups = [];
+      }
+
+      try {
+        _publicGroups = await _groupChatService.getPublicGroups();
+      } catch (e) {
+        Logger.error('Error loading public groups: $e');
+        _publicGroups = [];
+      }
     } finally {
       _isLoading = false;
       notifyListeners();

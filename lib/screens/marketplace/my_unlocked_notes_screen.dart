@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:http/http.dart' as http;
 import 'dart:io';
 import 'package:path_provider/path_provider.dart';
@@ -57,8 +58,12 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
     setState(() => _isLoading = true);
 
     try {
-      final userId = Provider.of<String?>(context, listen: false);
-      if (userId == null) return;
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) {
+        Logger.warning('User not authenticated in MyUnlockedNotesScreen');
+        setState(() => _isLoading = false);
+        return;
+      }
 
       final marketplaceService =
           Provider.of<MarketplaceService>(context, listen: false);

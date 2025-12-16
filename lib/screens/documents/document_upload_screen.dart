@@ -1,20 +1,29 @@
-// ignore_for_file: duplicate_import
+// ignore_for_file: duplicate_import, deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'dart:io';
 import 'dart:ui' show ImageFilter;
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:flutter_animate/flutter_animate.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/document_processing_service.dart';
+import '../../services/document_to_study_pipeline_service.dart';
+import '../../services/document_service.dart';
+import '../../services/flashcard_import_export_service.dart';
+import '../../services/ai_timetable_service.dart';
+import '../../services/ai/claude_service.dart';
 import '../../services/chatgpt_service.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/documents/file_picker_widget.dart';
-import '../../widgets/documents/upload_progress_widget.dart';
-import '../../widgets/documents/upload_preview_widget.dart';
-import '../../widgets/ui/glass_card.dart';
-import '../../config/responsive_typography.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/logger.dart';
 import 'flashcard_preview_screen.dart';
+import '../../services/haptic_feedback_service.dart';
+import '../../models/course_creation_progress.dart';
+import '../../widgets/progress/course_creation_progress_overlay.dart';
 
 /// Document Upload Screen
 class DocumentUploadScreen extends StatefulWidget {
@@ -26,21 +35,85 @@ class DocumentUploadScreen extends StatefulWidget {
   State<DocumentUploadScreen> createState() => _DocumentUploadScreenState();
 }
 
-class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
+/// Import source types for the unified upload screen
+enum ImportSource {
+  file('📄', 'File Upload', 'PDF, DOCX, TXT, MD'),
+  camera('📷', 'Camera', 'Scan documents'),
+  quizlet('🎴', 'Quizlet', 'Import from Quizlet'),
+  csv('📊', 'CSV/Anki', 'Import spreadsheet'),
+  url('🔗', 'URL', 'Import from web'),
+  paste('📝', 'Paste Text', 'Paste content directly');
+
+  final String emoji;
+  final String title;
+  final String subtitle;
+  const ImportSource(this.emoji, this.title, this.subtitle);
+}
+
+class _DocumentUploadScreenState extends State<DocumentUploadScreen>
+    with TickerProviderStateMixin {
+  // Animation controllers
+  late AnimationController _fadeController;
+  late Animation<double> _fadeAnimation;
+
+  // Selected import source
+  ImportSource _selectedSource = ImportSource.file;
+
+  // File state
   File? _selectedFile;
   String _selectedFileName = '';
   String _selectedFileType = '';
-  bool _isUploading = false;
-  double _uploadProgress = 0.0;
-  String _uploadStatus = '';
+
+  // Text input state (for paste/URL)
+  final TextEditingController _textController = TextEditingController();
+  final TextEditingController _urlController = TextEditingController();
+
+  // Processing state
+  bool _isProcessing = false;
+  double _progress = 0.0;
+  String _progressStage = '';
+  String _progressDetail = '';
+
+  // ✅ NEW: Detailed progress tracking for course creation
+  final CourseCreationProgress _courseProgress = CourseCreationProgress();
+  bool _useDetailedProgress = true; // Use the beautiful new progress UI
+
+  // Subject selection
   String? _selectedSubjectId;
   List<Map<String, dynamic>> _availableSubjects = [];
+
+  // Unified Pipeline Options
+  bool _useUnifiedPipeline = true; // Default ON for full study plan
+  DateTime? _examDate;
+  int _studyHoursPerDay = 2;
+
+  // Import service
+  final FlashcardImportExportService _importService =
+      FlashcardImportExportService();
 
   @override
   void initState() {
     super.initState();
     _selectedSubjectId = widget.initialSubjectId;
+
+    _fadeController = AnimationController(
+      duration: const Duration(milliseconds: 400),
+      vsync: this,
+    );
+    _fadeAnimation = Tween<double>(begin: 0.0, end: 1.0).animate(
+      CurvedAnimation(parent: _fadeController, curve: Curves.easeOut),
+    );
+    _fadeController.forward();
+
     _loadSubjects();
+  }
+
+  @override
+  void dispose() {
+    _fadeController.dispose();
+    _textController.dispose();
+    _urlController.dispose();
+    super.dispose();
   }
 
   Future<void> _loadSubjects() async {
@@ -57,6 +130,12 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
                   })
               .toList();
 
+          // Auto-create default subject if none exist
+          if (_availableSubjects.isEmpty) {
+            _createDefaultSubject();
+            return;
+          }
+
           // If no initial subject and we have subjects, select the first one
           if (_selectedSubjectId == null && _availableSubjects.isNotEmpty) {
             _selectedSubjectId = _availableSubjects.first['id'] as String;
@@ -68,537 +147,1785 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen> {
     }
   }
 
+  /// Create a default "My Documents" subject if none exist
+  Future<void> _createDefaultSubject() async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+
+      if (userId == null) {
+        debugPrint('Cannot create default subject: User not authenticated');
+        return;
+      }
+
+      // Create default course in Firestore
+      await FirebaseFirestore.instance.collection('courses').add({
+        'userId': userId,
+        'title': 'My Documents',
+        'description': 'Default subject for your uploaded documents',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'chapters': [],
+        'progress': 0.0,
+        'isActive': true,
+      });
+
+      // Reload courses to get the newly created one
+      if (mounted) {
+        await _loadSubjects();
+      }
+    } catch (e) {
+      debugPrint('Error creating default subject: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to create default subject: $e'),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          l10n?.uploadDocument ?? 'Upload Document',
-          style: Theme.of(context).textTheme.titleLarge!,
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              AppTheme.primaryColor.withValues(alpha: 0.15),
+              AppTheme.secondaryColor.withValues(alpha: 0.1),
+              AppTheme.backgroundColor,
+            ],
+          ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        leading: IconButton(
-          icon: const Icon(Icons.close),
-          onPressed: _isUploading ? null : () => Navigator.of(context).pop(),
+        child: SafeArea(
+          child: Column(
+            children: [
+              // Custom App Bar with glassmorphism
+              _buildGlassAppBar(l10n),
+
+              // Main Content
+              Expanded(
+                child: _isProcessing
+                    ? _buildProgressView()
+                    : _buildMainContent(l10n),
+              ),
+            ],
+          ),
         ),
       ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(AppTheme.spacingM),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Frosted info banner (uses dart:ui ImageFilter)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
-                  ),
-                  child: Text(
-                    l10n?.uploadDocumentsEnhanceLearning ??
-                        'Upload documents to enhance your learning. Supported formats below.',
-                    style: glassTextStyle(
-                      ResponsiveTypography.body1(context),
-                      color: Colors.white,
-                    ),
+    );
+  }
+
+  /// Glassmorphism app bar
+  Widget _buildGlassAppBar(AppLocalizations? l10n) {
+    return ClipRRect(
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            border: Border(
+              bottom: BorderSide(
+                color: Colors.white.withValues(alpha: 0.2),
+              ),
+            ),
+          ),
+          child: Row(
+            children: [
+              IconButton(
+                icon: const Icon(Icons.close, color: Colors.white),
+                onPressed: _isProcessing ? null : () => Navigator.pop(context),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  l10n?.uploadDocument ?? 'Import Study Materials',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: AppTheme.spacingM),
-            // Upload Instructions
-            _buildUploadInstructions(),
+              // Quick action: Create Subject
+              IconButton(
+                icon:
+                    const Icon(Icons.add_circle_outline, color: Colors.white70),
+                onPressed: _showCreateSubjectDialog,
+                tooltip: 'Create new subject',
+              ),
+            ],
+          ),
+        ),
+      ),
+    ).animate().fadeIn(duration: 300.ms).slideY(begin: -0.2, end: 0);
+  }
 
-            const SizedBox(height: AppTheme.spacingL),
+  /// Main content with import sources
+  Widget _buildMainContent(AppLocalizations? l10n) {
+    return FadeTransition(
+      opacity: _fadeAnimation,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Import Source Selector (Tab-like)
+            _buildImportSourceSelector(),
+
+            const SizedBox(height: 20),
 
             // Subject Selector
-            _buildSubjectSelector(),
+            _buildGlassSubjectSelector(l10n),
 
-            const SizedBox(height: AppTheme.spacingL),
+            const SizedBox(height: 20),
 
-            // File Picker
-            if (_selectedFile == null) ...[
-              FilePickerWidget(
-                onFileSelected: _onFileSelected,
-              ),
-            ] else ...[
-              // File Preview
-              UploadPreviewWidget(
-                fileName: _selectedFileName,
-                fileType: _selectedFileType,
-                file: _selectedFile!,
-                onRemove: _removeFile,
-                onUpload: _startUpload,
-                isUploading: _isUploading,
-              ),
-            ],
+            // Dynamic Content based on selected source
+            _buildImportContent(),
 
-            const SizedBox(height: AppTheme.spacingL),
+            const SizedBox(height: 20),
 
-            // Upload Progress
-            if (_isUploading) ...[
-              UploadProgressWidget(
-                progress: _uploadProgress,
-                status: _uploadStatus,
-                onCancel: _cancelUpload,
-              ),
-            ],
+            // Study Plan Options
+            _buildStudyPlanOptions(),
 
-            const SizedBox(height: AppTheme.spacingL),
+            const SizedBox(height: 20),
 
-            // Supported Formats
-            _buildSupportedFormats(),
+            // Process Button
+            if (_canProcess()) _buildProcessButton(),
 
-            const SizedBox(height: AppTheme.spacingL),
-
-            // Upload Tips
-            _buildUploadTips(),
+            const SizedBox(height: 32),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildSubjectSelector() {
-    final l10n = AppLocalizations.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingL),
-      decoration: AppTheme.cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
+  /// Import source selector with chips
+  Widget _buildImportSourceSelector() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.15),
+                Colors.white.withValues(alpha: 0.08),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Icon(
-                Icons.folder_outlined,
-                color: AppTheme.primaryColor,
-                size: 20,
+              Row(
+                children: [
+                  Icon(Icons.input, color: AppTheme.primaryColor, size: 20),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'Import From',
+                    style: TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ],
               ),
-              const SizedBox(width: AppTheme.spacingS),
-              Text(
-                l10n?.selectSubject ?? 'Select Subject',
-                style: AppTheme.headline6,
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 10,
+                runSpacing: 10,
+                children: ImportSource.values.map((source) {
+                  final isSelected = _selectedSource == source;
+                  return GestureDetector(
+                    onTap: () {
+                      HapticFeedback.lightImpact();
+                      setState(() {
+                        _selectedSource = source;
+                        // Clear previous selections
+                        _selectedFile = null;
+                        _selectedFileName = '';
+                        _textController.clear();
+                        _urlController.clear();
+                      });
+                    },
+                    child: AnimatedContainer(
+                      duration: const Duration(milliseconds: 200),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      decoration: BoxDecoration(
+                        gradient: isSelected
+                            ? LinearGradient(
+                                colors: [
+                                  AppTheme.primaryColor,
+                                  AppTheme.primaryColor.withValues(alpha: 0.8),
+                                ],
+                              )
+                            : null,
+                        color: isSelected
+                            ? null
+                            : Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: isSelected
+                              ? AppTheme.primaryColor
+                              : Colors.white.withValues(alpha: 0.3),
+                          width: isSelected ? 2 : 1,
+                        ),
+                        boxShadow: isSelected
+                            ? [
+                                BoxShadow(
+                                  color: AppTheme.primaryColor
+                                      .withValues(alpha: 0.4),
+                                  blurRadius: 8,
+                                  offset: const Offset(0, 2),
+                                ),
+                              ]
+                            : null,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(source.emoji,
+                              style: const TextStyle(fontSize: 16)),
+                          const SizedBox(width: 6),
+                          Text(
+                            source.title,
+                            style: TextStyle(
+                              color: isSelected ? Colors.white : Colors.white70,
+                              fontWeight: isSelected
+                                  ? FontWeight.bold
+                                  : FontWeight.normal,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }).toList(),
               ),
             ],
           ),
-          const SizedBox(height: AppTheme.spacingM),
-          if (_availableSubjects.isEmpty)
-            Column(
+        ),
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 100.ms);
+  }
+
+  /// Dynamic import content based on source
+  Widget _buildImportContent() {
+    switch (_selectedSource) {
+      case ImportSource.file:
+        return _buildFileUploadSection();
+      case ImportSource.camera:
+        return _buildCameraSection();
+      case ImportSource.quizlet:
+        return _buildQuizletSection();
+      case ImportSource.csv:
+        return _buildCSVAnkiSection();
+      case ImportSource.url:
+        return _buildURLSection();
+      case ImportSource.paste:
+        return _buildPasteSection();
+    }
+  }
+
+  /// File upload section
+  Widget _buildFileUploadSection() {
+    return _buildGlassCard(
+      child: Column(
+        children: [
+          if (_selectedFile == null) ...[
+            // Upload area
+            GestureDetector(
+              onTap: _pickFile,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.5),
+                    width: 2,
+                    strokeAlign: BorderSide.strokeAlignCenter,
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                ),
+                child: Column(
+                  children: [
+                    Icon(
+                      Icons.cloud_upload_outlined,
+                      size: 56,
+                      color: AppTheme.primaryColor,
+                    ).animate(onPlay: (c) => c.repeat(reverse: true)).scale(
+                        begin: const Offset(1, 1),
+                        end: const Offset(1.1, 1.1),
+                        duration: 1000.ms),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Tap to select a file',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'PDF, DOCX, TXT, MD • Max 50MB',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontSize: 14,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else ...[
+            // Selected file preview
+            _buildSelectedFilePreview(),
+          ],
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 200.ms);
+  }
+
+  /// Selected file preview
+  Widget _buildSelectedFilePreview() {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: AppTheme.successColor.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: AppTheme.successColor.withValues(alpha: 0.5)),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: AppTheme.primaryColor.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Icon(
+              _getFileIcon(_selectedFileType),
+              color: AppTheme.primaryColor,
+              size: 28,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  l10n?.noSubjectsFound ??
-                      'No subjects found. Create a subject first.',
-                  style: AppTheme.bodyMedium.copyWith(
-                    color: AppTheme.textSecondary,
+                  _selectedFileName,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontWeight: FontWeight.bold,
+                    fontSize: 15,
                   ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                const SizedBox(height: AppTheme.spacingM),
-                ElevatedButton.icon(
-                  onPressed: _loadSubjects,
-                  icon: const Icon(Icons.refresh),
-                  label: Text(l10n?.refresh ?? 'Refresh'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    foregroundColor: Colors.white,
+                const SizedBox(height: 4),
+                Text(
+                  _selectedFileType.toUpperCase(),
+                  style: TextStyle(
+                    color: Colors.white.withValues(alpha: 0.7),
+                    fontSize: 12,
                   ),
                 ),
               ],
-            )
-          else
-            DropdownButtonFormField<String>(
-              initialValue: _selectedSubjectId,
-              decoration: InputDecoration(
-                filled: true,
-                fillColor: AppTheme.backgroundColor,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  borderSide: BorderSide(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.3),
-                  ),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  borderSide: BorderSide(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.3),
-                  ),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                  borderSide: const BorderSide(
-                    color: AppTheme.primaryColor,
+            ),
+          ),
+          IconButton(
+            icon: Icon(Icons.close, color: Colors.white.withValues(alpha: 0.7)),
+            onPressed: () {
+              setState(() {
+                _selectedFile = null;
+                _selectedFileName = '';
+                _selectedFileType = '';
+              });
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Camera section
+  Widget _buildCameraSection() {
+    return _buildGlassCard(
+      child: Column(
+        children: [
+          if (_selectedFile == null) ...[
+            GestureDetector(
+              onTap: _captureFromCamera,
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                decoration: BoxDecoration(
+                  border: Border.all(
+                    color: Colors.amber.withValues(alpha: 0.5),
                     width: 2,
                   ),
+                  borderRadius: BorderRadius.circular(12),
+                  color: Colors.amber.withValues(alpha: 0.05),
+                ),
+                child: Column(
+                  children: [
+                    Icon(Icons.camera_alt_outlined,
+                        size: 56, color: Colors.amber),
+                    const SizedBox(height: 16),
+                    const Text(
+                      'Tap to scan document',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      'Take a photo of your notes, textbook, or whiteboard',
+                      style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.7),
+                          fontSize: 14),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
                 ),
               ),
-              items: _availableSubjects.map((subject) {
-                return DropdownMenuItem<String>(
-                  value: subject['id'] as String,
-                  child: Text(subject['name'] as String),
-                );
-              }).toList(),
-              onChanged: (value) {
-                setState(() {
-                  _selectedSubjectId = value;
-                });
-              },
-              hint: Text(l10n?.selectSubjectForDocument ??
-                  'Select a subject for this document'),
             ),
+          ] else ...[
+            _buildSelectedFilePreview(),
+          ],
         ],
       ),
-    );
+    ).animate().fadeIn(duration: 400.ms, delay: 200.ms);
   }
 
-  Widget _buildUploadInstructions() {
-    final l10n = AppLocalizations.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingL),
-      decoration: AppTheme.cardDecoration,
+  /// Quizlet import section
+  Widget _buildQuizletSection() {
+    return _buildGlassCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Container(
-                width: 40,
-                height: 40,
+              const Text('🎴', style: TextStyle(fontSize: 24)),
+              const SizedBox(width: 12),
+              const Text(
+                'Import from Quizlet',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Paste your Quizlet export data (JSON format) below:',
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.8), fontSize: 14),
+          ),
+          const SizedBox(height: 12),
+          TextField(
+            controller: _textController,
+            maxLines: 8,
+            style:
+                const TextStyle(color: Colors.white, fontFamily: 'monospace'),
+            decoration: InputDecoration(
+              hintText:
+                  '{\n  "terms": [\n    {"term": "Question", "definition": "Answer"}\n  ]\n}',
+              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+              filled: true,
+              fillColor: Colors.black.withValues(alpha: 0.3),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '💡 Export your Quizlet set and paste the JSON here',
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
+          ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 200.ms);
+  }
+
+  /// CSV/Anki section
+  Widget _buildCSVAnkiSection() {
+    return _buildGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('📊', style: TextStyle(fontSize: 24)),
+              const SizedBox(width: 12),
+              const Text(
+                'Import CSV / Anki',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Format buttons
+          Row(
+            children: [
+              Expanded(
+                child: _buildFormatButton(
+                    'CSV', Icons.table_chart, () => _pickCSVFile('csv')),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildFormatButton(
+                    'TSV', Icons.view_column, () => _pickCSVFile('tsv')),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: _buildFormatButton(
+                    'Anki', Icons.school, () => _pickCSVFile('txt')),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          if (_selectedFile != null) _buildSelectedFilePreview(),
+
+          if (_selectedFile == null) ...[
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    'Expected format:',
+                    style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.9),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 13),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'CSV: front,back,tags,topic\nAnki: front\\tback\\ttags',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.7),
+                      fontSize: 12,
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 200.ms);
+  }
+
+  Widget _buildFormatButton(String label, IconData icon, VoidCallback onTap) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 16),
+        decoration: BoxDecoration(
+          color: AppTheme.primaryColor.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(12),
+          border:
+              Border.all(color: AppTheme.primaryColor.withValues(alpha: 0.4)),
+        ),
+        child: Column(
+          children: [
+            Icon(icon, color: AppTheme.primaryColor, size: 28),
+            const SizedBox(height: 8),
+            Text(
+              label,
+              style: const TextStyle(
+                  color: Colors.white, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// URL import section
+  Widget _buildURLSection() {
+    return _buildGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('🔗', style: TextStyle(fontSize: 24)),
+              const SizedBox(width: 12),
+              const Text(
+                'Import from URL',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _urlController,
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: 'https://example.com/article.pdf',
+              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+              prefixIcon:
+                  Icon(Icons.link, color: Colors.white.withValues(alpha: 0.7)),
+              filled: true,
+              fillColor: Colors.black.withValues(alpha: 0.3),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Text(
+            '💡 Paste a link to a webpage, PDF, or online document',
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
+          ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 200.ms);
+  }
+
+  /// Paste text section
+  Widget _buildPasteSection() {
+    return _buildGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const Text('📝', style: TextStyle(fontSize: 24)),
+              const SizedBox(width: 12),
+              const Text(
+                'Paste Text Content',
+                style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+          TextField(
+            controller: _textController,
+            maxLines: 10,
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText:
+                  'Paste your study notes, lecture content, or any text here...',
+              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.4)),
+              filled: true,
+              fillColor: Colors.black.withValues(alpha: 0.3),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              TextButton.icon(
+                onPressed: () async {
+                  final data = await Clipboard.getData(Clipboard.kTextPlain);
+                  if (data?.text != null) {
+                    _textController.text = data!.text!;
+                  }
+                },
+                icon: Icon(Icons.paste, color: AppTheme.primaryColor, size: 18),
+                label: Text('Paste from clipboard',
+                    style: TextStyle(color: AppTheme.primaryColor)),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 200.ms);
+  }
+
+  /// Glass card wrapper
+  Widget _buildGlassCard({required Widget child}) {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(16),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+        child: Container(
+          padding: const EdgeInsets.all(20),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.12),
+                Colors.white.withValues(alpha: 0.06),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+          ),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  /// Glass subject selector
+  Widget _buildGlassSubjectSelector(AppLocalizations? l10n) {
+    return _buildGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(Icons.folder_outlined,
+                  color: AppTheme.primaryColor, size: 20),
+              const SizedBox(width: 8),
+              Text(
+                l10n?.selectSubject ?? 'Select Subject',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              IconButton(
+                icon: Icon(Icons.add, color: AppTheme.primaryColor),
+                onPressed: _showCreateSubjectDialog,
+                tooltip: 'Create new subject',
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (_availableSubjects.isEmpty)
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.orange.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.warning_amber, color: Colors.orange, size: 20),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'No subjects yet. Creating default...',
+                      style:
+                          TextStyle(color: Colors.white.withValues(alpha: 0.8)),
+                    ),
+                  ),
+                ],
+              ),
+            )
+          else
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+              ),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<String>(
+                  value: _selectedSubjectId,
+                  isExpanded: true,
+                  dropdownColor: AppTheme.surfaceColor,
+                  style: const TextStyle(color: Colors.white),
+                  icon: Icon(Icons.expand_more,
+                      color: Colors.white.withValues(alpha: 0.7)),
+                  items: _availableSubjects.map((subject) {
+                    return DropdownMenuItem<String>(
+                      value: subject['id'] as String,
+                      child: Text(subject['name'] as String),
+                    );
+                  }).toList(),
+                  onChanged: (value) =>
+                      setState(() => _selectedSubjectId = value),
+                  hint: Text(
+                    'Select a subject',
+                    style:
+                        TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 150.ms);
+  }
+
+  /// Study plan options
+  Widget _buildStudyPlanOptions() {
+    return _buildGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.auto_awesome,
+                color: _useUnifiedPipeline
+                    ? AppTheme.primaryColor
+                    : Colors.white54,
+                size: 22,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Create Full Study Plan',
+                  style: TextStyle(
+                    color: _useUnifiedPipeline
+                        ? AppTheme.primaryColor
+                        : Colors.white,
+                    fontSize: 16,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              Switch.adaptive(
+                value: _useUnifiedPipeline,
+                onChanged: (v) => setState(() {
+                  _useUnifiedPipeline = v;
+                  if (!v) _examDate = null;
+                }),
+                activeColor: AppTheme.primaryColor,
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Auto-create course, timetable, and flashcards from your content',
+            style: TextStyle(
+                color: Colors.white.withValues(alpha: 0.7), fontSize: 13),
+          ),
+          if (_useUnifiedPipeline) ...[
+            const SizedBox(height: 16),
+
+            // Exam date picker (OPTIONAL - will auto-generate 30 days if not set)
+            GestureDetector(
+              onTap: _selectExamDate,
+              child: Container(
+                padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                  borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                  color: Colors.black.withValues(alpha: 0.3),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: _examDate != null
+                        ? AppTheme.primaryColor
+                        : Colors.white.withValues(alpha: 0.3),
+                  ),
                 ),
-                child: const Icon(
-                  Icons.info_outline,
-                  color: AppTheme.primaryColor,
-                  size: 20,
+                child: Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_today,
+                      color: _examDate != null
+                          ? AppTheme.primaryColor
+                          : Colors.white54,
+                      size: 20,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _examDate != null
+                                ? 'Exam: ${_formatDate(_examDate!)}'
+                                : 'Exam Date (Optional)',
+                            style: TextStyle(
+                              color: _examDate != null
+                                  ? Colors.white
+                                  : Colors.white54,
+                              fontSize: 15,
+                            ),
+                          ),
+                          if (_examDate == null)
+                            Text(
+                              'Auto-generates 30-day study plan if not set',
+                              style: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.5),
+                                fontSize: 11,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (_examDate != null)
+                      GestureDetector(
+                        onTap: () => setState(() => _examDate = null),
+                        child:
+                            Icon(Icons.close, color: Colors.white54, size: 18),
+                      )
+                    else
+                      Icon(Icons.chevron_right, color: Colors.white54),
+                  ],
                 ),
               ),
-              const SizedBox(width: AppTheme.spacingM),
-              Text(
-                l10n?.uploadInstructions ?? 'Upload Instructions',
-                style: AppTheme.headline5,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppTheme.spacingM),
-          Text(
-            l10n?.uploadInstructionsDescription ??
-                'Upload your study materials to create personalized flashcards, practice exams, and study sessions.',
-            style: AppTheme.bodyMedium.copyWith(
-              color: AppTheme.textSecondary,
             ),
-          ),
-        ],
-      ),
-    );
-  }
 
-  Widget _buildSupportedFormats() {
-    final l10n = AppLocalizations.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingL),
-      decoration: AppTheme.cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            l10n?.supportedFormats ?? 'Supported Formats',
-            style: AppTheme.headline6,
-          ),
-          const SizedBox(height: AppTheme.spacingM),
-          Row(
-            children: [
-              Expanded(
-                child: _buildFormatItem(
-                    l10n?.pdf ?? 'PDF',
-                    l10n?.portableDocumentFormat ?? 'Portable Document Format',
-                    Icons.picture_as_pdf),
-              ),
-              const SizedBox(width: AppTheme.spacingM),
-              Expanded(
-                child: _buildFormatItem(l10n?.docx ?? 'DOCX',
-                    l10n?.microsoftWord ?? 'Microsoft Word', Icons.description),
-              ),
-            ],
-          ),
-          const SizedBox(height: AppTheme.spacingM),
-          Row(
-            children: [
-              Expanded(
-                child: _buildFormatItem(l10n?.txt ?? 'TXT',
-                    l10n?.plainText ?? 'Plain Text', Icons.text_snippet),
-              ),
-              const SizedBox(width: AppTheme.spacingM),
-              Expanded(
-                child: _buildFormatItem(
-                    l10n?.md ?? 'MD', l10n?.markdown ?? 'Markdown', Icons.code),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
+            const SizedBox(height: 12),
 
-  Widget _buildFormatItem(String format, String description, IconData icon) {
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingM),
-      decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(AppTheme.radiusM),
-      ),
-      child: Column(
-        children: [
-          Icon(
-            icon,
-            color: AppTheme.primaryColor,
-            size: 24,
-          ),
-          const SizedBox(height: AppTheme.spacingS),
-          Text(
-            format,
-            style: AppTheme.bodyLarge.copyWith(
-              fontWeight: FontWeight.bold,
+            // Study hours slider
+            Row(
+              children: [
+                Icon(Icons.schedule, color: AppTheme.primaryColor, size: 18),
+                const SizedBox(width: 8),
+                Text(
+                  'Study: $_studyHoursPerDay hrs/day',
+                  style: const TextStyle(color: Colors.white, fontSize: 14),
+                ),
+              ],
             ),
-          ),
-          const SizedBox(height: AppTheme.spacingXS),
-          Text(
-            description,
-            style: AppTheme.bodySmall.copyWith(
-              color: AppTheme.textSecondary,
+            SliderTheme(
+              data: SliderThemeData(
+                activeTrackColor: AppTheme.primaryColor,
+                thumbColor: AppTheme.primaryColor,
+                inactiveTrackColor: Colors.white.withValues(alpha: 0.2),
+              ),
+              child: Slider(
+                value: _studyHoursPerDay.toDouble(),
+                min: 1,
+                max: 8,
+                divisions: 7,
+                onChanged: (v) => setState(() => _studyHoursPerDay = v.toInt()),
+              ),
             ),
-            textAlign: TextAlign.center,
-          ),
+          ],
         ],
       ),
-    );
+    ).animate().fadeIn(duration: 400.ms, delay: 250.ms);
   }
 
-  Widget _buildUploadTips() {
-    final l10n = AppLocalizations.of(context);
-    return Container(
-      padding: const EdgeInsets.all(AppTheme.spacingL),
-      decoration: AppTheme.cardDecoration,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(
-                Icons.lightbulb_outline,
-                color: AppTheme.warningColor,
-                size: 20,
-              ),
-              const SizedBox(width: AppTheme.spacingS),
-              Text(
-                l10n?.uploadTips ?? 'Upload Tips',
-                style: AppTheme.headline6,
-              ),
-            ],
-          ),
-          const SizedBox(height: AppTheme.spacingM),
-          _buildTipItem(l10n?.uploadTip1 ??
-              '• Use clear, high-quality documents for better text extraction'),
-          _buildTipItem(l10n?.uploadTip2 ??
-              '• Organize content with headings and bullet points'),
-          _buildTipItem(l10n?.uploadTip3 ??
-              '• Keep file size under 10MB for faster processing'),
-          _buildTipItem(l10n?.uploadTip4 ??
-              '• Ensure text is selectable (not scanned images)'),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTipItem(String tip) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: AppTheme.spacingS),
-      child: Text(
-        tip,
-        style: AppTheme.bodyMedium.copyWith(
-          color: AppTheme.textSecondary,
+  /// Process button
+  Widget _buildProcessButton() {
+    return SizedBox(
+      width: double.infinity,
+      child: ElevatedButton(
+        onPressed: _startProcessing,
+        style: ElevatedButton.styleFrom(
+          backgroundColor: AppTheme.primaryColor,
+          foregroundColor: Colors.white,
+          padding: const EdgeInsets.symmetric(vertical: 18),
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+          elevation: 4,
+        ),
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            const Icon(Icons.rocket_launch, size: 22),
+            const SizedBox(width: 12),
+            Text(
+              _useUnifiedPipeline ? 'Create Study Plan' : 'Generate Flashcards',
+              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+            ),
+          ],
         ),
       ),
-    );
+    )
+        .animate()
+        .fadeIn(duration: 400.ms, delay: 300.ms)
+        .slideY(begin: 0.2, end: 0);
   }
 
-  void _onFileSelected(File file, String fileName, String fileType) {
-    setState(() {
-      _selectedFile = file;
-      _selectedFileName = fileName;
-      _selectedFileType = fileType;
-    });
-  }
-
-  void _removeFile() {
-    setState(() {
-      _selectedFile = null;
-      _selectedFileName = '';
-      _selectedFileType = '';
-    });
-  }
-
-  Future<void> _startUpload() async {
-    if (_selectedFile == null) return;
-    final l10n = AppLocalizations.of(context);
-
-    // Validate subject selection
-    if (_selectedSubjectId == null || _selectedSubjectId!.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n?.pleaseSelectSubject ??
-              'Please select a subject for this document'),
-          backgroundColor: AppTheme.errorColor,
-        ),
+  /// Progress view with detailed stages
+  /// Uses the new beautiful CourseCreationProgressOverlay when unified pipeline is active
+  Widget _buildProgressView() {
+    // ✅ Use beautiful detailed progress for unified pipeline
+    if (_useUnifiedPipeline && _useDetailedProgress) {
+      return CourseCreationProgressOverlay(
+        progress: _courseProgress,
+        onCancel: _cancelProcessing,
       );
-      return;
     }
 
+    // Fallback to simple progress view for other imports
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: Container(
+              padding: const EdgeInsets.all(32),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Colors.white.withValues(alpha: 0.15),
+                    Colors.white.withValues(alpha: 0.08),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Animated icon
+                  Container(
+                    width: 80,
+                    height: 80,
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      _getProgressIcon(),
+                      size: 40,
+                      color: AppTheme.primaryColor,
+                    ),
+                  )
+                      .animate(onPlay: (c) => c.repeat())
+                      .rotate(duration: 2000.ms)
+                      .scale(
+                          begin: const Offset(1, 1),
+                          end: const Offset(1.05, 1.05),
+                          duration: 1000.ms),
+
+                  const SizedBox(height: 24),
+
+                  // Progress percentage
+                  Text(
+                    '${(_progress * 100).toInt()}%',
+                    style: TextStyle(
+                      color: AppTheme.primaryColor,
+                      fontSize: 48,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Progress bar
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: LinearProgressIndicator(
+                      value: _progress,
+                      minHeight: 10,
+                      backgroundColor: Colors.white.withValues(alpha: 0.2),
+                      valueColor: AlwaysStoppedAnimation(AppTheme.primaryColor),
+                    ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // Stage description
+                  Text(
+                    _progressStage,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+
+                  if (_progressDetail.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Text(
+                      _progressDetail,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        fontSize: 14,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+                  ],
+
+                  const SizedBox(height: 24),
+
+                  // Cancel button
+                  TextButton.icon(
+                    onPressed: _cancelProcessing,
+                    icon: Icon(Icons.cancel_outlined,
+                        color: Colors.white.withValues(alpha: 0.7)),
+                    label: Text(
+                      'Cancel',
+                      style:
+                          TextStyle(color: Colors.white.withValues(alpha: 0.7)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  IconData _getProgressIcon() {
+    if (_progress < 0.2) return Icons.file_download;
+    if (_progress < 0.4) return Icons.text_snippet;
+    if (_progress < 0.6) return Icons.auto_awesome;
+    if (_progress < 0.8) return Icons.style;
+    return Icons.check_circle;
+  }
+
+  IconData _getFileIcon(String fileType) {
+    switch (fileType.toLowerCase()) {
+      case 'pdf':
+        return Icons.picture_as_pdf;
+      case 'docx':
+      case 'doc':
+        return Icons.description;
+      case 'txt':
+      case 'md':
+        return Icons.text_snippet;
+      case 'csv':
+      case 'tsv':
+        return Icons.table_chart;
+      case 'jpg':
+      case 'jpeg':
+      case 'png':
+        return Icons.image;
+      default:
+        return Icons.insert_drive_file;
+    }
+  }
+
+  bool _canProcess() {
+    switch (_selectedSource) {
+      case ImportSource.file:
+      case ImportSource.camera:
+      case ImportSource.csv:
+        return _selectedFile != null && _selectedSubjectId != null;
+      case ImportSource.quizlet:
+      case ImportSource.paste:
+        return _textController.text.trim().isNotEmpty &&
+            _selectedSubjectId != null;
+      case ImportSource.url:
+        return _urlController.text.trim().isNotEmpty &&
+            _selectedSubjectId != null;
+    }
+  }
+
+  String _formatDate(DateTime date) {
+    return '${date.day}/${date.month}/${date.year}';
+  }
+
+  // ============================================================================
+  // FILE PICKING METHODS
+  // ============================================================================
+
+  Future<void> _pickFile() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'txt', 'md'],
+        allowMultiple: false,
+      );
+
+      if (result != null && result.files.single.path != null) {
+        HapticFeedback.mediumImpact();
+        setState(() {
+          _selectedFile = File(result.files.single.path!);
+          _selectedFileName = result.files.single.name;
+          _selectedFileType = result.files.single.extension ?? '';
+        });
+      }
+    } catch (e) {
+      _showError('Failed to pick file: $e');
+    }
+  }
+
+  Future<void> _captureFromCamera() async {
+    try {
+      final picker = ImagePicker();
+      final photo =
+          await picker.pickImage(source: ImageSource.camera, imageQuality: 85);
+
+      if (photo != null) {
+        HapticFeedback.mediumImpact();
+        setState(() {
+          _selectedFile = File(photo.path);
+          _selectedFileName = photo.name;
+          _selectedFileType = photo.path.split('.').last;
+        });
+      }
+    } catch (e) {
+      _showError('Failed to capture photo: $e');
+    }
+  }
+
+  Future<void> _pickCSVFile(String extension) async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: [extension, 'csv', 'tsv', 'txt'],
+        allowMultiple: false,
+      );
+
+      if (result != null && result.files.single.path != null) {
+        HapticFeedback.mediumImpact();
+        setState(() {
+          _selectedFile = File(result.files.single.path!);
+          _selectedFileName = result.files.single.name;
+          _selectedFileType = result.files.single.extension ?? extension;
+        });
+      }
+    } catch (e) {
+      _showError('Failed to pick file: $e');
+    }
+  }
+
+  Future<void> _selectExamDate() async {
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _examDate ?? DateTime.now().add(const Duration(days: 30)),
+      firstDate: DateTime.now().add(const Duration(days: 1)),
+      lastDate: DateTime.now().add(const Duration(days: 365)),
+      builder: (context, child) {
+        return Theme(
+          data: Theme.of(context).copyWith(
+            colorScheme: Theme.of(context)
+                .colorScheme
+                .copyWith(primary: AppTheme.primaryColor),
+          ),
+          child: child!,
+        );
+      },
+    );
+    if (picked != null) setState(() => _examDate = picked);
+  }
+
+  void _showCreateSubjectDialog() {
+    final controller = TextEditingController();
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTheme.surfaceColor,
+        title:
+            const Text('Create Subject', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: controller,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: 'Subject name',
+            hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.5)),
+            enabledBorder: UnderlineInputBorder(
+              borderSide:
+                  BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+            ),
+            focusedBorder: UnderlineInputBorder(
+              borderSide: BorderSide(color: AppTheme.primaryColor),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text('Cancel',
+                style: TextStyle(color: Colors.white.withValues(alpha: 0.7))),
+          ),
+          ElevatedButton(
+            onPressed: () async {
+              if (controller.text.trim().isNotEmpty) {
+                Navigator.pop(context);
+                await _createSubject(controller.text.trim());
+              }
+            },
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor),
+            child: const Text('Create'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _createSubject(String name) async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+      if (userId == null) return;
+
+      final docRef =
+          await FirebaseFirestore.instance.collection('courses').add({
+        'userId': userId,
+        'title': name,
+        'description': 'Created from document upload',
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'chapters': [],
+        'progress': 0.0,
+        'isActive': true,
+      });
+
+      await _loadSubjects();
+      setState(() => _selectedSubjectId = docRef.id);
+    } catch (e) {
+      _showError('Failed to create subject: $e');
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message), backgroundColor: AppTheme.errorColor),
+    );
+  }
+
+  void _cancelProcessing() {
     setState(() {
-      _isUploading = true;
-      _uploadProgress = 0.0;
-      _uploadStatus = l10n?.preparingUpload ?? 'Preparing upload...';
+      _isProcessing = false;
+      _progress = 0.0;
+      _progressStage = '';
+      _progressDetail = '';
+    });
+    // Reset the detailed progress tracker
+    _courseProgress.reset();
+  }
+
+  // ============================================================================
+  // PROCESSING METHODS
+  // ============================================================================
+
+  Future<void> _startProcessing() async {
+    if (!_canProcess()) return;
+
+    HapticFeedbackService().buttonPress();
+
+    // Note: Exam date is now optional - will auto-generate 30-day plan if not set
+
+    setState(() {
+      _isProcessing = true;
+      _progress = 0.0;
+      _progressStage = 'Starting...';
+      _progressDetail = '';
     });
 
     try {
-      final documentProvider = context.read<DocumentProvider>();
-
-      // Get user ID from auth
       final authProvider = context.read<AuthProvider>();
       final userId = authProvider.user?.id;
+      if (userId == null) throw Exception('User not logged in');
 
-      if (userId == null) {
-        throw Exception(l10n?.userNotLoggedIn ?? 'User not logged in');
-      }
-
-      // Use the selected subject ID
-      final String subjectId = _selectedSubjectId!;
-
-      // Upload progress simulation
-      setState(() {
-        _uploadProgress = 0.1;
-        _uploadStatus = l10n?.uploadingFile ?? 'Uploading file...';
-      });
-
-      // Upload file and create document record
-      final result = await documentProvider.uploadDocument(
-        filePath: _selectedFile!.path,
-        fileName: _selectedFileName,
+      // Get subject name
+      final subject = _availableSubjects.firstWhere(
+        (s) => s['id'] == _selectedSubjectId,
+        orElse: () => {'name': 'General'},
       );
+      final subjectName = subject['name'] as String? ?? 'General';
 
-      if (!result.isSuccess) {
-        throw Exception(
-            result.errorMessage ?? l10n?.uploadFailed ?? 'Upload failed');
-      }
-
-      setState(() {
-        _uploadProgress = 0.4;
-        _uploadStatus = l10n?.processingDocument ?? 'Processing document...';
-      });
-
-      // Get document ID from result
-      // The documentProvider.uploadDocument returns a Course, but we need the document ID
-      // For now, create a new document record
-      final documentId = DateTime.now().millisecondsSinceEpoch.toString();
-
-      setState(() {
-        _uploadProgress = 0.6;
-        _uploadStatus = l10n?.extractingTextGeneratingFlashcards ??
-            'Extracting text and generating flashcards...';
-      });
-
-      // Read file bytes
-      final fileBytes = await _selectedFile!.readAsBytes();
-
-      // Process document and generate flashcards
-      final processingService = DocumentProcessingService(
-        chatGPTService: context.read<ChatGPTService>(),
-      );
-
-      final processingResult =
-          await processingService.processDocumentForPreview(
-        userId: userId,
-        subjectId: subjectId,
-        documentId: documentId,
-        fileBytes: fileBytes,
-        fileName: _selectedFileName,
-        fileSize: fileBytes.length,
-      );
-
-      setState(() {
-        _uploadProgress = 1.0;
-        _uploadStatus = l10n?.processingComplete ?? 'Processing complete!';
-      });
-
-      if (!mounted) return;
-
-      // Navigate to flashcard preview screen
-      final savedCount = await Navigator.push<int>(
-        context,
-        MaterialPageRoute(
-          builder: (context) => FlashcardPreviewScreen(
-            documentId: documentId,
-            documentName: _selectedFileName,
-            generatedCards: List<Map<String, dynamic>>.from(
-              processingResult['cards'] ?? [],
-            ),
-            subjectId: subjectId,
-            userId: userId,
-          ),
-        ),
-      );
-
-      if (!mounted) return;
-
-      // Show success message
-      if (savedCount != null && savedCount > 0) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              l10n?.documentUploadedSuccessfully(savedCount) ??
-                  'Document uploaded and $savedCount flashcard(s) saved successfully!',
-            ),
-            backgroundColor: AppTheme.successColor,
-          ),
-        );
-        Navigator.pop(context);
-      } else {
-        // User cancelled or no cards saved
-        Navigator.pop(context);
+      // Process based on import source
+      switch (_selectedSource) {
+        case ImportSource.file:
+        case ImportSource.camera:
+          await _processFileImport(userId, subjectName);
+          break;
+        case ImportSource.quizlet:
+          await _processQuizletImport(userId);
+          break;
+        case ImportSource.csv:
+          await _processCSVImport(userId);
+          break;
+        case ImportSource.url:
+          await _processURLImport(userId, subjectName);
+          break;
+        case ImportSource.paste:
+          await _processTextImport(userId, subjectName);
+          break;
       }
     } catch (e) {
-      if (!mounted) return;
-
-      setState(() {
-        _uploadStatus = '${l10n?.uploadFailed ?? 'Upload failed'}: $e';
-        _isUploading = false;
-      });
-
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('${l10n?.error ?? 'Error'}: $e'),
-          backgroundColor: AppTheme.errorColor,
-        ),
-      );
+      Logger.error('Processing error: $e');
+      if (mounted) {
+        _showError('Processing failed: $e');
+        setState(() => _isProcessing = false);
+      }
     }
   }
 
-  void _cancelUpload() {
+  /// Process file import (documents)
+  Future<void> _processFileImport(String userId, String subjectName) async {
+    if (_selectedFile == null) return;
+
+    if (_useUnifiedPipeline) {
+      // Full study plan pipeline (exam date optional - auto-generates 30 days if null)
+      await _runUnifiedPipeline(userId, subjectName);
+    } else {
+      // Simple flashcard generation
+      await _runSimpleFlashcardGeneration(userId);
+    }
+  }
+
+  /// Unified pipeline with detailed progress
+  Future<void> _runUnifiedPipeline(String userId, String subjectName) async {
+    // Start the detailed progress tracking
+    _courseProgress.start();
+
+    final claudeService = ClaudeService();
+    final documentService =
+        DocumentService(chatGPTService: context.read<ChatGPTService>());
+    final aiTimetableService = AITimetableService(
+      claudeService: claudeService,
+      documentService: documentService,
+    );
+
+    final pipelineService = DocumentToStudyPipelineService(
+      timetable: aiTimetableService,
+      claudeService: claudeService,
+    );
+
+    try {
+      final result = await pipelineService.processDocumentToStudy(
+        userId: userId,
+        documentFile: _selectedFile!,
+        examDate: _examDate, // Optional - will auto-generate 30 days if null
+        examSubject: subjectName,
+        studyHoursPerDay: _studyHoursPerDay,
+        onProgress: (progress, stage) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _progressStage = stage;
+              _progressDetail = _getProgressDetail(progress);
+            });
+          }
+        },
+        // ✅ NEW: Detailed progress callback for beautiful UI
+        onDetailedProgress: (progress, stageId, subStage, detail, stats) {
+          if (mounted) {
+            _courseProgress.updateProgress(
+              progress: progress,
+              stageId: stageId,
+              subStage: subStage,
+              detail: detail,
+            );
+            if (stats != null) {
+              _courseProgress.updateFlashcardProgress(
+                totalLessons: stats['totalLessons'],
+                completedLessons: stats['completedLessons'],
+                totalFlashcards: stats['totalFlashcards'],
+                generatedFlashcards: stats['generatedFlashcards'],
+                totalDiagrams: stats['totalDiagrams'],
+                generatedDiagrams: stats['generatedDiagrams'],
+              );
+            }
+          }
+        },
+      );
+
+      if (!mounted) return;
+
+      if (result.success) {
+        _courseProgress.complete();
+        HapticFeedbackService().success();
+
+        // Small delay to show completion animation
+        await Future.delayed(const Duration(milliseconds: 800));
+
+        await _showSuccessDialog(
+          'Study Plan Created!',
+          'Course: ${result.courseName}\nLessons: ${result.lessonsCreated}\nFlashcards: ${result.flashcardsGenerated}',
+        );
+      } else {
+        _courseProgress.setError(result.error ?? 'Pipeline failed');
+        throw Exception(result.error ?? 'Pipeline failed');
+      }
+    } catch (e) {
+      _courseProgress.setError(e.toString());
+      rethrow;
+    }
+  }
+
+  String _getProgressDetail(double progress) {
+    if (progress < 0.15) return 'Reading document contents...';
+    if (progress < 0.3) return 'Analyzing structure and topics...';
+    if (progress < 0.45) return 'Generating course outline...';
+    if (progress < 0.6) return 'Creating study schedule...';
+    if (progress < 0.75) return 'Generating flashcards...';
+    if (progress < 0.9) return 'Saving to your library...';
+    return 'Finalizing...';
+  }
+
+  /// Simple flashcard generation
+  Future<void> _runSimpleFlashcardGeneration(String userId) async {
+    _updateProgress(0.1, '📄 Reading document...', 'Extracting text content');
+
+    final fileBytes = await _selectedFile!.readAsBytes();
+    final documentId = DateTime.now().millisecondsSinceEpoch.toString();
+
+    _updateProgress(0.3, '🔍 Processing...', 'Analyzing document structure');
+
+    final processingService = DocumentProcessingService(
+      chatGPTService: context.read<ChatGPTService>(),
+    );
+
+    _updateProgress(
+        0.5, '✨ Generating flashcards...', 'AI is creating study cards');
+
+    final result = await processingService.processDocumentForPreview(
+      userId: userId,
+      subjectId: _selectedSubjectId!,
+      documentId: documentId,
+      fileBytes: fileBytes,
+      fileName: _selectedFileName,
+      fileSize: fileBytes.length,
+    );
+
+    _updateProgress(0.9, '💾 Saving...', 'Preparing preview');
+
+    if (!mounted) return;
+
+    setState(() => _isProcessing = false);
+
+    // Navigate to flashcard preview
+    final savedCount = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FlashcardPreviewScreen(
+          documentId: documentId,
+          documentName: _selectedFileName,
+          generatedCards:
+              List<Map<String, dynamic>>.from(result['cards'] ?? []),
+          subjectId: _selectedSubjectId!,
+          userId: userId,
+        ),
+      ),
+    );
+
+    if (mounted && savedCount != null && savedCount > 0) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$savedCount flashcard(s) saved!'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+      Navigator.pop(context);
+    }
+  }
+
+  /// Process Quizlet import
+  Future<void> _processQuizletImport(String userId) async {
+    _updateProgress(0.2, '🎴 Parsing Quizlet data...', 'Reading JSON format');
+
+    final result = await _importService.importFromQuizlet(_textController.text);
+
+    if (result.isError) {
+      throw Exception(result.errorMessage);
+    }
+
+    final cards = result.data!;
+    _updateProgress(0.6, '✨ Found ${cards.length} cards', 'Preparing preview');
+
+    await _showImportPreview(userId, cards, 'Quizlet Import');
+  }
+
+  /// Process CSV/Anki import
+  Future<void> _processCSVImport(String userId) async {
+    if (_selectedFile == null) return;
+
+    _updateProgress(0.2, '📊 Reading file...', 'Parsing spreadsheet data');
+
+    final content = await _selectedFile!.readAsString();
+
+    final result = _selectedFileType.toLowerCase() == 'txt'
+        ? await _importService.importFromAnkiText(content)
+        : await _importService.importFromCSV(content);
+
+    if (result.isError) {
+      throw Exception(result.errorMessage);
+    }
+
+    final cards = result.data!;
+    _updateProgress(0.6, '✨ Found ${cards.length} cards', 'Preparing preview');
+
+    await _showImportPreview(userId, cards, 'CSV/Anki Import');
+  }
+
+  /// Process URL import
+  Future<void> _processURLImport(String userId, String subjectName) async {
+    _updateProgress(0.2, '🔗 Fetching content...', 'Downloading from URL');
+
+    // For now, show a message that URL import needs backend support
+    // In production, this would fetch the URL content
+    _showError(
+        'URL import requires backend configuration. Please use file upload instead.');
+    setState(() => _isProcessing = false);
+  }
+
+  /// Process text import
+  Future<void> _processTextImport(String userId, String subjectName) async {
+    _updateProgress(0.2, '📝 Processing text...', 'Analyzing content');
+
+    // Create a temporary file from text
+    final tempDir = await Directory.systemTemp.createTemp('flaire_');
+    final tempFile = File('${tempDir.path}/pasted_content.txt');
+    await tempFile.writeAsString(_textController.text);
+
     setState(() {
-      _isUploading = false;
-      _uploadProgress = 0.0;
-      _uploadStatus = '';
+      _selectedFile = tempFile;
+      _selectedFileName = 'Pasted Content';
+      _selectedFileType = 'txt';
     });
+
+    await _processFileImport(userId, subjectName);
+  }
+
+  /// Show import preview for flashcards
+  Future<void> _showImportPreview(
+      String userId, List<ImportedCard> cards, String sourceName) async {
+    _updateProgress(1.0, '✅ Ready!', '${cards.length} cards imported');
+
+    if (!mounted) return;
+    setState(() => _isProcessing = false);
+
+    final documentId = 'import_${DateTime.now().millisecondsSinceEpoch}';
+
+    // Convert ImportedCard to Map format for preview screen
+    final cardMaps = cards
+        .map((c) => {
+              'front': c.front,
+              'back': c.back,
+              'tags': c.tags,
+              'topic': c.topic,
+            })
+        .toList();
+
+    final savedCount = await Navigator.push<int>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => FlashcardPreviewScreen(
+          documentId: documentId,
+          documentName: sourceName,
+          generatedCards: cardMaps,
+          subjectId: _selectedSubjectId!,
+          userId: userId,
+        ),
+      ),
+    );
+
+    if (mounted && savedCount != null && savedCount > 0) {
+      HapticFeedbackService().success();
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('$savedCount flashcard(s) imported!'),
+          backgroundColor: AppTheme.successColor,
+        ),
+      );
+      Navigator.pop(context);
+    }
+  }
+
+  void _updateProgress(double progress, String stage, String detail) {
+    if (mounted) {
+      setState(() {
+        _progress = progress;
+        _progressStage = stage;
+        _progressDetail = detail;
+      });
+    }
+  }
+
+  Future<void> _showSuccessDialog(String title, String message) async {
+    setState(() => _isProcessing = false);
+
+    await showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        backgroundColor: AppTheme.surfaceColor,
+        title: Row(
+          children: [
+            Icon(Icons.check_circle, color: AppTheme.successColor),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(title, style: const TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+        content: Text(message,
+            style: TextStyle(color: Colors.white.withValues(alpha: 0.8))),
+        actions: [
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pop(context);
+            },
+            style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
   }
 }

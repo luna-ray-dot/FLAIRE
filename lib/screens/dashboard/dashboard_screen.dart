@@ -17,11 +17,19 @@ import '../../widgets/journal/floating_journal_button.dart';
 import '../../widgets/gamification/gamification_dashboard.dart';
 import '../../widgets/observer/view_only_mode_widgets.dart';
 import '../../utils/logger.dart';
-import '../../config/payment_config.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../marketplace/my_earnings_screen.dart';
 import '../marketplace/publish_note_screen.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/study/review_forecast_widget.dart';
+import '../../services/flashcards_service.dart' hide Flashcard;
+import '../../core/services/service_registry.dart';
+import '../../widgets/dashboard/daily_goals_widget.dart';
+import '../../widgets/dashboard/continue_studying_widget.dart';
+import '../../widgets/dashboard/heatmap_calendar_widget.dart';
+import '../../widgets/dashboard/streak_freeze_widget.dart';
+import '../../widgets/dashboard/league_standings_widget.dart';
+import '../../widgets/dashboard/upcoming_exams_card.dart';
 
 /// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
@@ -101,11 +109,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _loadDashboardData() async {
     _loadStartTime = DateTime.now();
 
+    // Don't reset loading state if we already have data (prevents glitch on refresh)
+    final bool isRefreshing = _dashboardData != null;
+
     try {
-      setState(() {
-        _isLoading = true;
-        _error = null;
-      });
+      if (!isRefreshing) {
+        setState(() {
+          _isLoading = true;
+          _error = null;
+        });
+      }
 
       final user = firebase_auth.FirebaseAuth.instance.currentUser;
       if (user == null) {
@@ -133,6 +146,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         setState(() {
           _dashboardData = data;
           _isLoading = false;
+          _error = null;
           _widgetRenderCount = 0; // Reset counter
         });
       }
@@ -148,10 +162,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
 
       if (mounted) {
-        setState(() {
-          _error = e.toString();
-          _isLoading = false;
-        });
+        // If we have cached data, keep showing it but log the error
+        if (_dashboardData != null) {
+          // Just log the error, don't show error state
+          Logger.warning('Dashboard refresh failed, keeping cached data');
+        } else {
+          // Only show error if we have no data at all
+          setState(() {
+            _error = e.toString();
+            _isLoading = false;
+          });
+        }
       }
     }
   }
@@ -220,8 +241,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   backgroundColor: Colors.black.withValues(alpha: 0.3),
                   leading: IconButton(
                     icon: const Icon(Icons.menu, color: Colors.white),
+                    tooltip: 'All Features',
                     onPressed: () {
-                      Scaffold.of(context).openDrawer();
+                      AppRouter.pushNamed(context, AppRouter.allFeaturesRoute);
                     },
                   ),
                   flexibleSpace: FlexibleSpaceBar(
@@ -259,7 +281,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           const Icon(Icons.sports_esports, color: Colors.white),
                       tooltip: 'Battle Arena',
                       onPressed: () {
-                        AppRouter.pushNamed(context, AppRouter.battleRoute);
+                        AppRouter.pushNamed(context, AppRouter.battleMainRoute);
                       },
                     ),
                     // Friends
@@ -268,7 +290,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           const Icon(Icons.people_outline, color: Colors.white),
                       tooltip: 'Friends',
                       onPressed: () {
-                        AppRouter.pushNamed(context, '/social/friends');
+                        AppRouter.pushNamed(context, AppRouter.friendsRoute);
                       },
                     ),
                     // Groups
@@ -277,7 +299,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           color: Colors.white),
                       tooltip: 'Groups',
                       onPressed: () {
-                        AppRouter.pushNamed(context, '/social/groups');
+                        AppRouter.pushNamed(context, AppRouter.groupsRoute);
                       },
                     ),
                     // Settings
@@ -336,59 +358,39 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     delegate: SliverChildListDelegate([
                       const SizedBox(height: 16),
 
-                      // Testing Mode Banner
-                      if (!PaymentConfig.isPaymentsEnabled)
-                        Container(
-                          margin: const EdgeInsets.symmetric(
-                              horizontal: 16, vertical: 8),
-                          padding: const EdgeInsets.all(16),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              colors: [
-                                Colors.deepOrange.shade600,
-                                Colors.orange.shade500,
-                              ],
-                            ),
-                            borderRadius: BorderRadius.circular(12),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.orange.withValues(alpha: 0.3),
-                                blurRadius: 8,
-                                offset: const Offset(0, 4),
-                              ),
-                            ],
-                          ),
-                          child: Row(
-                            children: [
-                              const Icon(Icons.science_outlined,
-                                  color: Colors.white, size: 32),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: const [
-                                    Text(
-                                      '🧪 TESTING MODE',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                    SizedBox(height: 4),
-                                    Text(
-                                      'No payments required • Free premium access for testing',
-                                      style: TextStyle(
-                                        color: Colors.white70,
-                                        fontSize: 14,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      // === NEW: DAILY GOALS & CONTINUE STUDYING (A+ TOP PRIORITY) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const DailyGoalsWidget(),
+                      ),
+
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const ContinueStudyingWidget(),
+                      ),
+
+                      // === NEW: STREAK FREEZE (A+ FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const StreakFreezeWidget(),
+                      ),
+
+                      // === NEW: LEAGUE STANDINGS (A+ FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const LeagueStandingsWidget(),
+                      ),
+
+                      // === NEW: UPCOMING EXAMS & SATURDAY SCHEDULE (CORE FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const UpcomingExamsCard(),
+                      ),
 
                       // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===
                       Container(
@@ -396,6 +398,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                             horizontal: 16, vertical: 8),
                         child: const GamificationDashboard(isCompact: true),
                       ),
+
+                      // === NEW: QUICK ACCESS FEATURE CARDS ===
+                      _buildQuickAccessFeatures(),
+
+                      const SizedBox(height: 16),
 
                       // === PRIORITY 1: XP DECAY WARNINGS (CRITICAL) ===
                       ..._buildXPDecayWarnings(),
@@ -405,6 +412,18 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       // === PRIORITY 3: MASTERY VISUALIZATION (CORE) ===
                       _buildMasteryVisualization(),
+
+                      const SizedBox(height: 16),
+
+                      // === NEW: HEATMAP CALENDAR (A+ FEATURE) ===
+                      Container(
+                        margin: const EdgeInsets.symmetric(
+                            horizontal: 16, vertical: 8),
+                        child: const HeatmapCalendarWidget(),
+                      ),
+
+                      // === PRIORITY 3.5: REVIEW FORECAST & HEATMAP (A+ FEATURE) ===
+                      _buildReviewForecast(),
 
                       const SizedBox(height: 16),
 
@@ -444,6 +463,309 @@ class _DashboardScreenState extends State<DashboardScreen> {
         // Floating Journal Button
         const FloatingJournalButton(),
       ],
+    );
+  }
+
+  // === QUICK ACCESS FEATURE CARDS ===
+  Widget _buildQuickAccessFeatures() {
+    return Container(
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Section Header
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.15),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.grid_view_rounded,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                const Text(
+                  'Quick Access',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Feature Cards Grid
+          GridView.count(
+            crossAxisCount: 2,
+            shrinkWrap: true,
+            physics: const NeverScrollableScrollPhysics(),
+            mainAxisSpacing: 12,
+            crossAxisSpacing: 12,
+            childAspectRatio: 1.3,
+            children: [
+              // Battle Card
+              _buildFeatureCard(
+                icon: Icons.sports_esports,
+                title: 'Battle Arena',
+                description:
+                    'Challenge friends to knowledge battles using uploaded PDFs',
+                gradientColors: [
+                  Colors.deepPurple.shade400,
+                  Colors.purple.shade300,
+                ],
+                iconColor: Colors.purpleAccent,
+                onTap: () {
+                  _analytics.logEvent(eventName: 'quick_access_battle_tapped');
+                  AppRouter.pushNamed(context, AppRouter.battleMainRoute);
+                },
+              ),
+
+              // Groups Card
+              _buildFeatureCard(
+                icon: Icons.groups_rounded,
+                title: 'Study Groups',
+                description:
+                    'Join study groups, chat, and collaborate with peers',
+                gradientColors: [
+                  Colors.blue.shade400,
+                  Colors.cyan.shade300,
+                ],
+                iconColor: Colors.cyanAccent,
+                onTap: () {
+                  _analytics.logEvent(eventName: 'quick_access_groups_tapped');
+                  AppRouter.pushNamed(context, AppRouter.groupsRoute);
+                },
+              ),
+
+              // Social/Friends Card
+              _buildFeatureCard(
+                icon: Icons.people_alt_rounded,
+                title: 'Friends',
+                description:
+                    'Connect with friends, send requests & see activity',
+                gradientColors: [
+                  Colors.pink.shade400,
+                  Colors.red.shade300,
+                ],
+                iconColor: Colors.pinkAccent,
+                onTap: () {
+                  _analytics.logEvent(eventName: 'quick_access_friends_tapped');
+                  AppRouter.pushNamed(context, AppRouter.friendsRoute);
+                },
+              ),
+
+              // Marketplace Card
+              _buildFeatureCard(
+                icon: Icons.store_mall_directory_rounded,
+                title: 'Marketplace',
+                description: 'Buy & sell study notes, earn from your content',
+                gradientColors: [
+                  Colors.amber.shade500,
+                  Colors.orange.shade400,
+                ],
+                iconColor: Colors.amberAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_marketplace_tapped');
+                  AppRouter.pushNamed(context, AppRouter.marketplaceRoute);
+                },
+              ),
+
+              // AI Tutor Card
+              _buildFeatureCard(
+                icon: Icons.psychology_rounded,
+                title: 'AI Tutor',
+                description: 'Get instant help from Claude AI on any topic',
+                gradientColors: [
+                  Colors.teal.shade400,
+                  Colors.green.shade300,
+                ],
+                iconColor: Colors.tealAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_ai_tutor_tapped');
+                  AppRouter.pushNamed(context, AppRouter.aiTutorMainRoute);
+                },
+              ),
+
+              // Flashcards Card
+              _buildFeatureCard(
+                icon: Icons.style_rounded,
+                title: 'Flashcards',
+                description: 'Create AI-powered flashcards from any document',
+                gradientColors: [
+                  Colors.indigo.shade400,
+                  Colors.blue.shade300,
+                ],
+                iconColor: Colors.indigoAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_flashcards_tapped');
+                  AppRouter.pushNamed(context, AppRouter.flashcardSessionRoute);
+                },
+              ),
+
+              // Timetable Card
+              _buildFeatureCard(
+                icon: Icons.calendar_today_rounded,
+                title: 'Timetable',
+                description: 'View and manage your class schedule & exams',
+                gradientColors: [
+                  Colors.purple.shade400,
+                  Colors.deepPurple.shade300,
+                ],
+                iconColor: Colors.purpleAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_timetable_tapped');
+                  AppRouter.pushNamed(context, AppRouter.timetableRoute);
+                },
+              ),
+
+              // AI Research Tools Card
+              _buildFeatureCard(
+                icon: Icons.science_rounded,
+                title: 'AI Research',
+                description: 'Advanced AI tools for research & analysis',
+                gradientColors: [
+                  Colors.cyan.shade400,
+                  Colors.lightBlue.shade300,
+                ],
+                iconColor: Colors.cyanAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_research_tools_tapped');
+                  AppRouter.pushNamed(context, AppRouter.researchToolsRoute);
+                },
+              ),
+
+              // Knowledge Graph Card - A+ Feature
+              _buildFeatureCard(
+                icon: Icons.hub_outlined,
+                title: 'Knowledge Graph',
+                description: 'Visualize concept connections & learning paths',
+                gradientColors: [
+                  Colors.deepOrange.shade400,
+                  Colors.orange.shade300,
+                ],
+                iconColor: Colors.orangeAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_knowledge_graph_tapped');
+                  AppRouter.pushNamed(context, AppRouter.knowledgeGraphRoute);
+                },
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Build individual feature card with glassmorphic UI
+  Widget _buildFeatureCard({
+    required IconData icon,
+    required String title,
+    required String description,
+    required List<Color> gradientColors,
+    required Color iconColor,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(20),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                colors: [
+                  gradientColors[0].withValues(alpha: 0.25),
+                  gradientColors[1].withValues(alpha: 0.15),
+                ],
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+              ),
+              borderRadius: BorderRadius.circular(20),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.2),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: gradientColors[0].withValues(alpha: 0.2),
+                  blurRadius: 15,
+                  offset: const Offset(0, 8),
+                ),
+              ],
+            ),
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Icon with glow effect
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: iconColor.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: iconColor.withValues(alpha: 0.3),
+                        blurRadius: 8,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                  child: Icon(
+                    icon,
+                    color: iconColor,
+                    size: 24,
+                  ),
+                ),
+                const SizedBox(height: 10),
+                // Title
+                Text(
+                  title,
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 15,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 0.3,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                const SizedBox(height: 4),
+                // Description
+                Expanded(
+                  child: Text(
+                    description,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.75),
+                      fontSize: 11,
+                      height: 1.3,
+                    ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -576,6 +898,51 @@ class _DashboardScreenState extends State<DashboardScreen> {
     );
   }
 
+  // === REVIEW FORECAST & HEATMAP (A+ FEATURE) ===
+  Widget _buildReviewForecast() {
+    final scheduleItems = _loadFlashcardsForForecast();
+    if (scheduleItems.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    _widgetRenderCount++;
+    return ReviewForecastWidget(
+      scheduleItems: scheduleItems,
+      forecastDays: 14,
+      onDateTapped: (date) {
+        _analytics.logEvent(
+          eventName: 'dashboard_review_forecast_day_tapped',
+          parameters: {
+            'date': date.toIso8601String(),
+          },
+        );
+        // Navigate to study session for that date's due cards
+        AppRouter.pushNamed(
+          context,
+          AppRouter.studyRoute,
+          arguments: {'targetDate': date},
+        );
+      },
+    );
+  }
+
+  List<ReviewScheduleItem> _loadFlashcardsForForecast() {
+    try {
+      final flashcardsService = ServiceRegistry().get<FlashcardsService>();
+      final serviceFlashcards = flashcardsService.getAllFlashcards();
+
+      // Convert to ReviewScheduleItem
+      return serviceFlashcards
+          .map((fc) => ReviewScheduleItem(
+                id: fc.id,
+                nextReviewDate: fc.nextReview ?? DateTime.now(),
+              ))
+          .toList();
+    } catch (e) {
+      return [];
+    }
+  }
+
   // === BATTLE SUGGESTIONS ===
   List<Widget> _buildBattleSuggestions() {
     if (_dashboardData == null) return [];
@@ -705,7 +1072,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             'activity_count': activities.length,
           },
         );
-        AppRouter.pushNamed(context, '/social/friends');
+        AppRouter.pushNamed(context, AppRouter.friendsRoute);
       },
     );
   }

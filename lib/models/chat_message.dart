@@ -22,6 +22,11 @@ class ChatMessage {
     this.parentMessageId,
     this.branchId,
     this.branchName,
+    this.youtubeVideoId,
+    this.youtubeVideoTitle,
+    this.youtubeChannelTitle,
+    this.youtubeThumbnailUrl,
+    this.youtubeVideoUrl,
   });
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
@@ -49,6 +54,11 @@ class ChatMessage {
       parentMessageId: map['parentMessageId'] as String?,
       branchId: map['branchId'] as String?,
       branchName: map['branchName'] as String?,
+      youtubeVideoId: map['youtubeVideoId'] as String?,
+      youtubeVideoTitle: map['youtubeVideoTitle'] as String?,
+      youtubeChannelTitle: map['youtubeChannelTitle'] as String?,
+      youtubeThumbnailUrl: map['youtubeThumbnailUrl'] as String?,
+      youtubeVideoUrl: map['youtubeVideoUrl'] as String?,
     );
   }
   final String id;
@@ -71,6 +81,13 @@ class ChatMessage {
       parentMessageId; // ID of the message this branches from (if any)
   final String? branchId; // Unique ID for this branch path
   final String? branchName; // User-friendly name for this branch
+
+  // YouTube video data (for MessageType.youtube)
+  final String? youtubeVideoId;
+  final String? youtubeVideoTitle;
+  final String? youtubeChannelTitle;
+  final String? youtubeThumbnailUrl;
+  final String? youtubeVideoUrl;
 
   // Getters for UI compatibility
   bool get isUser => sender == MessageSender.user;
@@ -95,6 +112,11 @@ class ChatMessage {
       'parentMessageId': parentMessageId,
       'branchId': branchId,
       'branchName': branchName,
+      'youtubeVideoId': youtubeVideoId,
+      'youtubeVideoTitle': youtubeVideoTitle,
+      'youtubeChannelTitle': youtubeChannelTitle,
+      'youtubeThumbnailUrl': youtubeThumbnailUrl,
+      'youtubeVideoUrl': youtubeVideoUrl,
     };
   }
 
@@ -114,6 +136,11 @@ class ChatMessage {
     String? parentMessageId,
     String? branchId,
     String? branchName,
+    String? youtubeVideoId,
+    String? youtubeVideoTitle,
+    String? youtubeChannelTitle,
+    String? youtubeThumbnailUrl,
+    String? youtubeVideoUrl,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -131,6 +158,11 @@ class ChatMessage {
       parentMessageId: parentMessageId ?? this.parentMessageId,
       branchId: branchId ?? this.branchId,
       branchName: branchName ?? this.branchName,
+      youtubeVideoId: youtubeVideoId ?? this.youtubeVideoId,
+      youtubeVideoTitle: youtubeVideoTitle ?? this.youtubeVideoTitle,
+      youtubeChannelTitle: youtubeChannelTitle ?? this.youtubeChannelTitle,
+      youtubeThumbnailUrl: youtubeThumbnailUrl ?? this.youtubeThumbnailUrl,
+      youtubeVideoUrl: youtubeVideoUrl ?? this.youtubeVideoUrl,
     );
   }
 }

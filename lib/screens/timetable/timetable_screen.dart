@@ -10,6 +10,7 @@ import '../../utils/theme_helper.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/app_loading_screen.dart';
 import '../../config/responsive_typography.dart';
+import '../../config/weekly_schedule_config.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import 'ai_timetable_generation_screen.dart';
@@ -157,25 +158,47 @@ class _TimetableScreenState extends State<TimetableScreen>
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         children: [
-          // Day headers
+          // Day headers with day type indicators
           Row(
             children: [
               const SizedBox(width: 60), // Time column width
-              ...days.map((day) => Expanded(
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(vertical: 8),
-                      decoration: BoxDecoration(
-                        color: AppTheme.primaryColor.withValues(alpha: 0.1),
-                        border: Border.all(
-                            color: context.dividerColor.withValues(alpha: 0.3)),
-                      ),
-                      child: Text(
-                        day,
-                        textAlign: TextAlign.center,
-                        style: const TextStyle(fontWeight: FontWeight.bold),
-                      ),
+              ...days.asMap().entries.map((entry) {
+                final dayIndex = entry.key;
+                final day = entry.value;
+                final weekday = dayIndex + 1; // Monday = 1, Sunday = 7
+                final dayType = _getDayTypeForWeekday(weekday);
+                final headerColor = _getDayTypeColor(dayType);
+
+                return Expanded(
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    decoration: BoxDecoration(
+                      color: headerColor.withValues(alpha: 0.15),
+                      border: Border.all(
+                          color: context.dividerColor.withValues(alpha: 0.3)),
                     ),
-                  )),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          day,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                        Text(
+                          dayType.toUpperCase(),
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontSize: 8,
+                            fontWeight: FontWeight.w500,
+                            color: headerColor,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ],
           ),
           // Time grid
@@ -643,16 +666,45 @@ class _TimetableScreenState extends State<TimetableScreen>
     );
   }
 
+  /// Get day type for a weekday number (1=Monday, 7=Sunday)
+  String _getDayTypeForWeekday(int weekday) {
+    if (weekday >= 1 && weekday <= 5) {
+      return 'study'; // Monday-Friday
+    } else if (weekday == 6) {
+      return 'exam'; // Saturday
+    } else {
+      return 'free'; // Sunday
+    }
+  }
+
+  /// Get color for day type
+  Color _getDayTypeColor(String dayType) {
+    switch (dayType) {
+      case 'study':
+        return AppTheme.primaryColor;
+      case 'exam':
+        return AppTheme.errorColor;
+      case 'free':
+        return Colors.grey;
+      default:
+        return AppTheme.secondaryColor;
+    }
+  }
+
   Color _getEventColor(String? type) {
     switch (type?.toLowerCase()) {
       case 'study':
         return AppTheme.primaryColor;
       case 'exam':
+      case 'saturday_exam':
         return AppTheme.errorColor;
       case 'break':
         return AppTheme.successColor;
       case 'meeting':
         return AppTheme.warningColor;
+      case 'free':
+      case 'rest':
+        return Colors.grey;
       default:
         return AppTheme.secondaryColor;
     }
@@ -963,6 +1015,12 @@ class _AddEventDialogState extends State<_AddEventDialog> {
   bool _isRecurring = false;
   String _recurrenceType = 'none';
 
+  // Course rescheduling options
+  bool _applyToAllCourseLessons = false;
+  bool _isCourseEvent = false;
+  String? _courseId;
+  String? _courseTitle;
+
   final List<String> _eventTypes = [
     'study',
     'exam',
@@ -1006,6 +1064,15 @@ class _AddEventDialogState extends State<_AddEventDialog> {
 
       _isRecurring = event['isRecurring'] as bool? ?? false;
       _recurrenceType = event['recurrenceType']?.toString() ?? 'none';
+
+      // Check if this is a course-related event
+      _courseId = event['courseId'] as String? ?? event['subjectId'] as String?;
+      _courseTitle =
+          event['subject'] as String? ?? event['courseTitle'] as String?;
+      _isCourseEvent = _courseId != null ||
+          _courseTitle != null ||
+          _selectedType == 'study' ||
+          event['lessonId'] != null;
     }
   }
 
@@ -1150,6 +1217,71 @@ class _AddEventDialogState extends State<_AddEventDialog> {
                     },
                   ),
                 ],
+
+                // Apply to all course lessons option (for course-related events)
+                if (_isCourseEvent && widget.existingEvent != null) ...[
+                  const Divider(height: 32),
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.school_outlined,
+                              color: AppTheme.primaryColor,
+                              size: 20,
+                            ),
+                            const SizedBox(width: 8),
+                            Text(
+                              'Course Schedule',
+                              style: TextStyle(
+                                fontWeight: FontWeight.bold,
+                                color: AppTheme.primaryColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(
+                          'This appears to be part of a course (${_courseTitle ?? _titleController.text}).',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: Colors.grey[600],
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        CheckboxListTile(
+                          title: const Text(
+                            'Apply to ALL lessons in this course',
+                            style: TextStyle(fontSize: 14),
+                          ),
+                          subtitle: const Text(
+                            'Shifts all future lessons to this new day/time',
+                            style: TextStyle(fontSize: 11),
+                          ),
+                          value: _applyToAllCourseLessons,
+                          contentPadding: EdgeInsets.zero,
+                          onChanged: (value) {
+                            setState(() {
+                              _applyToAllCourseLessons = value!;
+                            });
+                          },
+                          controlAffinity: ListTileControlAffinity.leading,
+                          activeColor: AppTheme.primaryColor,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ],
             ),
           ),
@@ -1176,8 +1308,32 @@ class _AddEventDialogState extends State<_AddEventDialog> {
       initialDate: _selectedDate,
       firstDate: DateTime.now(),
       lastDate: DateTime.now().add(const Duration(days: 365)),
+      // Restrict to study days only (Monday-Friday)
+      selectableDayPredicate: (DateTime date) {
+        // Only allow Monday-Friday (study days)
+        return WeeklyScheduleConfig.isStudyDay(date);
+      },
+      helpText: 'Select Study Day (Mon-Fri only)',
     );
+
     if (picked != null && picked != _selectedDate) {
+      // Double-check it's a valid study day
+      if (!WeeklyScheduleConfig.isStudyDay(picked)) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                picked.weekday == DateTime.saturday
+                    ? 'Saturday is exam day - lessons can only be on Mon-Fri'
+                    : 'Sunday is a rest day - lessons can only be on Mon-Fri',
+              ),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+        return;
+      }
+
       setState(() {
         _selectedDate = picked;
       });
@@ -1217,7 +1373,7 @@ class _AddEventDialogState extends State<_AddEventDialog> {
     }
   }
 
-  void _saveEvent() {
+  void _saveEvent() async {
     if (_formKey.currentState!.validate()) {
       final startDateTime = DateTime(
         _selectedDate.year,
@@ -1248,21 +1404,98 @@ class _AddEventDialogState extends State<_AddEventDialog> {
         'recurrenceType': _recurrenceType,
         'createdAt': widget.existingEvent?['createdAt'] ?? DateTime.now(),
         'updatedAt': DateTime.now(),
+        // Preserve course info
+        'courseId': widget.existingEvent?['courseId'],
+        'subjectId': widget.existingEvent?['subjectId'],
+        'subject': widget.existingEvent?['subject'],
+        'lessonId': widget.existingEvent?['lessonId'],
       };
 
-      widget.onEventAdded(event);
-      Navigator.pop(context);
+      // Handle course rescheduling if selected
+      if (_applyToAllCourseLessons && _isCourseEvent && mounted) {
+        final timetableProvider = context.read<TimetableProvider>();
+        final courseIdToUse =
+            _courseId ?? widget.existingEvent?['courseId'] ?? '';
+        final courseTitleToUse = _courseTitle ?? _titleController.text;
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            widget.existingEvent != null
-                ? 'Event "${_titleController.text}" updated successfully!'
-                : 'Event "${_titleController.text}" added successfully!',
+        // Show loading indicator
+        showDialog(
+          context: context,
+          barrierDismissible: false,
+          builder: (ctx) => AlertDialog(
+            content: Row(
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(width: 20),
+                Expanded(
+                  child:
+                      Text('Rescheduling all "$courseTitleToUse" lessons...'),
+                ),
+              ],
+            ),
           ),
-          backgroundColor: AppTheme.successColor,
-        ),
-      );
+        );
+
+        // Reschedule all course lessons
+        final result = await timetableProvider.rescheduleCourseLessons(
+          courseId: courseIdToUse,
+          courseTitle: courseTitleToUse,
+          newDayOfWeek: startDateTime.weekday,
+          newStartTime: _startTime,
+          newEndTime: _endTime,
+          applyToFutureLessons: true,
+        );
+
+        // Dismiss loading dialog
+        if (mounted) {
+          Navigator.pop(context);
+        }
+
+        if (result.isSuccess && mounted) {
+          final rescheduleResult = result.data!;
+          Navigator.pop(context);
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                '✅ ${rescheduleResult.summary}',
+              ),
+              backgroundColor: AppTheme.successColor,
+              duration: const Duration(seconds: 4),
+            ),
+          );
+        } else if (mounted) {
+          // If course reschedule fails, still update individual event
+          widget.onEventAdded(event);
+          Navigator.pop(context);
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                'Event updated. Note: Could not reschedule all lessons - ${result.errorMessage}',
+              ),
+              backgroundColor: Colors.orange,
+            ),
+          );
+        }
+      } else {
+        // Standard single event update
+        widget.onEventAdded(event);
+        Navigator.pop(context);
+
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                widget.existingEvent != null
+                    ? 'Event "${_titleController.text}" updated successfully!'
+                    : 'Event "${_titleController.text}" added successfully!',
+              ),
+              backgroundColor: AppTheme.successColor,
+            ),
+          );
+        }
+      }
     }
   }
 }

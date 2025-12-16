@@ -299,6 +299,11 @@ class EnhancedBattle {
     this.contentUploadedAt,
     this.questionsGeneratedAt,
     this.contentGenerationError,
+    // 🆕 Content preview for opponents
+    this.contentPreview,
+    this.contentTopics,
+    this.contentWordCount,
+    this.allowContentPreview = true, // Default to showing preview
   });
 
   factory EnhancedBattle.fromMap(Map<String, dynamic> map) {
@@ -363,6 +368,11 @@ class EnhancedBattle {
       questionsGeneratedAt:
           (map['questionsGeneratedAt'] as Timestamp?)?.toDate(),
       contentGenerationError: map['contentGenerationError'],
+      // 🆕 Content preview fields
+      contentPreview: map['contentPreview'],
+      contentTopics: (map['contentTopics'] as List<dynamic>?)?.cast<String>(),
+      contentWordCount: map['contentWordCount'],
+      allowContentPreview: map['allowContentPreview'] ?? true,
     );
   }
   final String id;
@@ -404,6 +414,14 @@ class EnhancedBattle {
   final DateTime? questionsGeneratedAt;
   final String? contentGenerationError;
 
+  // 🆕 Content preview for opponents - allows participants to see what they'll be tested on
+  final String?
+      contentPreview; // AI-generated summary of content (100-300 words)
+  final List<String>? contentTopics; // Key topics extracted from the content
+  final int? contentWordCount; // Word count of source material
+  final bool
+      allowContentPreview; // Creator can choose to show/hide content preview
+
   Map<String, dynamic> toMap() {
     return {
       'id': id,
@@ -418,7 +436,9 @@ class EnhancedBattle {
       'access': access.name,
       'battleCode': battleCode,
       'status': status.name,
-      'questions': questions.map((q) => q.toMap()).toList(),
+      'questions': questions
+          .map((q) => q.toMapForClient())
+          .toList(), // ✅ Use client-safe version
       'participants': participants.map((p) => p.toMap()).toList(),
       'settings': settings.toMap(),
       'createdAt': Timestamp.fromDate(createdAt),
@@ -446,6 +466,11 @@ class EnhancedBattle {
           ? Timestamp.fromDate(questionsGeneratedAt!)
           : null,
       'contentGenerationError': contentGenerationError,
+      // 🆕 Content preview fields
+      'contentPreview': contentPreview,
+      'contentTopics': contentTopics,
+      'contentWordCount': contentWordCount,
+      'allowContentPreview': allowContentPreview,
     };
   }
 
@@ -484,6 +509,11 @@ class EnhancedBattle {
     DateTime? contentUploadedAt,
     DateTime? questionsGeneratedAt,
     String? contentGenerationError,
+    // 🆕 Content preview fields
+    String? contentPreview,
+    List<String>? contentTopics,
+    int? contentWordCount,
+    bool? allowContentPreview,
   }) {
     return EnhancedBattle(
       id: id ?? this.id,
@@ -522,6 +552,11 @@ class EnhancedBattle {
       questionsGeneratedAt: questionsGeneratedAt ?? this.questionsGeneratedAt,
       contentGenerationError:
           contentGenerationError ?? this.contentGenerationError,
+      // 🆕 Content preview fields
+      contentPreview: contentPreview ?? this.contentPreview,
+      contentTopics: contentTopics ?? this.contentTopics,
+      contentWordCount: contentWordCount ?? this.contentWordCount,
+      allowContentPreview: allowContentPreview ?? this.allowContentPreview,
     );
   }
 
@@ -626,6 +661,24 @@ class BattleQuestion {
       'questionType': questionType.name,
       'hint': hint,
       'metadata': metadata,
+    };
+  }
+
+  /// ✅ NEW: Client-safe map that excludes correct answer
+  Map<String, dynamic> toMapForClient() {
+    return {
+      'id': id,
+      'question': question,
+      'options': options,
+      // ❌ correctAnswer NOT included - prevents cheating
+      'explanation': '', // ✅ Empty until after answer submission
+      'difficulty': difficulty.name,
+      'subject': subject,
+      'timeLimit': timeLimit,
+      'points': points,
+      'questionType': questionType.name,
+      'hint': hint,
+      // metadata might contain correct answer, exclude it
     };
   }
 

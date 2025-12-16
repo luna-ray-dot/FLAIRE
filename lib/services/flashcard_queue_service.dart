@@ -644,6 +644,21 @@ class FlashcardQueueService {
       // Update session statistics
       await _updateSessionStatistics(userId, isCorrect, timeSpent);
 
+      // ✅ CRITICAL: Get the actual lessonId from the flashcard
+      // This links flashcard answers to lesson-level spaced repetition
+      String? actualLessonId;
+      try {
+        final flashcardDoc = await _firestore
+            .collection('flashcards')
+            .doc(queueItem.flashcardId)
+            .get();
+        if (flashcardDoc.exists) {
+          actualLessonId = flashcardDoc.data()?['lessonId'] as String?;
+        }
+      } catch (e) {
+        Logger.warning('Could not get lessonId from flashcard: $e');
+      }
+
       // If correct, unlock next flashcard
       if (isCorrect) {
         await _unlockNextFlashcard(userId, queueItem.position);
@@ -655,6 +670,16 @@ class FlashcardQueueService {
           quality: 4, // Good quality (correct answer)
         );
 
+        // ✅ ALSO update the LESSON-level spaced repetition (for exam queries)
+        if (actualLessonId != null && actualLessonId.isNotEmpty) {
+          await _updateLessonSpacedRepetition(
+            userId: userId,
+            lessonId: actualLessonId,
+            quality: 4,
+            courseId: queueItem.courseId ?? queueItem.subjectId,
+          );
+        }
+
         Logger.info('Answer correct - next flashcard unlocked');
         return true;
       } else {
@@ -664,6 +689,16 @@ class FlashcardQueueService {
           lessonId: queueItem.flashcardId,
           quality: 1, // Poor quality (incorrect answer)
         );
+
+        // ✅ ALSO update the LESSON-level spaced repetition
+        if (actualLessonId != null && actualLessonId.isNotEmpty) {
+          await _updateLessonSpacedRepetition(
+            userId: userId,
+            lessonId: actualLessonId,
+            quality: 1,
+            courseId: queueItem.courseId ?? queueItem.subjectId,
+          );
+        }
 
         Logger.info('Answer incorrect - flashcard needs review');
         return false;
@@ -708,6 +743,62 @@ class FlashcardQueueService {
         e,
         stackTrace,
       );
+    }
+  }
+
+  /// Update LESSON-level spaced repetition for exam queries
+  ///
+  /// This ensures ExamGenerationService can find studied material
+  Future<void> _updateLessonSpacedRepetition({
+    required String userId,
+    required String lessonId,
+    required int quality,
+    required String courseId,
+  }) async {
+    try {
+      final docRef = _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .doc(lessonId);
+
+      final doc = await docRef.get();
+      final now = DateTime.now();
+
+      if (doc.exists) {
+        final data = doc.data()!;
+        final currentAvgQuality =
+            (data['avgQuality'] as num?)?.toDouble() ?? 0.0;
+        final totalReviews = (data['totalReviews'] as num?)?.toInt() ?? 0;
+
+        // Calculate new average quality
+        final newAvgQuality =
+            ((currentAvgQuality * totalReviews) + quality) / (totalReviews + 1);
+
+        await docRef.update({
+          'lastReview': Timestamp.fromDate(now),
+          'avgQuality': newAvgQuality,
+          'totalReviews': totalReviews + 1,
+          'weakSpot': newAvgQuality < 3.0,
+          'courseId': courseId,
+        });
+      } else {
+        // Create new record if doesn't exist
+        await docRef.set({
+          'lessonId': lessonId,
+          'courseId': courseId,
+          'avgQuality': quality.toDouble(),
+          'totalReviews': 1,
+          'lastReview': Timestamp.fromDate(now),
+          'nextReview': Timestamp.fromDate(now.add(const Duration(days: 1))),
+          'weakSpot': quality < 3,
+          'easeFactor': 2.5,
+          'interval': 1,
+          'repetitions': 1,
+        });
+      }
+    } catch (e) {
+      Logger.warning('Failed to update lesson spaced repetition: $e');
     }
   }
 
@@ -829,6 +920,148 @@ class FlashcardQueueService {
         e,
         stackTrace,
       );
+    }
+  }
+
+  /// REFRESH queue when new content is uploaded mid-day
+  ///
+  /// This method is called when:
+  /// - A new document is processed and flashcards are generated
+  /// - User imports new study material during the day
+  ///
+  /// It adds new flashcards to the existing queue without resetting progress.
+  /// New cards are added at the END of the queue with lower priority.
+  ///
+  /// Returns the number of new cards added to the queue.
+  Future<int> refreshQueueWithNewContent({
+    required String userId,
+    required String courseId,
+    required List<String> newFlashcardIds,
+    String? lessonId,
+    String? topicTitle,
+  }) async {
+    try {
+      Logger.info(
+          'Refreshing queue with ${newFlashcardIds.length} new flashcards');
+
+      final today = DateTime.now();
+      final todayStart = DateTime(today.year, today.month, today.day);
+      final todayEnd = todayStart.add(const Duration(days: 1));
+
+      // Get existing queue to determine next position
+      final existingQueue = await getCurrentQueue(userId);
+      int nextPosition = existingQueue.isEmpty
+          ? 0
+          : existingQueue
+                  .map((item) => item.position)
+                  .reduce((a, b) => a > b ? a : b) +
+              1;
+
+      // Get course info for display
+      String courseName = 'New Material';
+      try {
+        final courseDoc =
+            await _firestore.collection('courses').doc(courseId).get();
+        if (courseDoc.exists) {
+          courseName = courseDoc.data()?['title'] ?? courseName;
+        }
+      } catch (e) {
+        Logger.debug('Could not fetch course name: $e');
+      }
+
+      // Filter out flashcards already in queue
+      final existingFlashcardIds =
+          existingQueue.map((item) => item.flashcardId).toSet();
+      final newFlashcardsToAdd = newFlashcardIds
+          .where((id) => !existingFlashcardIds.contains(id))
+          .toList();
+
+      if (newFlashcardsToAdd.isEmpty) {
+        Logger.info('All flashcards already in queue, nothing to add');
+        return 0;
+      }
+
+      // Batch add new flashcards to queue
+      final batch = _firestore.batch();
+      int addedCount = 0;
+
+      for (final flashcardId in newFlashcardsToAdd) {
+        // Get flashcard data
+        Map<String, dynamic>? flashcardData;
+        try {
+          final flashcardDoc = await _firestore
+              .collection(_flashcardsCollection)
+              .doc(flashcardId)
+              .get();
+          if (flashcardDoc.exists) {
+            flashcardData = flashcardDoc.data();
+          }
+        } catch (e) {
+          Logger.debug('Could not fetch flashcard data: $e');
+        }
+
+        final queueItem = FlashcardQueueItem(
+          id: '${userId}_${flashcardId}_${today.millisecondsSinceEpoch}',
+          flashcardId: flashcardId,
+          userId: userId,
+          subjectId: courseId,
+          subjectTitle: courseName,
+          position: nextPosition,
+          lockStatus: existingQueue.isEmpty
+              ? FlashcardLockStatus.unlocked
+              : FlashcardLockStatus.locked, // Lock if there are existing cards
+          queuedAt: today,
+          flashcardData: flashcardData,
+          lessonId: lessonId,
+          topicTitle: topicTitle ?? 'New Content',
+          priority: 30, // Lower priority - new mid-day content
+        );
+
+        final docRef =
+            _firestore.collection(_queueCollection).doc(queueItem.id);
+        batch.set(docRef, queueItem.toMap());
+
+        nextPosition++;
+        addedCount++;
+      }
+
+      await batch.commit();
+
+      // Update session statistics
+      final sessionQuery = await _firestore
+          .collection(_sessionsCollection)
+          .where('userId', isEqualTo: userId)
+          .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
+          .where('date', isLessThan: Timestamp.fromDate(todayEnd))
+          .limit(1)
+          .get();
+
+      if (sessionQuery.docs.isNotEmpty) {
+        final sessionDoc = sessionQuery.docs.first;
+        final currentTotal = sessionDoc.data()['totalFlashcards'] as int? ?? 0;
+        final currentIds =
+            List<String>.from(sessionDoc.data()['flashcardIds'] as List? ?? []);
+
+        currentIds.addAll(newFlashcardsToAdd);
+
+        await sessionDoc.reference.update({
+          'totalFlashcards': currentTotal + addedCount,
+          'flashcardIds': currentIds,
+          'lastUpdated': FieldValue.serverTimestamp(),
+          'midDayRefreshCount': FieldValue.increment(1),
+        });
+      }
+
+      Logger.info('Added $addedCount new flashcards to today\'s queue');
+      return addedCount;
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to refresh queue with new content',
+        'userId: $userId, courseId: $courseId, newCards: ${newFlashcardIds.length}',
+        e,
+        stackTrace,
+      );
+      return 0;
     }
   }
 

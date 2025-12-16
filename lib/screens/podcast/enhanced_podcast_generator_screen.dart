@@ -9,6 +9,9 @@ import '../../services/podcast/podcast_notification_service.dart';
 import '../../services/podcast/voice_library.dart';
 import '../../services/pdf_processing_service.dart';
 import '../../services/podcast/chapter_generation_service.dart';
+import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
+import '../../navigation/app_router.dart';
+import '../../widgets/common/glassmorphic_background.dart';
 
 /// Enhanced Podcast Generator Screen with all enterprise features
 /// Supports: Multi-document, voice selection, tone/style/pacing, music, chapters, show notes
@@ -72,7 +75,8 @@ class _EnhancedPodcastGeneratorScreenState
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'txt', 'docx'],
+        // Support more document types for better user experience
+        allowedExtensions: ['pdf', 'txt', 'docx', 'doc', 'md', 'rtf', 'odt'],
         allowMultiple: true,
       );
 
@@ -114,19 +118,36 @@ class _EnhancedPodcastGeneratorScreenState
       if (file.path == null) return [];
 
       String? extractedText;
+      final ext = file.extension?.toLowerCase();
 
       // Extract text based on file type
-      if (file.extension?.toLowerCase() == 'pdf') {
+      if (ext == 'pdf') {
         final result = await _pdfService.extractTextFromPDF(File(file.path!));
         if (result.isSuccess && result.data != null) {
           extractedText = result.data!;
         }
-      } else if (file.extension?.toLowerCase() == 'txt') {
+      } else if (ext == 'txt' || ext == 'md') {
+        // Plain text and markdown files
         extractedText = await File(file.path!).readAsString();
-      } else if (file.extension?.toLowerCase() == 'docx') {
-        // DOCX extraction uses DocumentTextExtractionService
-        // Fallback to filename if extraction fails
-        extractedText = file.name; // Fallback to filename
+      } else if (ext == 'docx' ||
+          ext == 'doc' ||
+          ext == 'rtf' ||
+          ext == 'odt') {
+        // Binary document formats - try reading or fallback to filename
+        try {
+          // These will be processed properly in the generation service
+          // For now, use filename for topic extraction
+          extractedText = file.name;
+        } catch (_) {
+          extractedText = file.name;
+        }
+      } else {
+        // Unknown format - try reading as text
+        try {
+          extractedText = await File(file.path!).readAsString();
+        } catch (_) {
+          extractedText = file.name;
+        }
       }
 
       if (extractedText == null || extractedText.isEmpty) {
@@ -334,6 +355,10 @@ class _EnhancedPodcastGeneratorScreenState
       final documentUrls = _documents.map((d) => d.url).toList();
       final documentNames = _documents.map((d) => d.name).toList();
 
+      debugPrint('🎙️ Starting podcast generation...');
+      debugPrint('📄 Documents: $documentNames');
+      debugPrint('📍 Paths: $documentUrls');
+
       await _service.generateEnhancedPodcast(
         podcastId: podcastId,
         documentUrls: documentUrls,
@@ -352,10 +377,33 @@ class _EnhancedPodcastGeneratorScreenState
           ),
         );
       }
-    } catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Error: $e')),
-      );
+    } catch (e, stackTrace) {
+      debugPrint('❌ Podcast generation error: $e');
+      debugPrint('Stack trace: $stackTrace');
+
+      // Show more helpful error message
+      String errorMessage = e.toString();
+      if (errorMessage.contains('API key') || errorMessage.contains('GEMINI')) {
+        errorMessage = 'API configuration error. Please check your settings.';
+      } else if (errorMessage.contains('File not found')) {
+        errorMessage = 'Could not read document file. Please try again.';
+      } else if (errorMessage.contains('network') ||
+          errorMessage.contains('connection')) {
+        errorMessage = 'Network error. Please check your internet connection.';
+      } else if (errorMessage.length > 100) {
+        errorMessage =
+            'Generation failed. Please try with a different document.';
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: $errorMessage'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
     } finally {
       if (mounted) setState(() => _isGenerating = false);
     }
@@ -363,34 +411,53 @@ class _EnhancedPodcastGeneratorScreenState
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Create AI Podcast'),
-        elevation: 0,
-      ),
-      body: _isGenerating
-          ? _buildGeneratingView()
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _buildDocumentSection(),
-                  const SizedBox(height: 24),
-                  _buildVoiceStyleSection(),
-                  const SizedBox(height: 24),
-                  _buildLengthSection(),
-                  const SizedBox(height: 24),
-                  _buildAdvancedOptionsToggle(),
-                  if (_showAdvancedOptions) ...[
-                    const SizedBox(height: 16),
-                    _buildAdvancedOptions(),
-                  ],
-                  const SizedBox(height: 32),
-                  _buildGenerateButton(),
-                ],
-              ),
+    return GlassmorphicScrollableScreen(
+      child: Stack(
+        children: [
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              title: const Text('Create AI Podcast'),
+              elevation: 0,
+              backgroundColor: Colors.black.withValues(alpha: 0.3),
+              iconTheme: const IconThemeData(color: Colors.white),
             ),
+            body: _isGenerating
+                ? _buildGeneratingView()
+                : SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        _buildDocumentSection(),
+                        const SizedBox(height: 24),
+                        _buildVoiceStyleSection(),
+                        const SizedBox(height: 24),
+                        _buildLengthSection(),
+                        const SizedBox(height: 24),
+                        _buildAdvancedOptionsToggle(),
+                        if (_showAdvancedOptions) ...[
+                          const SizedBox(height: 16),
+                          _buildAdvancedOptions(),
+                        ],
+                        const SizedBox(height: 32),
+                        _buildGenerateButton(),
+                        const SizedBox(height: 100), // Space for bottom nav
+                      ],
+                    ),
+                  ),
+          ),
+          // Glassmorphic Bottom Navigation
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.podcastGeneratorRoute,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
@@ -651,7 +718,7 @@ class _EnhancedPodcastGeneratorScreenState
                         labelText: 'Host 1',
                         border: OutlineInputBorder(),
                       ),
-                      items: VoiceLibrary.getPremiumVoices().map((voice) {
+                      items: VoiceLibrary.getAllVoices().map((voice) {
                         return DropdownMenuItem(
                           value: voice,
                           child: Text(voice.name),
@@ -670,7 +737,7 @@ class _EnhancedPodcastGeneratorScreenState
                         labelText: 'Host 2',
                         border: OutlineInputBorder(),
                       ),
-                      items: VoiceLibrary.getPremiumVoices().map((voice) {
+                      items: VoiceLibrary.getAllVoices().map((voice) {
                         return DropdownMenuItem(
                           value: voice,
                           child: Text(voice.name),

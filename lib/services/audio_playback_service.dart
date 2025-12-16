@@ -4,7 +4,7 @@ import 'package:just_audio/just_audio.dart';
 import '../utils/logger.dart';
 
 /// Audio playback service for streaming AI audio responses
-/// Optimized for GPT-4o audio output (24kHz, 16-bit PCM, mono)
+/// Optimized for Gemini Live API audio output (24kHz, 16-bit PCM, mono)
 ///
 /// Features:
 /// - Stream-based audio playback
@@ -25,8 +25,8 @@ class AudioPlaybackService {
   bool _isProcessingQueue = false;
   Timer? _queueProcessTimer;
 
-  // Audio configuration (must match GPT-4o output)
-  static const int sampleRate = 24000; // 24kHz
+  // Audio configuration (must match Gemini Live API output)
+  static const int sampleRate = 24000; // 24kHz output from Gemini
   static const int channels = 1; // Mono
   static const int bitDepth = 16; // 16-bit PCM
   static const int bufferSizeMs = 200; // 200ms buffer for smooth playback
@@ -68,7 +68,7 @@ class AudioPlaybackService {
   /// Play a stream of PCM audio chunks
   ///
   /// Takes a stream of PCM audio data and plays it in real-time
-  /// Audio format: 24kHz, 16-bit, mono PCM
+  /// Audio format: 24kHz, 16-bit, mono PCM (Gemini Live API output)
   Future<void> playStream(Stream<Uint8List> audioStream) async {
     try {
       Logger.info('Starting audio playback from stream...');
@@ -321,6 +321,35 @@ class AudioPlaybackService {
   /// Get playback state stream
   Stream<PlayerState> get playerStateStream => _player.playerStateStream;
 
+  /// Play MP3 audio bytes directly (for ElevenLabs TTS output)
+  Future<void> playMp3Bytes(Uint8List mp3Bytes) async {
+    try {
+      Logger.info('Playing MP3 audio: ${mp3Bytes.length} bytes');
+
+      _isPlaying = true;
+      _isPaused = false;
+
+      // Create MP3 audio source
+      final audioSource = Mp3AudioSource(mp3Bytes);
+
+      // Set and play
+      await _player.setAudioSource(audioSource);
+      await _player.play();
+
+      // Wait for completion
+      await _player.playerStateStream.firstWhere(
+        (state) => state.processingState == ProcessingState.completed,
+      );
+
+      _isPlaying = false;
+      Logger.info('✅ MP3 playback completed');
+    } catch (e) {
+      Logger.error('Error playing MP3: $e');
+      _isPlaying = false;
+      rethrow;
+    }
+  }
+
   /// Dispose service and clean up resources
   Future<void> dispose() async {
     await stop();
@@ -345,6 +374,27 @@ class MyCustomSource extends StreamAudioSource {
       offset: start,
       stream: Stream.value(_audioData.sublist(start, end)),
       contentType: 'audio/wav',
+    );
+  }
+}
+
+/// Custom audio source for MP3 data (ElevenLabs TTS output)
+class Mp3AudioSource extends StreamAudioSource {
+  final Uint8List _audioData;
+
+  Mp3AudioSource(this._audioData);
+
+  @override
+  Future<StreamAudioResponse> request([int? start, int? end]) async {
+    start ??= 0;
+    end ??= _audioData.length;
+
+    return StreamAudioResponse(
+      sourceLength: _audioData.length,
+      contentLength: end - start,
+      offset: start,
+      stream: Stream.value(_audioData.sublist(start, end)),
+      contentType: 'audio/mpeg',
     );
   }
 }

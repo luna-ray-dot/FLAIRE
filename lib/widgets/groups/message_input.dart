@@ -308,6 +308,7 @@ class _MessageInputState extends State<MessageInput> {
         const RecordConfig(),
         path: audioPath,
       );
+      if (!mounted) return;
       setState(() => _isRecording = true);
 
       final soundManager = context.read<SoundManager>();

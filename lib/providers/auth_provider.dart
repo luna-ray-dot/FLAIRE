@@ -4,6 +4,7 @@ import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
+import '../utils/logger.dart';
 
 /// Authentication provider for managing user authentication state
 ///
@@ -580,7 +581,9 @@ class AuthProvider extends ChangeNotifier {
           .collection('users')
           .doc(_user!.id)
           .delete();
-    } catch (_) {}
+    } catch (e) {
+      Logger.warning('Failed to delete user Firestore document: $e');
+    }
     try {
       await current.delete();
     } catch (_) {

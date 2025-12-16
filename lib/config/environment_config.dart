@@ -106,6 +106,20 @@ class EnvironmentConfig {
   static String get openAIEmbeddingModel =>
       dotenv.env['OPENAI_EMBEDDING_MODEL'] ?? 'text-embedding-3-small';
 
+  // ElevenLabs Configuration for ultra-realistic voice synthesis
+  static String get elevenLabsApiKey {
+    final apiKey = const String.fromEnvironment('ELEVENLABS_API_KEY');
+    if (apiKey.isNotEmpty) return apiKey;
+    final de = dotenv.env['ELEVENLABS_API_KEY'] ?? '';
+    if (de.isNotEmpty) return de;
+    if (isDevelopment) {
+      debugPrint(
+          '⚠️ Warning: ELEVENLABS_API_KEY not set. Voice chat will use fallback TTS.');
+      return '';
+    }
+    return '';
+  }
+
   // AI Tutor Configuration
   static bool get aiTutorEnabled =>
       dotenv.env['AI_TUTOR_ENABLED']?.toLowerCase() == 'true';
@@ -162,6 +176,36 @@ class EnvironmentConfig {
     final de = dotenv.env['GEMINI_API_KEY'] ?? '';
     return de;
   }
+
+  // Gemini Live API Configuration (Native Audio)
+  static String get geminiLiveApiWsUrl =>
+      'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1alpha.GenerativeService.BidiGenerateContent';
+
+  // Gemini 2.0 Flash Experimental - ONLY model that supports Live API (multimodal voice)
+  // Note: gemini-2.5-flash does NOT support Live API WebSocket streaming
+  static String get geminiLiveApiModel =>
+      dotenv.env['GEMINI_LIVE_API_MODEL'] ?? 'models/gemini-2.0-flash-exp';
+
+  static String get geminiLiveApiVoice =>
+      dotenv.env['GEMINI_LIVE_API_VOICE'] ?? 'Kore';
+
+  /// Google Cloud Project ID (optional - for Vertex AI image generation)
+  static String get googleCloudProjectId {
+    final projectId = const String.fromEnvironment('GOOGLE_CLOUD_PROJECT_ID');
+    if (projectId.isNotEmpty) return projectId;
+    final de = dotenv.env['GOOGLE_CLOUD_PROJECT_ID'] ?? '';
+    return de; // Return empty string if not set, allowing fallback
+  }
+
+  static bool get useEphemeralTokens =>
+      dotenv.env['USE_EPHEMERAL_TOKENS']?.toLowerCase() == 'true';
+
+  static String get tokenRefreshEndpoint =>
+      dotenv.env['TOKEN_REFRESH_ENDPOINT'] ??
+      'https://us-central1-flaire-app.cloudfunctions.net/generateToken';
+
+  static int get geminiAudioSampleRate =>
+      int.tryParse(dotenv.env['GEMINI_AUDIO_SAMPLE_RATE'] ?? '') ?? 16000;
 
   /// Claude API Key (optional - creative/empathetic AI)
   static String get claudeApiKey {

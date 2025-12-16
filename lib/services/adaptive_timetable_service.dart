@@ -8,6 +8,10 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 /// - Optimizes learning path efficiency
 /// - Provides transparent adjustment history
 ///
+/// Supports TWO paths:
+/// 1. Lesson-based (AI-generated courses) - queries by lessonId
+/// 2. Subject-based (imported/manual flashcards) - queries by subjectId
+///
 /// This creates a truly adaptive learning experience where the timetable
 /// evolves with the student's progress, maximizing efficiency.
 class AdaptiveTimetableService {
@@ -86,6 +90,364 @@ class AdaptiveTimetableService {
       rethrow;
     }
   }
+
+  // ==========================================================================
+  // SUBJECT-BASED ADAPTATION (For imported/manual flashcards)
+  // ==========================================================================
+
+  /// Adapt timetable based on SUBJECT performance (for imported flashcards)
+  ///
+  /// This is the parallel entry point for subject-based flashcards that don't
+  /// have a lessonId (e.g., imported from Anki, Quizlet, CSV, or manually created).
+  /// Uses the same mathematical formulas as lesson-based adaptation.
+  Future<TimetableAdaptationResult> adaptSubjectTimetable({
+    required String userId,
+    required String subjectId,
+    bool applyChanges = true,
+  }) async {
+    try {
+      print(
+          'Starting subject-based timetable adaptation for subject: $subjectId');
+
+      // Step 1: Analyze flashcard performance for this subject
+      final performanceAnalysis = await _analyzeSubjectPerformance(
+        userId: userId,
+        subjectId: subjectId,
+      );
+
+      if (performanceAnalysis == null) {
+        print('No performance data available for subject $subjectId');
+        return TimetableAdaptationResult(
+          totalTopicsAnalyzed: 0,
+          adjustmentsMade: [],
+          totalTimeReduced: Duration.zero,
+          totalTimeAdded: Duration.zero,
+          netTimeChange: Duration.zero,
+          masteredTopics: [],
+          strugglingTopics: [],
+          appliedChanges: false,
+          timestamp: DateTime.now(),
+        );
+      }
+
+      print(
+          'Subject performance analysis complete: ${performanceAnalysis.topic}');
+
+      // Step 2: Calculate adjustments
+      final adjustments = _calculateAdjustments([performanceAnalysis]);
+
+      print(
+          'Subject adjustments calculated: ${adjustments.length} adjustments needed');
+
+      // Step 3: Apply adjustments to subject timetable entries
+      if (applyChanges && adjustments.isNotEmpty) {
+        await _applySubjectAdjustments(
+          userId: userId,
+          subjectId: subjectId,
+          adjustments: adjustments,
+        );
+
+        // Record adjustment history
+        await _recordSubjectAdaptationHistory(
+          userId: userId,
+          subjectId: subjectId,
+          adjustments: adjustments,
+        );
+
+        print('Subject adjustments applied successfully');
+      }
+
+      // Calculate impact statistics
+      final impact = _calculateImpact(adjustments);
+
+      return TimetableAdaptationResult(
+        totalTopicsAnalyzed: 1,
+        adjustmentsMade: adjustments,
+        totalTimeReduced: impact['timeReduced'] as Duration,
+        totalTimeAdded: impact['timeAdded'] as Duration,
+        netTimeChange: impact['netChange'] as Duration,
+        masteredTopics: performanceAnalysis.accuracyRate >= 0.85
+            ? [performanceAnalysis.topic]
+            : [],
+        strugglingTopics: performanceAnalysis.accuracyRate < 0.70
+            ? [performanceAnalysis.topic]
+            : [],
+        appliedChanges: applyChanges,
+        timestamp: DateTime.now(),
+      );
+    } catch (e, stackTrace) {
+      print('Error adapting subject timetable: $e\n$stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Analyze flashcard performance for a SUBJECT (imported/manual cards)
+  Future<TopicPerformance?> _analyzeSubjectPerformance({
+    required String userId,
+    required String subjectId,
+  }) async {
+    // Get the subject info
+    final subjectDoc =
+        await _firestore.collection('subjects').doc(subjectId).get();
+
+    if (!subjectDoc.exists) {
+      print('Subject $subjectId not found');
+      return null;
+    }
+
+    final subjectData = subjectDoc.data()!;
+    final subjectName = subjectData['name'] as String? ?? 'Unknown Subject';
+
+    // Get current study time from timetable entries for this subject
+    final timetableQuery = await _firestore
+        .collection('timetables')
+        .where('userId', isEqualTo: userId)
+        .where('subjectId', isEqualTo: subjectId)
+        .where('isActive', isEqualTo: true)
+        .limit(1)
+        .get();
+
+    int currentStudyTimeMinutes = 45; // Default
+    if (timetableQuery.docs.isNotEmpty) {
+      final timetableData = timetableQuery.docs.first.data();
+      currentStudyTimeMinutes = timetableData['durationMinutes'] as int? ?? 45;
+    }
+
+    // Query all flashcards for this subject
+    final flashcardsSnapshot = await _firestore
+        .collection('flashcards')
+        .where('userId', isEqualTo: userId)
+        .where('subjectId', isEqualTo: subjectId)
+        .get();
+
+    if (flashcardsSnapshot.docs.isEmpty) {
+      print('No flashcards found for subject $subjectId');
+      return null;
+    }
+
+    // Calculate performance metrics
+    int totalAttempts = 0;
+    int correctAttempts = 0;
+    int totalCards = flashcardsSnapshot.docs.length;
+    double avgConfidence = 0.0;
+
+    for (final flashcardDoc in flashcardsSnapshot.docs) {
+      final flashcardData = flashcardDoc.data();
+      final attempts = flashcardData['attemptsCount'] as int? ?? 0;
+      final correct = flashcardData['correctCount'] as int? ?? 0;
+      final confidence = flashcardData['confidence'] as int? ?? 3;
+
+      totalAttempts += attempts;
+      correctAttempts += correct;
+      avgConfidence += confidence;
+    }
+
+    if (totalAttempts == 0) {
+      print('No attempts yet for subject $subjectId');
+      return null;
+    }
+
+    avgConfidence = avgConfidence / totalCards;
+    final accuracyRate = correctAttempts / totalAttempts;
+    final avgAttemptsPerCard = totalAttempts / totalCards;
+
+    // Determine mastery level
+    String masteryLevel;
+    if (accuracyRate >= 0.85) {
+      masteryLevel = 'mastered'; // >85%
+    } else if (accuracyRate >= 0.70) {
+      masteryLevel = 'proficient'; // 70-85%
+    } else if (accuracyRate >= 0.50) {
+      masteryLevel = 'developing'; // 50-70%
+    } else {
+      masteryLevel = 'struggling'; // <50%
+    }
+
+    return TopicPerformance(
+      lessonId: '', // No lessonId for subject-based
+      subjectId: subjectId,
+      topic: subjectName,
+      accuracyRate: accuracyRate,
+      avgAttemptsPerCard: avgAttemptsPerCard,
+      avgConfidence: avgConfidence,
+      totalCards: totalCards,
+      totalAttempts: totalAttempts,
+      correctAttempts: correctAttempts,
+      masteryLevel: masteryLevel,
+      currentStudyTimeMinutes: currentStudyTimeMinutes,
+    );
+  }
+
+  /// Apply adjustments to SUBJECT timetable entries
+  Future<void> _applySubjectAdjustments({
+    required String userId,
+    required String subjectId,
+    required List<TimetableAdjustment> adjustments,
+  }) async {
+    if (adjustments.isEmpty) return;
+
+    final adjustment = adjustments.first;
+    final batch = _firestore.batch();
+
+    // Find and update all timetable entries for this subject
+    final timetableQuery = await _firestore
+        .collection('timetables')
+        .where('userId', isEqualTo: userId)
+        .where('subjectId', isEqualTo: subjectId)
+        .where('isActive', isEqualTo: true)
+        .get();
+
+    for (final doc in timetableQuery.docs) {
+      batch.update(doc.reference, {
+        'durationMinutes': adjustment.newTimeMinutes,
+        'adaptedAt': FieldValue.serverTimestamp(),
+        'adaptationReason': adjustment.reason,
+        'originalDurationMinutes': adjustment.currentTimeMinutes,
+      });
+    }
+
+    // Update subject mastery level
+    final subjectRef = _firestore.collection('subjects').doc(subjectId);
+    batch.update(subjectRef, {
+      'masteryLevel': adjustment.accuracyRate,
+      'lastAdaptedAt': FieldValue.serverTimestamp(),
+    });
+
+    await batch.commit();
+  }
+
+  /// Record subject adaptation history
+  Future<void> _recordSubjectAdaptationHistory({
+    required String userId,
+    required String subjectId,
+    required List<TimetableAdjustment> adjustments,
+  }) async {
+    final historyRef = _firestore
+        .collection('subjects')
+        .doc(subjectId)
+        .collection('adaptation_history')
+        .doc();
+
+    final impact = _calculateImpact(adjustments);
+
+    await historyRef.set({
+      'timestamp': FieldValue.serverTimestamp(),
+      'userId': userId,
+      'subjectId': subjectId,
+      'adjustments': adjustments
+          .map((adj) => {
+                'subjectId': adj.subjectId,
+                'topic': adj.topic,
+                'action': adj.action,
+                'reason': adj.reason,
+                'currentTimeMinutes': adj.currentTimeMinutes,
+                'newTimeMinutes': adj.newTimeMinutes,
+                'timeDeltaMinutes': adj.timeDeltaMinutes,
+                'accuracyRate': adj.accuracyRate,
+                'masteryLevel': adj.masteryLevel,
+              })
+          .toList(),
+      'totalAdjustments': adjustments.length,
+      'timeReducedMinutes': (impact['timeReduced'] as Duration).inMinutes,
+      'timeAddedMinutes': (impact['timeAdded'] as Duration).inMinutes,
+      'netChangeMinutes': (impact['netChange'] as Duration).inMinutes,
+    });
+  }
+
+  /// Get subject adaptation status (for imported flashcards)
+  Future<AdaptationStatus> getSubjectAdaptationStatus({
+    required String userId,
+    required String subjectId,
+  }) async {
+    // Analyze current performance
+    final performanceAnalysis = await _analyzeSubjectPerformance(
+      userId: userId,
+      subjectId: subjectId,
+    );
+
+    if (performanceAnalysis == null) {
+      return AdaptationStatus(
+        totalTopics: 0,
+        masteredTopics: 0,
+        proficientTopics: 0,
+        strugglingTopics: 0,
+        pendingAdjustments: 0,
+        recommendedAction: 'No flashcards studied yet',
+        lastAdaptedAt: null,
+        potentialTimeSaved: Duration.zero,
+        potentialTimeAdded: Duration.zero,
+      );
+    }
+
+    // Calculate potential adjustments
+    final adjustments = _calculateAdjustments([performanceAnalysis]);
+    final impact = _calculateImpact(adjustments);
+
+    // Get history
+    final historySnapshot = await _firestore
+        .collection('subjects')
+        .doc(subjectId)
+        .collection('adaptation_history')
+        .orderBy('timestamp', descending: true)
+        .limit(1)
+        .get();
+
+    final lastAdaptation = historySnapshot.docs.isNotEmpty
+        ? historySnapshot.docs.first.data()['timestamp'] as Timestamp?
+        : null;
+
+    return AdaptationStatus(
+      totalTopics: 1,
+      masteredTopics: performanceAnalysis.accuracyRate >= 0.85 ? 1 : 0,
+      proficientTopics: performanceAnalysis.accuracyRate >= 0.70 &&
+              performanceAnalysis.accuracyRate < 0.85
+          ? 1
+          : 0,
+      strugglingTopics: performanceAnalysis.accuracyRate < 0.70 ? 1 : 0,
+      pendingAdjustments: adjustments.length,
+      recommendedAction: adjustments.isEmpty
+          ? 'Performance is optimal - no adjustments needed'
+          : adjustments.first.action == 'reduce'
+              ? 'Consider reducing study time - topic mastered!'
+              : 'Consider adding study time - needs more practice',
+      lastAdaptedAt: lastAdaptation?.toDate(),
+      potentialTimeSaved: impact['timeReduced'] as Duration,
+      potentialTimeAdded: impact['timeAdded'] as Duration,
+    );
+  }
+
+  /// Adapt ALL subjects for a user (batch operation)
+  /// Useful for running weekly optimization across all imported content
+  Future<List<TimetableAdaptationResult>> adaptAllSubjects({
+    required String userId,
+    bool applyChanges = true,
+  }) async {
+    final results = <TimetableAdaptationResult>[];
+
+    // Get all subjects for the user
+    final subjectsSnapshot = await _firestore
+        .collection('subjects')
+        .where('userId', isEqualTo: userId)
+        .get();
+
+    print('Adapting ${subjectsSnapshot.docs.length} subjects for user $userId');
+
+    for (final subjectDoc in subjectsSnapshot.docs) {
+      final result = await adaptSubjectTimetable(
+        userId: userId,
+        subjectId: subjectDoc.id,
+        applyChanges: applyChanges,
+      );
+      results.add(result);
+    }
+
+    print('Completed adaptation for ${results.length} subjects');
+    return results;
+  }
+
+  // ==========================================================================
+  // LESSON-BASED ADAPTATION (Original methods for AI-generated courses)
+  // ==========================================================================
 
   /// Analyze flashcard performance by topic
   Future<List<TopicPerformance>> _analyzeTopicPerformance({
@@ -177,6 +539,7 @@ class AdaptiveTimetableService {
   }
 
   /// Calculate adjustments needed based on performance
+  /// Works for both lesson-based and subject-based performance data
   List<TimetableAdjustment> _calculateAdjustments(
     List<TopicPerformance> performances,
   ) {
@@ -190,6 +553,7 @@ class AdaptiveTimetableService {
 
         adjustments.add(TimetableAdjustment(
           lessonId: perf.lessonId,
+          subjectId: perf.subjectId, // Include subjectId for subject-based
           topic: perf.topic,
           action: 'reduce',
           reason:
@@ -207,6 +571,7 @@ class AdaptiveTimetableService {
 
         adjustments.add(TimetableAdjustment(
           lessonId: perf.lessonId,
+          subjectId: perf.subjectId, // Include subjectId for subject-based
           topic: perf.topic,
           action: 'expand',
           reason:
@@ -398,8 +763,11 @@ class AdaptiveTimetableService {
 // ============================================================================
 
 /// Topic performance metrics
+/// Supports both lesson-based (AI courses) and subject-based (imported) flashcards
 class TopicPerformance {
-  final String lessonId;
+  final String
+      lessonId; // For lesson-based flashcards (can be empty for subject-based)
+  final String subjectId; // For subject-based flashcards (imported/manual)
   final String topic;
   final double accuracyRate; // 0.0 to 1.0
   final double avgAttemptsPerCard;
@@ -412,6 +780,8 @@ class TopicPerformance {
 
   TopicPerformance({
     required this.lessonId,
+    this.subjectId =
+        '', // Optional for lesson-based, required for subject-based
     required this.topic,
     required this.accuracyRate,
     required this.avgAttemptsPerCard,
@@ -422,11 +792,19 @@ class TopicPerformance {
     required this.masteryLevel,
     required this.currentStudyTimeMinutes,
   });
+
+  /// Check if this is a subject-based performance (imported/manual flashcards)
+  bool get isSubjectBased => subjectId.isNotEmpty && lessonId.isEmpty;
+
+  /// Check if this is a lesson-based performance (AI-generated courses)
+  bool get isLessonBased => lessonId.isNotEmpty;
 }
 
 /// Timetable adjustment action
+/// Supports both lesson-based and subject-based adjustments
 class TimetableAdjustment {
-  final String lessonId;
+  final String lessonId; // For lesson-based (can be empty for subject-based)
+  final String subjectId; // For subject-based (imported/manual)
   final String topic;
   final String action; // 'reduce' or 'expand'
   final String reason;
@@ -437,7 +815,8 @@ class TimetableAdjustment {
   final String masteryLevel;
 
   TimetableAdjustment({
-    required this.lessonId,
+    this.lessonId = '', // Optional for subject-based
+    this.subjectId = '', // Optional for lesson-based
     required this.topic,
     required this.action,
     required this.reason,
@@ -447,6 +826,12 @@ class TimetableAdjustment {
     required this.accuracyRate,
     required this.masteryLevel,
   });
+
+  /// Check if this is a subject-based adjustment
+  bool get isSubjectBased => subjectId.isNotEmpty && lessonId.isEmpty;
+
+  /// Check if this is a lesson-based adjustment
+  bool get isLessonBased => lessonId.isNotEmpty;
 }
 
 /// Result of timetable adaptation

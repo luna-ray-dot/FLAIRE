@@ -76,6 +76,22 @@ class Flashcard {
     this.diagramMimeType,
     this.diagramPrompt,
     this.diagramGenerated,
+    // FSRS 5.0 FIELDS (A+ Spaced Repetition)
+    this.stability,
+    this.fsrsDifficulty,
+    this.retrievability,
+    this.lapses,
+    this.fsrsState,
+    this.isLeech,
+    this.isSuspended,
+    this.isBuried,
+    // ADVANCED CARD TYPES (A+)
+    this.cardType,
+    this.clozeText,
+    this.occlusionRegions,
+    this.audioUrl,
+    this.imageUrl,
+    this.latexContent,
   });
 
   factory Flashcard.fromFirestore(DocumentSnapshot doc) {
@@ -133,6 +149,24 @@ class Flashcard {
       diagramMimeType: data['diagramMimeType'],
       diagramPrompt: data['diagramPrompt'],
       diagramGenerated: data['diagramGenerated'],
+      // FSRS 5.0 FIELDS
+      stability: (data['stability'] as num?)?.toDouble(),
+      fsrsDifficulty: (data['fsrsDifficulty'] as num?)?.toDouble(),
+      retrievability: (data['retrievability'] as num?)?.toDouble(),
+      lapses: data['lapses'] as int?,
+      fsrsState: data['state'] as int? ?? data['fsrsState'] as int?,
+      isLeech: data['isLeech'] as bool?,
+      isSuspended: data['isSuspended'] as bool? ?? false,
+      isBuried: data['isBuried'] as bool? ?? false,
+      // ADVANCED CARD TYPES
+      cardType: data['cardType'] as String? ?? 'basic',
+      clozeText: data['clozeText'] as String?,
+      occlusionRegions: data['occlusionRegions'] != null
+          ? List<Map<String, dynamic>>.from(data['occlusionRegions'])
+          : null,
+      audioUrl: data['audioUrl'] as String?,
+      imageUrl: data['imageUrl'] as String?,
+      latexContent: data['latexContent'] as String?,
     );
   }
 
@@ -196,6 +230,24 @@ class Flashcard {
       diagramMimeType: data['diagramMimeType'],
       diagramPrompt: data['diagramPrompt'],
       diagramGenerated: data['diagramGenerated'],
+      // FSRS 5.0 FIELDS
+      stability: (data['stability'] as num?)?.toDouble(),
+      fsrsDifficulty: (data['fsrsDifficulty'] as num?)?.toDouble(),
+      retrievability: (data['retrievability'] as num?)?.toDouble(),
+      lapses: data['lapses'] as int?,
+      fsrsState: data['fsrsState'] as int?,
+      isLeech: data['isLeech'] as bool?,
+      isSuspended: data['isSuspended'] as bool? ?? false,
+      isBuried: data['isBuried'] as bool? ?? false,
+      // ADVANCED CARD TYPES
+      cardType: data['cardType'] as String? ?? 'basic',
+      clozeText: data['clozeText'] as String?,
+      occlusionRegions: data['occlusionRegions'] != null
+          ? List<Map<String, dynamic>>.from(data['occlusionRegions'])
+          : null,
+      audioUrl: data['audioUrl'] as String?,
+      imageUrl: data['imageUrl'] as String?,
+      latexContent: data['latexContent'] as String?,
     );
   }
   final String id;
@@ -243,6 +295,28 @@ class Flashcard {
   final String? diagramMimeType; // e.g., 'image/png'
   final String? diagramPrompt; // Original prompt used to generate diagram
   final bool? diagramGenerated; // Whether diagram was successfully generated
+
+  // ============================================================================
+  // FSRS 5.0 ALGORITHM FIELDS (A+ Spaced Repetition)
+  // ============================================================================
+  final double? stability; // Memory stability in days (FSRS)
+  final double? fsrsDifficulty; // Card difficulty 1-10 (FSRS)
+  final double? retrievability; // Probability of recall 0-1 (FSRS)
+  final int? lapses; // Times forgotten (FSRS)
+  final int? fsrsState; // 0=new, 1=learning, 2=review, 3=relearning
+  final bool? isLeech; // Card repeatedly forgotten (8+ lapses)
+  final bool? isSuspended; // Card suspended from reviews
+  final bool? isBuried; // Card temporarily buried
+
+  // ============================================================================
+  // ADVANCED FLASHCARD TYPES (A+ Feature)
+  // ============================================================================
+  final String? cardType; // 'basic', 'cloze', 'image_occlusion', 'audio'
+  final String? clozeText; // Text with {{cloze}} deletions
+  final List<Map<String, dynamic>>? occlusionRegions; // Image occlusion regions
+  final String? audioUrl; // Audio for audio cards
+  final String? imageUrl; // Image for image cards
+  final String? latexContent; // LaTeX formatted content
 
   // ============================================================================
   // HELPER GETTERS FOR UNIFIED ACCESS
@@ -333,6 +407,23 @@ class Flashcard {
       'diagramMimeType': diagramMimeType,
       'diagramPrompt': diagramPrompt,
       'diagramGenerated': diagramGenerated,
+      // FSRS 5.0 FIELDS
+      'stability': stability,
+      'fsrsDifficulty': fsrsDifficulty,
+      'retrievability': retrievability,
+      'lapses': lapses,
+      'fsrsState': fsrsState,
+      'state': fsrsState, // Alias for compatibility
+      'isLeech': isLeech,
+      'isSuspended': isSuspended,
+      'isBuried': isBuried,
+      // ADVANCED CARD TYPES
+      'cardType': cardType,
+      'clozeText': clozeText,
+      'occlusionRegions': occlusionRegions,
+      'audioUrl': audioUrl,
+      'imageUrl': imageUrl,
+      'latexContent': latexContent,
     };
   }
 
@@ -376,6 +467,22 @@ class Flashcard {
     String? diagramMimeType,
     String? diagramPrompt,
     bool? diagramGenerated,
+    // FSRS 5.0 FIELDS
+    double? stability,
+    double? fsrsDifficulty,
+    double? retrievability,
+    int? lapses,
+    int? fsrsState,
+    bool? isLeech,
+    bool? isSuspended,
+    bool? isBuried,
+    // ADVANCED CARD TYPES
+    String? cardType,
+    String? clozeText,
+    List<Map<String, dynamic>>? occlusionRegions,
+    String? audioUrl,
+    String? imageUrl,
+    String? latexContent,
   }) {
     return Flashcard(
       id: id ?? this.id,
@@ -417,6 +524,22 @@ class Flashcard {
       diagramMimeType: diagramMimeType ?? this.diagramMimeType,
       diagramPrompt: diagramPrompt ?? this.diagramPrompt,
       diagramGenerated: diagramGenerated ?? this.diagramGenerated,
+      // FSRS 5.0 FIELDS
+      stability: stability ?? this.stability,
+      fsrsDifficulty: fsrsDifficulty ?? this.fsrsDifficulty,
+      retrievability: retrievability ?? this.retrievability,
+      lapses: lapses ?? this.lapses,
+      fsrsState: fsrsState ?? this.fsrsState,
+      isLeech: isLeech ?? this.isLeech,
+      isSuspended: isSuspended ?? this.isSuspended,
+      isBuried: isBuried ?? this.isBuried,
+      // ADVANCED CARD TYPES
+      cardType: cardType ?? this.cardType,
+      clozeText: clozeText ?? this.clozeText,
+      occlusionRegions: occlusionRegions ?? this.occlusionRegions,
+      audioUrl: audioUrl ?? this.audioUrl,
+      imageUrl: imageUrl ?? this.imageUrl,
+      latexContent: latexContent ?? this.latexContent,
     );
   }
 

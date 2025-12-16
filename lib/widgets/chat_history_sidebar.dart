@@ -73,7 +73,6 @@ class _ChatHistorySidebarState extends State<ChatHistorySidebar> {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 280,
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.95),
         border: Border(

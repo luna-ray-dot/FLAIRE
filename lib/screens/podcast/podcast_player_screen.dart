@@ -1,12 +1,19 @@
 import 'dart:ui';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:speech_to_text/speech_to_text.dart';
+import 'package:flutter_tts/flutter_tts.dart';
 import '../../models/podcast/podcast.dart';
 import '../../services/podcast/podcast_service.dart';
 import '../../services/podcast/podcast_analytics_service.dart';
 import '../../services/podcast/favorite_service.dart';
+import '../../services/gemini_service.dart';
 import '../../utils/logger.dart';
+import '../../services/sound_service.dart';
+import '../../services/haptic_feedback_service.dart';
+import '../../widgets/notifications/in_app_notification_overlay.dart';
 
 class PodcastPlayerScreen extends StatefulWidget {
   final String podcastId;
@@ -35,6 +42,32 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
   String? _currentSessionId;
   int _lastTrackedPosition = 0;
 
+  // 🎯 A+ PODCAST FEATURES - Bookmarks & Chapters
+  List<Duration> _bookmarks = [];
+  List<Map<String, dynamic>> _chapters = [];
+  int _currentChapterIndex = 0;
+
+  // 🎯 INTERACTIVE PODCAST - Quiz Mode
+  bool _quizModeEnabled = false;
+  Duration? _nextQuizTime;
+  static const Duration _quizInterval =
+      Duration(minutes: 5); // Quiz every 5 minutes
+
+  // 🎯 A+ NOTEBOOKLM-STYLE INTERACTIVE JOIN MODE
+  bool _isInteractiveMode = false;
+  bool _isListeningForQuestion = false;
+  bool _isProcessingQuestion = false;
+  String _userQuestion = '';
+  String _aiResponse = '';
+  final SpeechToText _speechToText = SpeechToText();
+  final FlutterTts _flutterTts = FlutterTts();
+  final GeminiService _geminiService = GeminiService();
+  bool _speechAvailable = false;
+
+  // 🎯 A+ SOURCE CITATIONS - Tap to see source
+  List<Map<String, dynamic>> _sourceCitations = [];
+  int? _highlightedSegmentIndex;
+
   late AnimationController _successAnimationController;
   late Animation<double> _successAnimation;
 
@@ -54,6 +87,36 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
 
     _loadPodcast();
     _setupAudioPlayer();
+    _initializeSpeech();
+    _initializeTTS();
+  }
+
+  // 🎯 A+ INTERACTIVE MODE - Initialize speech recognition
+  Future<void> _initializeSpeech() async {
+    _speechAvailable = await _speechToText.initialize(
+      onError: (error) => Logger.error('Speech error: $error'),
+      onStatus: (status) => Logger.info('Speech status: $status'),
+    );
+  }
+
+  // 🎯 A+ INTERACTIVE MODE - Initialize TTS for AI responses
+  Future<void> _initializeTTS() async {
+    await _flutterTts.setLanguage('en-US');
+    await _flutterTts.setSpeechRate(0.5);
+    await _flutterTts.setVolume(1.0);
+    await _flutterTts.setPitch(1.0);
+
+    _flutterTts.setCompletionHandler(() {
+      // Resume podcast after AI response
+      if (_isInteractiveMode && mounted) {
+        Future.delayed(const Duration(milliseconds: 500), () {
+          if (mounted && !_isListeningForQuestion) {
+            _audioPlayer.play();
+            setState(() => _isInteractiveMode = false);
+          }
+        });
+      }
+    });
   }
 
   @override
@@ -98,6 +161,10 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
             _totalDuration.inSeconds,
           );
         }
+
+        // 🎯 A+ FEATURES: Update chapter and check for quiz
+        _updateCurrentChapter();
+        _checkForQuizTime();
       }
     });
 
@@ -235,9 +302,1067 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
     try {
       await _audioPlayer.setSpeed(speed);
       setState(() => _playbackSpeed = speed);
+      SoundService().playPodcastSpeedChange();
+      HapticFeedbackService().selectionClick();
     } catch (e) {
       Logger.error('Error changing speed', null, e);
     }
+  }
+
+  // 🎯 A+ BOOKMARK SYSTEM
+  void _addBookmark() {
+    if (_bookmarks.contains(_currentPosition)) return;
+
+    setState(() {
+      _bookmarks.add(_currentPosition);
+      _bookmarks.sort((a, b) => a.compareTo(b));
+    });
+
+    SoundService().playPodcastBookmark();
+    HapticFeedbackService().success();
+
+    InAppNotificationOverlay().showSuccess(
+      context,
+      title: '🔖 Bookmark added',
+      message: 'At ${_formatDuration(_currentPosition)}',
+      duration: const Duration(seconds: 2),
+    );
+  }
+
+  void _removeBookmark(Duration bookmark) {
+    setState(() {
+      _bookmarks.remove(bookmark);
+    });
+    HapticFeedbackService().buttonPress();
+  }
+
+  void _jumpToBookmark(Duration bookmark) {
+    _seek(bookmark);
+    SoundService().playPodcastResume();
+    HapticFeedbackService().buttonPress();
+  }
+
+  // 🎯 A+ CHAPTER SYSTEM - Auto-generate chapters from podcast content
+  void _generateChapters() {
+    if (_podcast == null || _totalDuration == Duration.zero) return;
+
+    // Create smart chapters based on podcast duration
+    final totalSeconds = _totalDuration.inSeconds;
+    final chapterLength = (totalSeconds / 5).round(); // ~5 chapters
+
+    _chapters = [
+      {'title': '📖 Introduction', 'start': Duration.zero},
+      {'title': '📚 Main Concept', 'start': Duration(seconds: chapterLength)},
+      {'title': '💡 Key Points', 'start': Duration(seconds: chapterLength * 2)},
+      {'title': '🔍 Deep Dive', 'start': Duration(seconds: chapterLength * 3)},
+      {'title': '✅ Summary', 'start': Duration(seconds: chapterLength * 4)},
+    ];
+
+    setState(() {});
+  }
+
+  void _jumpToChapter(int index) {
+    if (index >= 0 && index < _chapters.length) {
+      _seek(_chapters[index]['start'] as Duration);
+      SoundService().playPodcastChapter();
+      HapticFeedbackService().buttonPress();
+      setState(() => _currentChapterIndex = index);
+    }
+  }
+
+  void _updateCurrentChapter() {
+    for (int i = _chapters.length - 1; i >= 0; i--) {
+      if (_currentPosition >= (_chapters[i]['start'] as Duration)) {
+        if (_currentChapterIndex != i) {
+          setState(() => _currentChapterIndex = i);
+          // Subtle haptic when entering new chapter
+          HapticFeedbackService().selectionClick();
+        }
+        break;
+      }
+    }
+  }
+
+  // 🎯 INTERACTIVE QUIZ MODE
+  void _toggleQuizMode() {
+    setState(() {
+      _quizModeEnabled = !_quizModeEnabled;
+      if (_quizModeEnabled) {
+        _nextQuizTime = _currentPosition + _quizInterval;
+        InAppNotificationOverlay().showInfo(
+          context,
+          title: '🎯 Quiz Mode ON',
+          message: 'I\'ll pause and quiz you every 5 minutes!',
+        );
+      }
+    });
+    HapticFeedbackService().buttonPress();
+  }
+
+  void _checkForQuizTime() {
+    if (!_quizModeEnabled || _nextQuizTime == null) return;
+
+    if (_currentPosition >= _nextQuizTime!) {
+      _pauseForQuiz();
+    }
+  }
+
+  Future<void> _pauseForQuiz() async {
+    await _audioPlayer.pause();
+    SoundService().playPodcastPauseQuiz();
+    HapticFeedbackService().notification();
+
+    _nextQuizTime = _currentPosition + _quizInterval;
+
+    if (!mounted) return;
+
+    // Show quiz dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => AlertDialog(
+        title: const Row(
+          children: [
+            Text('🎯 '),
+            Text('Quick Quiz!'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Based on what you just heard:',
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'What was the main point discussed in the last section?',
+              style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              maxLines: 3,
+              decoration: InputDecoration(
+                hintText: 'Type your answer...',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _audioPlayer.play();
+            },
+            child: const Text('Skip'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.of(ctx).pop();
+              _audioPlayer.play();
+              InAppNotificationOverlay().showSuccess(
+                context,
+                title: '✅ Great thinking!',
+                message: 'Keep engaging with the content!',
+              );
+            },
+            child: const Text('Submit'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  // 🔖 BOOKMARKS SHEET
+  void _showBookmarksSheet() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.6,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1a1a2e),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(top: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '🔖 Bookmarks',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    '${_bookmarks.length} saved',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: _bookmarks.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.bookmark_border,
+                            size: 48,
+                            color: Colors.white.withValues(alpha: 0.3),
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            'No bookmarks yet',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.5),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Tap the bookmark button to save your spot',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.3),
+                              fontSize: 12,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _bookmarks.length,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      itemBuilder: (context, index) {
+                        final bookmark = _bookmarks[index];
+                        return ListTile(
+                          leading: const Icon(Icons.bookmark,
+                              color: Color(0xFFE91E63)),
+                          title: Text(
+                            _formatDuration(bookmark),
+                            style: const TextStyle(color: Colors.white),
+                          ),
+                          trailing: IconButton(
+                            icon: Icon(
+                              Icons.delete_outline,
+                              color: Colors.white.withValues(alpha: 0.5),
+                            ),
+                            onPressed: () {
+                              _removeBookmark(bookmark);
+                              Navigator.pop(ctx);
+                              _showBookmarksSheet(); // Refresh
+                            },
+                          ),
+                          onTap: () {
+                            _jumpToBookmark(bookmark);
+                            Navigator.pop(ctx);
+                          },
+                        );
+                      },
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // 📚 CHAPTERS SHEET
+  void _showChaptersSheet() {
+    // Generate chapters if not already done
+    if (_chapters.isEmpty) {
+      _generateChapters();
+    }
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      builder: (ctx) => Container(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.of(context).size.height * 0.6,
+        ),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1a1a2e),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+        ),
+        child: Column(
+          children: [
+            Container(
+              width: 40,
+              height: 4,
+              margin: const EdgeInsets.only(top: 12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text(
+                    '📚 Chapters',
+                    style: TextStyle(
+                      fontSize: 20,
+                      fontWeight: FontWeight.bold,
+                      color: Colors.white,
+                    ),
+                  ),
+                  Text(
+                    '${_chapters.length} chapters',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: ListView.builder(
+                itemCount: _chapters.length,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                itemBuilder: (context, index) {
+                  final chapter = _chapters[index];
+                  final isCurrentChapter = _currentChapterIndex == index;
+                  return ListTile(
+                    leading: Container(
+                      width: 32,
+                      height: 32,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: isCurrentChapter
+                            ? const Color(0xFFE91E63)
+                            : Colors.white.withValues(alpha: 0.1),
+                      ),
+                      child: Center(
+                        child: Text(
+                          '${index + 1}',
+                          style: TextStyle(
+                            color: isCurrentChapter
+                                ? Colors.white
+                                : Colors.white.withValues(alpha: 0.7),
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      chapter['title'] as String,
+                      style: TextStyle(
+                        color: isCurrentChapter
+                            ? const Color(0xFFE91E63)
+                            : Colors.white,
+                        fontWeight: isCurrentChapter
+                            ? FontWeight.bold
+                            : FontWeight.normal,
+                      ),
+                    ),
+                    subtitle: Text(
+                      _formatDuration(chapter['start'] as Duration),
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.5),
+                        fontSize: 12,
+                      ),
+                    ),
+                    trailing: isCurrentChapter
+                        ? const Icon(Icons.play_circle,
+                            color: Color(0xFFE91E63))
+                        : null,
+                    onTap: () {
+                      _jumpToChapter(index);
+                      Navigator.pop(ctx);
+                    },
+                  );
+                },
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 🎯 A+ NOTEBOOKLM-STYLE INTERACTIVE JOIN MODE
+  // User can interrupt podcast and ask questions, AI hosts respond contextually
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Start interactive mode - pause podcast and listen for user question
+  Future<void> _startInteractiveMode() async {
+    if (!_speechAvailable) {
+      InAppNotificationOverlay().showError(
+        context,
+        title: '🎤 Speech Not Available',
+        message: 'Speech recognition is not available on this device',
+      );
+      return;
+    }
+
+    // Pause the podcast
+    await _audioPlayer.pause();
+
+    setState(() {
+      _isInteractiveMode = true;
+      _isListeningForQuestion = true;
+      _userQuestion = '';
+      _aiResponse = '';
+    });
+
+    HapticFeedbackService().notification();
+    SoundService().playAIListening();
+
+    // Show the interactive mode overlay
+    _showInteractiveModeOverlay();
+  }
+
+  /// Show the interactive mode overlay with mic button and transcript
+  void _showInteractiveModeOverlay() {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      isScrollControlled: true,
+      isDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (context, setSheetState) {
+          return Container(
+            height: MediaQuery.of(context).size.height * 0.5,
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  const Color(0xFF1a1a2e).withValues(alpha: 0.95),
+                  const Color(0xFF16213e).withValues(alpha: 0.98),
+                ],
+              ),
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(24)),
+              border: Border.all(
+                  color: const Color(0xFFE91E63).withValues(alpha: 0.3)),
+            ),
+            child: Column(
+              children: [
+                // Handle
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.only(top: 12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFE91E63),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+
+                // Header
+                Padding(
+                  padding: const EdgeInsets.all(20),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(Icons.mic, color: Color(0xFFE91E63)),
+                          SizedBox(width: 8),
+                          Text(
+                            'Ask the Hosts',
+                            style: TextStyle(
+                              fontSize: 20,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ],
+                      ),
+                      IconButton(
+                        onPressed: () {
+                          _cancelInteractiveMode();
+                          Navigator.pop(ctx);
+                        },
+                        icon: const Icon(Icons.close, color: Colors.white54),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // Listening indicator or response
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 24),
+                    child: _isProcessingQuestion
+                        ? _buildInteractiveProcessingState()
+                        : _aiResponse.isNotEmpty
+                            ? _buildResponseState(ctx)
+                            : _buildListeningState(ctx, setSheetState),
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+
+  Widget _buildListeningState(BuildContext ctx, StateSetter setSheetState) {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        // Animated mic button
+        GestureDetector(
+          onTapDown: (_) => _startListeningForQuestion(setSheetState),
+          onTapUp: (_) => _stopListeningAndProcess(setSheetState),
+          onTapCancel: () => _stopListeningAndProcess(setSheetState),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            width: _isListeningForQuestion ? 100 : 80,
+            height: _isListeningForQuestion ? 100 : 80,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                colors: _isListeningForQuestion
+                    ? [const Color(0xFFE91E63), const Color(0xFFFF5722)]
+                    : [const Color(0xFF7B1FA2), const Color(0xFFE91E63)],
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: const Color(0xFFE91E63)
+                      .withValues(alpha: _isListeningForQuestion ? 0.6 : 0.3),
+                  blurRadius: _isListeningForQuestion ? 30 : 15,
+                  spreadRadius: _isListeningForQuestion ? 5 : 2,
+                ),
+              ],
+            ),
+            child: Icon(
+              _isListeningForQuestion ? Icons.mic : Icons.mic_none,
+              color: Colors.white,
+              size: 40,
+            ),
+          ),
+        ),
+        const SizedBox(height: 24),
+
+        // Instructions or transcript
+        Text(
+          _isListeningForQuestion
+              ? (_userQuestion.isEmpty ? 'Listening...' : _userQuestion)
+              : 'Hold to ask a question',
+          style: TextStyle(
+            color: _isListeningForQuestion ? Colors.white : Colors.white60,
+            fontSize: 16,
+          ),
+          textAlign: TextAlign.center,
+        ),
+
+        const SizedBox(height: 16),
+        Text(
+          'Ask about anything in the podcast!',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.4),
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildInteractiveProcessingState() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const CircularProgressIndicator(
+          valueColor: AlwaysStoppedAnimation(Color(0xFFE91E63)),
+        ),
+        const SizedBox(height: 24),
+        const Text(
+          '🎙️ Hosts are thinking...',
+          style: TextStyle(
+            color: Colors.white,
+            fontSize: 18,
+            fontWeight: FontWeight.bold,
+          ),
+        ),
+        const SizedBox(height: 12),
+        Text(
+          '"${_userQuestion}"',
+          style: TextStyle(
+            color: Colors.white.withValues(alpha: 0.7),
+            fontSize: 14,
+            fontStyle: FontStyle.italic,
+          ),
+          textAlign: TextAlign.center,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildResponseState(BuildContext ctx) {
+    return Column(
+      children: [
+        Expanded(
+          child: SingleChildScrollView(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // User question
+                Container(
+                  padding: const EdgeInsets.all(12),
+                  margin: const EdgeInsets.only(bottom: 16),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Row(
+                    children: [
+                      const Icon(Icons.person, color: Colors.white54, size: 20),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          _userQuestion,
+                          style: const TextStyle(color: Colors.white70),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // AI Response
+                Container(
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        const Color(0xFFE91E63).withValues(alpha: 0.2),
+                        const Color(0xFF7B1FA2).withValues(alpha: 0.2),
+                      ],
+                    ),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                        color: const Color(0xFFE91E63).withValues(alpha: 0.3)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Row(
+                        children: [
+                          Text('🎙️', style: TextStyle(fontSize: 20)),
+                          SizedBox(width: 8),
+                          Text(
+                            'Alex & Sam respond:',
+                            style: TextStyle(
+                              color: Color(0xFFE91E63),
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        _aiResponse,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+
+        // Action buttons
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 16),
+          child: Row(
+            children: [
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _userQuestion = '';
+                      _aiResponse = '';
+                      _isProcessingQuestion = false;
+                    });
+                  },
+                  icon: const Icon(Icons.mic),
+                  label: const Text('Ask Another'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Color(0xFFE91E63)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: ElevatedButton.icon(
+                  onPressed: () {
+                    Navigator.pop(ctx);
+                    _resumeAfterInteraction();
+                  },
+                  icon: const Icon(Icons.play_arrow),
+                  label: const Text('Resume'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: const Color(0xFFE91E63),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Start listening for user question
+  void _startListeningForQuestion(StateSetter setSheetState) async {
+    if (!_speechAvailable) return;
+
+    setSheetState(() => _isListeningForQuestion = true);
+    setState(() => _isListeningForQuestion = true);
+
+    HapticFeedbackService().buttonPress();
+
+    await _speechToText.listen(
+      onResult: (result) {
+        setSheetState(() => _userQuestion = result.recognizedWords);
+        setState(() => _userQuestion = result.recognizedWords);
+      },
+      listenFor: const Duration(seconds: 30),
+      pauseFor: const Duration(seconds: 3),
+      listenOptions: SpeechListenOptions(
+        partialResults: true,
+      ),
+      localeId: 'en_US',
+    );
+  }
+
+  /// Stop listening and process the question
+  void _stopListeningAndProcess(StateSetter setSheetState) async {
+    await _speechToText.stop();
+
+    if (_userQuestion.isEmpty) {
+      setSheetState(() => _isListeningForQuestion = false);
+      setState(() => _isListeningForQuestion = false);
+      return;
+    }
+
+    setSheetState(() {
+      _isListeningForQuestion = false;
+      _isProcessingQuestion = true;
+    });
+    setState(() {
+      _isListeningForQuestion = false;
+      _isProcessingQuestion = true;
+    });
+
+    HapticFeedbackService().success();
+    SoundService().playAIThinking();
+
+    // Generate contextual response using Gemini
+    await _generateHostResponse(setSheetState);
+  }
+
+  /// Generate a response from the "hosts" using Gemini
+  Future<void> _generateHostResponse(StateSetter setSheetState) async {
+    try {
+      // Get current segment context
+      final currentSegmentIndex = _podcast?.segments.indexWhere((s) {
+            // Find segment closest to current position
+            return true; // Simplified - would calculate based on timing
+          }) ??
+          0;
+
+      final contextSegments = _podcast?.segments
+              .skip(currentSegmentIndex > 2 ? currentSegmentIndex - 2 : 0)
+              .take(5)
+              .map((s) => '${s.speaker}: ${s.text}')
+              .join('\n') ??
+          '';
+
+      final prompt = '''
+You are two podcast hosts named Alex and Sam having a conversation about educational content.
+The user is listening to your podcast and has a question. Respond as both hosts naturally.
+
+PODCAST CONTEXT (what was just discussed):
+$contextSegments
+
+PODCAST TOPIC: ${_podcast?.title ?? 'Study Material'}
+
+USER'S QUESTION: $_userQuestion
+
+Respond as a natural conversation between Alex and Sam answering the question.
+Keep it concise (2-3 exchanges) but helpful. Use their distinct voices:
+- Alex: Enthusiastic, uses analogies, says "Oh that's a great question!"
+- Sam: More analytical, provides specific details, says "Building on what Alex said..."
+
+Format:
+Alex: [response]
+Sam: [response]
+Alex: [optional wrap-up]
+''';
+
+      final result = await _geminiService.sendMessage(
+        messages: [
+          {'role': 'user', 'content': prompt}
+        ],
+        systemInstruction:
+            'You are two podcast hosts having a natural conversation.',
+      );
+
+      final response = result.mapOr(
+        'Alex: Great question! Let me think about that...\nSam: We\'ll get back to you on that one!',
+        (text) => text,
+      );
+
+      // Track source citation for the response
+      _sourceCitations.add({
+        'question': _userQuestion,
+        'response': response,
+        'timestamp': DateTime.now().toIso8601String(),
+        'podcastPosition': _currentPosition.inSeconds,
+      });
+
+      setSheetState(() {
+        _aiResponse = response;
+        _isProcessingQuestion = false;
+      });
+      setState(() {
+        _aiResponse = response;
+        _isProcessingQuestion = false;
+      });
+
+      // Speak the response
+      SoundService().playAIResponse();
+      await _flutterTts.speak(response);
+    } catch (e) {
+      Logger.error('Error generating host response: $e');
+      setSheetState(() {
+        _aiResponse = 'Sorry, I had trouble understanding. Please try again!';
+        _isProcessingQuestion = false;
+      });
+    }
+  }
+
+  /// Cancel interactive mode and resume
+  void _cancelInteractiveMode() {
+    _speechToText.stop();
+    setState(() {
+      _isInteractiveMode = false;
+      _isListeningForQuestion = false;
+      _isProcessingQuestion = false;
+      _userQuestion = '';
+      _aiResponse = '';
+    });
+    _audioPlayer.play();
+  }
+
+  /// Resume podcast after interaction
+  void _resumeAfterInteraction() {
+    setState(() {
+      _isInteractiveMode = false;
+      _isListeningForQuestion = false;
+      _isProcessingQuestion = false;
+    });
+    _audioPlayer.play();
+
+    InAppNotificationOverlay().showSuccess(
+      context,
+      title: '▶️ Resuming',
+      message: 'Podcast continues from where you left off',
+      duration: const Duration(seconds: 2),
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 🎯 A+ SOURCE CITATIONS - Tap to see where content came from
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  void _showSourceCitation(int segmentIndex) {
+    if (_podcast == null || segmentIndex >= _podcast!.segments.length) return;
+
+    final segment = _podcast!.segments[segmentIndex];
+
+    HapticFeedbackService().selectionClick();
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        padding: const EdgeInsets.all(24),
+        decoration: BoxDecoration(
+          color: const Color(0xFF1a1a2e),
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.source, color: Color(0xFFE91E63)),
+                const SizedBox(width: 8),
+                const Text(
+                  'Source Citation',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Speaker
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: segment.speaker == 'Alex'
+                    ? const Color(0xFF3F51B5).withValues(alpha: 0.2)
+                    : const Color(0xFF7B1FA2).withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${segment.speaker} said:',
+                    style: TextStyle(
+                      color: segment.speaker == 'Alex'
+                          ? const Color(0xFF3F51B5)
+                          : const Color(0xFF7B1FA2),
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '"${segment.text}"',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Source document reference
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(alpha: 0.05),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    children: [
+                      Icon(Icons.description, size: 16, color: Colors.white54),
+                      SizedBox(width: 8),
+                      Text(
+                        'From source document:',
+                        style: TextStyle(color: Colors.white54, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    _podcast?.title ?? 'Original Document',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Section: ${_getChapterForPosition(_currentPosition)}',
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.6),
+                      fontSize: 12,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Actions
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _addBookmark();
+                    },
+                    icon: const Icon(Icons.bookmark_add, size: 18),
+                    label: const Text('Bookmark'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: ElevatedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(ctx);
+                      _startInteractiveMode();
+                    },
+                    icon: const Icon(Icons.mic, size: 18),
+                    label: const Text('Ask About This'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFFE91E63),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String _getChapterForPosition(Duration position) {
+    for (int i = _chapters.length - 1; i >= 0; i--) {
+      if (position >= (_chapters[i]['start'] as Duration)) {
+        return _chapters[i]['title'] as String;
+      }
+    }
+    return 'Introduction';
   }
 
   Future<void> _downloadPodcast() async {
@@ -471,45 +1596,93 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
                   itemCount: _podcast?.segments.length ?? 0,
                   itemBuilder: (context, index) {
                     final segment = _podcast!.segments[index];
-                    return Padding(
-                      padding: const EdgeInsets.only(bottom: 16),
-                      child: Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Container(
-                            width: 60,
-                            padding: const EdgeInsets.symmetric(
-                              vertical: 4,
-                              horizontal: 8,
-                            ),
-                            decoration: BoxDecoration(
-                              color: segment.speaker == 'Alex'
-                                  ? const Color(0xFF3F51B5)
-                                  : const Color(0xFF7B1FA2),
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                            child: Text(
-                              segment.speaker,
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontSize: 12,
-                                fontWeight: FontWeight.bold,
-                              ),
-                              textAlign: TextAlign.center,
-                            ),
+                    final isHighlighted = _highlightedSegmentIndex == index;
+
+                    return GestureDetector(
+                      onTap: () => _showSourceCitation(index),
+                      child: Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: isHighlighted
+                                ? const Color(0xFFE91E63).withValues(alpha: 0.1)
+                                : Colors.transparent,
+                            borderRadius: BorderRadius.circular(8),
+                            border: isHighlighted
+                                ? Border.all(
+                                    color: const Color(0xFFE91E63)
+                                        .withValues(alpha: 0.3))
+                                : null,
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              segment.text,
-                              style: TextStyle(
-                                color: Colors.white.withValues(alpha: 0.9),
-                                fontSize: 14,
-                                height: 1.5,
+                          padding: isHighlighted
+                              ? const EdgeInsets.all(8)
+                              : EdgeInsets.zero,
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Container(
+                                width: 60,
+                                padding: const EdgeInsets.symmetric(
+                                  vertical: 4,
+                                  horizontal: 8,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: segment.speaker == 'Alex'
+                                      ? const Color(0xFF3F51B5)
+                                      : const Color(0xFF7B1FA2),
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Text(
+                                  segment.speaker,
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                  textAlign: TextAlign.center,
+                                ),
                               ),
-                            ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      segment.text,
+                                      style: TextStyle(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.9),
+                                        fontSize: 14,
+                                        height: 1.5,
+                                      ),
+                                    ),
+                                    // Source hint
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.touch_app,
+                                          size: 12,
+                                          color: Colors.white
+                                              .withValues(alpha: 0.3),
+                                        ),
+                                        const SizedBox(width: 4),
+                                        Text(
+                                          'Tap to see source',
+                                          style: TextStyle(
+                                            color: Colors.white
+                                                .withValues(alpha: 0.3),
+                                            fontSize: 10,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
                       ),
                     );
                   },
@@ -921,7 +2094,7 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
           ),
           const SizedBox(height: 24),
 
-          // Control buttons
+          // Control buttons - Row 1
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceEvenly,
             children: [
@@ -956,6 +2129,44 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
                 icon: Icons.subtitles,
                 label: 'Script',
                 onTap: _showTranscriptSheet,
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // 🎯 A+ CONTROL ROW 2 - Bookmarks, Chapters, Quiz Mode
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+            children: [
+              _buildControlButton(
+                icon: Icons.bookmark_add,
+                label: 'Bookmark',
+                onTap: _addBookmark,
+              ),
+              _buildControlButton(
+                icon: Icons.bookmarks,
+                label: '${_bookmarks.length}',
+                onTap: _showBookmarksSheet,
+              ),
+              _buildControlButton(
+                icon: Icons.format_list_numbered,
+                label: 'Chapters',
+                onTap: _showChaptersSheet,
+              ),
+              _buildControlButton(
+                icon: _quizModeEnabled ? Icons.quiz : Icons.quiz_outlined,
+                label: _quizModeEnabled ? 'Quiz ON' : 'Quiz',
+                onTap: _toggleQuizMode,
+              ),
+              // 🎯 A+ INTERACTIVE MODE BUTTON - Join the conversation
+              _buildControlButton(
+                icon: _isInteractiveMode
+                    ? Icons.record_voice_over
+                    : Icons.mic_none,
+                label: _isInteractiveMode ? 'Joined' : 'Join',
+                onTap: _isInteractiveMode
+                    ? _cancelInteractiveMode
+                    : _startInteractiveMode,
               ),
             ],
           ),

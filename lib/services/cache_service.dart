@@ -650,6 +650,46 @@ class CacheService {
     }
   }
 
+  /// Clear all diagram cache entries
+  /// Useful for testing or when storage needs to be freed
+  Future<void> clearDiagramCache() async {
+    if (!_isInitialized) return;
+
+    try {
+      int removedCount = 0;
+      final keysToRemove = <String>[];
+
+      // Find all diagram cache entries
+      for (final key in _hiveBox.keys) {
+        if (key.toString().startsWith('$_cachePrefix$_diagramPrefix')) {
+          keysToRemove.add(key.toString());
+        }
+      }
+
+      // Remove from Hive
+      for (final key in keysToRemove) {
+        await _hiveBox.delete(key);
+        removedCount++;
+      }
+
+      // Clear from SharedPreferences as well
+      final prefKeys = _prefs
+          .getKeys()
+          .where((key) => key.startsWith('$_cachePrefix$_diagramPrefix'));
+      for (final key in prefKeys) {
+        await _prefs.remove(key);
+      }
+
+      // Clear usage tracking for diagrams
+      _usageCount.clear();
+      _lastAccessed.clear();
+
+      Logger.info('Cleared $removedCount diagram cache entries');
+    } catch (e) {
+      Logger.error('Failed to clear diagram cache: $e');
+    }
+  }
+
   /// Generate hash from prompt for consistent caching
   /// Generate hash from prompt for consistent caching
   /// NOW SUPPORTS STYLE-AWARE HASHING (Enhancement #2)

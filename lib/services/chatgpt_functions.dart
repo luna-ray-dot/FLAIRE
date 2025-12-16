@@ -27,7 +27,7 @@ extension ChatGPTFunctions on ChatGPTServiceV2 {
       }
 
       final prompt = '''
-Create 15-20 flashcards for today's study session based on the following information:
+Create 60-70 flashcards for today's study session based on the following information:
 
 Subject: $subject
 Topic: $topic
@@ -41,7 +41,7 @@ Return ONLY valid JSON with this structure:
   "sessionId": "session_${DateTime.now().millisecondsSinceEpoch}",
   "subject": "$subject",
   "topic": "$topic",
-  "estimatedDuration": 30,
+  "estimatedDuration": 45,
   "flashcards": [
     {
       "id": "card_1",
@@ -72,7 +72,7 @@ Return ONLY valid JSON with this structure:
   ],
   "sessionGoals": ["goal1", "goal2"],
   "successCriteria": {
-    "minCorrectAnswers": 12,
+    "minCorrectAnswers": 50,
     "targetAccuracy": 0.8
   }
 }''';

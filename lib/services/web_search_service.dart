@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import '../config/environment_config.dart';
 import '../utils/logger.dart';
 
 class WebSearchService {
@@ -6,22 +7,119 @@ class WebSearchService {
   factory WebSearchService() => _instance;
   WebSearchService._internal();
 
-  final Dio _dio = Dio();
+  final Dio _dio = Dio(BaseOptions(
+    connectTimeout: const Duration(seconds: 45),
+    receiveTimeout: const Duration(seconds: 90),
+  ));
 
-  // Using DuckDuckGo Instant Answer API (free, no API key required)
-  static const String _duckDuckGoAPI = 'https://api.duckduckgo.com/';
+  /// Alias for search() - for backward compatibility
+  Future<WebSearchResult> searchWithGemini(String query) async {
+    return search(query);
+  }
 
-  // Optional: Brave Search API (requires key but has free tier)
-  // Uncomment if you want to use Brave Search instead
-  // static const String _braveSearchAPI = 'https://api.search.brave.com/res/v1/web/search';
-
+  /// Primary search method.
+  /// 1. Tries Gemini 1.5 Pro with Google Search Tool for grounded, real-time results.
+  /// 2. Falls back to DuckDuckGo for basic search if Gemini fails.
   Future<WebSearchResult> search(String query) async {
+    // First, attempt to use the superior Gemini with Google Search grounding.
     try {
-      Logger.info('Searching web for: $query');
+      Logger.info(
+          '🔍 Attempting search with Gemini 1.5 Pro + Google Search...');
+      final geminiResult = await _searchWithGroundedGemini(query);
+      Logger.info('✅ Gemini search successful.');
+      return geminiResult;
+    } catch (e) {
+      Logger.error('❌ Gemini search failed: $e. Falling back to DuckDuckGo.');
+      // If Gemini fails for any reason (API key, configuration, network), fall back.
+      return _searchWithDuckDuckGo(query);
+    }
+  }
 
-      // DuckDuckGo Instant Answer
+  /// Uses Gemini 1.5 Pro with the Google Search tool for accurate, up-to-date answers.
+  Future<WebSearchResult> _searchWithGroundedGemini(String query) async {
+    final apiKey = EnvironmentConfig.geminiApiKey;
+    if (apiKey.isEmpty || apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
+      throw Exception('Gemini API key is not configured.');
+    }
+
+    final url =
+        'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-pro-latest:generateContent';
+
+    final requestBody = {
+      'contents': [
+        {
+          'parts': [
+            {'text': query}
+          ]
+        }
+      ],
+      'tools': [
+        {
+          'google_search': {'type': 'google_search'}
+        }
+      ],
+      'generationConfig': {
+        'temperature': 0.2, // Lower temp for more factual, grounded answers
+      }
+    };
+
+    final response = await _dio.post(
+      url,
+      queryParameters: {'key': apiKey},
+      data: requestBody,
+      options: Options(headers: {'Content-Type': 'application/json'}),
+    );
+
+    if (response.statusCode != 200) {
+      throw Exception(
+          'Gemini API error: ${response.statusCode} ${response.data}');
+    }
+
+    final data = response.data as Map<String, dynamic>;
+    final candidates = data['candidates'] as List<dynamic>?;
+
+    if (candidates == null || candidates.isEmpty) {
+      throw Exception('No response candidates from Gemini.');
+    }
+
+    final content = candidates.first['content'];
+    final parts = content['parts'] as List<dynamic>;
+    final textPart =
+        parts.firstWhere((part) => part['text'] != null, orElse: () => null);
+
+    if (textPart == null) {
+      throw Exception('No text part in Gemini response.');
+    }
+
+    final answerText = textPart['text'] as String;
+
+    // Find the tool call part to extract sources
+    final toolCallPart = parts.firstWhere((part) => part['tool_code'] != null,
+        orElse: () => null);
+    List<SearchSource> sources = [];
+    if (toolCallPart != null) {
+      // This is a simplified representation; actual source extraction might be more complex
+      // depending on the exact API response structure for tool calls.
+      // For now, we indicate that the source is Google Search.
+    }
+
+    return WebSearchResult(
+      query: query,
+      answer: answerText,
+      source: 'Google Search (via Gemini 1.5 Pro)',
+      sources: sources.isNotEmpty ? sources : null,
+      url: sources.isNotEmpty ? sources.first.url : null,
+    );
+  }
+
+  /// Fallback search method using DuckDuckGo Instant Answer API.
+  Future<WebSearchResult> _searchWithDuckDuckGo(String query) async {
+    const duckDuckGoAPI = 'https://api.duckduckgo.com/';
+    try {
+      Logger.info('🦆 Searching with DuckDuckGo for: $query');
+
       final response = await _dio.get(
-        _duckDuckGoAPI,
+        duckDuckGoAPI,
         queryParameters: {
           'q': query,
           'format': 'json',
@@ -32,60 +130,33 @@ class WebSearchService {
 
       if (response.statusCode == 200 && response.data != null) {
         final data = response.data as Map<String, dynamic>;
+        final abstractText = data['AbstractText'] as String? ?? '';
+        final answer = data['Answer'] as String? ?? '';
 
-        String? abstractText = data['AbstractText'];
-        String? answer = data['Answer'];
-        final relatedTopics = data['RelatedTopics'] as List<dynamic>? ?? [];
-
-        // Build comprehensive answer
-        final buffer = StringBuffer();
-
-        if (answer != null && answer.isNotEmpty) {
-          buffer.writeln('**Answer:** $answer\n');
+        String resultText = answer.isNotEmpty ? answer : abstractText;
+        if (resultText.isEmpty) {
+          resultText = 'No specific result found on DuckDuckGo.';
         }
-
-        if (abstractText != null && abstractText.isNotEmpty) {
-          buffer.writeln(abstractText);
-          buffer.writeln();
-        }
-
-        if (relatedTopics.isNotEmpty) {
-          buffer.writeln('\n**Related Information:**');
-          for (var i = 0; i < relatedTopics.length.clamp(0, 5); i++) {
-            final topic = relatedTopics[i];
-            if (topic is Map && topic['Text'] != null) {
-              buffer.writeln('• ${topic['Text']}');
-            }
-          }
-        }
-
-        final result = buffer.toString().trim();
 
         return WebSearchResult(
           query: query,
-          answer:
-              result.isNotEmpty ? result : 'No results found for your query.',
+          answer: resultText,
           source: 'DuckDuckGo',
           url: data['AbstractURL'] as String?,
         );
       }
-
-      return WebSearchResult(
-        query: query,
-        answer:
-            'Unable to fetch search results. Please check your internet connection.',
-        source: 'Error',
-      );
+      throw Exception('DuckDuckGo API error: ${response.statusCode}');
     } catch (e) {
-      Logger.error('Error searching web: $e');
+      Logger.error('❌ DuckDuckGo search error: $e');
       return WebSearchResult(
         query: query,
-        answer: 'Search failed: ${e.toString()}',
+        answer: 'Search failed. Please check your connection.',
         source: 'Error',
       );
     }
   }
 
+  /// Gets page content from a URL (simplified HTML extraction)
   Future<String> getPageContent(String url) async {
     try {
       final response = await _dio.get(url);
@@ -126,42 +197,19 @@ class WebSearchService {
       return 'Error: ${e.toString()}';
     }
   }
+}
 
-  Future<List<WebSearchResult>> searchNews(String query) async {
-    try {
-      // Search for recent news about the query
-      final response = await _dio.get(
-        _duckDuckGoAPI,
-        queryParameters: {
-          'q': '$query news',
-          'format': 'json',
-        },
-      );
+/// Search result with source information
+class SearchSource {
+  final String? title;
+  final String? url;
+  final String? snippet;
 
-      if (response.statusCode == 200) {
-        final data = response.data as Map<String, dynamic>;
-        final relatedTopics = data['RelatedTopics'] as List<dynamic>? ?? [];
-
-        return relatedTopics
-            .where((topic) => topic is Map && topic['Text'] != null)
-            .take(5)
-            .map((topic) {
-          final topicMap = topic as Map<String, dynamic>;
-          return WebSearchResult(
-            query: query,
-            answer: topicMap['Text'] as String,
-            source: 'DuckDuckGo News',
-            url: topicMap['FirstURL'] as String?,
-          );
-        }).toList();
-      }
-
-      return [];
-    } catch (e) {
-      Logger.error('Error searching news: $e');
-      return [];
-    }
-  }
+  SearchSource({
+    this.title,
+    this.url,
+    this.snippet,
+  });
 }
 
 class WebSearchResult {
@@ -169,6 +217,7 @@ class WebSearchResult {
   final String answer;
   final String source;
   final String? url;
+  final List<SearchSource>? sources;
   final DateTime timestamp;
 
   WebSearchResult({
@@ -176,6 +225,7 @@ class WebSearchResult {
     required this.answer,
     required this.source,
     this.url,
+    this.sources,
   }) : timestamp = DateTime.now();
 
   Map<String, dynamic> toMap() {
@@ -185,6 +235,13 @@ class WebSearchResult {
       'source': source,
       'url': url,
       'timestamp': timestamp.toIso8601String(),
+      'sources': sources
+          ?.map((s) => {
+                'title': s.title,
+                'url': s.url,
+                'snippet': s.snippet,
+              })
+          .toList(),
     };
   }
 }

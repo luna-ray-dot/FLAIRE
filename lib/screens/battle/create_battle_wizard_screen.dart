@@ -1000,15 +1000,20 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
   // ============================================================================
 
   void _onStepContinue() {
+    // 🐛 DEBUG: Log current step and validation status
+    print('🎮 Battle Wizard: Continue clicked on step $_currentStep');
+
     if (_currentStep < 2) {
       // Validate current step
       if (_currentStep == 0 && !_formKey.currentState!.validate()) {
+        print('❌ Step 0 validation failed');
         return;
       }
 
       if (_currentStep == 1) {
         // Validate content is selected
         if (_selectedType == BattleType.quick && _extractedText.isEmpty) {
+          print('❌ Step 1 validation failed: No document uploaded');
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(content: Text('Please upload a document first')),
           );
@@ -1016,17 +1021,21 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
         }
         if (_selectedType == BattleType.library &&
             _selectedMaterialIds.isEmpty) {
+          print('❌ Step 1 validation failed: No materials selected');
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
                 content: Text('Please select at least one study material')),
           );
           return;
         }
+        print('✅ Step 1 validation passed');
       }
 
+      print('✅ Moving to step ${_currentStep + 1}');
       setState(() => _currentStep++);
     } else {
       // Create battle
+      print('🎮 Creating battle...');
       _createBattle();
     }
   }
@@ -1077,6 +1086,35 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
   Future<void> _createBattle() async {
     setState(() => _isProcessing = true);
 
+    // ✅ FIX: Show progress dialog with AI generation message
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => PopScope(
+        canPop: false,
+        child: AlertDialog(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const CircularProgressIndicator(),
+              const SizedBox(height: 16),
+              Text(
+                '🤖 AI is generating battle questions...',
+                style: Theme.of(context).textTheme.titleMedium,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'This may take 30-60 seconds',
+                style: Theme.of(context).textTheme.bodySmall,
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
     try {
       Map<String, dynamic>? battleData;
 
@@ -1109,17 +1147,28 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
         );
       }
 
+      // Close progress dialog
+      if (mounted) Navigator.pop(context);
+
       if (battleData == null || battleData.containsKey('error')) {
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
-                content:
-                    Text(battleData?['error'] ?? 'Failed to create battle')),
+              content: Text(battleData?['error'] ?? 'Failed to create battle'),
+              backgroundColor: Colors.red,
+            ),
           );
         }
       } else {
-        // Success - show battle code display screen
+        // Success - show success message
         if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Battle created successfully!'),
+              backgroundColor: Colors.green,
+            ),
+          );
+
           // Navigate to battle code display (replaces current screen)
           Navigator.of(context).pushReplacement(
             MaterialPageRoute(
@@ -1133,9 +1182,15 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
         }
       }
     } catch (e) {
+      // Close progress dialog
+      if (mounted) Navigator.pop(context);
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error: $e')),
+          SnackBar(
+            content: Text('❌ Error: $e'),
+            backgroundColor: Colors.red,
+          ),
         );
       }
     } finally {

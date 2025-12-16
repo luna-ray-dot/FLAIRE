@@ -1,0 +1,869 @@
+/// AI Response Validation Utilities
+///
+/// Prevents hallucinations, validates JSON structure, and ensures
+/// AI-generated content meets quality standards.
+library;
+
+import 'dart:convert';
+import 'logger.dart';
+
+/// AI Validation Service - Anti-Hallucination & Quality Assurance
+class AIValidation {
+  /// Validate and safely parse JSON from AI response
+  ///
+  /// Handles common AI issues:
+  /// - Markdown code blocks (```json ... ```)
+  /// - Extra text before/after JSON
+  /// - Malformed JSON with trailing commas
+  /// - Missing brackets
+  static dynamic safeJsonParse(String response, {bool isArray = false}) {
+    try {
+      // Step 1: Clean the response
+      String cleaned = _cleanJsonResponse(response);
+
+      // Step 2: Try to parse
+      final parsed = jsonDecode(cleaned);
+
+      // Step 3: Validate expected type
+      if (isArray && parsed is! List) {
+        Logger.warning('Expected JSON array but got ${parsed.runtimeType}');
+        return isArray ? [] : {};
+      }
+      if (!isArray && parsed is! Map) {
+        Logger.warning('Expected JSON object but got ${parsed.runtimeType}');
+        return isArray ? [] : {};
+      }
+
+      return parsed;
+    } catch (e) {
+      Logger.error('JSON parse error: $e');
+      Logger.error(
+          'Response preview: ${response.substring(0, response.length > 200 ? 200 : response.length)}');
+      return isArray ? [] : {};
+    }
+  }
+
+  /// Clean JSON response from AI
+  static String _cleanJsonResponse(String response) {
+    String cleaned = response.trim();
+
+    // Remove markdown code blocks
+    cleaned = cleaned.replaceAll(RegExp(r'```json\s*'), '');
+    cleaned = cleaned.replaceAll(RegExp(r'```\s*'), '');
+
+    // Find JSON boundaries
+    final jsonStart = cleaned.indexOf(cleaned.contains('[') &&
+            (cleaned.indexOf('[') < cleaned.indexOf('{') ||
+                !cleaned.contains('{'))
+        ? '['
+        : '{');
+    final isArray = jsonStart >= 0 && cleaned[jsonStart] == '[';
+    final jsonEnd =
+        isArray ? cleaned.lastIndexOf(']') + 1 : cleaned.lastIndexOf('}') + 1;
+
+    if (jsonStart >= 0 && jsonEnd > jsonStart) {
+      cleaned = cleaned.substring(jsonStart, jsonEnd);
+    }
+
+    // Fix common JSON errors
+    cleaned = _fixCommonJsonErrors(cleaned);
+
+    return cleaned;
+  }
+
+  /// Fix common JSON formatting errors from AI
+  static String _fixCommonJsonErrors(String json) {
+    // Remove trailing commas before ] or }
+    json = json.replaceAllMapped(
+      RegExp(r',\s*([\]\}])'),
+      (match) => match.group(1)!,
+    );
+
+    // Fix unescaped newlines in strings (common AI error)
+    // This is tricky - we need to be careful not to break valid JSON
+
+    return json;
+  }
+
+  /// Validate flashcard structure
+  ///
+  /// Ensures all required fields exist and have valid values
+  static Map<String, dynamic>? validateFlashcard(Map<String, dynamic> card) {
+    // Required fields
+    final requiredFields = [
+      'concept',
+      'conceptNotes',
+      'question',
+      'options',
+      'correctAnswer',
+    ];
+
+    for (final field in requiredFields) {
+      if (!card.containsKey(field) || card[field] == null) {
+        Logger.warning('Flashcard missing required field: $field');
+        return null;
+      }
+    }
+
+    // Validate concept (non-empty string)
+    if (card['concept'] is! String || (card['concept'] as String).isEmpty) {
+      Logger.warning('Invalid flashcard concept');
+      return null;
+    }
+
+    // Validate conceptNotes (minimum length for quality)
+    if (card['conceptNotes'] is! String ||
+        (card['conceptNotes'] as String).length < 50) {
+      Logger.warning(
+          'ConceptNotes too short: ${(card['conceptNotes'] as String?)?.length ?? 0} chars');
+      // Don't reject, but flag for review
+      card['_qualityWarning'] = 'conceptNotes may be insufficient';
+    }
+
+    // Validate options (must be list of 4)
+    if (card['options'] is! List || (card['options'] as List).length != 4) {
+      Logger.warning(
+          'Invalid options count: ${(card['options'] as List?)?.length ?? 0}');
+      return null;
+    }
+
+    // Validate correctAnswer (0-3 for 4 options)
+    final correctAnswer = card['correctAnswer'];
+    if (correctAnswer is! int || correctAnswer < 0 || correctAnswer > 3) {
+      Logger.warning('Invalid correctAnswer: $correctAnswer');
+      // Try to fix if it's a string number
+      if (correctAnswer is String) {
+        final parsed = int.tryParse(correctAnswer);
+        if (parsed != null && parsed >= 0 && parsed <= 3) {
+          card['correctAnswer'] = parsed;
+        } else {
+          return null;
+        }
+      } else {
+        return null;
+      }
+    }
+
+    // Ensure all options are strings
+    final options = card['options'] as List;
+    for (int i = 0; i < options.length; i++) {
+      if (options[i] is! String || (options[i] as String).isEmpty) {
+        Logger.warning('Invalid option at index $i');
+        return null;
+      }
+    }
+
+    // Validate no duplicate options
+    final uniqueOptions =
+        options.map((o) => o.toString().toLowerCase().trim()).toSet();
+    if (uniqueOptions.length != options.length) {
+      Logger.warning('Duplicate options detected');
+      card['_qualityWarning'] = 'Possible duplicate options';
+    }
+
+    // Validate correct answer is different from wrong answers
+    final correctText =
+        options[card['correctAnswer'] as int].toString().toLowerCase().trim();
+    for (int i = 0; i < options.length; i++) {
+      if (i != card['correctAnswer'] &&
+          options[i].toString().toLowerCase().trim() == correctText) {
+        Logger.warning('Correct answer duplicated in options');
+        return null;
+      }
+    }
+
+    return card;
+  }
+
+  /// Validate a list of flashcards and return only valid ones
+  static List<Map<String, dynamic>> validateFlashcards(
+      List<dynamic> flashcards) {
+    final validated = <Map<String, dynamic>>[];
+    int rejected = 0;
+
+    for (final card in flashcards) {
+      if (card is! Map<String, dynamic>) {
+        rejected++;
+        continue;
+      }
+
+      final validCard = validateFlashcard(card);
+      if (validCard != null) {
+        validated.add(validCard);
+      } else {
+        rejected++;
+      }
+    }
+
+    if (rejected > 0) {
+      Logger.warning(
+          'Rejected $rejected invalid flashcards out of ${flashcards.length}');
+    }
+
+    return validated;
+  }
+
+  /// Validate course structure from AI
+  static Map<String, dynamic>? validateCourseStructure(
+      Map<String, dynamic> data) {
+    try {
+      // Must have subjects array
+      if (!data.containsKey('subjects') || data['subjects'] is! List) {
+        // Try to find course data in different structure
+        if (data.containsKey('chapters')) {
+          // Wrap in standard format
+          return {
+            'subjects': [data],
+          };
+        }
+        Logger.warning('Invalid course structure: missing subjects array');
+        return null;
+      }
+
+      final subjects = data['subjects'] as List;
+      if (subjects.isEmpty) {
+        Logger.warning('Course structure has no subjects');
+        return null;
+      }
+
+      // Validate first subject has chapters
+      final firstSubject = subjects[0] as Map<String, dynamic>;
+      if (!firstSubject.containsKey('chapters') ||
+          firstSubject['chapters'] is! List ||
+          (firstSubject['chapters'] as List).isEmpty) {
+        Logger.warning('Course structure has no chapters');
+        return null;
+      }
+
+      return data;
+    } catch (e) {
+      Logger.error('Course validation error: $e');
+      return null;
+    }
+  }
+
+  /// Check for AI hallucination indicators
+  ///
+  /// Returns warning messages if content seems fabricated
+  static List<String> checkForHallucinations(String content,
+      {String? sourceContent}) {
+    final warnings = <String>[];
+
+    // Check for common hallucination patterns
+    final hallucinationPatterns = [
+      RegExp(r'as (an AI|a language model|an assistant)', caseSensitive: false),
+      RegExp(r'I (cannot|can not|do not have) access to', caseSensitive: false),
+      RegExp(r'I apologize', caseSensitive: false),
+      RegExp(r'As of my (knowledge|training) cutoff', caseSensitive: false),
+    ];
+
+    for (final pattern in hallucinationPatterns) {
+      if (pattern.hasMatch(content)) {
+        warnings.add('AI self-reference detected - may indicate hallucination');
+        break;
+      }
+    }
+
+    // Check for suspiciously specific but unverifiable claims
+    if (content.contains(RegExp(r'\d{4}-\d{2}-\d{2}')) &&
+        !content.contains('exam') &&
+        !content.contains('deadline')) {
+      warnings.add('Contains specific dates - verify accuracy');
+    }
+
+    // If source content provided, check for content not in source
+    if (sourceContent != null && sourceContent.isNotEmpty) {
+      // Extract key terms from generated content
+      final generatedTerms = _extractKeyTerms(content);
+      final sourceTerms = _extractKeyTerms(sourceContent);
+
+      // Check if generated terms are grounded in source
+      final ungroundedTerms = generatedTerms
+          .where((term) =>
+              !sourceTerms.any((s) => s.contains(term) || term.contains(s)))
+          .toList();
+
+      if (ungroundedTerms.length > generatedTerms.length * 0.3) {
+        warnings.add(
+            '30%+ of key terms not found in source - possible hallucination');
+      }
+    }
+
+    return warnings;
+  }
+
+  /// Extract key terms from text for comparison
+  static Set<String> _extractKeyTerms(String text) {
+    final words = text
+        .toLowerCase()
+        .replaceAll(RegExp(r'[^\w\s]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((w) => w.length > 4) // Only meaningful words
+        .toSet();
+    return words;
+  }
+
+  /// Validate that explanation matches the correct answer
+  static bool validateExplanationConsistency(
+    String explanation,
+    List<String> options,
+    int correctAnswer,
+  ) {
+    if (correctAnswer < 0 || correctAnswer >= options.length) return false;
+
+    final correctOption = options[correctAnswer].toLowerCase();
+    final explanationLower = explanation.toLowerCase();
+
+    // Check if explanation references the correct answer
+    // This is a heuristic - explanation should mention key words from correct answer
+    final correctWords =
+        correctOption.split(RegExp(r'\s+')).where((w) => w.length > 3);
+
+    int matchCount = 0;
+    for (final word in correctWords) {
+      if (explanationLower.contains(word)) {
+        matchCount++;
+      }
+    }
+
+    // At least some key words should appear
+    return matchCount > 0 || correctWords.isEmpty;
+  }
+
+  /// Rate the quality of a flashcard (0-100)
+  static int rateFlashcardQuality(Map<String, dynamic> card) {
+    int score = 0;
+
+    // Concept name quality (10 points)
+    final concept = card['concept'] as String? ?? '';
+    if (concept.length >= 3 && concept.length <= 100) score += 10;
+
+    // ConceptNotes quality (25 points)
+    final notes = card['conceptNotes'] as String? ?? '';
+    if (notes.length >= 100) score += 15;
+    if (notes.length >= 200) score += 10;
+    if (notes.contains('.') && notes.split('.').length >= 3) {
+      score += 5; // Multiple sentences
+    }
+
+    // Example quality (15 points)
+    final example = card['example'] as String? ?? '';
+    if (example.length >= 50) score += 10;
+    if (example.length >= 100) score += 5;
+
+    // Question quality (15 points)
+    final question = card['question'] as String? ?? '';
+    if (question.endsWith('?')) score += 5;
+    if (question.length >= 20) score += 5;
+    if (!question.toLowerCase().contains('what is')) {
+      score += 5; // Not too simple
+    }
+
+    // Options quality (20 points)
+    final options = card['options'] as List? ?? [];
+    if (options.length == 4) score += 5;
+    final avgOptionLength = options.isEmpty
+        ? 0
+        : options.map((o) => o.toString().length).reduce((a, b) => a + b) /
+            options.length;
+    if (avgOptionLength >= 10) score += 5;
+    if (avgOptionLength >= 20) score += 5;
+    // Options should be similar length (not obvious)
+    if (options.isNotEmpty) {
+      final lengths = options.map((o) => o.toString().length).toList();
+      final variance = _calculateVariance(lengths);
+      if (variance < 100) score += 5; // Similar lengths
+    }
+
+    // Explanation quality (15 points)
+    final explanation = card['explanation'] as String? ?? '';
+    if (explanation.length >= 50) score += 5;
+    if (explanation.length >= 100) score += 5;
+    if (explanation.toLowerCase().contains('because') ||
+        explanation.toLowerCase().contains('therefore')) {
+      score += 5;
+    }
+
+    return score;
+  }
+
+  /// Calculate variance for a list of numbers
+  static double _calculateVariance(List<int> numbers) {
+    if (numbers.isEmpty) return 0;
+    final mean = numbers.reduce((a, b) => a + b) / numbers.length;
+    final squaredDiffs = numbers.map((n) => (n - mean) * (n - mean));
+    return squaredDiffs.reduce((a, b) => a + b) / numbers.length;
+  }
+
+  /// Enforce minimum quality threshold for flashcards
+  static List<Map<String, dynamic>> enforceQualityThreshold(
+    List<Map<String, dynamic>> flashcards, {
+    int minScore = 50,
+  }) {
+    final quality = <Map<String, dynamic>>[];
+    int belowThreshold = 0;
+
+    for (final card in flashcards) {
+      final score = rateFlashcardQuality(card);
+      if (score >= minScore) {
+        card['_qualityScore'] = score;
+        quality.add(card);
+      } else {
+        belowThreshold++;
+        Logger.warning(
+            'Flashcard "${card['concept']}" scored $score (below $minScore threshold)');
+      }
+    }
+
+    if (belowThreshold > 0) {
+      Logger.info('Filtered out $belowThreshold low-quality flashcards');
+    }
+
+    return quality;
+  }
+
+  // =========================================================================
+  // IMAGE GENERATION VALIDATION - Prevents hallucinations in diagram prompts
+  // =========================================================================
+
+  /// Validate and sanitize an image prompt for diagram generation
+  ///
+  /// Ensures the prompt:
+  /// - Is grounded in source content (not hallucinated)
+  /// - Contains appropriate educational context
+  /// - Is clear and specific for AI image generation
+  /// - Doesn't contain problematic patterns
+  static ImagePromptValidationResult validateImagePrompt({
+    required String prompt,
+    required String sourceContent,
+    required String topic,
+    required String subject,
+    String? concept,
+  }) {
+    final issues = <String>[];
+    final suggestions = <String>[];
+    String sanitizedPrompt = prompt;
+    double confidenceScore = 100.0;
+
+    // 1. Check prompt length (too short = vague, too long = confusing)
+    if (prompt.length < 20) {
+      issues.add('Prompt too short - may produce generic images');
+      confidenceScore -= 20;
+    } else if (prompt.length > 500) {
+      issues.add('Prompt too long - may confuse AI');
+      confidenceScore -= 10;
+      // Truncate while keeping key elements
+      sanitizedPrompt = _truncatePromptIntelligently(prompt, 500);
+    }
+
+    // 2. Check for grounding in source content
+    final promptTerms = _extractKeyTerms(prompt);
+    final sourceTerms = _extractKeyTerms(sourceContent);
+    final groundedTerms = promptTerms.where(
+        (term) => sourceTerms.any((s) => s.contains(term) || term.contains(s)));
+
+    final groundingRatio =
+        promptTerms.isEmpty ? 0.0 : groundedTerms.length / promptTerms.length;
+
+    if (groundingRatio < 0.3) {
+      issues.add(
+          'Prompt not well grounded in source content (${(groundingRatio * 100).toInt()}%)');
+      confidenceScore -= 25;
+      suggestions.add('Include more terms from the original document');
+    }
+
+    // 3. Check for problematic patterns that cause AI confusion
+    final problematicPatterns = [
+      (
+        RegExp(r'generate|create|make', caseSensitive: false),
+        'Redundant action words'
+      ),
+      (
+        RegExp(r'picture of a picture|diagram of a diagram',
+            caseSensitive: false),
+        'Recursive requests'
+      ),
+      (
+        RegExp(r'human face|portrait|photo of person', caseSensitive: false),
+        'May trigger safety filters'
+      ),
+      (
+        RegExp(r'\b(sexy|violent|gore|blood)\b', caseSensitive: false),
+        'Inappropriate content'
+      ),
+      (
+        RegExp(r'(?:very|really|extremely)\s+(?:very|really|extremely)',
+            caseSensitive: false),
+        'Repetitive intensifiers'
+      ),
+    ];
+
+    for (final (pattern, issue) in problematicPatterns) {
+      if (pattern.hasMatch(prompt)) {
+        issues.add(issue);
+        confidenceScore -= 10;
+        sanitizedPrompt = sanitizedPrompt.replaceAll(pattern, '');
+      }
+    }
+
+    // 4. Ensure educational context is present
+    final educationalMarkers = [
+      'educational',
+      'diagram',
+      'illustration',
+      'chart',
+      'visual',
+      'concept',
+      'learning',
+      'study',
+      'academic',
+      'clear',
+      'labeled',
+    ];
+    final hasEducationalContext = educationalMarkers
+        .any((marker) => prompt.toLowerCase().contains(marker));
+
+    if (!hasEducationalContext) {
+      suggestions.add('Add educational context markers for better results');
+      confidenceScore -= 5;
+    }
+
+    // 5. Check for specificity
+    final specificityIndicators = [
+      RegExp(r'\d+'), // Numbers
+      RegExp(r'showing|illustrating|depicting'), // Action verbs
+      RegExp(r'with|including|featuring'), // Inclusion markers
+    ];
+    final specificityScore =
+        specificityIndicators.where((r) => r.hasMatch(prompt)).length /
+            specificityIndicators.length;
+
+    if (specificityScore < 0.33) {
+      suggestions.add('Add more specific details about what to include');
+      confidenceScore -= 10;
+    }
+
+    // 6. Build enhanced prompt with grounding context
+    final enhancedPrompt = _buildGroundedImagePrompt(
+      prompt: sanitizedPrompt.trim(),
+      topic: topic,
+      subject: subject,
+      concept: concept,
+    );
+
+    return ImagePromptValidationResult(
+      isValid: confidenceScore >= 50,
+      originalPrompt: prompt,
+      sanitizedPrompt: sanitizedPrompt.trim(),
+      enhancedPrompt: enhancedPrompt,
+      confidenceScore: confidenceScore.clamp(0, 100),
+      issues: issues,
+      suggestions: suggestions,
+      groundingRatio: groundingRatio,
+    );
+  }
+
+  /// Truncate prompt intelligently while preserving key information
+  static String _truncatePromptIntelligently(String prompt, int maxLength) {
+    if (prompt.length <= maxLength) return prompt;
+
+    // Try to truncate at sentence boundary
+    final truncated = prompt.substring(0, maxLength);
+    final lastPeriod = truncated.lastIndexOf('.');
+    final lastComma = truncated.lastIndexOf(',');
+
+    if (lastPeriod > maxLength * 0.7) {
+      return truncated.substring(0, lastPeriod + 1);
+    } else if (lastComma > maxLength * 0.7) {
+      return truncated.substring(0, lastComma);
+    }
+
+    return '${truncated.trim()}...';
+  }
+
+  /// Build a grounded image prompt with context
+  static String _buildGroundedImagePrompt({
+    required String prompt,
+    required String topic,
+    required String subject,
+    String? concept,
+  }) {
+    final buffer = StringBuffer();
+
+    // Start with clear instruction
+    buffer.write('Educational diagram for $subject: ');
+
+    // Add topic context
+    if (topic.isNotEmpty) {
+      buffer.write('Topic: $topic. ');
+    }
+
+    // Add concept if available
+    if (concept != null && concept.isNotEmpty) {
+      buffer.write('Concept: $concept. ');
+    }
+
+    // Add the main prompt
+    buffer.write(prompt);
+
+    // Add quality requirements
+    buffer.write(
+        ' Professional quality, clear labels, educational illustration style, high contrast, accessible design.');
+
+    return buffer.toString();
+  }
+
+  /// Validate that generated content is consistent with request
+  ///
+  /// Used after image generation to verify the AI didn't hallucinate
+  static ContentConsistencyResult checkContentConsistency({
+    required String requestedContent,
+    required String generatedContent,
+    required String sourceDocument,
+  }) {
+    final issues = <String>[];
+    double consistencyScore = 100.0;
+
+    // Extract key concepts from each
+    final requestedTerms = _extractKeyTerms(requestedContent);
+    final generatedTerms = _extractKeyTerms(generatedContent);
+    final sourceTerms = _extractKeyTerms(sourceDocument);
+
+    // Check if generated content matches request
+    final requestMatch = requestedTerms.isEmpty
+        ? 1.0
+        : generatedTerms.intersection(requestedTerms).length /
+            requestedTerms.length;
+
+    if (requestMatch < 0.5) {
+      issues.add('Generated content does not match request well');
+      consistencyScore -= 30;
+    }
+
+    // Check if generated content is grounded in source
+    final sourceMatch = sourceTerms.isEmpty
+        ? 1.0
+        : generatedTerms.intersection(sourceTerms).length /
+            generatedTerms.length;
+
+    if (sourceMatch < 0.3) {
+      issues.add('Generated content may contain hallucinated information');
+      consistencyScore -= 40;
+    }
+
+    // Check for AI confusion indicators
+    final confusionIndicators = [
+      'error',
+      'failed',
+      'unable',
+      'cannot',
+      'sorry',
+      'mistake',
+      'incorrect',
+      'wrong',
+      'invalid',
+    ];
+
+    for (final indicator in confusionIndicators) {
+      if (generatedContent.toLowerCase().contains(indicator)) {
+        issues.add('AI may have encountered issues (found: $indicator)');
+        consistencyScore -= 15;
+        break;
+      }
+    }
+
+    return ContentConsistencyResult(
+      isConsistent: consistencyScore >= 60,
+      consistencyScore: consistencyScore.clamp(0, 100),
+      requestMatchRatio: requestMatch,
+      sourceGroundingRatio: sourceMatch,
+      issues: issues,
+    );
+  }
+
+  // =========================================================================
+  // CONTEXT MANAGEMENT - Keeps AI focused and prevents confusion
+  // =========================================================================
+
+  /// Build a context-aware system prompt for any AI operation
+  ///
+  /// This ensures the AI stays focused on the task and doesn't hallucinate
+  static String buildContextAwareSystemPrompt({
+    required String task,
+    required String subject,
+    required String documentSummary,
+    List<String>? keyTopics,
+    List<String>? mustInclude,
+    List<String>? mustAvoid,
+  }) {
+    final buffer = StringBuffer();
+
+    buffer.writeln(
+        'You are an educational content expert specializing in $subject.');
+    buffer.writeln('');
+    buffer.writeln('TASK: $task');
+    buffer.writeln('');
+    buffer.writeln('DOCUMENT CONTEXT:');
+    buffer.writeln(documentSummary);
+    buffer.writeln('');
+
+    if (keyTopics != null && keyTopics.isNotEmpty) {
+      buffer.writeln('KEY TOPICS TO FOCUS ON:');
+      for (final topic in keyTopics) {
+        buffer.writeln('- $topic');
+      }
+      buffer.writeln('');
+    }
+
+    buffer.writeln('CRITICAL RULES:');
+    buffer.writeln('1. ONLY use information from the provided document');
+    buffer.writeln('2. Do NOT invent facts, dates, names, or statistics');
+    buffer.writeln(
+        '3. If information is not in the document, say "not provided"');
+    buffer.writeln('4. Keep all content factually accurate and verifiable');
+    buffer
+        .writeln('5. Use clear, educational language appropriate for students');
+
+    if (mustInclude != null && mustInclude.isNotEmpty) {
+      buffer.writeln('');
+      buffer.writeln('MUST INCLUDE:');
+      for (final item in mustInclude) {
+        buffer.writeln('- $item');
+      }
+    }
+
+    if (mustAvoid != null && mustAvoid.isNotEmpty) {
+      buffer.writeln('');
+      buffer.writeln('MUST AVOID:');
+      for (final item in mustAvoid) {
+        buffer.writeln('- $item');
+      }
+    }
+
+    return buffer.toString();
+  }
+
+  /// Create a grounding context for flashcard generation
+  ///
+  /// Ensures flashcards are created from source material only
+  static String buildFlashcardGroundingContext({
+    required String documentContent,
+    required String topicName,
+    required int targetCount,
+  }) {
+    // Extract key facts from document for grounding
+    final sentences = documentContent
+        .split(RegExp(r'[.!?]'))
+        .where((s) => s.trim().length > 20)
+        .take(50) // Limit to prevent context overflow
+        .toList();
+
+    final buffer = StringBuffer();
+    buffer.writeln('SOURCE MATERIAL FOR FLASHCARD GENERATION:');
+    buffer.writeln('Topic: $topicName');
+    buffer.writeln('Required cards: $targetCount');
+    buffer.writeln('');
+    buffer.writeln('KEY FACTS FROM DOCUMENT:');
+
+    for (int i = 0; i < sentences.length && i < 50; i++) {
+      buffer.writeln('${i + 1}. ${sentences[i].trim()}');
+    }
+
+    buffer.writeln('');
+    buffer.writeln('GROUNDING RULES:');
+    buffer.writeln('- Each flashcard MUST be based on facts from above');
+    buffer.writeln('- Do NOT create questions about information not listed');
+    buffer.writeln(
+        '- Wrong answer options should be plausible but clearly wrong');
+    buffer.writeln('- Cite the fact number when creating each card');
+
+    return buffer.toString();
+  }
+
+  /// Validate that a lesson's content matches the course structure
+  static bool validateLessonCoherence({
+    required String lessonContent,
+    required String expectedTopic,
+    required List<String> courseTopics,
+  }) {
+    final contentTerms = _extractKeyTerms(lessonContent);
+    final topicTerms = _extractKeyTerms(expectedTopic);
+
+    // Check overlap with expected topic
+    final topicOverlap = contentTerms.intersection(topicTerms);
+    if (topicOverlap.isEmpty) {
+      Logger.warning(
+          'Lesson content does not match expected topic: $expectedTopic');
+      return false;
+    }
+
+    // Check it's not mixing with other topics
+    for (final otherTopic in courseTopics) {
+      if (otherTopic == expectedTopic) continue;
+
+      final otherTerms = _extractKeyTerms(otherTopic);
+      final otherOverlap = contentTerms.intersection(otherTerms);
+
+      // If more overlap with another topic, flag it
+      if (otherOverlap.length > topicOverlap.length) {
+        Logger.warning(
+            'Lesson content may be misaligned - better matches: $otherTopic');
+        return false;
+      }
+    }
+
+    return true;
+  }
+}
+
+// =========================================================================
+// VALIDATION RESULT CLASSES
+// =========================================================================
+
+/// Result of image prompt validation
+class ImagePromptValidationResult {
+  final bool isValid;
+  final String originalPrompt;
+  final String sanitizedPrompt;
+  final String enhancedPrompt;
+  final double confidenceScore;
+  final List<String> issues;
+  final List<String> suggestions;
+  final double groundingRatio;
+
+  const ImagePromptValidationResult({
+    required this.isValid,
+    required this.originalPrompt,
+    required this.sanitizedPrompt,
+    required this.enhancedPrompt,
+    required this.confidenceScore,
+    required this.issues,
+    required this.suggestions,
+    required this.groundingRatio,
+  });
+
+  @override
+  String toString() =>
+      'ImagePromptValidation(valid: $isValid, confidence: $confidenceScore%, issues: ${issues.length})';
+}
+
+/// Result of content consistency check
+class ContentConsistencyResult {
+  final bool isConsistent;
+  final double consistencyScore;
+  final double requestMatchRatio;
+  final double sourceGroundingRatio;
+  final List<String> issues;
+
+  const ContentConsistencyResult({
+    required this.isConsistent,
+    required this.consistencyScore,
+    required this.requestMatchRatio,
+    required this.sourceGroundingRatio,
+    required this.issues,
+  });
+
+  @override
+  String toString() =>
+      'ContentConsistency(consistent: $isConsistent, score: $consistencyScore%)';
+}

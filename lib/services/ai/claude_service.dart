@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import '../../config/ai_config.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/logger.dart';
+import '../../utils/ai_validation.dart';
 
 /// Claude Sonnet 4.5 Service - Primary AI Core for FLAIRE
 ///
@@ -1151,11 +1152,23 @@ Create EXACTLY $flashcardCount unique flashcards covering ALL aspects of this to
         maxTokens: 16384, // Increased for more flashcards
       );
 
-      final flashcards = json.decode(response) as List<dynamic>;
+      // Use safe JSON parsing with validation
+      final parsed = AIValidation.safeJsonParse(response, isArray: true);
+      if (parsed is! List || parsed.isEmpty) {
+        Logger.error('Failed to parse flashcards response');
+        return [];
+      }
+
+      // Validate each flashcard structure and quality
+      final validated = AIValidation.validateFlashcards(parsed);
+
+      // Enforce minimum quality threshold (score >= 50)
+      final quality =
+          AIValidation.enforceQualityThreshold(validated, minScore: 50);
 
       Logger.info(
-          'Successfully generated ${flashcards.length} flashcards for: $topic');
-      return flashcards.cast<Map<String, dynamic>>();
+          'Generated ${quality.length} validated flashcards for: $topic (${parsed.length - quality.length} filtered)');
+      return quality;
     } catch (e, stackTrace) {
       ErrorHandler.handleError(e, stackTrace);
       // Return empty list on error
@@ -1175,7 +1188,7 @@ Create EXACTLY $flashcardCount unique flashcards covering ALL aspects of this to
     List<String>? subtopics,
   }) async {
     final allFlashcards = <Map<String, dynamic>>[];
-    const batchSize = 20; // Generate 20 flashcards at a time for quality
+    const batchSize = 15; // Generate 15 flashcards at a time for quality
 
     int remaining = totalCount;
     int batchNumber = 1;
@@ -1221,11 +1234,18 @@ Create EXACTLY $flashcardCount unique flashcards covering ALL aspects of this to
           maxTokens: 12000,
         );
 
-        final batchFlashcards = json.decode(response) as List<dynamic>;
-        allFlashcards.addAll(batchFlashcards.cast<Map<String, dynamic>>());
-
-        Logger.info(
-            'Batch $batchNumber complete: ${batchFlashcards.length} flashcards');
+        // Use safe JSON parsing with validation
+        final parsed = AIValidation.safeJsonParse(response, isArray: true);
+        if (parsed is List && parsed.isNotEmpty) {
+          // Validate each flashcard in batch
+          final validated = AIValidation.validateFlashcards(parsed);
+          allFlashcards.addAll(validated);
+          Logger.info(
+              'Batch $batchNumber complete: ${validated.length} valid flashcards (${parsed.length - validated.length} filtered)');
+        } else {
+          Logger.warning(
+              'Batch $batchNumber returned empty or invalid response');
+        }
       } catch (e) {
         Logger.error('Error in batch $batchNumber: $e');
         // Continue with remaining batches even if one fails
@@ -1240,9 +1260,12 @@ Create EXACTLY $flashcardCount unique flashcards covering ALL aspects of this to
       }
     }
 
+    // Final quality enforcement on all flashcards
+    final quality =
+        AIValidation.enforceQualityThreshold(allFlashcards, minScore: 50);
     Logger.info(
-        'Total flashcards generated for $topic: ${allFlashcards.length}');
-    return allFlashcards;
+        'Total validated flashcards for $topic: ${quality.length} (${allFlashcards.length - quality.length} low-quality filtered)');
+    return quality;
   }
 
   /// Get focus area for a specific batch to ensure comprehensive coverage
@@ -1348,6 +1371,7 @@ Generate EXACTLY $count flashcards focused on: $focusArea
 
   /// Generate flashcards from raw content/notes with DYNAMIC COUNT
   ///
+  /// ✅ ANTI-HALLUCINATION: Uses grounded context and validation
   /// Analyzes content and creates flashcards automatically
   /// Minimum 40 flashcards, scales based on content length
   Future<List<Map<String, dynamic>>> generateFlashcardsFromContent({
@@ -1379,60 +1403,126 @@ Generate EXACTLY $count flashcards focused on: $focusArea
         );
       }
 
+      // ✅ Build grounding context to prevent hallucination
+      final groundingContext = AIValidation.buildFlashcardGroundingContext(
+        documentContent: content,
+        topicName: title,
+        targetCount: dynamicCount,
+      );
+
+      // ✅ Build context-aware system prompt
+      final systemPrompt = AIValidation.buildContextAwareSystemPrompt(
+        task: 'Generate educational flashcards from provided document content',
+        subject: title,
+        documentSummary: 'Document with $wordCount words about $title',
+        keyTopics: null,
+        mustInclude: [
+          'Only facts that appear in the provided content',
+          'Direct references to concepts from the text',
+          'Questions that can be answered from the content',
+        ],
+        mustAvoid: [
+          'External facts not in the document',
+          'Made-up examples not from the source',
+          'Questions requiring outside knowledge',
+          'Invented statistics or dates',
+        ],
+      );
+
       final prompt = '''
-Analyze the following educational content and create EXACTLY $dynamicCount flashcards using the LEARN-THEN-TEST format:
+$groundingContext
+
+---
+
+TASK: Create EXACTLY $dynamicCount flashcards from the SOURCE MATERIAL above.
 
 Title: $title
+Difficulty: $difficulty
 
-Content:
-$content
-
-Instructions:
-1. Identify the most important concepts, facts, and relationships
-2. Create concept-based flashcards with learning content on front
-3. Include practical examples and application questions
-4. Ensure variety (definitions, applications, comparisons, cause-effect)
-5. Difficulty level: $difficulty
-
-Return ONLY valid JSON array (no markdown, no code blocks):
+FLASHCARD FORMAT (return ONLY valid JSON array):
 [
   {
-    "concept": "Concept name or title",
-    "conceptNotes": "Detailed explanation for reading and understanding. Minimum 3-4 complete sentences that teach the concept thoroughly.",
-    "example": "Practical real-world example demonstrating the concept. 2-3 sentences showing concrete application.",
-    "question": "Application question testing understanding and critical thinking, not just memorization.",
+    "concept": "Concept name from source (cite fact # if possible)",
+    "conceptNotes": "Detailed explanation using ONLY information from source. Minimum 3-4 sentences. Include direct quotes where appropriate.",
+    "example": "Practical example - use examples FROM the source material when available, or create examples that directly illustrate source concepts.",
+    "question": "Application question that can be answered from the source material.",
     "options": [
-      "Option A - plausible but incorrect",
-      "Option B - correct answer",
-      "Option C - plausible but incorrect",
-      "Option D - plausible but incorrect"
+      "Option A - based on source content",
+      "Option B - correct answer from source",
+      "Option C - plausible based on source",
+      "Option D - related to source content"
     ],
     "correctAnswer": 1,
-    "explanation": "Detailed explanation of why the correct answer is right and why others are wrong.",
-    "difficulty": "$difficulty"
+    "explanation": "Explanation referencing the source material - explain why correct and why others are wrong.",
+    "difficulty": "$difficulty",
+    "needsDiagram": true,
+    "diagramPrompt": "Educational diagram showing [specific concept from source]. Use only concepts that appear in the source.",
+    "diagramType": "labeled_diagram",
+    "sourceReference": "Brief note about which part of source this comes from"
   }
 ]
 
-CRITICAL RULES:
-- conceptNotes must be substantial (3-4+ sentences)
-- example must show real-world application
-- question must test APPLICATION, not memorization
-- All options must be plausible
-- correctAnswer is zero-based index (0-3)
-- explanation must teach, not just confirm
+ANTI-HALLUCINATION RULES:
+1. Every concept MUST come from the SOURCE MATERIAL above
+2. Do NOT add facts, dates, or names not in the source
+3. Wrong answer options should be PLAUSIBLE but clearly incorrect based on source
+4. If a concept is not well-defined in source, mark it as "needs clarification"
+5. Examples should illustrate source concepts, not add new information
+6. Questions must be answerable from the source alone
 
-Create exactly $count flashcards covering different aspects of the content.
+QUALITY REQUIREMENTS:
+- conceptNotes: 3-4+ sentences of SUBSTANCE from source
+- 30% of flashcards should have needsDiagram=true
+- Distribute evenly across all source topics
+- Vary question types (definition, application, comparison, cause-effect)
+
+Create exactly $dynamicCount grounded, high-quality flashcards.
 ''';
 
       final response = await chat(
         prompt,
-        temperature: 0.7,
-        maxTokens: 8192, // Increased for longer content
+        systemPrompt: systemPrompt,
+        temperature: 0.5, // Lower for more factual output
+        maxTokens: 8192,
       );
 
-      final flashcards = json.decode(response) as List<dynamic>;
+      // Use safe JSON parsing with validation
+      final parsed = AIValidation.safeJsonParse(response, isArray: true);
+      if (parsed is! List || parsed.isEmpty) {
+        Logger.error('Failed to parse flashcards from content response');
+        return [];
+      }
 
-      return flashcards.cast<Map<String, dynamic>>();
+      // Validate and enforce quality
+      final validated = AIValidation.validateFlashcards(parsed);
+      final quality =
+          AIValidation.enforceQualityThreshold(validated, minScore: 50);
+
+      // ✅ Check for hallucinations against source content
+      int hallucinationWarnings = 0;
+      for (final card in quality) {
+        final warnings = AIValidation.checkForHallucinations(
+          '${card['concept']} ${card['conceptNotes']} ${card['explanation']}',
+          sourceContent: content,
+        );
+        if (warnings.isNotEmpty) {
+          card['_hallucinationWarnings'] = warnings;
+          hallucinationWarnings++;
+          Logger.warning(
+              'Hallucination warning for "${card['concept']}": ${warnings.join(', ')}');
+        }
+      }
+
+      // Log grounding quality
+      if (quality.isNotEmpty) {
+        final groundingQuality =
+            ((quality.length - hallucinationWarnings) / quality.length * 100)
+                .toInt();
+        Logger.info(
+            '📊 Flashcard grounding quality: $groundingQuality% (${quality.length - hallucinationWarnings}/${quality.length} clean)');
+      }
+
+      return quality;
     } catch (e, stackTrace) {
       ErrorHandler.handleError(e, stackTrace);
       return [];

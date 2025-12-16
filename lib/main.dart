@@ -23,7 +23,9 @@ import 'services/notifications/notification_service.dart'
     as advanced_notifications;
 import 'services/background_notification_scheduler.dart';
 import 'services/journal_service.dart';
+import 'services/ai/ai_usage_tracking_service.dart';
 import 'utils/logger.dart';
+import 'config/feature_flags.dart';
 
 Future<void> main() async {
   runZonedGuarded<Future<void>>(() async {
@@ -31,7 +33,7 @@ Future<void> main() async {
 
     // ✅ Load .env.development before anything else
     await dotenv.load(fileName: '.env.development');
-    print('Loaded ENV: ${dotenv.env['FIREBASE_PROJECT_ID']}'); // quick check
+    // Note: Don't print env variables - security risk in production logs
 
     try {
       // Initialize global error handler
@@ -87,6 +89,10 @@ Future<void> main() async {
       // Initialize enhanced cache service
       EnhancedCacheService.instance.initialize();
 
+      // Initialize AI usage tracking service (requires Firebase)
+      AIUsageTrackingService.instance.initialize();
+      Logger.info('✅ AI usage tracking service initialized');
+
       // Initialize Error Monitoring (Sentry) if configured
       if (EnvironmentConfig.isSentryEnabled) {
         Logger.info('🔐 Initializing Sentry error monitoring...');
@@ -102,6 +108,10 @@ Future<void> main() async {
       // Initialize Streaming Integration Service
       await StreamingIntegrationService().initialize();
       Logger.info('✅ Streaming integration service initialized');
+
+      // Initialize Feature Flags (remote config)
+      await FeatureFlags().initialize();
+      Logger.info('✅ Feature flags initialized');
 
       // Initialize core services
       final offlineService = OfflineService();

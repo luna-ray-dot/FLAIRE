@@ -12,6 +12,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/logger.dart';
 
 class VoiceNotePlayerScreen extends StatefulWidget {
   const VoiceNotePlayerScreen({super.key, required this.voiceNote});
@@ -905,7 +906,9 @@ class _VoiceNotePlayerScreenState extends State<VoiceNotePlayerScreen>
   Future<void> _navigateTo(VoiceNote note) async {
     try {
       await _audioPlayer.stop();
-    } catch (_) {}
+    } catch (e) {
+      Logger.debug('Failed to stop audio player during navigation: $e');
+    }
     if (!mounted) return;
     Navigator.pushReplacement(
       context,
