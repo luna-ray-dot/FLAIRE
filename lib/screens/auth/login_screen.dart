@@ -444,7 +444,7 @@ class _LoginScreenState extends State<LoginScreen> {
                                               width: AppTheme.spacingS),
                                           Flexible(
                                             child: Text(
-                                              l10n?.rememberMe ?? 'Remember me',
+                                              l10n?.rememberMe ?? 'Remember me!',
                                               style: glassTextStyle(
                                                 ResponsiveTypography.body2(
                                                     context),
