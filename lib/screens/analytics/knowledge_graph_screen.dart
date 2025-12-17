@@ -190,53 +190,75 @@ class _KnowledgeGraphScreenState extends State<KnowledgeGraphScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: _buildAppBar(),
-      body: _isLoading
-          ? _buildLoadingState()
-          : _error != null
-              ? _buildErrorState()
-              : _buildContent(),
+      body: Container(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+            ],
+          ),
+        ),
+        child: Column(
+          children: [
+            _buildAppBar(),
+            Expanded(
+              child: _isLoading
+                  ? _buildLoadingState()
+                  : _error != null
+                      ? _buildErrorState()
+                      : _buildContent(),
+            ),
+          ],
+        ),
+      ),
       floatingActionButton: _buildFloatingActions(),
     );
   }
 
-  PreferredSizeWidget _buildAppBar() {
-    return AppBar(
-      backgroundColor: AppTheme.backgroundColor,
-      elevation: 0,
-      title: const Text(
-        'Knowledge Graph',
-        style: TextStyle(
-          color: AppTheme.textPrimary,
-          fontWeight: FontWeight.bold,
+  Widget _buildAppBar() {
+    return SafeArea(
+      child: AppBar(
+        backgroundColor: Colors.transparent,
+        elevation: 0,
+        title: Text(
+          'Knowledge Graph',
+          style: TextStyle(
+            color: Theme.of(context).colorScheme.onSurface,
+            fontWeight: FontWeight.bold,
+          ),
         ),
+        leading: IconButton(
+          icon: Icon(Icons.arrow_back,
+              color: Theme.of(context).colorScheme.onSurface),
+          onPressed: () => Navigator.pop(context),
+        ),
+        actions: [
+          // View mode selector
+          SegmentedButton<String>(
+            segments: const [
+              ButtonSegment(value: 'graph', icon: Icon(Icons.hub)),
+              ButtonSegment(value: 'list', icon: Icon(Icons.list)),
+              ButtonSegment(value: 'path', icon: Icon(Icons.route)),
+            ],
+            selected: {_viewMode},
+            onSelectionChanged: (Set<String> selection) {
+              setState(() {
+                _viewMode = selection.first;
+              });
+            },
+          ),
+          const SizedBox(width: 8),
+          IconButton(
+            icon: Icon(Icons.refresh,
+                color: Theme.of(context).colorScheme.onSurface),
+            onPressed: _initializeGraph,
+          ),
+        ],
       ),
-      leading: IconButton(
-        icon: const Icon(Icons.arrow_back, color: AppTheme.textPrimary),
-        onPressed: () => Navigator.pop(context),
-      ),
-      actions: [
-        // View mode selector
-        SegmentedButton<String>(
-          segments: const [
-            ButtonSegment(value: 'graph', icon: Icon(Icons.hub)),
-            ButtonSegment(value: 'list', icon: Icon(Icons.list)),
-            ButtonSegment(value: 'path', icon: Icon(Icons.route)),
-          ],
-          selected: {_viewMode},
-          onSelectionChanged: (Set<String> selection) {
-            setState(() {
-              _viewMode = selection.first;
-            });
-          },
-        ),
-        const SizedBox(width: 8),
-        IconButton(
-          icon: const Icon(Icons.refresh, color: AppTheme.textPrimary),
-          onPressed: _initializeGraph,
-        ),
-      ],
     );
   }
 
