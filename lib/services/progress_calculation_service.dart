@@ -22,6 +22,7 @@
 ///
 library;
 
+import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../utils/logger.dart';
 
@@ -386,6 +387,115 @@ class ProgressCalculationService {
           )),
     );
     return results;
+  }
+
+  /// HIGH #7: Watch course progress in real-time
+  /// Returns a stream that emits updated progress whenever underlying data changes
+  /// Automatically recalculates when timetable, flashcards, or reviews change
+  Stream<CourseProgress> watchCourseProgress({
+    required String userId,
+    required String courseId,
+  }) {
+    // Watch timetable changes as the primary trigger for progress updates
+    return _firestore
+        .collection('timetables')
+        .where('userId', isEqualTo: userId)
+        .where('courseId', isEqualTo: courseId)
+        .snapshots()
+        .asyncMap((_) async {
+      // Recalculate progress whenever timetable changes
+      // Force recalculate to bypass cache and get latest data
+      return await calculateCourseProgress(
+        userId: userId,
+        courseId: courseId,
+        forceRecalculate: true,
+      );
+    });
+  }
+
+  /// HIGH #7: Watch progress for multiple courses in real-time
+  /// Returns a stream that emits updated progress for all courses
+  /// Useful for dashboard displaying multiple courses
+  Stream<List<CourseProgress>> watchMultipleCoursesProgress({
+    required String userId,
+    required List<String> courseIds,
+  }) async* {
+    // Create streams for each course
+    final courseStreams = courseIds.map((courseId) {
+      return watchCourseProgress(userId: userId, courseId: courseId);
+    }).toList();
+
+    // Combine all streams - emit whenever any course updates
+    await for (final _ in _combineStreams(courseStreams)) {
+      // Recalculate all courses when any changes
+      final results = await calculateProgressForCourses(
+        userId: userId,
+        courseIds: courseIds,
+      );
+      yield results;
+    }
+  }
+
+  /// HIGH #7: Watch dashboard progress (all courses for user)
+  /// Returns stream that emits whenever any of user's courses update
+  Stream<Map<String, CourseProgress>> watchDashboardProgress(
+      String userId) async* {
+    // Watch all user's timetables to detect any course changes
+    await for (final timetableSnapshot in _firestore
+        .collection('timetables')
+        .where('userId', isEqualTo: userId)
+        .snapshots()) {
+      // Extract unique course IDs from timetables
+      final courseIds = <String>{};
+      for (final doc in timetableSnapshot.docs) {
+        final courseId = doc.data()['courseId'] as String?;
+        if (courseId != null) {
+          courseIds.add(courseId);
+        }
+      }
+
+      if (courseIds.isEmpty) {
+        yield {};
+        continue;
+      }
+
+      // Calculate progress for all courses
+      final progressResults = await calculateProgressForCourses(
+        userId: userId,
+        courseIds: courseIds.toList(),
+      );
+
+      // Convert to map for easier access
+      final progressMap = <String, CourseProgress>{};
+      for (final progress in progressResults) {
+        progressMap[progress.courseId] = progress;
+      }
+
+      yield progressMap;
+    }
+  }
+
+  /// Helper: Combine multiple streams into one
+  /// Emits whenever any of the input streams emit
+  Stream<void> _combineStreams(List<Stream> streams) async* {
+    final controllers = <StreamSubscription>[];
+    final controller = StreamController<void>.broadcast();
+
+    try {
+      for (final stream in streams) {
+        controllers.add(stream.listen(
+          (_) => controller.add(null),
+          onError: controller.addError,
+        ));
+      }
+
+      yield* controller.stream;
+    } finally {
+      for (final subscription in controllers) {
+        await subscription.cancel();
+      }
+      await controller.close();
+    }
   }
 }
 
