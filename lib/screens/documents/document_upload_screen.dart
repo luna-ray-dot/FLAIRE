@@ -27,6 +27,7 @@ import 'flashcard_preview_screen.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../models/course_creation_progress.dart';
 import '../../widgets/progress/course_creation_progress_overlay.dart';
+import '../../widgets/animated_progress_indicator.dart';
 
 /// Document Upload Screen
 class DocumentUploadScreen extends StatefulWidget {
@@ -1313,14 +1314,13 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
                   const SizedBox(height: 16),
 
                   // Progress bar
-                  ClipRRect(
+                  AnimatedProgressIndicator(
+                    value: _progress,
+                    height: 10,
+                    color: AppTheme.primaryColor,
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(8),
-                    child: LinearProgressIndicator(
-                      value: _progress,
-                      minHeight: 10,
-                      backgroundColor: Colors.white.withValues(alpha: 0.2),
-                      valueColor: AlwaysStoppedAnimation(AppTheme.primaryColor),
-                    ),
+                    animationDuration: const Duration(milliseconds: 800),
                   ),
 
                   const SizedBox(height: 20),

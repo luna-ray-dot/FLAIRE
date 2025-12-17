@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import '../../utils/logger.dart';
+import '../../widgets/animated_progress_indicator.dart';
 
 /// Screen that shows real-time document processing progress
 /// with detailed phase breakdown and notifications
@@ -339,15 +340,13 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen>
             const SizedBox(height: 16),
 
             // Progress bar
-            ClipRRect(
+            AnimatedProgressIndicator(
+              value: _progress / 100,
+              height: 12,
+              color: _getStatusColor(colorScheme),
+              backgroundColor: colorScheme.surfaceContainerHighest,
               borderRadius: BorderRadius.circular(10),
-              child: LinearProgressIndicator(
-                value: _progress / 100,
-                minHeight: 12,
-                backgroundColor: colorScheme.surfaceContainerHighest,
-                valueColor:
-                    AlwaysStoppedAnimation(_getStatusColor(colorScheme)),
-              ),
+              animationDuration: const Duration(milliseconds: 800),
             ),
 
             const SizedBox(height: 12),
@@ -558,12 +557,11 @@ class _DocumentProcessingScreenState extends State<DocumentProcessingScreen>
                 ],
               ),
               const SizedBox(height: 8),
-              ClipRRect(
+              AnimatedProgressIndicator(
+                value: _totalChunks > 0 ? _processedChunks / _totalChunks : 0,
+                height: 6,
                 borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: _totalChunks > 0 ? _processedChunks / _totalChunks : 0,
-                  minHeight: 6,
-                ),
+                animationDuration: const Duration(milliseconds: 800),
               ),
               const SizedBox(height: 16),
             ],
