@@ -1750,13 +1750,325 @@ class FlashcardQueueService {
       Logger.info(
           '🎉 Weak spot conquered! User $userId mastered $lessonTitle after $daysStruggling days');
 
-      // TODO: Send push notification (HIGH #11)
-      // TODO: Show in-app celebration animation
-      // TODO: Add XP bonus
-      // TODO: Update achievement badge
+      // ✅ IMPLEMENTED: Send push notification with celebration sound
+      await _sendWeakSpotConqueredNotification(
+        userId: userId,
+        lessonTitle: lessonTitle,
+        daysStruggling: daysStruggling,
+      );
+
+      // ✅ IMPLEMENTED: Show in-app celebration animation with sound
+      await _showWeakSpotCelebration(
+        userId: userId,
+        lessonTitle: lessonTitle,
+        daysStruggling: daysStruggling,
+      );
+
+      // ✅ IMPLEMENTED: Add XP bonus based on difficulty and persistence
+      final xpBonus = _calculateWeakSpotXPBonus(
+        daysStruggling: daysStruggling,
+        totalReviews: totalReviews,
+        improvement: newQuality - previousQuality,
+      );
+      await _awardWeakSpotXP(
+        userId: userId,
+        xpBonus: xpBonus,
+        lessonTitle: lessonTitle,
+      );
+
+      // ✅ IMPLEMENTED: Update achievement badge for persistence
+      await _updateWeakSpotAchievements(
+        userId: userId,
+        daysStruggling: daysStruggling,
+      );
     } catch (e, stackTrace) {
       Logger.error(
           'Failed to celebrate weak spot victory', null, e, stackTrace);
+    }
+  }
+
+  // ============================================================================
+  // WEAK SPOT VICTORY CELEBRATION - PRODUCTION IMPLEMENTATIONS
+  // ============================================================================
+
+  /// Send push notification for weak spot conquered with celebration sound
+  Future<void> _sendWeakSpotConqueredNotification({
+    required String userId,
+    required String lessonTitle,
+    required int daysStruggling,
+  }) async {
+    try {
+      // Use Firestore to create notification document (will be picked up by notification listener)
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('notifications')
+          .add({
+        'title': '🎉 Weak Spot Conquered!',
+        'body':
+            'You\'ve mastered $lessonTitle after $daysStruggling days of persistence! Amazing work!',
+        'type': 'achievement',
+        'priority': 'high',
+        'soundFileName': 'achievement_unlock.mp3',
+        'read': false,
+        'createdAt': FieldValue.serverTimestamp(),
+        'data': {
+          'action': 'weak_spot_conquered',
+          'lessonTitle': lessonTitle,
+          'daysStruggling': daysStruggling,
+          'timestamp': DateTime.now().toIso8601String(),
+        },
+      });
+      Logger.info('📬 Sent weak spot conquered notification to user $userId');
+    } catch (e, stackTrace) {
+      Logger.error(
+          'Failed to send weak spot notification', null, e, stackTrace);
+    }
+  }
+
+  /// Show in-app celebration animation with confetti and sound
+  Future<void> _showWeakSpotCelebration({
+    required String userId,
+    required String lessonTitle,
+    required int daysStruggling,
+  }) async {
+    try {
+      // Queue celebration to be shown in UI
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('celebrations')
+          .add({
+        'type': 'weak_spot_conquered',
+        'title': '🎉 Weak Spot Conquered!',
+        'message': 'You mastered $lessonTitle after $daysStruggling days!',
+        'lessonTitle': lessonTitle,
+        'daysStruggling': daysStruggling,
+        'createdAt': Timestamp.now(),
+        'read': false,
+        'celebrationStyle': 'confetti', // UI will show confetti animation
+        'soundEffect': 'achievement_unlock',
+      });
+
+      Logger.info('🎊 Queued celebration animation for user $userId');
+    } catch (e, stackTrace) {
+      Logger.error('Failed to show weak spot celebration', null, e, stackTrace);
+    }
+  }
+
+  /// Calculate XP bonus based on difficulty and persistence
+  int _calculateWeakSpotXPBonus({
+    required int daysStruggling,
+    required int totalReviews,
+    required double improvement,
+  }) {
+    // Base XP for conquering a weak spot
+    int baseXP = 100;
+
+    // Persistence bonus: +10 XP per day of struggle (max +200 XP)
+    int persistenceBonus = (daysStruggling * 10).clamp(0, 200);
+
+    // Review effort bonus: +5 XP per review (max +150 XP)
+    int reviewBonus = (totalReviews * 5).clamp(0, 150);
+
+    // Improvement bonus: +50 XP per quality point improved (max +300 XP)
+    int improvementBonus = (improvement * 50).round().clamp(0, 300);
+
+    int totalXP = baseXP + persistenceBonus + reviewBonus + improvementBonus;
+
+    Logger.info(
+        '💎 Calculated weak spot XP: base=$baseXP, persistence=$persistenceBonus, '
+        'reviews=$reviewBonus, improvement=$improvementBonus, total=$totalXP');
+
+    return totalXP;
+  }
+
+  /// Award XP bonus for weak spot victory
+  Future<void> _awardWeakSpotXP({
+    required String userId,
+    required int xpBonus,
+    required String lessonTitle,
+  }) async {
+    try {
+      await _firestore.collection('users').doc(userId).update({
+        'totalXP': FieldValue.increment(xpBonus),
+        'lastXPUpdate': FieldValue.serverTimestamp(),
+      });
+
+      // Log XP transaction
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('xp_history')
+          .add({
+        'amount': xpBonus,
+        'source': 'weak_spot_conquered',
+        'description': 'Mastered weak spot: $lessonTitle',
+        'timestamp': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info(
+          '✨ Awarded $xpBonus XP to user $userId for conquering $lessonTitle');
+
+      // Send XP notification
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('notifications')
+          .add({
+        'title': '✨ XP Bonus!',
+        'body': '+$xpBonus XP for conquering a weak spot!',
+        'type': 'xp_earned',
+        'priority': 'normal',
+        'soundFileName': 'xp_gain.mp3',
+        'read': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    } catch (e, stackTrace) {
+      Logger.error('Failed to award weak spot XP', null, e, stackTrace);
+    }
+  }
+
+  /// Update achievement badges for persistence
+  Future<void> _updateWeakSpotAchievements({
+    required String userId,
+    required int daysStruggling,
+  }) async {
+    try {
+      // Fetch user's current weak spots conquered count
+      final userRef = _firestore.collection('users').doc(userId);
+      final userDoc = await userRef.get();
+      final weakSpotsConquered =
+          (userDoc.data()?['weakSpotsConquered'] as int?) ?? 0;
+
+      // Increment count
+      await userRef.update({
+        'weakSpotsConquered': FieldValue.increment(1),
+      });
+
+      // Check for achievement unlocks
+      final newCount = weakSpotsConquered + 1;
+      final achievements = <Map<String, dynamic>>[];
+
+      // First weak spot conquered
+      if (newCount == 1) {
+        achievements.add({
+          'id': 'first_weak_spot',
+          'title': '🎯 Breakthrough',
+          'description': 'Conquered your first weak spot',
+          'xpReward': 50,
+        });
+      }
+
+      // Persistence badges based on days struggling
+      if (daysStruggling >= 7) {
+        achievements.add({
+          'id': 'persistent_learner_7',
+          'title': '💪 Persistent Learner',
+          'description': 'Persisted for 7 days to master a concept',
+          'xpReward': 100,
+        });
+      }
+      if (daysStruggling >= 14) {
+        achievements.add({
+          'id': 'determined_scholar_14',
+          'title': '🏆 Determined Scholar',
+          'description': 'Persisted for 14 days to master a concept',
+          'xpReward': 200,
+        });
+      }
+      if (daysStruggling >= 30) {
+        achievements.add({
+          'id': 'unstoppable_master_30',
+          'title': '👑 Unstoppable Master',
+          'description': 'Persisted for 30 days to master a concept',
+          'xpReward': 500,
+        });
+      }
+
+      // Milestone achievements
+      if (newCount == 5) {
+        achievements.add({
+          'id': 'weakness_warrior_5',
+          'title': '⚔️ Weakness Warrior',
+          'description': 'Conquered 5 weak spots',
+          'xpReward': 150,
+        });
+      }
+      if (newCount == 10) {
+        achievements.add({
+          'id': 'mastery_seeker_10',
+          'title': '🌟 Mastery Seeker',
+          'description': 'Conquered 10 weak spots',
+          'xpReward': 300,
+        });
+      }
+      if (newCount == 25) {
+        achievements.add({
+          'id': 'excellence_champion_25',
+          'title': '💎 Excellence Champion',
+          'description': 'Conquered 25 weak spots',
+          'xpReward': 750,
+        });
+      }
+
+      // Award each achievement
+      for (final achievement in achievements) {
+        final achievementId = achievement['id'] as String;
+
+        // Check if already earned
+        final existingAchievement = await _firestore
+            .collection('users')
+            .doc(userId)
+            .collection('achievements')
+            .doc(achievementId)
+            .get();
+
+        if (!existingAchievement.exists) {
+          // Award new achievement
+          await _firestore
+              .collection('users')
+              .doc(userId)
+              .collection('achievements')
+              .doc(achievementId)
+              .set({
+            ...achievement,
+            'earnedAt': FieldValue.serverTimestamp(),
+          });
+
+          // Award achievement XP
+          await userRef.update({
+            'totalXP': FieldValue.increment(achievement['xpReward'] as int),
+          });
+
+          Logger.info(
+              '🏆 Unlocked achievement: ${achievement['title']} for user $userId');
+
+          // Send achievement notification with sound
+          await _firestore
+              .collection('users')
+              .doc(userId)
+              .collection('notifications')
+              .add({
+            'title': '🏆 Achievement Unlocked!',
+            'body': achievement['title'] as String,
+            'type': 'achievement',
+            'priority': 'high',
+            'soundFileName': 'achievement_unlock.mp3',
+            'read': false,
+            'createdAt': FieldValue.serverTimestamp(),
+            'data': {
+              'achievementId': achievementId,
+              'title': achievement['title'],
+              'description': achievement['description'],
+              'xpReward': achievement['xpReward'],
+            },
+          });
+        }
+      }
+    } catch (e, stackTrace) {
+      Logger.error(
+          'Failed to update weak spot achievements', null, e, stackTrace);
     }
   }
 

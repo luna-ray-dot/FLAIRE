@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../screens/timetable/conflict_resolution_screen.dart';
 
 /// MEDIUM #3: Visual Timetable Conflict Highlighting
 ///
@@ -354,7 +355,13 @@ class ConflictDetailsSheet extends StatelessWidget {
                 child: ElevatedButton.icon(
                   onPressed: () {
                     Navigator.pop(context);
-                    // TODO: Navigate to conflict resolution screen
+                    // ✅ IMPLEMENTED: Navigate to conflict resolution screen
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ConflictResolutionScreen(),
+                      ),
+                    );
                   },
                   icon: const Icon(Icons.auto_fix_high),
                   label: const Text('Resolve'),
