@@ -1004,4 +1004,175 @@ class SpacedRepetitionService {
       Logger.error('Error updating weak spot status: $e');
     }
   }
+
+  /// HIGH #5: Clean up resolved weak spots from dashboard
+  /// Removes weak spot flags from lessons where avgQuality >= 3.0
+  /// This should be called periodically (e.g., after study sessions or daily)
+  Future<WeakSpotCleanupResult> cleanupResolvedWeakSpots(String userId) async {
+    try {
+      Logger.info('Starting weak spot cleanup for user $userId');
+
+      // Query all lessons marked as weak spots
+      final weakSpotsQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .where('weakSpot', isEqualTo: true)
+          .get();
+
+      if (weakSpotsQuery.docs.isEmpty) {
+        Logger.info('No weak spots found for cleanup');
+        return WeakSpotCleanupResult(
+          totalChecked: 0,
+          resolved: 0,
+          stillWeak: 0,
+          errors: 0,
+        );
+      }
+
+      int resolvedCount = 0;
+      int stillWeakCount = 0;
+      int errorCount = 0;
+
+      // Check each weak spot and remove flag if avgQuality >= 3.0
+      for (final doc in weakSpotsQuery.docs) {
+        try {
+          final data = doc.data();
+          final avgQuality = (data['avgQuality'] as num?)?.toDouble() ?? 0.0;
+          final lessonId = doc.id;
+
+          if (avgQuality >= 3.0) {
+            // Resolved! Remove weak spot flag
+            await doc.reference.update({
+              'weakSpot': false,
+              'weakSpotResolvedAt': FieldValue.serverTimestamp(),
+            });
+
+            resolvedCount++;
+            Logger.info(
+                '✅ Resolved weak spot: $lessonId (avgQuality: ${avgQuality.toStringAsFixed(2)})');
+          } else {
+            // Still struggling
+            stillWeakCount++;
+          }
+        } catch (e) {
+          errorCount++;
+          Logger.warning('Error processing weak spot ${doc.id}: $e');
+        }
+      }
+
+      final result = WeakSpotCleanupResult(
+        totalChecked: weakSpotsQuery.docs.length,
+        resolved: resolvedCount,
+        stillWeak: stillWeakCount,
+        errors: errorCount,
+      );
+
+      Logger.info(
+          '🧹 Weak spot cleanup complete: ${result.resolved} resolved, ${result.stillWeak} still struggling, ${result.errors} errors');
+
+      return result;
+    } catch (e, stackTrace) {
+      Logger.error('Failed to cleanup weak spots', null, e, stackTrace);
+      return WeakSpotCleanupResult(
+        totalChecked: 0,
+        resolved: 0,
+        stillWeak: 0,
+        errors: 1,
+      );
+    }
+  }
+
+  /// HIGH #5: Clean up weak spots for all users (admin/background job)
+  /// This can be called from a Cloud Function or scheduled task
+  Future<Map<String, dynamic>> cleanupAllUsersWeakSpots({
+    int batchSize = 50,
+  }) async {
+    try {
+      Logger.info('Starting bulk weak spot cleanup (batch size: $batchSize)');
+
+      // Get all users with weak spots
+      final usersQuery = await _firestore
+          .collectionGroup('spaced_repetition')
+          .where('weakSpot', isEqualTo: true)
+          .limit(batchSize)
+          .get();
+
+      if (usersQuery.docs.isEmpty) {
+        Logger.info('No weak spots found across all users');
+        return {
+          'usersProcessed': 0,
+          'totalResolved': 0,
+          'totalStillWeak': 0,
+          'errors': 0,
+        };
+      }
+
+      // Extract unique user IDs
+      final userIds = <String>{};
+      for (final doc in usersQuery.docs) {
+        // Path format: users/{userId}/spaced_repetition/{lessonId}
+        final pathSegments = doc.reference.path.split('/');
+        if (pathSegments.length >= 2) {
+          userIds.add(pathSegments[1]);
+        }
+      }
+
+      int totalResolved = 0;
+      int totalStillWeak = 0;
+      int totalErrors = 0;
+
+      // Process each user
+      for (final userId in userIds) {
+        final result = await cleanupResolvedWeakSpots(userId);
+        totalResolved += result.resolved;
+        totalStillWeak += result.stillWeak;
+        totalErrors += result.errors;
+      }
+
+      final summary = {
+        'usersProcessed': userIds.length,
+        'totalResolved': totalResolved,
+        'totalStillWeak': totalStillWeak,
+        'errors': totalErrors,
+        'timestamp': DateTime.now().toIso8601String(),
+      };
+
+      Logger.info(
+          '🎉 Bulk cleanup complete: ${userIds.length} users, $totalResolved resolved');
+
+      return summary;
+    } catch (e, stackTrace) {
+      Logger.error('Failed bulk weak spot cleanup', null, e, stackTrace);
+      return {
+        'usersProcessed': 0,
+        'totalResolved': 0,
+        'totalStillWeak': 0,
+        'errors': 1,
+        'error': e.toString(),
+      };
+    }
+  }
+}
+
+/// Result of weak spot cleanup operation
+class WeakSpotCleanupResult {
+  final int totalChecked;
+  final int resolved;
+  final int stillWeak;
+  final int errors;
+
+  WeakSpotCleanupResult({
+    required this.totalChecked,
+    required this.resolved,
+    required this.stillWeak,
+    required this.errors,
+  });
+
+  Map<String, dynamic> toJson() => {
+        'totalChecked': totalChecked,
+        'resolved': resolved,
+        'stillWeak': stillWeak,
+        'errors': errors,
+      };
 }
