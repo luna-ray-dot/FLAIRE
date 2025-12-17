@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/dashboard_widget_data.dart';
+import '../animated_progress_indicator.dart';
 
 /// 🆕 Subject XP Widget
 /// Displays XP progress, level, and mastery for a subject
@@ -123,16 +124,12 @@ class SubjectXPWidget extends StatelessWidget {
                           ],
                         ),
                         const SizedBox(height: 8),
-                        ClipRRect(
+                        AnimatedProgressIndicator(
+                          value: data.progress,
+                          height: 10,
+                          backgroundColor: Colors.grey[200],
                           borderRadius: BorderRadius.circular(4),
-                          child: LinearProgressIndicator(
-                            value: data.progress,
-                            minHeight: 10,
-                            backgroundColor: Colors.grey[200],
-                            valueColor: AlwaysStoppedAnimation<Color>(
-                              Theme.of(context).primaryColor,
-                            ),
-                          ),
+                          animationDuration: const Duration(milliseconds: 800),
                         ),
                       ],
                     ),

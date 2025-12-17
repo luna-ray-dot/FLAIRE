@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/dashboard_widget_data.dart';
+import '../animated_progress_indicator.dart';
 
 /// 🆕 Mastery Visualization Widget
 /// Displays real-time mastery with circular progress, trends, and subject breakdown
@@ -239,16 +240,13 @@ class MasteryVisualizationWidget extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          ClipRRect(
+          AnimatedProgressIndicator(
+            value: mastery,
+            height: 8,
+            color: data.getMasteryColor(mastery),
+            backgroundColor: Colors.grey[200],
             borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: mastery,
-              minHeight: 8,
-              backgroundColor: Colors.grey[200],
-              valueColor: AlwaysStoppedAnimation<Color>(
-                data.getMasteryColor(mastery),
-              ),
-            ),
+            animationDuration: const Duration(milliseconds: 800),
           ),
         ],
       ),

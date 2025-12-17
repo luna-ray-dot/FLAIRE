@@ -5,6 +5,7 @@ import '../../services/predictive_analytics_integration_service.dart';
 import '../../services/ai_scheduler_integration_service.dart';
 import '../../services/predictive_intervention_service.dart';
 import '../../services/study_plan_service.dart';
+import '../animated_progress_indicator.dart';
 
 /// Comprehensive analytics dashboard widget
 class AnalyticsDashboard extends StatefulWidget {
@@ -223,8 +224,7 @@ class _PerformanceInsights extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.lightbulb_outline,
-                    color: DesignTokens.warning),
+                Icon(Icons.lightbulb_outline, color: DesignTokens.warning),
                 SizedBox(width: 8),
                 Text(
                   'Performance Insights',
@@ -329,8 +329,7 @@ class _StudyScheduleWidget extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.calendar_today,
-                        color: DesignTokens.primary),
+                    Icon(Icons.calendar_today, color: DesignTokens.primary),
                     SizedBox(width: 8),
                     Text(
                       'Study Schedule',
@@ -663,10 +662,12 @@ class BurnoutRiskIndicator extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 12),
-                LinearProgressIndicator(
+                AnimatedProgressIndicator(
                   value: score,
+                  height: 8,
+                  color: color,
                   backgroundColor: color.withValues(alpha: 0.2),
-                  valueColor: AlwaysStoppedAnimation<Color>(color),
+                  animationDuration: const Duration(milliseconds: 800),
                 ),
                 const SizedBox(height: 12),
                 ...((data['recommendations'] as List<dynamic>?) ?? [])
@@ -684,8 +685,7 @@ class BurnoutRiskIndicator extends StatelessWidget {
                               ),
                             ],
                           ),
-                        ))
-                    ,
+                        )),
               ],
             ),
           ),
@@ -753,8 +753,7 @@ class WeeklyScheduleCard extends StatelessWidget {
               children: [
                 Row(
                   children: [
-                    Icon(Icons.calendar_view_week,
-                        color: DesignTokens.primary),
+                    Icon(Icons.calendar_view_week, color: DesignTokens.primary),
                     SizedBox(width: 8),
                     Text(
                       'This Week\'s Schedule',

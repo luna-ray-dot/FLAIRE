@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../models/dashboard_widget_data.dart';
+import '../animated_progress_indicator.dart';
 
 /// 🆕 Weak Spot Alert Widget
 /// Displays weak spot alerts with urgency colors and review actions
@@ -97,16 +98,13 @@ class WeakSpotAlertWidget extends StatelessWidget {
                         style: TextStyle(fontSize: 12, color: Colors.grey),
                       ),
                       const SizedBox(height: 6),
-                      ClipRRect(
+                      AnimatedProgressIndicator(
+                        value: data.masteryLevel,
+                        height: 8,
+                        color: data.getUrgencyColor(),
+                        backgroundColor: Colors.grey[200],
                         borderRadius: BorderRadius.circular(4),
-                        child: LinearProgressIndicator(
-                          value: data.masteryLevel,
-                          minHeight: 8,
-                          backgroundColor: Colors.grey[200],
-                          valueColor: AlwaysStoppedAnimation<Color>(
-                            data.getUrgencyColor(),
-                          ),
-                        ),
+                        animationDuration: const Duration(milliseconds: 800),
                       ),
                       const SizedBox(height: 4),
                       Text(

@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
+import '../animated_progress_indicator.dart';
 
 /// XP and Level Progress Card for Dashboard
 class XPLevelCard extends StatelessWidget {
@@ -140,15 +141,13 @@ class XPLevelCard extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: AppTheme.spacingS),
-                  ClipRRect(
+                  AnimatedProgressIndicator(
+                    value: progressPercent,
+                    height: 8,
+                    color: Colors.white,
+                    backgroundColor: Colors.white.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                    child: LinearProgressIndicator(
-                      value: progressPercent,
-                      minHeight: 8,
-                      backgroundColor: Colors.white.withValues(alpha: 0.3),
-                      valueColor:
-                          const AlwaysStoppedAnimation<Color>(Colors.white),
-                    ),
+                    animationDuration: const Duration(milliseconds: 800),
                   ),
                 ],
               ),
