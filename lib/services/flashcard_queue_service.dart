@@ -15,6 +15,7 @@ library;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../services/spaced_repetition_service.dart';
 import '../services/study_session_service.dart';
+import '../services/smart_notification_service.dart';
 import '../utils/logger.dart';
 import 'dart:async';
 
@@ -282,6 +283,8 @@ class FlashcardQueueService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final SpacedRepetitionService _spacedRepetition = SpacedRepetitionService();
   final StudySessionService _sessionService = StudySessionService();
+  final SmartNotificationService _notificationService =
+      SmartNotificationService();
 
   /// Collection names
   static const String _queueCollection = 'daily_flashcard_queue';
@@ -864,6 +867,33 @@ class FlashcardQueueService {
             }
           ]),
         });
+
+        // NEW (HIGH #11): Detect when weak spot first appears
+        if (!previousWeakSpot && currentWeakSpot) {
+          // User just started struggling with this topic!
+          String lessonTitle = 'this topic';
+          try {
+            final lessonSnapshot = await _firestore
+                .collection('flashcards')
+                .where('lessonId', isEqualTo: lessonId)
+                .limit(1)
+                .get();
+
+            if (lessonSnapshot.docs.isNotEmpty) {
+              lessonTitle =
+                  lessonSnapshot.docs.first.data()['topic'] ?? lessonTitle;
+            }
+          } catch (e) {
+            // Ignore, use default
+          }
+
+          await _sendWeakSpotNotification(
+            userId: userId,
+            lessonId: lessonId,
+            lessonTitle: lessonTitle,
+            avgQuality: newAvgQuality,
+          );
+        }
 
         // Detect improvement: was weak, now strong!
         if (previousWeakSpot && !currentWeakSpot) {
@@ -1498,6 +1528,63 @@ class FlashcardQueueService {
   }
 
   /// Celebrate when user conquers a weak spot (CRITICAL #4 fix)
+  /// HIGH #11: Send notification when weak spot is detected
+  /// Alerts user immediately when they start struggling with a topic
+  Future<void> _sendWeakSpotNotification({
+    required String userId,
+    required String lessonId,
+    required String lessonTitle,
+    required double avgQuality,
+  }) async {
+    try {
+      // Check if we already sent a notification for this weak spot recently
+      // to avoid spamming the user
+      final recentNotificationQuery = await _firestore
+          .collection('weak_spot_notifications')
+          .where('userId', isEqualTo: userId)
+          .where('lessonId', isEqualTo: lessonId)
+          .where(
+            'sentAt',
+            isGreaterThan: Timestamp.fromDate(
+              DateTime.now().subtract(const Duration(days: 3)),
+            ),
+          )
+          .limit(1)
+          .get();
+
+      if (recentNotificationQuery.docs.isNotEmpty) {
+        Logger.info(
+            '⏭️ Skipping weak spot notification - already sent recently for $lessonTitle');
+        return;
+      }
+
+      // Send notification via SmartNotificationService
+      await _notificationService.sendStudyReminder(userId, {
+        'subject': lessonTitle,
+        'timeLeft': 0,
+        'type': 'weak_spot_alert',
+        'avgQuality': avgQuality,
+      });
+
+      // Log notification for tracking
+      await _firestore.collection('weak_spot_notifications').add({
+        'userId': userId,
+        'lessonId': lessonId,
+        'lessonTitle': lessonTitle,
+        'avgQuality': avgQuality,
+        'sentAt': FieldValue.serverTimestamp(),
+        'notificationType': 'weak_spot_detected',
+      });
+
+      Logger.info(
+          '🔔 Sent weak spot notification: User $userId struggling with $lessonTitle (quality: ${avgQuality.toStringAsFixed(1)})');
+    } catch (e, stackTrace) {
+      Logger.error(
+          'Failed to send weak spot notification', null, e, stackTrace);
+      // Don't throw - notification failure shouldn't break learning flow
+    }
+  }
+
   Future<void> _celebrateWeakSpotConquered({
     required String userId,
     required String lessonId,
