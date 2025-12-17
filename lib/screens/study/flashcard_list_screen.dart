@@ -27,6 +27,8 @@ class FlashcardListScreen extends StatefulWidget {
 class _FlashcardListScreenState extends State<FlashcardListScreen> {
   FlashcardFilterType _currentFilter = FlashcardFilterType.all;
   bool _isInitialized = false;
+  bool _groupByTopic = false; // Toggle for topic grouping
+  final Set<String> _expandedTopics = {}; // Track expanded topic sections
 
   @override
   void didChangeDependencies() {
@@ -80,6 +82,18 @@ class _FlashcardListScreenState extends State<FlashcardListScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
+          IconButton(
+            icon: Icon(
+              _groupByTopic ? Icons.view_list : Icons.folder_outlined,
+              color: Colors.white,
+            ),
+            onPressed: () {
+              setState(() {
+                _groupByTopic = !_groupByTopic;
+              });
+            },
+            tooltip: _groupByTopic ? 'List View' : 'Group by Topic',
+          ),
           IconButton(
             icon: const Icon(Icons.add, color: Colors.white),
             onPressed: () => _showCreateFlashcardDialog(),
@@ -258,6 +272,11 @@ class _FlashcardListScreenState extends State<FlashcardListScreen> {
       return SkeletonLoaders.cardList(itemCount: 5);
     }
 
+    // Show grouped view if enabled
+    if (_groupByTopic) {
+      return _buildGroupedFlashcardList(provider, userId);
+    }
+
     // Use InfiniteScrollList for pagination
     return InfiniteScrollList<srs.Flashcard>(
       items: provider.items,
@@ -267,6 +286,194 @@ class _FlashcardListScreenState extends State<FlashcardListScreen> {
       onRefresh: () => provider.refresh(userId),
       itemBuilder: (context, flashcard) => _buildFlashcardCard(flashcard),
       emptyWidget: _buildEmptyState(),
+    );
+  }
+
+  /// Build grouped flashcard list organized by topic
+  Widget _buildGroupedFlashcardList(
+      FlashcardsProvider provider, String userId) {
+    if (provider.items.isEmpty) {
+      return _buildEmptyState();
+    }
+
+    // Group flashcards by topic
+    final Map<String, List<srs.Flashcard>> groupedFlashcards = {};
+    for (final flashcard in provider.items) {
+      final topic = flashcard.topic.isEmpty ? 'Uncategorized' : flashcard.topic;
+      groupedFlashcards.putIfAbsent(topic, () => []).add(flashcard);
+    }
+
+    // Sort topics alphabetically
+    final sortedTopics = groupedFlashcards.keys.toList()..sort();
+
+    return RefreshIndicator(
+      onRefresh: () => provider.refresh(userId),
+      child: ListView.builder(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        itemCount: sortedTopics.length + (provider.isLoading ? 1 : 0),
+        itemBuilder: (context, index) {
+          // Show loading indicator at bottom
+          if (index == sortedTopics.length) {
+            return const Center(
+              child: Padding(
+                padding: EdgeInsets.all(16),
+                child: CircularProgressIndicator(color: Colors.white),
+              ),
+            );
+          }
+
+          final topic = sortedTopics[index];
+          final flashcards = groupedFlashcards[topic]!;
+          final isExpanded = _expandedTopics.contains(topic);
+
+          return _buildTopicSection(topic, flashcards, isExpanded);
+        },
+      ),
+    );
+  }
+
+  /// Build a collapsible topic section
+  Widget _buildTopicSection(
+    String topic,
+    List<srs.Flashcard> flashcards,
+    bool isExpanded,
+  ) {
+    // Calculate statistics for this topic
+    final dueCount = flashcards.where((f) => f.isDueForReview).length;
+    final masteredCount = flashcards
+        .where((f) => f.repetition >= 3 && f.easeFactor >= 2.5)
+        .length;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: GlassCard(
+        child: Column(
+          children: [
+            // Topic header (collapsible)
+            InkWell(
+              onTap: () {
+                setState(() {
+                  if (isExpanded) {
+                    _expandedTopics.remove(topic);
+                  } else {
+                    _expandedTopics.add(topic);
+                  }
+                });
+              },
+              borderRadius: BorderRadius.circular(16),
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Row(
+                  children: [
+                    // Expand/collapse icon
+                    Icon(
+                      isExpanded
+                          ? Icons.keyboard_arrow_down
+                          : Icons.keyboard_arrow_right,
+                      color: Colors.white70,
+                    ),
+                    const SizedBox(width: 12),
+                    // Topic icon
+                    Container(
+                      width: 40,
+                      height: 40,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: const Icon(
+                        Icons.folder_outlined,
+                        color: Colors.white70,
+                        size: 20,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    // Topic info
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            topic,
+                            style: ResponsiveTypography.body1(context).copyWith(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              _buildTopicBadge(
+                                '${flashcards.length} cards',
+                                Icons.style,
+                                Colors.blue,
+                              ),
+                              if (dueCount > 0) ...[
+                                const SizedBox(width: 8),
+                                _buildTopicBadge(
+                                  '$dueCount due',
+                                  Icons.access_time,
+                                  Colors.orange,
+                                ),
+                              ],
+                              if (masteredCount > 0) ...[
+                                const SizedBox(width: 8),
+                                _buildTopicBadge(
+                                  '$masteredCount mastered',
+                                  Icons.check_circle,
+                                  Colors.green,
+                                ),
+                              ],
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            // Flashcards list (shown when expanded)
+            if (isExpanded)
+              ...flashcards.map((flashcard) => Padding(
+                    padding: const EdgeInsets.only(
+                      left: 16,
+                      right: 16,
+                      bottom: 12,
+                    ),
+                    child: _buildFlashcardCard(flashcard),
+                  )),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Build a small badge for topic statistics
+  Widget _buildTopicBadge(String label, IconData icon, Color color) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: color.withOpacity(0.2),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withOpacity(0.3)),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Text(
+            label,
+            style: TextStyle(
+              color: color,
+              fontSize: 11,
+              fontWeight: FontWeight.w500,
+            ),
+          ),
+        ],
+      ),
     );
   }
 
