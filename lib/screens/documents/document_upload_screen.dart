@@ -99,6 +99,16 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   final FlashcardImportExportService _importService =
       FlashcardImportExportService();
 
+  // ✅ FIX #1: Temp file cleanup tracking
+  File? _tempFileToCleanup;
+
+  // ✅ FIX #11: Cached flashcards for retry mechanism
+  // ignore: unused_field
+  List<ImportedCard>? _cachedFlashcards;
+
+  // ✅ FIX #4: File selection guard
+  bool _isSelectingFile = false;
+
   @override
   void initState() {
     super.initState();
@@ -118,10 +128,26 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
 
   @override
   void dispose() {
+    _cleanupTempFile(); // ✅ FIX #1: Clean temp files on dispose
     _fadeController.dispose();
     _textController.dispose();
     _urlController.dispose();
     super.dispose();
+  }
+
+  /// ✅ FIX #1: Clean up temporary files to prevent memory leaks
+  void _cleanupTempFile() {
+    if (_tempFileToCleanup != null) {
+      try {
+        if (_tempFileToCleanup!.existsSync()) {
+          _tempFileToCleanup!.deleteSync();
+          Logger.info('🧹 Cleaned up temp file: ${_tempFileToCleanup!.path}');
+        }
+      } catch (e) {
+        Logger.error('Failed to cleanup temp file', null, e);
+      }
+      _tempFileToCleanup = null;
+    }
   }
 
   Future<void> _loadSubjects() async {
@@ -1402,6 +1428,10 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   // ============================================================================
 
   Future<void> _pickFile() async {
+    // ✅ FIX #4: Prevent race condition from multiple rapid taps
+    if (_isSelectingFile || _isProcessing) return;
+    _isSelectingFile = true;
+
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -1419,10 +1449,16 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       }
     } catch (e) {
       _showError('Failed to pick file: $e');
+    } finally {
+      _isSelectingFile = false;
     }
   }
 
   Future<void> _captureFromCamera() async {
+    // ✅ FIX #4: Prevent race condition from multiple rapid taps
+    if (_isSelectingFile || _isProcessing) return;
+    _isSelectingFile = true;
+
     try {
       final picker = ImagePicker();
       final photo =
@@ -1438,10 +1474,16 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       }
     } catch (e) {
       _showError('Failed to capture photo: $e');
+    } finally {
+      _isSelectingFile = false;
     }
   }
 
   Future<void> _pickCSVFile(String extension) async {
+    // ✅ FIX #4: Prevent race condition from multiple rapid taps
+    if (_isSelectingFile || _isProcessing) return;
+    _isSelectingFile = true;
+
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
@@ -1459,6 +1501,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       }
     } catch (e) {
       _showError('Failed to pick file: $e');
+    } finally {
+      _isSelectingFile = false;
     }
   }
 
@@ -1822,7 +1866,21 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     }
 
     final cards = result.data!;
+    _cachedFlashcards = cards; // ✅ Cache for retry mechanism
+
     _updateProgress(0.2, '✨ Found ${cards.length} cards', 'Analyzing content');
+
+    // ✅ FIX #3: Validate minimum flashcard count for unified pipeline
+    if (_useUnifiedPipeline && cards.length < 5) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      _showError(
+        'Need at least 5 flashcards for full course creation.\n'
+        'You have ${cards.length} card${cards.length == 1 ? '' : 's'}. '
+        'Please add more flashcards or disable "Create Full Study Plan".',
+      );
+      return;
+    }
 
     // Check if unified pipeline is enabled
     if (_useUnifiedPipeline) {
@@ -1837,8 +1895,22 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         sourceName: 'Quizlet Import',
       );
 
+      // ✅ FIX #2: Check if widget still mounted after async operation
+      if (!mounted) {
+        // Cleanup and exit gracefully
+        try {
+          synthesizedCourse.documentFile.deleteSync();
+        } catch (e) {
+          Logger.error('Failed to cleanup after unmount', null, e);
+        }
+        return;
+      }
+
       _updateProgress(
           0.5, '📚 Course created...', 'Preparing unified pipeline');
+
+      // ✅ FIX #1: Track temp file for cleanup
+      _tempFileToCleanup = synthesizedCourse.documentFile;
 
       // Use synthesized document with unified pipeline
       setState(() {
@@ -1856,6 +1928,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
 
       // Continue through unified pipeline (same as file upload)
       await _runUnifiedPipeline(userId, subjectName);
+
+      // ✅ FIX #1: Clean up temp file after successful processing
+      _cleanupTempFile();
     } else {
       // OLD: Simple flashcard import without course creation
       _updateProgress(
@@ -1881,7 +1956,21 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     }
 
     final cards = result.data!;
+    _cachedFlashcards = cards; // ✅ Cache for retry mechanism
+
     _updateProgress(0.2, '✨ Found ${cards.length} cards', 'Analyzing content');
+
+    // ✅ FIX #3: Validate minimum flashcard count for unified pipeline
+    if (_useUnifiedPipeline && cards.length < 5) {
+      if (!mounted) return;
+      setState(() => _isProcessing = false);
+      _showError(
+        'Need at least 5 flashcards for full course creation.\n'
+        'You have ${cards.length} card${cards.length == 1 ? '' : 's'}. '
+        'Please add more flashcards or disable "Create Full Study Plan".',
+      );
+      return;
+    }
 
     // Check if unified pipeline is enabled
     if (_useUnifiedPipeline) {
@@ -1899,8 +1988,22 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         sourceName: importSource,
       );
 
+      // ✅ FIX #2: Check if widget still mounted after async operation
+      if (!mounted) {
+        // Cleanup and exit gracefully
+        try {
+          synthesizedCourse.documentFile.deleteSync();
+        } catch (e) {
+          Logger.error('Failed to cleanup after unmount', null, e);
+        }
+        return;
+      }
+
       _updateProgress(
           0.5, '📚 Course created...', 'Preparing unified pipeline');
+
+      // ✅ FIX #1: Track temp file for cleanup
+      _tempFileToCleanup = synthesizedCourse.documentFile;
 
       // Use synthesized document with unified pipeline
       setState(() {
@@ -1918,6 +2021,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
 
       // Continue through unified pipeline (same as file upload)
       await _runUnifiedPipeline(userId, subjectName);
+
+      // ✅ FIX #1: Clean up temp file after successful processing
+      _cleanupTempFile();
     } else {
       // OLD: Simple flashcard import without course creation
       _updateProgress(
