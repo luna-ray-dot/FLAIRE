@@ -34,7 +34,7 @@ class GeminiService {
   // =========================================================================
 
   /// Generate image using Imagen 4 model with fallback chain
-  /// Fallback order: Direct Imagen 4 API → Cloud Function → Pollinations → Picsum
+  /// Fallback order: Direct Imagen 4 API → Cloud Function
   ///
   /// Example:
   /// ```dart
@@ -153,13 +153,13 @@ class GeminiService {
       debugPrint('❌ Imagen 4 direct API error: $e\n$stackTrace');
       debugPrint('🔄 Falling back to ImageGenerationService...');
 
-      // Fallback to ImageGenerationService which has Cloud Function + Pollinations fallbacks
+      // Fallback to ImageGenerationService which has Cloud Function (Vertex AI)
       return _fallbackToImageGenerationService(prompt);
     }
   }
 
   /// Fallback method that uses ImageGenerationService for reliable image generation
-  /// This includes Cloud Function (Vertex AI), Pollinations, and Picsum fallbacks
+  /// This includes Cloud Function (Vertex AI) fallback
   Future<Result<ImageGenerationResult>> _fallbackToImageGenerationService(
       String prompt) async {
     try {
@@ -754,8 +754,10 @@ Remember: Your goal is to help students learn, not just provide answers.
     String mimeType = 'image/jpeg',
   }) async {
     try {
+      // Use a vision-capable model. gemini-pro-vision reliably supports image inputs.
+      // If you later confirm gemini-2.5-flash supports vision in your quota, you can switch back.
       final model = GenerativeModel(
-        model: AIConfig.geminiTextModel,
+        model: 'gemini-pro-vision',
         apiKey: _apiKey,
       );
 

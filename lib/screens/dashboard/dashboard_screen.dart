@@ -213,17 +213,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
     return Stack(
       children: [
-        // Fixed background to prevent glitches
-        Container(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [
-                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
-                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
-              ],
+        // Fixed background wrapped in RepaintBoundary to prevent unnecessary repaints
+        RepaintBoundary(
+          child: Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                  Theme.of(context)
+                      .colorScheme
+                      .secondary
+                      .withValues(alpha: 0.1),
+                  Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+                ],
+              ),
             ),
           ),
         ),
@@ -232,6 +237,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           body: RefreshIndicator(
             onRefresh: _loadDashboardData,
             child: CustomScrollView(
+              // Use ClampingScrollPhysics to prevent overscroll bounce that causes glitches
+              physics: const ClampingScrollPhysics(),
               slivers: [
                 // App Bar
                 SliverAppBar(
@@ -360,43 +367,56 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       // === NEW: DAILY GOALS & CONTINUE STUDYING (A+ TOP PRIORITY) ===
                       Container(
+                        key: const ValueKey('daily_goals_container'),
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: const DailyGoalsWidget(),
+                        child: const DailyGoalsWidget(
+                            key: ValueKey('daily_goals')),
                       ),
 
                       Container(
+                        key: const ValueKey('continue_studying_container'),
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: const ContinueStudyingWidget(),
+                        child: const ContinueStudyingWidget(
+                            key: ValueKey('continue_studying')),
                       ),
 
                       // === NEW: STREAK FREEZE (A+ FEATURE) ===
                       Container(
+                        key: const ValueKey('streak_freeze_container'),
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: const StreakFreezeWidget(),
+                        child: const StreakFreezeWidget(
+                            key: ValueKey('streak_freeze')),
                       ),
 
                       // === NEW: LEAGUE STANDINGS (A+ FEATURE) ===
                       Container(
+                        key: const ValueKey('league_standings_container'),
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: const LeagueStandingsWidget(),
+                        child: const LeagueStandingsWidget(
+                            key: ValueKey('league_standings')),
                       ),
 
                       // === NEW: UPCOMING EXAMS & SATURDAY SCHEDULE (CORE FEATURE) ===
                       Container(
+                        key: const ValueKey('upcoming_exams_container'),
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: const UpcomingExamsCard(),
+                        child: const UpcomingExamsCard(
+                            key: ValueKey('upcoming_exams')),
                       ),
 
                       // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===
                       Container(
+                        key: const ValueKey('gamification_container'),
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: const GamificationDashboard(isCompact: true),
+                        child: const GamificationDashboard(
+                            key: ValueKey('gamification_dashboard'),
+                            isCompact: true),
                       ),
 
                       // === NEW: QUICK ACCESS FEATURE CARDS ===
@@ -417,9 +437,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
                       // === NEW: HEATMAP CALENDAR (A+ FEATURE) ===
                       Container(
+                        key: const ValueKey('heatmap_container'),
                         margin: const EdgeInsets.symmetric(
                             horizontal: 16, vertical: 8),
-                        child: const HeatmapCalendarWidget(),
+                        child: const HeatmapCalendarWidget(
+                            key: ValueKey('heatmap_calendar')),
                       ),
 
                       // === PRIORITY 3.5: REVIEW FORECAST & HEATMAP (A+ FEATURE) ===
@@ -451,17 +473,21 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
           ),
         ),
-        // Glassmorphic Bottom Navigation
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: GlassmorphicBottomNav(
-            currentRoute: AppRouter.dashboardRoute,
+        // Glassmorphic Bottom Navigation - wrapped in RepaintBoundary to prevent scroll repaints
+        RepaintBoundary(
+          child: Positioned(
+            left: 0,
+            right: 0,
+            bottom: 0,
+            child: GlassmorphicBottomNav(
+              currentRoute: AppRouter.dashboardRoute,
+            ),
           ),
         ),
         // Floating Journal Button
-        const FloatingJournalButton(),
+        const RepaintBoundary(
+          child: FloatingJournalButton(),
+        ),
       ],
     );
   }
@@ -680,88 +706,91 @@ class _DashboardScreenState extends State<DashboardScreen> {
     required Color iconColor,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(20),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                colors: [
-                  gradientColors[0].withValues(alpha: 0.25),
-                  gradientColors[1].withValues(alpha: 0.15),
+    return RepaintBoundary(
+      child: GestureDetector(
+        onTap: onTap,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(
+                sigmaX: 8, sigmaY: 8), // Reduced blur for performance
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    gradientColors[0].withValues(alpha: 0.25),
+                    gradientColors[1].withValues(alpha: 0.15),
+                  ],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  width: 1.5,
+                ),
+                boxShadow: [
+                  BoxShadow(
+                    color: gradientColors[0].withValues(alpha: 0.2),
+                    blurRadius: 15,
+                    offset: const Offset(0, 8),
+                  ),
                 ],
-                begin: Alignment.topLeft,
-                end: Alignment.bottomRight,
               ),
-              borderRadius: BorderRadius.circular(20),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.2),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: gradientColors[0].withValues(alpha: 0.2),
-                  blurRadius: 15,
-                  offset: const Offset(0, 8),
-                ),
-              ],
-            ),
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Icon with glow effect
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: iconColor.withValues(alpha: 0.2),
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: iconColor.withValues(alpha: 0.3),
-                        blurRadius: 8,
-                        spreadRadius: 1,
-                      ),
-                    ],
-                  ),
-                  child: Icon(
-                    icon,
-                    color: iconColor,
-                    size: 24,
-                  ),
-                ),
-                const SizedBox(height: 10),
-                // Title
-                Text(
-                  title,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    letterSpacing: 0.3,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                const SizedBox(height: 4),
-                // Description
-                Expanded(
-                  child: Text(
-                    description,
-                    style: TextStyle(
-                      color: Colors.white.withValues(alpha: 0.75),
-                      fontSize: 11,
-                      height: 1.3,
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // Icon with glow effect
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: iconColor.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                      boxShadow: [
+                        BoxShadow(
+                          color: iconColor.withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          spreadRadius: 1,
+                        ),
+                      ],
                     ),
-                    maxLines: 2,
+                    child: Icon(
+                      icon,
+                      color: iconColor,
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  // Title
+                  Text(
+                    title,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 15,
+                      fontWeight: FontWeight.bold,
+                      letterSpacing: 0.3,
+                    ),
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  // Description
+                  Expanded(
+                    child: Text(
+                      description,
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.75),
+                        fontSize: 11,
+                        height: 1.3,
+                      ),
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1108,172 +1137,176 @@ class _DashboardScreenState extends State<DashboardScreen> {
           return const SizedBox.shrink();
         }
 
-        return Container(
-          margin: const EdgeInsets.symmetric(horizontal: 16),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(20),
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-              child: Container(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      Colors.amber.shade700.withValues(alpha: 0.15),
-                      Colors.orange.shade600.withValues(alpha: 0.10),
+        return RepaintBoundary(
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 16),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(20),
+              child: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: Container(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        Colors.amber.shade700.withValues(alpha: 0.15),
+                        Colors.orange.shade600.withValues(alpha: 0.10),
+                      ],
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                    ),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: Colors.amber.withValues(alpha: 0.3),
+                      width: 1.5,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.amber.withValues(alpha: 0.2),
+                        blurRadius: 20,
+                        offset: const Offset(0, 10),
+                      ),
                     ],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
                   ),
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.amber.withValues(alpha: 0.3),
-                    width: 1.5,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.amber.withValues(alpha: 0.2),
-                      blurRadius: 20,
-                      offset: const Offset(0, 10),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Header
-                    Row(
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: Colors.amber.withValues(alpha: 0.2),
-                            borderRadius: BorderRadius.circular(12),
+                  padding: const EdgeInsets.all(20),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Header
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.amber.withValues(alpha: 0.2),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: const Icon(
+                              Icons.monetization_on,
+                              color: Colors.amber,
+                              size: 28,
+                            ),
                           ),
-                          child: const Icon(
-                            Icons.monetization_on,
-                            color: Colors.amber,
-                            size: 28,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Marketplace Earnings',
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 18,
-                                  fontWeight: FontWeight.bold,
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text(
+                                  'Marketplace Earnings',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 18,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                'From your published content',
-                                style: TextStyle(
-                                  color: Colors.white.withValues(alpha: 0.7),
-                                  fontSize: 13,
+                                const SizedBox(height: 4),
+                                Text(
+                                  'From your published content',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.7),
+                                    fontSize: 13,
+                                  ),
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
 
-                    const SizedBox(height: 24),
+                      const SizedBox(height: 24),
 
-                    // Stats Row
-                    Row(
-                      children: [
-                        // Total Earnings
-                        Expanded(
-                          child: _buildEarningStat(
-                            '💰 Total Earned',
-                            '$totalEarnings LP',
-                            Colors.amber,
+                      // Stats Row
+                      Row(
+                        children: [
+                          // Total Earnings
+                          Expanded(
+                            child: _buildEarningStat(
+                              '💰 Total Earned',
+                              '$totalEarnings LP',
+                              Colors.amber,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        // Published Items
-                        Expanded(
-                          child: _buildEarningStat(
-                            '📦 Published',
-                            '$publishedNotes',
-                            Colors.blue,
+                          const SizedBox(width: 12),
+                          // Published Items
+                          Expanded(
+                            child: _buildEarningStat(
+                              '📦 Published',
+                              '$publishedNotes',
+                              Colors.blue,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        // Total Unlocks
-                        Expanded(
-                          child: _buildEarningStat(
-                            '🔓 Unlocks',
-                            '$totalUnlocks',
-                            Colors.green,
+                          const SizedBox(width: 12),
+                          // Total Unlocks
+                          Expanded(
+                            child: _buildEarningStat(
+                              '🔓 Unlocks',
+                              '$totalUnlocks',
+                              Colors.green,
+                            ),
                           ),
-                        ),
-                      ],
-                    ),
+                        ],
+                      ),
 
-                    const SizedBox(height: 20),
+                      const SizedBox(height: 20),
 
-                    // Action Buttons
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ElevatedButton.icon(
-                            onPressed: () {
-                              _analytics.logEvent(
-                                eventName:
-                                    'dashboard_marketplace_view_earnings',
-                              );
-                              Navigator.push(
-                                context,
-                                MaterialPageRoute(
-                                  builder: (context) =>
-                                      const MyEarningsScreen(),
+                      // Action Buttons
+                      Row(
+                        children: [
+                          Expanded(
+                            child: ElevatedButton.icon(
+                              onPressed: () {
+                                _analytics.logEvent(
+                                  eventName:
+                                      'dashboard_marketplace_view_earnings',
+                                );
+                                Navigator.push(
+                                  context,
+                                  MaterialPageRoute(
+                                    builder: (context) =>
+                                        const MyEarningsScreen(),
+                                  ),
+                                );
+                              },
+                              icon: const Icon(Icons.analytics, size: 18),
+                              label: const Text('View Earnings'),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: Colors.amber.shade700,
+                                foregroundColor: Colors.white,
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
                                 ),
-                              );
-                            },
-                            icon: const Icon(Icons.analytics, size: 18),
-                            label: const Text('View Earnings'),
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: Colors.amber.shade700,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
                               ),
                             ),
                           ),
-                        ),
-                        const SizedBox(width: 12),
-                        Expanded(
-                          child: OutlinedButton.icon(
-                            onPressed: () {
-                              _analytics.logEvent(
-                                eventName: 'dashboard_marketplace_publish',
-                              );
-                              _showPublishOptions(context);
-                            },
-                            icon: const Icon(Icons.add, size: 18),
-                            label: const Text('Publish'),
-                            style: OutlinedButton.styleFrom(
-                              foregroundColor: Colors.amber,
-                              side: BorderSide(
-                                  color: Colors.amber.withValues(alpha: 0.5)),
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: OutlinedButton.icon(
+                              onPressed: () {
+                                _analytics.logEvent(
+                                  eventName: 'dashboard_marketplace_publish',
+                                );
+                                _showPublishOptions(context);
+                              },
+                              icon: const Icon(Icons.add, size: 18),
+                              label: const Text('Publish'),
+                              style: OutlinedButton.styleFrom(
+                                foregroundColor: Colors.amber,
+                                side: BorderSide(
+                                    color: Colors.amber.withValues(alpha: 0.5)),
+                                padding:
+                                    const EdgeInsets.symmetric(vertical: 12),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                    ),
-                  ],
+                        ],
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

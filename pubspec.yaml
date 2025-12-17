@@ -171,6 +171,7 @@ dependencies:
   uuid: ^4.2.2
   path: ^1.9.1
   url_launcher: ^6.2.1
+  html: ^0.15.4
   fl_chart: ^1.1.1
   share_plus: ^7.2.1
   screenshot: ^3.0.0

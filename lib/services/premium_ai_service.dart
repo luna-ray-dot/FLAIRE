@@ -434,6 +434,230 @@ class PremiumAIService {
   }
 
   // ==================== YouTube Search ====================
+
+  /// Generates an AI-optimized search query for YouTube based on conversation context
+  /// This deeply analyzes what the user is trying to learn and creates a precise query
+  Future<String> _generateOptimizedYouTubeQuery({
+    required String userQuery,
+    String? conversationContext,
+    String? currentTopic,
+  }) async {
+    try {
+      Logger.info('🧠 Generating AI-optimized YouTube query for: $userQuery');
+
+      final prompt =
+          '''You are an expert at finding the BEST educational videos on YouTube.
+
+USER'S LEARNING NEED: "$userQuery"
+${conversationContext != null ? 'CONVERSATION CONTEXT: $conversationContext' : ''}
+${currentTopic != null ? 'CURRENT TOPIC: $currentTopic' : ''}
+
+TASK: Generate the PERFECT YouTube search query to find a video that directly explains this specific concept.
+
+RULES:
+1. Be SPECIFIC - don't use generic terms, use the exact concept/technique/formula
+2. Add EDUCATIONAL QUALIFIERS like: "explained", "tutorial", "how to", "step by step", "for beginners", "in depth"
+3. If it's a math/science concept, include the exact formula or theorem name
+4. If it's a programming concept, include the language and specific function/method
+5. If it's a historical topic, include the era, person, or event name
+6. Prefer queries that would find LECTURE or TUTORIAL style content, not entertainment
+7. Keep query under 60 characters for best results
+
+OUTPUT: Return ONLY the optimized search query, nothing else. No quotes, no explanation.
+
+Example inputs → outputs:
+- "how does photosynthesis work" → "photosynthesis process explained step by step biology"
+- "solve quadratic equations" → "quadratic formula tutorial with examples"
+- "python lists" → "python list methods tutorial for beginners"
+- "world war 2" → "WW2 causes and timeline documentary explained"
+
+Your optimized query:''';
+
+      final response = await _geminiDio.post(
+        '/models/gemini-2.0-flash:generateContent',
+        queryParameters: {'key': AIConfig.geminiAPIKey},
+        data: {
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt}
+              ]
+            }
+          ],
+          'generationConfig': {
+            'temperature': 0.3,
+            'maxOutputTokens': 100,
+          }
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final candidates = response.data['candidates'] as List?;
+        if (candidates != null && candidates.isNotEmpty) {
+          final text = candidates[0]['content']['parts'][0]['text'] as String?;
+          if (text != null && text.trim().isNotEmpty) {
+            final optimizedQuery = text.trim().replaceAll('"', '');
+            Logger.info('✅ AI-optimized query: $optimizedQuery');
+            return optimizedQuery;
+          }
+        }
+      }
+
+      // Fallback to original query with basic enhancement
+      Logger.warning(
+          '⚠️ AI query optimization failed, using enhanced fallback');
+      return '$userQuery tutorial explained';
+    } catch (e) {
+      Logger.error('Error generating optimized query: $e');
+      return '$userQuery tutorial explained';
+    }
+  }
+
+  /// Smart YouTube search with AI-powered query optimization and result ranking
+  Future<List<YouTubeVideo>> searchYouTubeSmart({
+    required String query,
+    String? conversationContext,
+    String? currentTopic,
+    int maxResults = 5,
+  }) async {
+    try {
+      // Step 1: Generate AI-optimized query
+      final optimizedQuery = await _generateOptimizedYouTubeQuery(
+        userQuery: query,
+        conversationContext: conversationContext,
+        currentTopic: currentTopic,
+      );
+
+      // Step 2: Search YouTube with optimized query and educational filters
+      Logger.info('🔍 Smart YouTube search: $optimizedQuery');
+
+      final response = await _youtubeDio.get(
+        '/search',
+        queryParameters: {
+          'part': 'snippet',
+          'q': optimizedQuery,
+          'type': 'video',
+          'maxResults': maxResults * 2, // Get extra to filter
+          'key': AIConfig.youtubeAPIKey,
+          'relevanceLanguage': 'en',
+          'videoEmbeddable': 'true',
+          'videoDuration': 'medium', // 4-20 minutes - ideal for tutorials
+          'safeSearch': 'strict',
+          'order': 'relevance',
+        },
+      );
+
+      if (response.statusCode != 200) {
+        throw Exception('Failed to search YouTube: ${response.statusCode}');
+      }
+
+      final items = response.data['items'] as List;
+      var videos = items.map((item) => YouTubeVideo.fromJson(item)).toList();
+
+      // Step 3: AI-rank videos by educational relevance
+      videos = await _rankVideosByRelevance(videos, query, optimizedQuery);
+
+      // Return top results
+      final result = videos.take(maxResults).toList();
+      Logger.info(
+          '✅ Found ${result.length} highly relevant educational videos');
+      return result;
+    } catch (e) {
+      Logger.error('Error in smart YouTube search: $e');
+      // Fallback to basic search
+      return searchYouTube(query, maxResults: maxResults);
+    }
+  }
+
+  /// Ranks YouTube videos by educational relevance using AI analysis
+  Future<List<YouTubeVideo>> _rankVideosByRelevance(
+    List<YouTubeVideo> videos,
+    String originalQuery,
+    String optimizedQuery,
+  ) async {
+    if (videos.isEmpty) return videos;
+
+    try {
+      // Build video info for ranking
+      final videoInfo = videos.asMap().entries.map((e) {
+        final v = e.value;
+        return '${e.key}. "${v.title}" by ${v.channelTitle}';
+      }).join('\n');
+
+      final prompt =
+          '''Rank these YouTube videos by how well they would teach someone about: "$originalQuery"
+
+VIDEOS:
+$videoInfo
+
+RANKING CRITERIA:
+1. Title clearly matches the specific concept (not generic)
+2. Educational channel or known educator
+3. Tutorial/explanation style (not entertainment/reaction)
+4. Clear, professional title (not clickbait)
+
+OUTPUT: Return ONLY the video numbers in order of best to worst, comma-separated.
+Example: 2,0,4,1,3
+
+Your ranking:''';
+
+      final response = await _geminiDio.post(
+        '/models/gemini-2.0-flash:generateContent',
+        queryParameters: {'key': AIConfig.geminiAPIKey},
+        data: {
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt}
+              ]
+            }
+          ],
+          'generationConfig': {
+            'temperature': 0.1,
+            'maxOutputTokens': 50,
+          }
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final candidates = response.data['candidates'] as List?;
+        if (candidates != null && candidates.isNotEmpty) {
+          final text = candidates[0]['content']['parts'][0]['text'] as String?;
+          if (text != null) {
+            // Parse ranking: "2,0,4,1,3" -> [2, 0, 4, 1, 3]
+            final ranking = text
+                .trim()
+                .split(',')
+                .map((s) => int.tryParse(s.trim()))
+                .where((i) => i != null && i >= 0 && i < videos.length)
+                .map((i) => i!)
+                .toList();
+
+            if (ranking.isNotEmpty) {
+              // Reorder videos by ranking
+              final rankedVideos = <YouTubeVideo>[];
+              for (final idx in ranking) {
+                rankedVideos.add(videos[idx]);
+              }
+              // Add any videos not in ranking at the end
+              for (var i = 0; i < videos.length; i++) {
+                if (!ranking.contains(i)) {
+                  rankedVideos.add(videos[i]);
+                }
+              }
+              Logger.info('✅ AI-ranked videos: ${ranking.join(",")}');
+              return rankedVideos;
+            }
+          }
+        }
+      }
+    } catch (e) {
+      Logger.warning('⚠️ Video ranking failed, using default order: $e');
+    }
+
+    return videos;
+  }
+
   Future<List<YouTubeVideo>> searchYouTube(String query,
       {int maxResults = 5}) async {
     try {

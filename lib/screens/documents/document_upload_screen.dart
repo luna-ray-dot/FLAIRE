@@ -12,8 +12,11 @@ import '../../providers/document_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/document_processing_service.dart';
 import '../../services/document_to_study_pipeline_service.dart';
+import '../../services/ocr_service.dart';
+import '../../services/url_import_service.dart';
 import '../../services/document_service.dart';
 import '../../services/flashcard_import_export_service.dart';
+import '../../services/flashcard_to_course_synthesizer.dart';
 import '../../services/ai_timetable_service.dart';
 import '../../services/ai/claude_service.dart';
 import '../../services/chatgpt_service.dart';
@@ -85,6 +88,11 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   // Unified Pipeline Options
   bool _useUnifiedPipeline = true; // Default ON for full study plan
   DateTime? _examDate;
+
+  // Flashcard metadata (for flashcard-sourced courses)
+  // Reserved for Phase 2: flashcard-to-lesson linking
+  // ignore: unused_field
+  Map<String, dynamic>? _flashcardMetadata;
   int _studyHoursPerDay = 2;
 
   // Import service
@@ -956,7 +964,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
                   color: AppTheme.primaryColor, size: 20),
               const SizedBox(width: 8),
               Text(
-                l10n?.selectSubject ?? 'Select Subject',
+                _useUnifiedPipeline
+                    ? (l10n?.selectSubject ?? 'Select Subject') + ' (Optional)'
+                    : (l10n?.selectSubject ?? 'Select Subject'),
                 style: const TextStyle(
                   color: Colors.white,
                   fontSize: 16,
@@ -1369,14 +1379,17 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       case ImportSource.file:
       case ImportSource.camera:
       case ImportSource.csv:
-        return _selectedFile != null && _selectedSubjectId != null;
+        // When using the full unified pipeline, subject selection is optional
+        return _selectedFile != null &&
+            (_useUnifiedPipeline || _selectedSubjectId != null);
       case ImportSource.quizlet:
       case ImportSource.paste:
+        // Allow processing without explicit subject when unified pipeline is ON
         return _textController.text.trim().isNotEmpty &&
-            _selectedSubjectId != null;
+            (_useUnifiedPipeline || _selectedSubjectId != null);
       case ImportSource.url:
         return _urlController.text.trim().isNotEmpty &&
-            _selectedSubjectId != null;
+            (_useUnifiedPipeline || _selectedSubjectId != null);
     }
   }
 
@@ -1579,12 +1592,14 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       final userId = authProvider.user?.id;
       if (userId == null) throw Exception('User not logged in');
 
-      // Get subject name
+      // Get subject name (optional when unified pipeline is ON)
       final subject = _availableSubjects.firstWhere(
         (s) => s['id'] == _selectedSubjectId,
-        orElse: () => {'name': 'General'},
+        orElse: () =>
+            {'name': _useUnifiedPipeline ? 'My Documents' : 'General'},
       );
-      final subjectName = subject['name'] as String? ?? 'General';
+      final subjectName = subject['name'] as String? ??
+          (_useUnifiedPipeline ? 'My Documents' : 'General');
 
       // Process based on import source
       switch (_selectedSource) {
@@ -1593,10 +1608,10 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
           await _processFileImport(userId, subjectName);
           break;
         case ImportSource.quizlet:
-          await _processQuizletImport(userId);
+          await _processQuizletImport(userId, subjectName);
           break;
         case ImportSource.csv:
-          await _processCSVImport(userId);
+          await _processCSVImport(userId, subjectName);
           break;
         case ImportSource.url:
           await _processURLImport(userId, subjectName);
@@ -1617,6 +1632,28 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   /// Process file import (documents)
   Future<void> _processFileImport(String userId, String subjectName) async {
     if (_selectedFile == null) return;
+
+    // If the selected file appears to be an image, run OCR to convert to TXT
+    try {
+      final lowerName = _selectedFileName.toLowerCase();
+      final isImage = lowerName.endsWith('.png') ||
+          lowerName.endsWith('.jpg') ||
+          lowerName.endsWith('.jpeg');
+      if (isImage) {
+        _updateProgress(0.12, '🧠 Extracting text...', 'Running OCR on image');
+        final ocr = OcrService();
+        final txtFile = await ocr.extractTextToTempTxt(_selectedFile!);
+        setState(() {
+          _selectedFile = txtFile;
+          _selectedFileName = txtFile.path.split('/').last;
+          _selectedFileType = 'txt';
+        });
+      }
+    } catch (e) {
+      _showError('OCR failed: $e');
+      setState(() => _isProcessing = false);
+      return;
+    }
 
     if (_useUnifiedPipeline) {
       // Full study plan pipeline (exam date optional - auto-generates 30 days if null)
@@ -1775,8 +1812,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   }
 
   /// Process Quizlet import
-  Future<void> _processQuizletImport(String userId) async {
-    _updateProgress(0.2, '🎴 Parsing Quizlet data...', 'Reading JSON format');
+  Future<void> _processQuizletImport(String userId, String subjectName) async {
+    _updateProgress(0.1, '🎴 Parsing Quizlet data...', 'Reading JSON format');
 
     final result = await _importService.importFromQuizlet(_textController.text);
 
@@ -1785,16 +1822,53 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     }
 
     final cards = result.data!;
-    _updateProgress(0.6, '✨ Found ${cards.length} cards', 'Preparing preview');
+    _updateProgress(0.2, '✨ Found ${cards.length} cards', 'Analyzing content');
 
-    await _showImportPreview(userId, cards, 'Quizlet Import');
+    // Check if unified pipeline is enabled
+    if (_useUnifiedPipeline) {
+      // NEW: Synthesize course from flashcards and use unified pipeline
+      _updateProgress(0.3, '🧬 Synthesizing course...', 'Analyzing topics');
+
+      final synthesizer = FlashcardToCourseSynthesizer();
+      final synthesizedCourse =
+          await synthesizer.synthesizeCourseFromFlashcards(
+        flashcards: cards,
+        subjectName: subjectName,
+        sourceName: 'Quizlet Import',
+      );
+
+      _updateProgress(
+          0.5, '📚 Course created...', 'Preparing unified pipeline');
+
+      // Use synthesized document with unified pipeline
+      setState(() {
+        _selectedFile = synthesizedCourse.documentFile;
+        _selectedFileName = '${synthesizedCourse.courseTitle}.txt';
+        _selectedFileType = 'txt';
+      });
+
+      // Store flashcard metadata for later linking
+      _flashcardMetadata = {
+        'clusters': synthesizedCourse.flashcardClusters,
+        'original_cards': synthesizedCourse.originalFlashcards,
+        'metadata': synthesizedCourse.metadata,
+      };
+
+      // Continue through unified pipeline (same as file upload)
+      await _runUnifiedPipeline(userId, subjectName);
+    } else {
+      // OLD: Simple flashcard import without course creation
+      _updateProgress(
+          0.6, '✨ Found ${cards.length} cards', 'Preparing preview');
+      await _showImportPreview(userId, cards, 'Quizlet Import');
+    }
   }
 
   /// Process CSV/Anki import
-  Future<void> _processCSVImport(String userId) async {
+  Future<void> _processCSVImport(String userId, String subjectName) async {
     if (_selectedFile == null) return;
 
-    _updateProgress(0.2, '📊 Reading file...', 'Parsing spreadsheet data');
+    _updateProgress(0.1, '📊 Reading file...', 'Parsing spreadsheet data');
 
     final content = await _selectedFile!.readAsString();
 
@@ -1807,20 +1881,73 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     }
 
     final cards = result.data!;
-    _updateProgress(0.6, '✨ Found ${cards.length} cards', 'Preparing preview');
+    _updateProgress(0.2, '✨ Found ${cards.length} cards', 'Analyzing content');
 
-    await _showImportPreview(userId, cards, 'CSV/Anki Import');
+    // Check if unified pipeline is enabled
+    if (_useUnifiedPipeline) {
+      // NEW: Synthesize course from flashcards and use unified pipeline
+      _updateProgress(0.3, '🧬 Synthesizing course...', 'Analyzing topics');
+
+      final synthesizer = FlashcardToCourseSynthesizer();
+      final importSource = _selectedFileType.toLowerCase() == 'txt'
+          ? 'Anki Import'
+          : 'CSV Import';
+      final synthesizedCourse =
+          await synthesizer.synthesizeCourseFromFlashcards(
+        flashcards: cards,
+        subjectName: subjectName,
+        sourceName: importSource,
+      );
+
+      _updateProgress(
+          0.5, '📚 Course created...', 'Preparing unified pipeline');
+
+      // Use synthesized document with unified pipeline
+      setState(() {
+        _selectedFile = synthesizedCourse.documentFile;
+        _selectedFileName = '${synthesizedCourse.courseTitle}.txt';
+        _selectedFileType = 'txt';
+      });
+
+      // Store flashcard metadata for later linking
+      _flashcardMetadata = {
+        'clusters': synthesizedCourse.flashcardClusters,
+        'original_cards': synthesizedCourse.originalFlashcards,
+        'metadata': synthesizedCourse.metadata,
+      };
+
+      // Continue through unified pipeline (same as file upload)
+      await _runUnifiedPipeline(userId, subjectName);
+    } else {
+      // OLD: Simple flashcard import without course creation
+      _updateProgress(
+          0.6, '✨ Found ${cards.length} cards', 'Preparing preview');
+      await _showImportPreview(userId, cards, 'CSV/Anki Import');
+    }
   }
 
   /// Process URL import
   Future<void> _processURLImport(String userId, String subjectName) async {
     _updateProgress(0.2, '🔗 Fetching content...', 'Downloading from URL');
+    try {
+      final urlService = UrlImportService();
+      final fetched =
+          await urlService.fetchToTextFile(_urlController.text.trim());
 
-    // For now, show a message that URL import needs backend support
-    // In production, this would fetch the URL content
-    _showError(
-        'URL import requires backend configuration. Please use file upload instead.');
-    setState(() => _isProcessing = false);
+      setState(() {
+        _selectedFile = fetched;
+        _selectedFileName = fetched.path.split('/').last;
+        _selectedFileType = _selectedFileName.split('.').last;
+      });
+
+      final effectiveSubject = (_useUnifiedPipeline && subjectName.isEmpty)
+          ? 'My Documents'
+          : subjectName;
+      await _processFileImport(userId, effectiveSubject);
+    } catch (e) {
+      _showError('Failed to fetch URL: $e');
+      setState(() => _isProcessing = false);
+    }
   }
 
   /// Process text import
@@ -1838,7 +1965,10 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       _selectedFileType = 'txt';
     });
 
-    await _processFileImport(userId, subjectName);
+    final effectiveSubject = (_useUnifiedPipeline && (subjectName.isEmpty))
+        ? 'My Documents'
+        : subjectName;
+    await _processFileImport(userId, effectiveSubject);
   }
 
   /// Show import preview for flashcards

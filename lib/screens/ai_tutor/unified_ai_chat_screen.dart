@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:file_picker/file_picker.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
@@ -125,6 +127,11 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   List<String> _problemSolvingSteps = [];
   String _problemAnswer = '';
   bool _isSolvingProblem = false;
+
+  // Document Upload state
+  List<PlatformFile> _uploadedDocuments = [];
+  bool _isProcessingDocuments = false;
+  static const int _maxDocuments = 3;
 
   // Practice Mode state
   String _selectedPracticeSubject = '';
@@ -1394,10 +1401,20 @@ User Question: $message
       );
       provider.addMessageDirect(loadingMsg);
 
-      // Search YouTube using PremiumAIService
-      final videos = await _premiumAIService.searchYouTube(
-        query,
-        maxResults: 5, // Get top 5 videos
+      // Build conversation context for smarter search
+      final recentMessages = provider.messages
+          .where((m) => m.conversationId == _currentConversationId)
+          .take(5)
+          .map((m) =>
+              '${m.sender == MessageSender.user ? "User" : "AI"}: ${m.content.length > 100 ? m.content.substring(0, 100) : m.content}')
+          .join('\n');
+
+      // Search YouTube using AI-powered smart search
+      final videos = await _premiumAIService.searchYouTubeSmart(
+        query: query,
+        conversationContext: recentMessages.isNotEmpty ? recentMessages : null,
+        currentTopic: _conversationTitle,
+        maxResults: 5,
       );
 
       // Remove loading message
@@ -1583,7 +1600,7 @@ User Question: $message
     try {
       Logger.info('🎨 Starting image generation for: $prompt');
 
-      // Generate image using Pollinations.ai service
+      // Generate image using Imagen 4 service (Cloud Function + Direct API)
       final imageService = ImageGenerationService();
       final imagePath = await imageService.generateImage(
         prompt: prompt,
@@ -2372,6 +2389,20 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     setState(() => _isProcessingImage = true);
 
     try {
+      // Ensure Gemini API key is configured for vision analysis
+      if (EnvironmentConfig.geminiApiKey.isEmpty) {
+        setState(() => _isProcessingImage = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  '❌ Gemini API key not configured. Add GEMINI_API_KEY to your env.'),
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+        return;
+      }
       // Show options dialog
       final ImageSource? source = await showModalBottomSheet<ImageSource>(
         context: context,
@@ -2411,14 +2442,35 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         return;
       }
 
-      // Pick image
+      // Pick image (camera or gallery)
       final ImagePicker picker = ImagePicker();
-      final XFile? image = await picker.pickImage(
-        source: source,
-        maxWidth: 1920,
-        maxHeight: 1920,
-        imageQuality: 85,
-      );
+      XFile? image;
+      try {
+        image = await picker.pickImage(
+          source: source,
+          maxWidth: 1920,
+          maxHeight: 1920,
+          imageQuality: 85,
+        );
+      } on PlatformException catch (pe) {
+        // Common permission or camera availability issues
+        Logger.error('ImagePicker PlatformException: ${pe.message}');
+        setState(() => _isProcessingImage = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Permission error: ${pe.message ?? 'Camera/Gallery access denied'}'),
+              duration: const Duration(seconds: 5),
+              action: SnackBarAction(
+                label: 'Open Settings',
+                onPressed: () => openAppSettings(),
+              ),
+            ),
+          );
+        }
+        return;
+      }
 
       if (image == null) {
         setState(() => _isProcessingImage = false);
@@ -2437,6 +2489,25 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       if (mounted) {
         setState(() => _isProcessingImage = false);
         _showImageAnalysisDialog(image.path, image.name);
+      }
+    } on PlatformException catch (pe) {
+      // Handle platform-specific errors distinctly
+      Logger.error('PlatformException picking image: ${pe.message}');
+      setState(() => _isProcessingImage = false);
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+                'Error: ${pe.message ?? 'Platform error while selecting image'}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+            action: SnackBarAction(
+              label: 'Open Settings',
+              textColor: Colors.white,
+              onPressed: () => openAppSettings(),
+            ),
+          ),
+        );
       }
     } catch (e) {
       Logger.error('Error picking image: $e');
@@ -2607,6 +2678,26 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       backgroundColor: Colors.green,
       duration: Duration(seconds: 2),
     ));
+  }
+
+  /// Copy the entire solution (all steps + answer) to clipboard
+  void _copyEntireSolution() {
+    if (_problemSolvingSteps.isEmpty) return;
+
+    final buffer = StringBuffer();
+    buffer.writeln('SOLUTION:');
+    buffer.writeln();
+
+    for (var i = 0; i < _problemSolvingSteps.length; i++) {
+      buffer.writeln('Step ${i + 1}: ${_problemSolvingSteps[i]}');
+      buffer.writeln();
+    }
+
+    if (_problemAnswer.isNotEmpty) {
+      buffer.writeln('FINAL ANSWER: $_problemAnswer');
+    }
+
+    _copyMessage(buffer.toString().trim());
   }
 
   void _readAloud(String text) async {
@@ -3309,7 +3400,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
-  // Attachment menu (context, live chat)
+  // Attachment menu (context, live chat, document upload)
   void _showAttachmentMenu() {
     showModalBottomSheet(
       context: context,
@@ -3333,6 +3424,29 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 ),
               ),
               const SizedBox(height: 20),
+              // Document Upload Option
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Colors.blue, Colors.indigo],
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.attach_file,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                title: const Text('Upload Documents'),
+                subtitle: const Text('PDF, Word, Text (max 3 files)'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _pickDocuments();
+                },
+              ),
               ListTile(
                 leading: Container(
                   padding: const EdgeInsets.all(8),
@@ -3383,6 +3497,414 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         ),
       ),
     );
+  }
+
+  /// Pick documents (PDF, Word, Text) - max 3 files
+  Future<void> _pickDocuments() async {
+    try {
+      final result = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['pdf', 'doc', 'docx', 'txt', 'rtf', 'md'],
+        allowMultiple: true,
+      );
+
+      if (result == null || result.files.isEmpty) {
+        return;
+      }
+
+      // Limit to max 3 documents
+      final files = result.files.take(_maxDocuments).toList();
+
+      if (result.files.length > _maxDocuments) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Maximum $_maxDocuments documents allowed. Only first $_maxDocuments selected.'),
+              duration: const Duration(seconds: 3),
+            ),
+          );
+        }
+      }
+
+      setState(() {
+        _uploadedDocuments = files;
+      });
+
+      // Show document analysis dialog
+      _showDocumentAnalysisDialog();
+    } catch (e) {
+      Logger.error('Error picking documents: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error selecting documents: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Show dialog to preview documents and enter prompt
+  void _showDocumentAnalysisDialog() {
+    final promptController = TextEditingController();
+
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            const Icon(Icons.description, color: Colors.blue),
+            const SizedBox(width: 8),
+            Text(
+                'Analyze ${_uploadedDocuments.length} Document${_uploadedDocuments.length > 1 ? 's' : ''}'),
+          ],
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              // Document previews
+              ..._uploadedDocuments.map((file) => Container(
+                    margin: const EdgeInsets.only(bottom: 8),
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.blue.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(12),
+                      border:
+                          Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _getDocumentIcon(file.extension ?? ''),
+                          color: Colors.blue,
+                          size: 32,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                file.name,
+                                style: const TextStyle(
+                                    fontWeight: FontWeight.w600),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              Text(
+                                _formatFileSize(file.size),
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey[600],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 20),
+                          onPressed: () {
+                            setState(() {
+                              _uploadedDocuments.remove(file);
+                            });
+                            Navigator.pop(context);
+                            if (_uploadedDocuments.isNotEmpty) {
+                              _showDocumentAnalysisDialog();
+                            }
+                          },
+                        ),
+                      ],
+                    ),
+                  )),
+              const SizedBox(height: 16),
+              const Text(
+                'What would you like me to do with these documents?',
+                style: TextStyle(fontWeight: FontWeight.w500),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: promptController,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText:
+                      'e.g., "Summarize the key points"\n"Answer questions about this"\n"Create flashcards from this"',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  filled: true,
+                  fillColor: Colors.grey[100],
+                ),
+                textCapitalization: TextCapitalization.sentences,
+              ),
+              const SizedBox(height: 12),
+              // Quick action chips
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  _buildDocumentActionChip('Summarize', () {
+                    promptController.text =
+                        'Summarize the key points from this document';
+                  }),
+                  _buildDocumentActionChip('Answer Questions', () {
+                    promptController.text =
+                        'Read this document and be ready to answer my questions about it';
+                  }),
+                  _buildDocumentActionChip('Create Flashcards', () {
+                    promptController.text =
+                        'Create study flashcards from the important concepts in this document';
+                  }),
+                  _buildDocumentActionChip('Explain', () {
+                    promptController.text =
+                        'Explain the main concepts in this document in simple terms';
+                  }),
+                ],
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              promptController.dispose();
+              setState(() {
+                _uploadedDocuments.clear();
+              });
+              Navigator.pop(context);
+            },
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: _isProcessingDocuments
+                ? null
+                : () async {
+                    final prompt = promptController.text.trim();
+                    Navigator.pop(context);
+                    promptController.dispose();
+                    await _processDocumentsWithAI(prompt);
+                  },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Analyze'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDocumentActionChip(String label, VoidCallback onTap) {
+    return ActionChip(
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      onPressed: onTap,
+      backgroundColor: Colors.blue.withValues(alpha: 0.1),
+      side: BorderSide(color: Colors.blue.withValues(alpha: 0.3)),
+    );
+  }
+
+  IconData _getDocumentIcon(String extension) {
+    switch (extension.toLowerCase()) {
+      case 'pdf':
+        return Icons.picture_as_pdf;
+      case 'doc':
+      case 'docx':
+        return Icons.article;
+      case 'txt':
+      case 'md':
+        return Icons.text_snippet;
+      default:
+        return Icons.insert_drive_file;
+    }
+  }
+
+  String _formatFileSize(int bytes) {
+    if (bytes < 1024) return '$bytes B';
+    if (bytes < 1024 * 1024) return '${(bytes / 1024).toStringAsFixed(1)} KB';
+    return '${(bytes / (1024 * 1024)).toStringAsFixed(1)} MB';
+  }
+
+  /// Process documents with Gemini AI
+  Future<void> _processDocumentsWithAI(String userPrompt) async {
+    if (_uploadedDocuments.isEmpty) return;
+
+    setState(() {
+      _isProcessingDocuments = true;
+    });
+
+    final provider = context.read<AITutorProvider>();
+
+    try {
+      // Show user message with document info
+      final docNames = _uploadedDocuments.map((f) => f.name).join(', ');
+      final userMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.user,
+        content:
+            '📄 Uploaded: $docNames\n\n${userPrompt.isNotEmpty ? userPrompt : "Analyze these documents"}',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMessage);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, userMessage);
+
+      // Show loading message
+      final loadingMsg = ChatMessage(
+        id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '📖 Reading and analyzing documents...',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(loadingMsg);
+
+      // Read document contents
+      final documentContents = await _readDocumentContents();
+
+      if (documentContents.isEmpty) {
+        provider.removeMessage(_currentConversationId, loadingMsg.id);
+        final errorMsg = ChatMessage(
+          id: DateTime.now().millisecondsSinceEpoch.toString(),
+          conversationId: _currentConversationId,
+          sender: MessageSender.ai,
+          content:
+              '❌ Could not read the document contents. Please try uploading again.',
+          timestamp: DateTime.now(),
+          type: MessageType.text,
+        );
+        provider.addMessageDirect(errorMsg);
+        return;
+      }
+
+      // Build prompt for Gemini
+      final analysisPrompt = '''
+You are an expert document analyst and educational assistant.
+
+DOCUMENTS PROVIDED:
+$documentContents
+
+USER REQUEST: ${userPrompt.isNotEmpty ? userPrompt : "Analyze and summarize the key points from these documents."}
+
+Please provide a thorough, helpful response based on the document content. If asked to create flashcards, format them clearly. If summarizing, use bullet points for clarity. Be specific and reference the actual content from the documents.
+''';
+
+      // Send to Gemini
+      final result = await _geminiService.sendMessage(
+        messages: [
+          {'role': 'user', 'content': analysisPrompt},
+        ],
+        systemInstruction:
+            'You are an expert educational assistant helping students understand documents. Provide clear, structured, and helpful responses.',
+      );
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMsg.id);
+
+      // Add AI response
+      final aiResponse = result.isSuccess
+          ? result.data!
+          : 'Sorry, I encountered an error analyzing the documents: ${result.errorMessage}';
+
+      final aiMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: aiResponse,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(aiMessage);
+      await provider.saveMessageToFirestore(_currentConversationId, aiMessage);
+
+      // Update conversation title if needed
+      if (_conversationTitle == 'New Chat' || _conversationTitle.isEmpty) {
+        final authProvider = context.read<AuthProvider>();
+        final userId = authProvider.user?.id ?? '';
+        final docTitle = _uploadedDocuments.first.name.length > 30
+            ? '${_uploadedDocuments.first.name.substring(0, 27)}...'
+            : _uploadedDocuments.first.name;
+        await ConversationService().updateConversationTitle(
+          userId,
+          _currentConversationId,
+          '[Doc] $docTitle',
+        );
+        setState(() {
+          _conversationTitle = '[Doc] $docTitle';
+        });
+      }
+
+      _scrollToBottom();
+    } catch (e) {
+      Logger.error('Error processing documents: $e');
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ Error analyzing documents: ${e.toString()}',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMsg);
+    } finally {
+      setState(() {
+        _uploadedDocuments.clear();
+        _isProcessingDocuments = false;
+      });
+    }
+  }
+
+  /// Read contents from uploaded documents
+  Future<String> _readDocumentContents() async {
+    final buffer = StringBuffer();
+
+    for (final file in _uploadedDocuments) {
+      try {
+        if (file.path == null) continue;
+
+        final fileObj = File(file.path!);
+        final extension = file.extension?.toLowerCase() ?? '';
+
+        buffer.writeln('--- ${file.name} ---');
+
+        if (extension == 'txt' || extension == 'md') {
+          // Plain text files
+          final content = await fileObj.readAsString();
+          buffer.writeln(content);
+        } else if (extension == 'pdf') {
+          // For PDF, we'll read as bytes and send to Gemini's vision/multimodal
+          // For now, indicate it's a PDF that needs special handling
+          final bytes = await fileObj.readAsBytes();
+          // Store base64 for potential multimodal API use
+          final pdfBase64 = base64Encode(bytes);
+          buffer.writeln(
+              '[PDF CONTENT - ${bytes.length} bytes, base64 length: ${pdfBase64.length}]');
+          // Note: In a full implementation, you'd use Gemini's multimodal API
+          // to process PDFs directly with the pdfBase64 content
+        } else {
+          // Other document types - try to read as text
+          try {
+            final content = await fileObj.readAsString();
+            buffer.writeln(content);
+          } catch (e) {
+            buffer.writeln('[Could not read ${file.extension} file as text]');
+          }
+        }
+
+        buffer.writeln();
+      } catch (e) {
+        Logger.error('Error reading file ${file.name}: $e');
+        buffer.writeln('[Error reading ${file.name}]');
+      }
+    }
+
+    return buffer.toString();
   }
 
   // Redesigned message bubble - more compact
@@ -3583,21 +4105,26 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                           fontSize: 11,
                         ),
                       ),
+                      // Copy button - available for BOTH user and AI messages
+                      const SizedBox(width: 12),
+                      InkWell(
+                        onTap: () => _copyMessage(message.content),
+                        child: Tooltip(
+                          message: 'Copy message',
+                          child: Icon(
+                            Icons.content_copy,
+                            size: 14,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ),
+                      // AI-only actions below
                       if (!isUser) ...[
                         const SizedBox(width: 12),
                         InkWell(
                           onTap: () => _readAloud(message.content),
                           child: Icon(
                             _isSpeaking ? Icons.stop : Icons.volume_up,
-                            size: 14,
-                            color: Colors.white.withValues(alpha: 0.6),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        InkWell(
-                          onTap: () => _copyMessage(message.content),
-                          child: Icon(
-                            Icons.content_copy,
                             size: 14,
                             color: Colors.white.withValues(alpha: 0.6),
                           ),
@@ -4421,6 +4948,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                         ),
                       ),
                       child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           const Icon(
                             Icons.check_circle,
@@ -4445,9 +4973,39 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                               ],
                             ),
                           ),
+                          // Copy answer button
+                          IconButton(
+                            icon: const Icon(
+                              Icons.content_copy,
+                              size: 18,
+                              color: Colors.green,
+                            ),
+                            tooltip: 'Copy answer',
+                            onPressed: () => _copyMessage(_problemAnswer),
+                            padding: EdgeInsets.zero,
+                            constraints: const BoxConstraints(),
+                          ),
                         ],
                       ),
                     ),
+                  // Copy All Solution button
+                  if (_problemSolvingSteps.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Center(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _copyEntireSolution(),
+                        icon: const Icon(Icons.copy_all, size: 18),
+                        label: const Text('Copy Entire Solution'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: BorderSide(
+                              color: Colors.white.withValues(alpha: 0.5)),
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 20, vertical: 12),
+                        ),
+                      ),
+                    ),
+                  ],
                 ],
 
                 // Quick examples
@@ -4564,6 +5122,18 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           const SizedBox(width: 12),
           Expanded(
             child: _buildMessageContent(stepContent),
+          ),
+          // Copy button for this step
+          IconButton(
+            icon: Icon(
+              Icons.content_copy,
+              size: 18,
+              color: Colors.white.withValues(alpha: 0.6),
+            ),
+            tooltip: 'Copy step',
+            onPressed: () => _copyMessage('Step $stepNumber: $stepContent'),
+            padding: EdgeInsets.zero,
+            constraints: const BoxConstraints(),
           ),
         ],
       ),
@@ -4699,6 +5269,20 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       return;
     }
 
+    // Check if Gemini API key is configured
+    if (EnvironmentConfig.geminiApiKey.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              '❌ Gemini API key not configured. Add GEMINI_API_KEY to your env.'),
+          duration: Duration(seconds: 3),
+        ),
+      );
+      return;
+    }
+
+    Logger.info('🧮 Starting problem solve: $problem');
+
     setState(() {
       _isSolvingProblem = true;
       _problemSolvingSteps = [];
@@ -4732,8 +5316,24 @@ ANSWER: [final answer]
             'You are an expert tutor who provides clear, step-by-step solutions to problems. Use LaTeX for mathematical expressions when appropriate.',
       );
 
-      final response =
-          result.isSuccess ? result.data! : 'Error: ${result.errorMessage}';
+      Logger.info('🧮 Solve result: isSuccess=${result.isSuccess}');
+
+      if (!result.isSuccess) {
+        Logger.error('🧮 Solve error: ${result.errorMessage}');
+        setState(() => _isSolvingProblem = false);
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                  'Error: ${result.errorMessage ?? 'Failed to solve problem'}'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
+      final response = result.data!;
 
       // Parse the response into steps and answer
       final lines = response.split('\n');

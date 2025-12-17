@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' show sqrt;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/user_progression.dart';
 import '../utils/logger.dart';
 
 /// **GAMIFIED PROGRESSION SERVICE**
@@ -738,17 +739,25 @@ class FlashcardProgressionService {
 
   /// **NEW**: Get user progression (wrapper for getUserProgressionStats)
   /// Returns UserProgression model compatible with UI widgets
-  Future<dynamic> getUserProgression(String userId) async {
+  Future<UserProgression> getUserProgression(String userId) async {
     final stats = await getUserProgressionStats(userId);
-    // Return a compatible object
-    return {
-      'currentLevel': stats.level,
-      'totalXp': stats.xp,
-      'achievementsUnlocked': stats.achievementsUnlocked,
-      'totalFlashcardsCompleted': stats.totalFlashcardsCompleted,
-      'currentDailyStreak': stats.currentDailyStreak,
-      'longestDailyStreak': stats.longestDailyStreak,
-    };
+    // Convert UserProgressionStats to UserProgression model
+    return UserProgression(
+      userId: userId,
+      currentLevel: stats.level,
+      totalXp: stats.xp,
+      totalFlashcardsCompleted: stats.totalFlashcardsCompleted,
+      totalCorrectAnswers: stats.totalCorrectAnswers,
+      totalIncorrectAnswers: stats.totalIncorrectAnswers,
+      currentDailyStreak: stats.currentDailyStreak,
+      longestDailyStreak: stats.longestDailyStreak,
+      currentWeeklyStreak: stats.currentWeeklyStreak,
+      longestWeeklyStreak: stats.longestWeeklyStreak,
+      achievementsUnlocked: stats.achievementsUnlocked,
+      lastActivityDate: stats.lastActivityDate,
+      createdAt: stats.createdAt,
+      updatedAt: stats.updatedAt,
+    );
   }
 
   /// **NEW**: Get daily goal for user

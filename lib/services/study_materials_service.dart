@@ -21,7 +21,7 @@ class StudyMaterialsService {
   final FirebaseStorage _storage = FirebaseStorage.instance;
   final AIService _aiService = AIService();
   final PDFService _pdfService = PDFService();
-  final OCRService _ocrService = OCRService();
+  final OcrService _ocrService = OcrService();
 
   // Upload and process materials
   Future<String?> uploadMaterial({

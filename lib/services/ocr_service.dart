@@ -1,69 +1,97 @@
 import 'dart:io';
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import '../utils/logger.dart';
 
-class OCRService {
-  factory OCRService() => _instance;
-  OCRService._internal();
-  static final OCRService _instance = OCRService._internal();
+/// OCR service using Google ML Kit
+class OcrService {
+  static final OcrService _instance = OcrService._internal();
+  factory OcrService() => _instance;
+  OcrService._internal();
 
-  Future<String> extractText(File imageFile) async {
+  /// Runs OCR on an image file and returns a temporary TXT file with the
+  /// recognized text. Throws on failure.
+  Future<File> extractTextToTempTxt(File imageFile) async {
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
-      final inputImage = InputImage.fromFilePath(imageFile.path);
-      final textRecognizer = TextRecognizer();
-      final recognizedText = await textRecognizer.processImage(inputImage);
+      final inputImage = InputImage.fromFile(imageFile);
+      final result = await recognizer.processImage(inputImage);
+      final text = result.text.trim();
 
-      final extractedText = recognizedText.text;
-      textRecognizer.close();
-
-      return extractedText.isNotEmpty
-          ? extractedText
-          : 'No text detected in image';
-    } catch (e) {
-      // Fallback: return file info if OCR fails
-      return 'Image file: ${imageFile.path}\nSize: ${await imageFile.length()} bytes\nOCR processing failed: $e';
-    }
-  }
-
-  Future<List<String>> extractTextBlocks(File imageFile) async {
-    try {
-      final inputImage = InputImage.fromFilePath(imageFile.path);
-      final textRecognizer = TextRecognizer();
-      final recognizedText = await textRecognizer.processImage(inputImage);
-
-      final textBlocks = <String>[];
-      for (final block in recognizedText.blocks) {
-        textBlocks.add(block.text);
+      if (text.isEmpty) {
+        throw Exception(
+            'No text detected in image. Try clearer photo or better lighting.');
       }
 
-      textRecognizer.close();
-      return textBlocks;
-    } catch (e) {
-      return [];
+      final tempDir = await getTemporaryDirectory();
+      final ts = DateTime.now().millisecondsSinceEpoch;
+      final baseName = p.basenameWithoutExtension(imageFile.path);
+      final outPath = p.join(tempDir.path, '${baseName}_$ts.txt');
+      final outFile = File(outPath);
+      await outFile.writeAsString(text);
+
+      Logger.info('✅ OCR completed. Saved extracted text to: $outPath');
+      return outFile;
+    } catch (e, st) {
+      Logger.error('❌ OCR failed', imageFile.path, e, st);
+      rethrow;
+    } finally {
+      await recognizer.close();
     }
   }
 
-  Future<Map<String, dynamic>> analyzeImage(File imageFile) async {
+  /// Extract text from an image and return just the string content
+  Future<String> extractText(File imageFile) async {
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
-      final inputImage = InputImage.fromFilePath(imageFile.path);
-      final textRecognizer = TextRecognizer();
-      final recognizedText = await textRecognizer.processImage(inputImage);
+      final inputImage = InputImage.fromFile(imageFile);
+      final result = await recognizer.processImage(inputImage);
+      return result.text.trim();
+    } catch (e, st) {
+      Logger.error('❌ OCR extractText failed', imageFile.path, e, st);
+      rethrow;
+    } finally {
+      await recognizer.close();
+    }
+  }
 
-      final analysis = {
-        'text': recognizedText.text,
-        // Confidence scores aren't exposed by Text Recognition; keep placeholder 1.0
+  /// Extract text blocks for detailed analysis
+  Future<List<String>> extractTextBlocks(File imageFile) async {
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final inputImage = InputImage.fromFile(imageFile);
+      final result = await recognizer.processImage(inputImage);
+      return result.blocks.map((b) => b.text).toList();
+    } catch (e, st) {
+      Logger.error('❌ OCR extractTextBlocks failed', imageFile.path, e, st);
+      return [];
+    } finally {
+      await recognizer.close();
+    }
+  }
+
+  /// Comprehensive image analysis with metadata
+  Future<Map<String, dynamic>> analyzeImage(File imageFile) async {
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
+    try {
+      final inputImage = InputImage.fromFile(imageFile);
+      final result = await recognizer.processImage(inputImage);
+      final fileSize = await imageFile.length();
+
+      return {
+        'text': result.text,
         'confidence': 1.0,
         'language': 'en',
-        'blocks': recognizedText.blocks.length,
-        'lines': _countLines(recognizedText.blocks),
-        'words': _countWords(recognizedText.text),
-        'characters': recognizedText.text.length,
-        'fileSize': await imageFile.length(),
+        'blocks': result.blocks.length,
+        'lines': result.blocks.fold<int>(0, (sum, b) => sum + b.lines.length),
+        'words': _countWords(result.text),
+        'characters': result.text.length,
+        'fileSize': fileSize,
         'filePath': imageFile.path,
       };
-
-      textRecognizer.close();
-      return analysis;
-    } catch (e) {
+    } catch (e, st) {
+      Logger.error('❌ OCR analyzeImage failed', imageFile.path, e, st);
       return {
         'text': '',
         'confidence': 0.0,
@@ -71,31 +99,23 @@ class OCRService {
         'blocks': 0,
         'error': e.toString(),
       };
+    } finally {
+      await recognizer.close();
     }
   }
 
+  /// Check if image contains readable text
   Future<bool> isTextImage(File imageFile) async {
+    final recognizer = TextRecognizer(script: TextRecognitionScript.latin);
     try {
-      final inputImage = InputImage.fromFilePath(imageFile.path);
-      final textRecognizer = TextRecognizer();
-      final recognizedText = await textRecognizer.processImage(inputImage);
-
-      final hasText = recognizedText.text.trim().isNotEmpty;
-      textRecognizer.close();
-
-      return hasText;
+      final inputImage = InputImage.fromFile(imageFile);
+      final result = await recognizer.processImage(inputImage);
+      return result.text.trim().isNotEmpty;
     } catch (e) {
       return false;
+    } finally {
+      await recognizer.close();
     }
-  }
-
-  // Helper methods
-  int _countLines(List<TextBlock> blocks) {
-    int lineCount = 0;
-    for (final block in blocks) {
-      lineCount += block.lines.length;
-    }
-    return lineCount;
   }
 
   int _countWords(String text) {

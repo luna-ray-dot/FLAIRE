@@ -10,9 +10,7 @@ import '../config/ai_config.dart';
 
 /// ImageGenerationService
 /// Primary: Firebase Callable Function `generateImageWithImagen` (server runs Imagen 4 via Vertex AI)
-/// Fallback 1: Direct Imagen 4 API via Google AI Studio
-/// Fallback 2: Pollinations.ai
-/// Fallback 3: Picsum (placeholder)
+/// Fallback: Direct Imagen 4 API via Google AI Studio
 class ImageGenerationService {
   static final ImageGenerationService _instance =
       ImageGenerationService._internal();
@@ -45,13 +43,9 @@ class ImageGenerationService {
         width: width, height: height, enhance: enhance);
     if (viaDirectImagen != null) return viaDirectImagen;
 
-    // Fallback: Pollinations.ai (free, reliable)
-    final viaPoll = await _generateWithPollinations(prompt, width, height,
-        enhance: enhance);
-    if (viaPoll != null) return viaPoll;
-
-    // Last resort: Picsum placeholder
-    return await _generateWithPicsum(width, height);
+    // No more fallbacks - return null if both Imagen methods fail
+    Logger.warning('⚠️ All image generation methods failed');
+    return null;
   }
 
   /// Primary method: Firebase Cloud Function with Imagen 4 via Vertex AI
@@ -84,24 +78,23 @@ class ImageGenerationService {
     }
   }
 
-  /// Fallback: Direct Imagen 4 API via Google AI Studio
+  /// Fallback: Direct Imagen via Gemini API (generateContent)
   Future<String?> _generateWithImagen4Direct(String prompt,
       {int width = 1024, int height = 1024, bool enhance = true}) async {
     try {
       final apiKey = AIConfig.geminiAPIKey;
       if (apiKey.isEmpty || apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
-        Logger.warning('⚠️ Gemini API key not configured for direct Imagen 4');
+        Logger.warning('⚠️ Gemini API key not configured for direct Imagen');
         return null;
       }
 
-      Logger.info('🔵 Trying Imagen 4 direct API...');
+      Logger.info('🔵 Trying Imagen direct via Gemini generateContent...');
 
       // Enhance prompt if requested
-      final finalPrompt = enhance
-          ? '$prompt, masterpiece, high quality, detailed, 8k resolution'
-          : prompt;
+      final finalPrompt =
+          enhance ? '$prompt, masterpiece, high quality, detailed' : prompt;
 
-      // Determine aspect ratio
+      // Aspect ratio mapping
       String aspectRatio = '1:1';
       if (width > height) {
         aspectRatio = '16:9';
@@ -109,19 +102,37 @@ class ImageGenerationService {
         aspectRatio = '9:16';
       }
 
+      // Optional image size for Gemini 3 Pro Image Preview: 1K/2K/4K
+      String? imageSize;
+      final maxDim = width > height ? width : height;
+      if (maxDim >= 3800) {
+        imageSize = '4K';
+      } else if (maxDim >= 1800) {
+        imageSize = '2K';
+      } else {
+        imageSize = '1K';
+      }
+
+      final url =
+          'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:generateContent';
       final response = await _dio.post(
-        'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:predict',
+        url,
         queryParameters: {'key': apiKey},
         data: {
-          'instances': [
-            {'prompt': finalPrompt}
+          'contents': [
+            {
+              'parts': [
+                {'text': finalPrompt}
+              ]
+            }
           ],
-          'parameters': {
-            'sampleCount': 1,
-            'aspectRatio': aspectRatio,
-            'safetySetting': 'block_some',
-            'personGeneration': 'allow_adult',
-          },
+          'generationConfig': {
+            'responseModalities': ['IMAGE'],
+            'imageConfig': {
+              'aspectRatio': aspectRatio,
+              'imageSize': imageSize,
+            }
+          }
         },
         options: Options(
           sendTimeout: const Duration(seconds: 60),
@@ -131,71 +142,36 @@ class ImageGenerationService {
 
       if (response.statusCode != 200) {
         Logger.warning(
-            '⚠️ Imagen 4 direct API returned ${response.statusCode}');
+            '⚠️ Gemini generateContent returned ${response.statusCode}');
         return null;
       }
 
-      // Parse Imagen 4 response
-      final predictions = response.data['predictions'] as List? ?? [];
-      for (final prediction in predictions) {
-        if (prediction is Map<String, dynamic>) {
-          final imageData = prediction['bytesBase64Encoded'] as String?;
-          if (imageData != null && imageData.isNotEmpty) {
-            final bytes = base64Decode(imageData);
-            Logger.info('✅ Imagen 4 direct API success!');
-            return await _saveImage(bytes, 'imagen4_direct');
+      // Parse generateContent response: candidates[].content.parts[].inline_data
+      final candidates = response.data['candidates'] as List? ?? [];
+      for (final cand in candidates) {
+        if (cand is Map<String, dynamic>) {
+          final content = cand['content'] as Map<String, dynamic>?;
+          final parts = content?['parts'] as List? ?? [];
+          for (final part in parts) {
+            if (part is Map<String, dynamic>) {
+              final inline = part['inline_data'] as Map<String, dynamic>?;
+              final base64Data = inline?['data'] as String?;
+              final mime = inline?['mime_type'] as String?;
+              if (base64Data != null && base64Data.isNotEmpty) {
+                final bytes = base64Decode(base64Data);
+                Logger.info(
+                    '✅ Gemini generateContent image success! (${mime ?? 'image/png'})');
+                return await _saveImage(bytes, 'imagen_direct');
+              }
+            }
           }
         }
       }
 
-      Logger.warning('⚠️ Imagen 4 direct API returned no image data');
+      Logger.warning('⚠️ Gemini generateContent returned no image data');
       return null;
     } catch (e) {
-      Logger.error('❌ Imagen 4 direct API error: $e');
-      return null;
-    }
-  }
-
-  Future<String?> _generateWithPollinations(
-      String prompt, int width, int height,
-      {bool enhance = true}) async {
-    try {
-      final cleaned = prompt
-          .replaceAll(
-              RegExp(r'generate (an? )?image( of)?', caseSensitive: false), '')
-          .replaceAll(
-              RegExp(r'create (an? )?image( of)?', caseSensitive: false), '')
-          .trim();
-      final finalPrompt =
-          enhance ? '$cleaned, masterpiece, photorealistic, 8k' : cleaned;
-      final encoded = Uri.encodeComponent(finalPrompt);
-      final url =
-          'https://image.pollinations.ai/prompt/$encoded?width=$width&height=$height&nologo=true';
-
-      final r = await _dio.get(url,
-          options: Options(responseType: ResponseType.bytes));
-      final bytes = r.data as List<int>?;
-      if (bytes != null && bytes.length > 1024) {
-        return await _saveImage(bytes, 'pollinations');
-      }
-      return null;
-    } catch (e) {
-      Logger.error('Pollinations failed: $e');
-      return null;
-    }
-  }
-
-  Future<String?> _generateWithPicsum(int width, int height) async {
-    try {
-      final r = await _dio.get('https://picsum.photos/$width/$height',
-          options: Options(responseType: ResponseType.bytes));
-      final bytes = r.data as List<int>?;
-      if (bytes != null && bytes.length > 1024) {
-        return await _saveImage(bytes, 'picsum');
-      }
-      return null;
-    } catch (e) {
-      Logger.error('Picsum failed: $e');
+      Logger.error('❌ Imagen direct via Gemini API error: $e');
       return null;
     }
   }
