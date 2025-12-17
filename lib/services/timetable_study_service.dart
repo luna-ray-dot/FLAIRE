@@ -413,6 +413,261 @@ class TimetableStudyService {
     }
   }
 
+  /// HIGH #10: Check if user needs review before proceeding to next lesson
+  /// Returns true if next lesson should be replaced with a review lesson
+  Future<bool> shouldInsertReviewLesson({
+    required String userId,
+    required String timetableId,
+    required String upcomingLessonId,
+  }) async {
+    try {
+      Logger.info('Checking if review needed before lesson $upcomingLessonId');
+
+      // Get timetable to find previous lesson
+      final timetableDoc = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .get();
+
+      if (!timetableDoc.exists) return false;
+
+      final timetableData = timetableDoc.data()!;
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
+      final weeklySchedule =
+          timetableData['weeklySchedule'] as List<dynamic>? ?? [];
+
+      // Find the upcoming lesson and previous lesson
+      Map<String, dynamic>? upcomingLesson;
+      Map<String, dynamic>? previousLesson;
+      bool foundUpcoming = false;
+
+      // Search in dailyLessons structure
+      if (dailyLessons.isNotEmpty) {
+        for (int i = 0; i < dailyLessons.length; i++) {
+          final lesson = dailyLessons[i] as Map<String, dynamic>;
+          final lessonId = lesson['id'] ?? lesson['lessonId'];
+
+          if (lessonId == upcomingLessonId) {
+            upcomingLesson = lesson;
+            foundUpcoming = true;
+            // Previous lesson is the one before (if exists and completed)
+            if (i > 0) {
+              final prevLesson = dailyLessons[i - 1] as Map<String, dynamic>;
+              if (prevLesson['completed'] == true) {
+                previousLesson = prevLesson;
+              }
+            }
+            break;
+          }
+        }
+      }
+
+      // Search in weeklySchedule if not found
+      if (!foundUpcoming && weeklySchedule.isNotEmpty) {
+        for (final week in weeklySchedule) {
+          final weekMap = week as Map<String, dynamic>;
+          final lessons = weekMap['lessons'] as List<dynamic>? ?? [];
+
+          for (int i = 0; i < lessons.length; i++) {
+            final lesson = lessons[i] as Map<String, dynamic>;
+            final lessonId = lesson['lessonId'] ?? lesson['id'];
+
+            if (lessonId == upcomingLessonId) {
+              upcomingLesson = lesson;
+              foundUpcoming = true;
+              if (i > 0) {
+                final prevLesson = lessons[i - 1] as Map<String, dynamic>;
+                if (prevLesson['completed'] == true) {
+                  previousLesson = prevLesson;
+                }
+              }
+              break;
+            }
+          }
+          if (foundUpcoming) break;
+        }
+      }
+
+      if (previousLesson == null) {
+        Logger.info('No previous completed lesson found - OK to proceed');
+        return false; // No previous lesson or not completed yet
+      }
+
+      // Check previous lesson's performance
+      final previousLessonId =
+          previousLesson['lessonId'] ?? previousLesson['id'];
+      final comprehensionScore =
+          (previousLesson['comprehensionScore'] as num?)?.toDouble();
+
+      // Get flashcard performance for previous lesson
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .where('lessonId', isEqualTo: previousLessonId)
+          .get();
+
+      double successRate = 0.0;
+
+      if (flashcardsSnapshot.docs.isNotEmpty) {
+        int totalAttempts = 0;
+        int totalCorrect = 0;
+
+        for (final doc in flashcardsSnapshot.docs) {
+          final data = doc.data();
+          totalAttempts += (data['attempts'] as num?)?.toInt() ?? 0;
+          totalCorrect += (data['correctAttempts'] as num?)?.toInt() ?? 0;
+        }
+
+        successRate = totalAttempts > 0 ? (totalCorrect / totalAttempts) : 0.0;
+      } else if (comprehensionScore != null) {
+        // Fallback to comprehension score if no flashcard data
+        successRate = comprehensionScore / 5.0; // Normalize to 0-1
+      }
+
+      Logger.info(
+          'Previous lesson $previousLessonId performance: ${(successRate * 100).toStringAsFixed(1)}%');
+
+      // Use upcomingLesson if available for better logging/context (avoids unused variable lint)
+      if (upcomingLesson != null) {
+        final upcomingTopic =
+            upcomingLesson['topicTitle'] ?? upcomingLesson['topic'];
+        Logger.info('Upcoming lesson context: $upcomingTopic');
+      }
+
+      // HIGH #10: If performance < 70%, insert review lesson
+      if (successRate < 0.70 && successRate > 0) {
+        Logger.warning(
+            '📉 Poor performance detected: ${(successRate * 100).toStringAsFixed(1)}% - review needed before next lesson');
+
+        // Insert review lesson immediately (today or tomorrow)
+        await _insertImmediateReviewLesson(
+          userId: userId,
+          timetableId: timetableId,
+          originalLessonId: previousLessonId,
+          upcomingLessonId: upcomingLessonId,
+          successRate: successRate,
+        );
+
+        return true; // Review lesson inserted, block upcoming lesson
+      }
+
+      Logger.info(
+          '✅ Performance acceptable (${(successRate * 100).toStringAsFixed(1)}%) - proceed to next lesson');
+      return false;
+    } catch (e) {
+      Logger.error('Error checking review need: $e');
+      return false; // On error, allow proceeding (fail-safe)
+    }
+  }
+
+  /// HIGH #10: Insert review lesson immediately before upcoming lesson
+  Future<void> _insertImmediateReviewLesson({
+    required String userId,
+    required String timetableId,
+    required String originalLessonId,
+    required String upcomingLessonId,
+    required double successRate,
+  }) async {
+    try {
+      final timetableDoc = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc(timetableId)
+          .get();
+
+      if (!timetableDoc.exists) return;
+
+      final timetableData = timetableDoc.data()!;
+      final dailyLessons =
+          timetableData['dailyLessons'] as List<dynamic>? ?? [];
+
+      // Find original lesson details
+      Map<String, dynamic>? originalLesson;
+      for (final lesson in dailyLessons) {
+        final lessonMap = lesson as Map<String, dynamic>;
+        final lessonId = lessonMap['id'] ?? lessonMap['lessonId'];
+        if (lessonId == originalLessonId) {
+          originalLesson = lessonMap;
+          break;
+        }
+      }
+
+      if (originalLesson == null) {
+        Logger.warning('Original lesson $originalLessonId not found');
+        return;
+      }
+
+      // Find upcoming lesson index to insert review before it
+      int upcomingIndex = -1;
+      for (int i = 0; i < dailyLessons.length; i++) {
+        final lesson = dailyLessons[i] as Map<String, dynamic>;
+        final lessonId = lesson['id'] ?? lesson['lessonId'];
+        if (lessonId == upcomingLessonId) {
+          upcomingIndex = i;
+          break;
+        }
+      }
+
+      if (upcomingIndex == -1) {
+        Logger.warning('Upcoming lesson $upcomingLessonId not found');
+        return;
+      }
+
+      // Create review lesson
+      final reviewLessonId =
+          'review_${DateTime.now().millisecondsSinceEpoch}_$originalLessonId';
+      final today = DateTime.now();
+      final reviewDate =
+          '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
+
+      final reviewLesson = {
+        'id': reviewLessonId,
+        'lessonId': reviewLessonId,
+        'date': reviewDate,
+        'day': today.weekday,
+        'subject': originalLesson['subject'] ?? 'Review',
+        'topic':
+            '${originalLesson['topic'] ?? originalLesson['topicTitle']} (Review)',
+        'topicTitle':
+            '${originalLesson['topic'] ?? originalLesson['topicTitle']} (Review)',
+        'duration': (originalLesson['duration'] as num?)?.toInt() ?? 60,
+        'materials': originalLesson['materials'] ?? [],
+        'objectives': [
+          'Review and reinforce concepts from previous lesson',
+          'Practice weak areas identified in flashcard performance',
+          'Achieve 70%+ mastery before moving forward'
+        ],
+        'isReview': true,
+        'originalLessonId': originalLessonId,
+        'reviewReason':
+            'Low success rate: ${(successRate * 100).toStringAsFixed(1)}%',
+        'completed': false,
+        'priority': 'HIGH', // Mark as high priority
+      };
+
+      // Insert review lesson before upcoming lesson
+      final updatedLessons = List<Map<String, dynamic>>.from(
+        dailyLessons.map((l) => Map<String, dynamic>.from(l as Map)),
+      );
+      updatedLessons.insert(upcomingIndex, reviewLesson);
+
+      // Update timetable
+      await timetableDoc.reference.update({
+        'dailyLessons': updatedLessons,
+        'lastUpdated': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info(
+          '📅 Review lesson inserted: $reviewLessonId before $upcomingLessonId (performance: ${(successRate * 100).toStringAsFixed(1)}%)');
+    } catch (e) {
+      Logger.error('Error inserting immediate review lesson: $e');
+    }
+  }
+
   /// Mark lesson as completed with performance metrics
   ///
   /// Links lesson completion to flashcard performance for comprehensive tracking
