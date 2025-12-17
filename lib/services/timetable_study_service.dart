@@ -818,6 +818,25 @@ class TimetableStudyService {
         'lastUpdated': FieldValue.serverTimestamp(),
       });
 
+      // NEW (HIGH #1): Also update course-level progress
+      final courseIdFromTimetable = timetableData['courseId'] as String?;
+      if (courseIdFromTimetable != null && courseIdFromTimetable.isNotEmpty) {
+        try {
+          await _firestore
+              .collection('courses')
+              .doc(courseIdFromTimetable)
+              .update({
+            'progressPercentage': progressPercentage,
+            'completedLessons': completedLessons,
+            'totalLessons': totalLessons,
+            'lastUpdated': FieldValue.serverTimestamp(),
+          });
+          Logger.info('Updated course progress: $progressPercentage%');
+        } catch (e) {
+          Logger.warning('Failed to update course progress: $e');
+        }
+      }
+
       Logger.info(
           'Course progress updated: $completedLessons/$totalLessons (${progressPercentage.toStringAsFixed(1)}%)');
     } catch (e) {

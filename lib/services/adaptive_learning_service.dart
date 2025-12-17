@@ -1492,6 +1492,10 @@ Output JSON:
       {'name': 'spaced_repetition', 'field': 'subjectId'},
       {'name': 'weak_spot_progress', 'field': 'subjectId'},
       {'name': 'exam_submissions', 'field': 'subjectId'},
+      // NEW: Additional collections to prevent orphaned data
+      {'name': 'exams', 'field': 'courseId'},
+      {'name': 'lesson_completions', 'field': 'courseId'},
+      {'name': 'timetable_completions', 'field': 'courseId'},
     ];
 
     for (final collection in collections) {
@@ -1558,11 +1562,95 @@ Output JSON:
       }
     }
 
+    // Delete user-specific subcollections
+    await _deleteUserSubcollections(userId, courseId);
+
     // Also delete any push notifications for this subject
     try {
       await _cancelPushNotificationsForCourse(userId, courseId);
     } catch (e) {
       Logger.warning('Failed to cancel push notifications: $e');
+    }
+
+    // Recalculate user analytics after deletion
+    try {
+      await _recalculateUserStatsAfterDeletion(userId, courseId);
+    } catch (e) {
+      Logger.warning('Failed to recalculate user stats: $e');
+    }
+  }
+
+  /// Delete subcollections under users/{userId} that reference this course
+  Future<void> _deleteUserSubcollections(String userId, String courseId) async {
+    try {
+      // Delete review_queue items for this course
+      final reviewQueueQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('review_queue')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      if (reviewQueueQuery.docs.isNotEmpty) {
+        final batch = _firestore.batch();
+        for (final doc in reviewQueueQuery.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+        Logger.adaptive(
+            '✅ Deleted ${reviewQueueQuery.docs.length} review queue items');
+      }
+
+      // Delete spaced_repetition entries with courseId field
+      final spacedRepQuery = await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('spaced_repetition')
+          .where('courseId', isEqualTo: courseId)
+          .get();
+
+      if (spacedRepQuery.docs.isNotEmpty) {
+        final batch = _firestore.batch();
+        for (final doc in spacedRepQuery.docs) {
+          batch.delete(doc.reference);
+        }
+        await batch.commit();
+        Logger.adaptive(
+            '✅ Deleted ${spacedRepQuery.docs.length} spaced repetition entries');
+      }
+    } catch (e, stackTrace) {
+      Logger.error('Failed to delete user subcollections', null, e, stackTrace);
+    }
+  }
+
+  /// Recalculate user statistics after course deletion
+  Future<void> _recalculateUserStatsAfterDeletion(
+    String userId,
+    String courseId,
+  ) async {
+    try {
+      // Get remaining course count
+      final coursesSnapshot = await _firestore
+          .collection('courses')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      // Get remaining flashcard count
+      final flashcardsSnapshot = await _firestore
+          .collection('flashcards')
+          .where('userId', isEqualTo: userId)
+          .get();
+
+      // Update user statistics
+      await _firestore.collection('users').doc(userId).update({
+        'totalCourses': coursesSnapshot.docs.length,
+        'totalFlashcards': flashcardsSnapshot.docs.length,
+        'lastStatsUpdate': FieldValue.serverTimestamp(),
+      });
+
+      Logger.adaptive('✅ Recalculated user stats after course deletion');
+    } catch (e, stackTrace) {
+      Logger.error('Failed to recalculate user stats', null, e, stackTrace);
     }
   }
 
