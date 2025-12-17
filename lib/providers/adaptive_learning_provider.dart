@@ -19,30 +19,61 @@ class AdaptiveLearningProvider with ChangeNotifier {
   bool _isLoading = false;
   String? _error;
 
+  // Pagination support
+  static const int _pageSize = 10;
+  DocumentSnapshot? _lastCourseDoc;
+  bool _hasMoreCourses = true;
+
   // Getters
   List<Course> get courses => _courses;
   List<DailyContent> get dailyContent => _dailyContent;
   Map<String, study_session.StudySession> get activeSessions => _activeSessions;
   bool get isLoading => _isLoading;
   String? get error => _error;
+  bool get hasMoreCourses => _hasMoreCourses;
 
   // Course Management
-  Future<void> loadCourses(String userId) async {
+  Future<void> loadCourses(String userId, {bool refresh = false}) async {
     try {
       _setLoading(true);
       _clearError();
 
-      Logger.adaptive('Loading courses for user: $userId');
+      // Reset pagination on refresh
+      if (refresh) {
+        _courses = [];
+        _lastCourseDoc = null;
+        _hasMoreCourses = true;
+      }
 
-      // Load courses from Firestore
-      final coursesQuery = await FirebaseFirestore.instance
+      Logger.adaptive(
+          'Loading courses for user: $userId (page size: $_pageSize)');
+
+      // Build query with pagination
+      Query query = FirebaseFirestore.instance
           .collection('courses')
           .where('userId', isEqualTo: userId)
           .orderBy('createdAt', descending: true)
-          .get();
+          .limit(_pageSize);
 
-      _courses = coursesQuery.docs.map((doc) {
-        final data = doc.data();
+      // Add pagination cursor if exists
+      if (_lastCourseDoc != null && !refresh) {
+        query = query.startAfterDocument(_lastCourseDoc!);
+      }
+
+      // Execute query
+      final coursesQuery = await query.get();
+
+      // Check if there are more pages
+      _hasMoreCourses = coursesQuery.docs.length == _pageSize;
+
+      // Update last document for next page
+      if (coursesQuery.docs.isNotEmpty) {
+        _lastCourseDoc = coursesQuery.docs.last;
+      }
+
+      // Map documents to Course objects
+      final newCourses = coursesQuery.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
         return Course(
           id: doc.id,
           userId: userId,
@@ -65,6 +96,11 @@ class AdaptiveLearningProvider with ChangeNotifier {
         );
       }).toList();
 
+      _courses.addAll(newCourses);
+
+      Logger.adaptive(
+          'Loaded ${newCourses.length} courses, total: ${_courses.length}, hasMore: $_hasMoreCourses');
+
       notifyListeners();
     } catch (e) {
       _setError('Failed to load courses: $e');
@@ -72,6 +108,18 @@ class AdaptiveLearningProvider with ChangeNotifier {
     } finally {
       _setLoading(false);
     }
+  }
+
+  Future<void> loadMoreCourses(String userId) async {
+    // Don't load if already loading or no more data
+    if (_isLoading || !_hasMoreCourses) {
+      Logger.adaptive(
+          'Skipping loadMore: isLoading=$_isLoading, hasMore=$_hasMoreCourses');
+      return;
+    }
+
+    Logger.adaptive('Loading more courses...');
+    await loadCourses(userId);
   }
 
   Future<Course> createCourseFromDocuments({

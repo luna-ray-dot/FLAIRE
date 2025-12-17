@@ -11,6 +11,7 @@ import 'course_detail_screen.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../widgets/animated_progress_indicator.dart';
+import '../../widgets/common/infinite_scroll_list.dart';
 
 class CourseManagementScreen extends StatefulWidget {
   const CourseManagementScreen({super.key});
@@ -91,7 +92,7 @@ class _CourseManagementScreenState extends State<CourseManagementScreen>
           return const Center(child: CircularProgressIndicator());
         }
 
-        if (adaptiveProvider.courses.isEmpty) {
+        if (adaptiveProvider.courses.isEmpty && !adaptiveProvider.isLoading) {
           return _buildEmptyState(
             'No Courses Yet',
             'Create your first adaptive learning course to get started',
@@ -100,19 +101,30 @@ class _CourseManagementScreenState extends State<CourseManagementScreen>
           );
         }
 
-        return RefreshIndicator(
-          onRefresh: _loadCourses,
-          child: ListView.builder(
-            padding: const EdgeInsets.all(16),
-            itemCount: adaptiveProvider.courses.length,
-            itemBuilder: (context, index) {
-              final course = adaptiveProvider.courses[index];
-              return AnimatedListCard(
-                index: index,
-                child: _buildCourseCard(course),
-              );
-            },
-          ),
+        final authProvider = Provider.of<AuthProvider>(context, listen: false);
+        final userId = authProvider.user?.id;
+
+        return InfiniteScrollList<Course>(
+          items: adaptiveProvider.courses,
+          isLoading: adaptiveProvider.isLoading,
+          hasMore: adaptiveProvider.hasMoreCourses,
+          onLoadMore: () {
+            if (userId != null) {
+              adaptiveProvider.loadMoreCourses(userId);
+            }
+          },
+          onRefresh: () async {
+            if (userId != null) {
+              await adaptiveProvider.loadCourses(userId, refresh: true);
+            }
+          },
+          itemBuilder: (context, course) {
+            final index = adaptiveProvider.courses.indexOf(course);
+            return AnimatedListCard(
+              index: index,
+              child: _buildCourseCard(course),
+            );
+          },
         );
       },
     );
