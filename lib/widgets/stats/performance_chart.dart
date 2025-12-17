@@ -103,7 +103,7 @@ class WinRateChart extends StatelessWidget {
               LineChartBarData(
                 spots: spots,
                 isCurved: true,
-                color: Colors.green,
+                color: Theme.of(context).colorScheme.primary,
                 barWidth: 3,
                 isStrokeCapRound: true,
                 dotData: FlDotData(
@@ -111,15 +111,18 @@ class WinRateChart extends StatelessWidget {
                   getDotPainter: (spot, percent, barData, index) {
                     return FlDotCirclePainter(
                       radius: 4,
-                      color: Colors.green,
+                      color: Theme.of(context).colorScheme.primary,
                       strokeWidth: 2,
-                      strokeColor: Colors.white,
+                      strokeColor: Theme.of(context).colorScheme.surface,
                     );
                   },
                 ),
                 belowBarData: BarAreaData(
                   show: true,
-                  color: Colors.green.withValues(alpha: 0.1),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.1),
                 ),
               ),
             ],
@@ -134,8 +137,8 @@ class WinRateChart extends StatelessWidget {
                     final trend = trends[index];
                     return LineTooltipItem(
                       '${trend.dateLabel}\n${trend.winRate.toStringAsFixed(1)}%',
-                      const TextStyle(
-                        color: Colors.white,
+                      TextStyle(
+                        color: Theme.of(context).colorScheme.onPrimary,
                         fontWeight: FontWeight.bold,
                       ),
                     );
@@ -251,7 +254,7 @@ class AccuracyChart extends StatelessWidget {
               LineChartBarData(
                 spots: spots,
                 isCurved: true,
-                color: Colors.blue,
+                color: Theme.of(context).colorScheme.secondary,
                 barWidth: 3,
                 isStrokeCapRound: true,
                 dotData: FlDotData(
@@ -259,15 +262,18 @@ class AccuracyChart extends StatelessWidget {
                   getDotPainter: (spot, percent, barData, index) {
                     return FlDotCirclePainter(
                       radius: 4,
-                      color: Colors.blue,
+                      color: Theme.of(context).colorScheme.secondary,
                       strokeWidth: 2,
-                      strokeColor: Colors.white,
+                      strokeColor: Theme.of(context).colorScheme.surface,
                     );
                   },
                 ),
                 belowBarData: BarAreaData(
                   show: true,
-                  color: Colors.blue.withValues(alpha: 0.1),
+                  color: Theme.of(context)
+                      .colorScheme
+                      .secondary
+                      .withValues(alpha: 0.1),
                 ),
               ),
             ],
@@ -282,8 +288,8 @@ class AccuracyChart extends StatelessWidget {
                     final trend = trends[index];
                     return LineTooltipItem(
                       '${trend.dateLabel}\n${trend.accuracy.toStringAsFixed(1)}%',
-                      const TextStyle(
-                        color: Colors.white,
+                      TextStyle(
+                        color: Theme.of(context).colorScheme.onSecondary,
                         fontWeight: FontWeight.bold,
                       ),
                     );
