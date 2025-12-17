@@ -338,6 +338,17 @@ class FlashcardQueueService {
       // Collect all flashcards with proper prioritization
       final allFlashcards = <Map<String, dynamic>>[];
 
+      // NEW (CRITICAL #1): Build today's topic list for alignment detection
+      final todaysTopics = todaysLessons
+          .map((l) =>
+              (l['topicTitle'] as String? ?? l['topic'] as String? ?? '')
+                  .toLowerCase()
+                  .trim())
+          .where((t) => t.isNotEmpty)
+          .toSet();
+
+      Logger.info('Today\'s topics for alignment: ${todaysTopics.join(', ')}');
+
       // NEW (HIGH #6): Parallelize queries for 2.7x speed improvement
       for (final lesson in todaysLessons) {
         final courseId =
@@ -386,22 +397,47 @@ class FlashcardQueueService {
           });
         }
 
-        // PRIORITY 2: Due review cards (80)
-        // Spaced repetition maintenance
+        // NEW (CRITICAL #1): Separate aligned vs. conflicting FSRS reviews
+        // This prevents cognitive overload from mixing old topics with new lessons
+        final alignedReviews = <Map<String, dynamic>>[];
+        final conflictingReviews = <Map<String, dynamic>>[];
+
         for (final flashcard in dueCards) {
           // Skip if already in yesterday's incomplete
-          if (!allFlashcards.any((f) => f['id'] == flashcard['id'])) {
-            allFlashcards.add({
-              'id': flashcard['id'],
-              'subjectId': courseId,
-              'subjectTitle': courseName,
-              'data': flashcard['data'],
-              'priority': 80, // HIGH PRIORITY
-              'source': 'due_review',
-              'lessonId': lessonId,
-              'topicTitle': topicTitle,
-            });
+          if (allFlashcards.any((f) => f['id'] == flashcard['id'])) {
+            continue;
           }
+
+          // Check if this flashcard's topic aligns with today's lessons
+          final flashcardTopic = (flashcard['data']?['topicTitle'] as String? ??
+                  flashcard['topicTitle'] as String? ??
+                  '')
+              .toLowerCase()
+              .trim();
+
+          final isAligned = todaysTopics.any((topic) =>
+              flashcardTopic.contains(topic) || topic.contains(flashcardTopic));
+
+          if (isAligned) {
+            alignedReviews.add(flashcard);
+          } else {
+            conflictingReviews.add(flashcard);
+          }
+        }
+
+        // PRIORITY 2: Aligned FSRS reviews (90)
+        // These SUPPORT today's lesson - keep them high priority
+        for (final flashcard in alignedReviews) {
+          allFlashcards.add({
+            'id': flashcard['id'],
+            'subjectId': courseId,
+            'subjectTitle': courseName,
+            'data': flashcard['data'],
+            'priority': 90, // HIGH PRIORITY (boosted from 80)
+            'source': 'aligned_review',
+            'lessonId': lessonId,
+            'topicTitle': topicTitle,
+          });
         }
 
         // PRIORITY 3: Today's lesson flashcards (50)
@@ -420,6 +456,35 @@ class FlashcardQueueService {
               'topicTitle': topicTitle,
             });
           }
+        }
+
+        // PRIORITY 4: Conflicting FSRS reviews (20)
+        // These are OLD topics that DON'T align with today's lesson
+        // Lower priority to avoid cognitive overload
+        for (final flashcard in conflictingReviews) {
+          allFlashcards.add({
+            'id': flashcard['id'],
+            'subjectId': courseId,
+            'subjectTitle': courseName,
+            'data': flashcard['data'],
+            'priority': 20, // LOW PRIORITY (reduced from 80)
+            'source': 'conflicting_review',
+            'lessonId': lessonId,
+            'topicTitle': topicTitle,
+          });
+        }
+
+        // NEW (CRITICAL #1): Log scheduling conflicts for analytics
+        if (conflictingReviews.isNotEmpty) {
+          await _logSchedulingConflict(
+            userId: userId,
+            todaysTopics: todaysTopics.toList(),
+            conflictingCards: conflictingReviews,
+            date: today,
+          );
+
+          Logger.info(
+              'FSRS Conflict: ${conflictingReviews.length} cards don\'t align with today\'s topics');
         }
       }
 
@@ -1484,6 +1549,38 @@ class FlashcardQueueService {
     } catch (e, stackTrace) {
       Logger.error(
           'Failed to celebrate weak spot victory', null, e, stackTrace);
+    }
+  }
+
+  /// NEW (CRITICAL #1): Log scheduling conflicts for analytics
+  /// Tracks when FSRS reviews don't align with timetable lessons
+  Future<void> _logSchedulingConflict({
+    required String userId,
+    required List<String> todaysTopics,
+    required List<Map<String, dynamic>> conflictingCards,
+    required DateTime date,
+  }) async {
+    try {
+      await _firestore.collection('scheduling_conflicts').add({
+        'userId': userId,
+        'date': Timestamp.fromDate(date),
+        'todaysTopics': todaysTopics,
+        'conflictingCardCount': conflictingCards.length,
+        'conflictingTopics': conflictingCards
+            .map((c) =>
+                c['data']?['topicTitle'] as String? ??
+                c['topicTitle'] as String? ??
+                'Unknown')
+            .toSet()
+            .toList(),
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+
+      Logger.info(
+          '📊 Logged scheduling conflict: ${conflictingCards.length} cards don\'t align with today\'s ${todaysTopics.length} topics');
+    } catch (e, stackTrace) {
+      Logger.error('Failed to log scheduling conflict', null, e, stackTrace);
+      // Don't throw - analytics logging is non-critical
     }
   }
 }
