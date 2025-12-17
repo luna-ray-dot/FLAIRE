@@ -1923,6 +1923,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       _flashcardMetadata = {
         'clusters': synthesizedCourse.flashcardClusters,
         'original_cards': synthesizedCourse.originalFlashcards,
+        'diagram_prompts': synthesizedCourse
+            .diagramPrompts, // ✅ HIGH #2: Include diagram prompts
         'metadata': synthesizedCourse.metadata,
       };
 
@@ -2016,6 +2018,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       _flashcardMetadata = {
         'clusters': synthesizedCourse.flashcardClusters,
         'original_cards': synthesizedCourse.originalFlashcards,
+        'diagram_prompts': synthesizedCourse
+            .diagramPrompts, // ✅ HIGH #2: Include diagram prompts
         'metadata': synthesizedCourse.metadata,
       };
 

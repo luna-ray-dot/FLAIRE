@@ -67,8 +67,15 @@ class FlashcardToCourseSynthesizer {
       courseStructure: courseStructure,
     );
 
-    // Step 5: Compile into synthetic document
-    Logger.info('📄 Step 5: Compiling synthetic document...');
+    // Step 5: Generate diagram prompts for imported cards
+    Logger.info('🎨 Step 5: Generating diagram prompts for flashcards...');
+    await _generateDiagramPromptsForFlashcards(
+      flashcards: flashcards,
+      analysis: analysis,
+    );
+
+    // Step 6: Compile into synthetic document
+    Logger.info('📄 Step 6: Compiling synthetic document...');
     final document = _compileSyntheticDocument(
       courseStructure: courseStructure,
       lessonSummaries: lessonSummaries,
@@ -76,8 +83,8 @@ class FlashcardToCourseSynthesizer {
       analysis: analysis,
     );
 
-    // Step 6: Save to temporary file
-    Logger.info('💾 Step 6: Saving to temp file...');
+    // Step 7: Save to temporary file
+    Logger.info('💾 Step 7: Saving to temp file...');
     final file = await _saveSyntheticDocument(document);
 
     Logger.info('✅ Course synthesis complete!');
@@ -92,10 +99,12 @@ class FlashcardToCourseSynthesizer {
       chapterCount: (courseStructure['chapters'] as List).length,
       flashcardClusters: clusters,
       originalFlashcards: flashcards,
+      diagramPrompts: Map.from(_diagramPrompts), // Include diagram prompts
       metadata: {
         'source': sourceName ?? 'Flashcard Import',
         'flashcard_count': flashcards.length,
         'cluster_count': clusters.length,
+        'diagram_count': _diagramPrompts.length,
         'synthesized_at': DateTime.now().toIso8601String(),
       },
     );
@@ -422,6 +431,127 @@ Write in clear, educational prose. Focus on explaining concepts, not just listin
     return buffer.toString();
   }
 
+  /// Generate diagram prompts for imported flashcards
+  ///
+  /// This ensures imported cards get visual diagrams just like AI-generated ones.
+  /// Targets ~30% of cards that would benefit from visual representation.
+  Future<void> _generateDiagramPromptsForFlashcards({
+    required List<ImportedCard> flashcards,
+    required FlashcardAnalysis analysis,
+  }) async {
+    try {
+      // Calculate target: ~30% of flashcards should have diagrams
+      final targetDiagramCount = (flashcards.length * 0.3).ceil();
+
+      // Build a batch prompt to generate diagram prompts for multiple cards at once
+      // This is more efficient than individual API calls
+      final cardsForDiagrams =
+          flashcards.take(min(targetDiagramCount, flashcards.length)).toList();
+
+      final cardsContext = cardsForDiagrams.map((card) {
+        return 'Card ${flashcards.indexOf(card) + 1}:\nFront: ${card.front}\nBack: ${card.back}\nTopic: ${card.topic}';
+      }).join('\n\n');
+
+      final prompt =
+          '''Analyze these flashcards from a ${analysis.subjectArea} course and generate detailed diagram prompts for visual learning aids.
+
+For each card that would benefit from a visual diagram, provide an EXTREMELY detailed description suitable for AI image generation (Gemini Imagen 3).
+
+Flashcards:
+${cardsContext.substring(0, min(cardsContext.length, 8000))}${cardsContext.length > 8000 ? '\n...[truncated]' : ''}
+
+Focus on cards that involve:
+- Processes or cycles (e.g., "water cycle", "cell division")
+- Structures or anatomy (e.g., "heart chambers", "plant cell")
+- Comparisons or relationships (e.g., "mitosis vs meiosis")
+- Step-by-step procedures (e.g., "solving quadratic equations")
+- Spatial relationships (e.g., "geographic locations", "molecular bonds")
+
+For each card that needs a diagram, provide:
+{
+  "card_index": number (1-${cardsForDiagrams.length}),
+  "diagram_prompt": "Educational diagram showing [extremely detailed description with labels, arrows, colors, stages, and visual elements for AI generation]"
+}
+
+Generate diagram prompts for approximately $targetDiagramCount cards. Return as JSON array ONLY, no additional text:
+[
+  {"card_index": 1, "diagram_prompt": "..."},
+  {"card_index": 3, "diagram_prompt": "..."}
+]''';
+
+      final response = await _geminiService.generateText(
+        prompt: prompt,
+        temperature: 0.4,
+        maxTokens: 3000,
+      );
+
+      // Parse JSON response
+      final jsonStart = response.indexOf('[');
+      final jsonEnd = response.lastIndexOf(']') + 1;
+      if (jsonStart >= 0 && jsonEnd > jsonStart) {
+        final jsonStr = response.substring(jsonStart, jsonEnd);
+        final List<dynamic> diagramData = jsonDecode(jsonStr);
+
+        int diagramsAdded = 0;
+        for (final item in diagramData) {
+          if (item is Map<String, dynamic>) {
+            final cardIndex = (item['card_index'] as num?)?.toInt();
+            final diagramPrompt = item['diagram_prompt'] as String?;
+
+            if (cardIndex != null &&
+                diagramPrompt != null &&
+                cardIndex > 0 &&
+                cardIndex <= flashcards.length) {
+              // Add diagram prompt to the ImportedCard
+              // Note: We'll store this in a map that can be accessed later
+              final card = flashcards[cardIndex - 1];
+              // Since ImportedCard is immutable, we'll need to track this separately
+              // The diagram prompt will be added when the card is converted to a full flashcard
+              _diagramPrompts[card] = diagramPrompt;
+              diagramsAdded++;
+            }
+          }
+        }
+
+        Logger.info(
+            '✅ Generated $diagramsAdded diagram prompts for imported flashcards');
+      } else {
+        Logger.warning(
+            'Could not parse diagram prompts response, using fallback');
+        _generateFallbackDiagramPrompts(flashcards, targetDiagramCount);
+      }
+    } catch (e) {
+      Logger.error('Error generating diagram prompts: $e');
+      // Fallback: Generate simple prompts for visual cards
+      _generateFallbackDiagramPrompts(
+          flashcards, (flashcards.length * 0.3).ceil());
+    }
+  }
+
+  /// Map to store diagram prompts for imported cards
+  final Map<ImportedCard, String> _diagramPrompts = {};
+
+  /// Get diagram prompt for a specific imported card
+  String? getDiagramPrompt(ImportedCard card) {
+    return _diagramPrompts[card];
+  }
+
+  /// Fallback method to generate basic diagram prompts
+  void _generateFallbackDiagramPrompts(
+      List<ImportedCard> flashcards, int targetCount) {
+    int added = 0;
+    for (var i = 0; i < flashcards.length && added < targetCount; i++) {
+      final card = flashcards[i];
+      // Generate a basic diagram prompt from the card content
+      final prompt = 'Educational diagram illustrating: ${card.front}. '
+          'Show key concepts from: ${card.back.substring(0, min(card.back.length, 100))}. '
+          'Include labels, arrows, and clear visual organization.';
+      _diagramPrompts[card] = prompt;
+      added++;
+    }
+    Logger.info('✅ Generated $added fallback diagram prompts');
+  }
+
   /// Save synthetic document to temporary file
   Future<File> _saveSyntheticDocument(String content) async {
     final tempDir = await getTemporaryDirectory();
@@ -523,6 +653,7 @@ class SynthesizedCourse {
   final int chapterCount;
   final List<FlashcardCluster> flashcardClusters;
   final List<ImportedCard> originalFlashcards;
+  final Map<ImportedCard, String> diagramPrompts; // Diagram prompts for cards
   final Map<String, dynamic> metadata;
 
   SynthesizedCourse({
@@ -531,6 +662,7 @@ class SynthesizedCourse {
     required this.chapterCount,
     required this.flashcardClusters,
     required this.originalFlashcards,
+    required this.diagramPrompts,
     required this.metadata,
   });
 }

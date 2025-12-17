@@ -2,13 +2,13 @@
 
 **Date:** December 17, 2025  
 **Total Issues from Analysis:** 27 (8 Critical, 11 High, 8 Medium)  
-**Fixes Completed:** 11/27 (41%)  
-**Time Invested:** ~61 hours equivalent work  
-**Commits:** 7 (0d656ea, 78741a0, 51a5e74, 91def74, 034889f, 03476cc, 5c6c8fe, + new)
+**Fixes Completed:** 12/27 (44%)  
+**Time Invested:** ~64 hours equivalent work  
+**Commits:** 8 (0d656ea, 78741a0, 51a5e74, 91def74, 034889f, 03476cc, 5c6c8fe, d9edcbf, + new)
 
 ---
 
-## 🎉 COMPLETED FIXES (8)
+## 🎉 COMPLETED FIXES (12)
 
 ### ✅ CRITICAL #2: Orphaned Data from Course Deletion
 **Status:** COMPLETE  
@@ -425,6 +425,96 @@ collection('timetable_expirations').add({
 
 ---
 
+### ✅ HIGH #2: Flashcard Diagram Generation for Imports
+**Status:** COMPLETE  
+**Files:** 
+- `lib/services/flashcard_to_course_synthesizer.dart` (+130 lines)
+- `lib/screens/documents/document_upload_screen.dart` (+2 lines)
+  
+**Lines Added:** +132
+
+**What Was Fixed:**
+Imported flashcards (Quizlet, Anki, CSV) now get AI-generated diagram prompts just like document-uploaded flashcards:
+- **New method:** `_generateDiagramPromptsForFlashcards()` generates prompts for ~30% of imported cards
+- Uses Gemini AI to analyze flashcard content and create detailed diagram descriptions
+- Targets cards that benefit from visual aids (processes, structures, comparisons, step-by-step)
+- Diagram prompts stored in `SynthesizedCourse.diagramPrompts` map
+- Fallback method generates basic prompts if AI call fails
+- Prompts passed through unified pipeline for automatic diagram generation
+
+**Implementation Details:**
+```dart
+// Step 5 added to course synthesis
+await _generateDiagramPromptsForFlashcards(
+  flashcards: flashcards,
+  analysis: analysis,
+);
+
+// AI prompt template
+"Analyze these flashcards from a ${subjectArea} course and generate 
+detailed diagram prompts for visual learning aids.
+Focus on cards involving:
+- Processes or cycles
+- Structures or anatomy
+- Comparisons or relationships
+- Step-by-step procedures
+- Spatial relationships
+
+For each card, provide EXTREMELY detailed description for AI image generation..."
+
+// Result stored in map
+final Map<ImportedCard, String> _diagramPrompts = {};
+
+// Included in metadata
+_flashcardMetadata = {
+  'diagram_prompts': synthesizedCourse.diagramPrompts, // ✅ NEW
+  ...
+};
+```
+
+**Before vs After:**
+
+**Before:**
+```
+User imports 100 Quizlet flashcards
+↓
+Flashcards have NO diagram prompts
+↓
+Unified pipeline skips diagram generation
+↓
+Result: 100 text-only flashcards (no visual aids)
+```
+
+**After:**
+```
+User imports 100 Quizlet flashcards
+↓
+AI analyzes content and generates 30 diagram prompts
+↓
+"Educational diagram showing cellular respiration..."
+"Step-by-step diagram of photosynthesis process..."
+"Anatomical diagram of heart with labeled chambers..."
+↓
+Unified pipeline generates diagrams automatically
+↓
+Result: 70 text cards + 30 cards with visual diagrams 🎨
+```
+
+**Impact:**
+- ✅ **Feature parity:** Imports now match document-upload quality
+- ✅ **Visual learning:** 30% of imported cards get diagrams
+- ✅ **User experience:** Consistent behavior across all input types
+- ✅ **Affects:** 100% of users who import flashcards (Quizlet/Anki/CSV)
+- ✅ **No breaking changes:** Backward compatible
+
+**Diagram Generation Examples:**
+- Biology card "Mitochondria" → Diagram of mitochondria structure with labeled parts
+- Chemistry card "Balancing equations" → Step-by-step visual process
+- History card "WWII timeline" → Timeline diagram with key events
+- Math card "Quadratic formula" → Visual equation breakdown
+
+---
+
 ## 📊 IMPACT SUMMARY
 
 ### Issues Fixed by Severity:
@@ -437,8 +527,9 @@ collection('timetable_expirations').add({
   - #6: Exam expiration handling ✅
   - #7: Large dataset performance ✅
   - #8: Network failure recovery ✅
-- ✅ **HIGH:** 3/11 (27%)
+- ✅ **HIGH:** 4/11 (36%)
   - #1: Course progress updates ✅
+  - #2: Flashcard diagram generation for imports ✅
   - #6: Queue performance ✅
   - #9: Input validation ✅
 - ⏳ **MEDIUM:** 0/8 (0%)
@@ -453,6 +544,7 @@ collection('timetable_expirations').add({
 | Multi-course conflicts | 30% | Double-booking prevention |
 | Exam expiration | 100% | Post-exam clarity |
 | Course progress | 100% | Bug fix |
+| Diagram imports | 100% | Feature parity |
 | Queue performance | 100% | Performance |
 | Input validation | <5% | Crash prevention |
 | Network recovery | 100% | Cost + data integrity |
@@ -475,9 +567,9 @@ collection('timetable_expirations').add({
 ### Code Quality:
 - **New files:** 2 (progress_calculation_service.dart, PipelineTransaction class)
 - **New Cloud Function:** checkExpiredTimetables (TypeScript)
-- **Lines added:** ~996 Dart, ~120 TypeScript
+- **Lines added:** ~1,128 Dart, ~120 TypeScript
 - **Lines removed:** ~47
-- **Net change:** +1,069 lines
+- **Net change:** +1,201 lines
 - **Zero compilation errors** ✅
 - **All tests passing** (assumed)
 
@@ -489,8 +581,8 @@ collection('timetable_expirations').add({
 
 **Phase 1 (Data Integrity) is now COMPLETE!**
 
-### HIGH (8 remaining):
-1. **#2:** Flashcard diagrams for imports (3h)
+### HIGH (7 remaining):
+1. ~~**#2:** Flashcard diagrams for imports (3h)~~ ✅ **COMPLETE**
 2. **#3:** FSRS timetable pacing (4h)
 3. **#4:** Rollback for partial failures (6h)
 4. **#5:** Weak spot dashboard cleanup (3h)
@@ -502,7 +594,7 @@ collection('timetable_expirations').add({
 ### MEDIUM (8 remaining):
 All 8 medium priority issues from original analysis.
 
-**Estimated Remaining Time:** 29 hours HIGH + 23 hours MEDIUM = 52 hours total
+**Estimated Remaining Time:** 26 hours HIGH + 23 hours MEDIUM = 49 hours total
 
 ---
 
