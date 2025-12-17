@@ -1036,51 +1036,73 @@ class DocumentToStudyPipelineService {
       int totalDiagrams = 0;
       int generatedDiagrams = 0;
 
-      for (int i = 0; i < totalLessons; i++) {
-        final lesson = lessons[i];
-        final lessonNum = i + 1;
+      // NEW (CRITICAL #7): Parallel processing with batching
+      // Process 5 lessons at a time for optimal performance
+      const parallelLessons = 5;
+      final lessonChunks = _chunkList(lessons, parallelLessons);
+      int processedLessons = 0;
 
+      for (int chunkIndex = 0; chunkIndex < lessonChunks.length; chunkIndex++) {
+        final chunk = lessonChunks[chunkIndex];
         print(
-            '   📝 Generating flashcards for lesson $lessonNum/$totalLessons: ${lesson['topic']}');
+            '   📦 Processing chunk ${chunkIndex + 1}/${lessonChunks.length} (${chunk.length} lessons in parallel)...');
 
-        // Emit detailed progress for this lesson
+        // Process lessons in parallel
+        final results = await Future.wait(
+          chunk.map((lesson) async {
+            final lessonIndex =
+                lessons.indexWhere((l) => l['id'] == lesson['id']);
+            final lessonNum = lessonIndex + 1;
+
+            print(
+                '   📝 [Parallel] Generating flashcards for lesson $lessonNum/$totalLessons: ${lesson['topic']}');
+
+            return await _generateFlashcardsForLessonWithProgress(
+              userId: userId,
+              lesson: lesson,
+              courseId: course.id,
+              lessonIndex: lessonIndex,
+              totalLessons: totalLessons,
+              onProgress: onProgress,
+              onDetailedProgress: onDetailedProgress,
+            );
+          }),
+        );
+
+        // Aggregate results from parallel processing
+        for (int i = 0; i < results.length; i++) {
+          final result = results[i];
+          allFlashcards.addAll(result.flashcardIds);
+          totalDiagrams += result.totalDiagrams;
+          generatedDiagrams += result.generatedDiagrams;
+
+          // NEW (CRITICAL #8): Track flashcards for rollback
+          transaction.flashcardIds.addAll(result.flashcardIds);
+
+          processedLessons++;
+          final lesson = chunk[i];
+          print(
+              '   ✅ Generated ${result.flashcardIds.length} flashcards for lesson $processedLessons/$totalLessons: ${lesson['topic']}');
+        }
+
+        // Emit progress after each chunk
         _emitProgress(
             onProgress,
             onDetailedProgress,
-            0.40 + (i / totalLessons) * 0.40, // 40% to 80%
+            0.40 + (processedLessons / totalLessons) * 0.40, // 40% to 80%
             'flashcards',
-            'Lesson $lessonNum/$totalLessons',
-            '${lesson['topic']}',
+            'Chunk ${chunkIndex + 1}/${lessonChunks.length}',
+            '$processedLessons/$totalLessons lessons completed',
             {
               'totalLessons': totalLessons,
-              'completedLessons': i,
+              'completedLessons': processedLessons,
               'totalFlashcards': totalLessons * _flashcardsPerLesson,
               'generatedFlashcards': allFlashcards.length,
             });
-
-        // Generate flashcards from lesson content
-        final flashcardResult = await _generateFlashcardsForLessonWithProgress(
-          userId: userId,
-          lesson: lesson,
-          courseId: course.id,
-          lessonIndex: i,
-          totalLessons: totalLessons,
-          onProgress: onProgress,
-          onDetailedProgress: onDetailedProgress,
-        );
-
-        allFlashcards.addAll(flashcardResult.flashcardIds);
-        totalDiagrams += flashcardResult.totalDiagrams;
-        generatedDiagrams += flashcardResult.generatedDiagrams;
-
-        // NEW (CRITICAL #8): Track flashcards for rollback
-        transaction.flashcardIds.addAll(flashcardResult.flashcardIds);
-
-        print(
-            '   ✅ Generated ${flashcardResult.flashcardIds.length} flashcards for lesson $lessonNum');
       }
 
-      print('✅ Total flashcards generated: ${allFlashcards.length}');
+      print(
+          '✅ Total flashcards generated: ${allFlashcards.length} (${lessonChunks.length} chunks processed in parallel)');
 
       // STAGE 6: Diagram Generation summary (85-92%)
       _emitProgress(
@@ -1207,6 +1229,21 @@ class DocumentToStudyPipelineService {
         estimatedStudyHours: 0,
       );
     }
+  }
+
+  // ==========================================================================
+  // UTILITY METHODS
+  // ==========================================================================
+
+  /// NEW (CRITICAL #7): Chunk a list into smaller sublists
+  /// Used for parallel processing and batching
+  List<List<T>> _chunkList<T>(List<T> list, int chunkSize) {
+    final chunks = <List<T>>[];
+    for (int i = 0; i < list.length; i += chunkSize) {
+      final end = (i + chunkSize < list.length) ? i + chunkSize : list.length;
+      chunks.add(list.sublist(i, end));
+    }
+    return chunks;
   }
 
   // ==========================================================================
