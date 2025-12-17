@@ -825,12 +825,14 @@ class SpacedRepetitionService {
       } else {
         // Subsequent review
         final existingData = doc.data()!;
-        data = _calculateNextReview(
+        data = await _calculateNextReview(
           quality: quality,
           easeFactor: (existingData['easeFactor'] as num?)?.toDouble() ?? 2.5,
           interval: (existingData['interval'] as num?)?.toInt() ?? 1,
           repetitions: (existingData['repetitions'] as num?)?.toInt() ?? 0,
           now: now,
+          userId: userId,
+          lessonId: lessonId,
         );
       }
 
@@ -867,13 +869,17 @@ class SpacedRepetitionService {
   }
 
   /// Calculate next review using SM-2 algorithm
-  Map<String, dynamic> _calculateNextReview({
+  /// HIGH #3: FSRS Timetable Pacing Adjustment
+  /// Extends review intervals when topics are actively being studied in timetable
+  Future<Map<String, dynamic>> _calculateNextReview({
     required int quality,
     required double easeFactor,
     required int interval,
     required int repetitions,
     required DateTime now,
-  }) {
+    String? userId,
+    String? lessonId,
+  }) async {
     // SM-2 Algorithm
     double newEaseFactor = easeFactor;
     int newInterval;
@@ -904,6 +910,21 @@ class SpacedRepetitionService {
       newEaseFactor = 1.3;
     }
 
+    // HIGH #3: Check if topic is in active timetable
+    // If yes, extend interval by 1.5x to avoid redundant reviews
+    bool timetableAdjusted = false;
+    if (userId != null && lessonId != null && newInterval > 1) {
+      final isTopicInTimetable =
+          await _isTopicInUpcomingTimetable(userId, lessonId, newInterval);
+      if (isTopicInTimetable) {
+        final originalInterval = newInterval;
+        newInterval = (newInterval * 1.5).round();
+        timetableAdjusted = true;
+        Logger.info(
+            '📅 TIMETABLE-ADJUSTED: Lesson $lessonId interval extended ${originalInterval}d → ${newInterval}d (topic in active timetable)');
+      }
+    }
+
     final nextReview = now.add(Duration(days: newInterval));
 
     return {
@@ -914,7 +935,97 @@ class SpacedRepetitionService {
       'lastReview': Timestamp.fromDate(now),
       'nextReview': Timestamp.fromDate(nextReview),
       'weakSpot': quality < 3,
+      'timetableAdjusted': timetableAdjusted, // Track adjustments for analytics
     };
+  }
+
+  /// HIGH #3: Check if a topic/lesson is in the user's upcoming timetable
+  /// Returns true if the same topic will be covered in the next [intervalDays] days
+  Future<bool> _isTopicInUpcomingTimetable(
+    String userId,
+    String lessonId,
+    int intervalDays,
+  ) async {
+    try {
+      // Step 1: Get the topic/subject for this lesson from flashcards
+      final flashcardSnapshot = await _firestore
+          .collectionGroup('flashcards')
+          .where('lessonId', isEqualTo: lessonId)
+          .limit(1)
+          .get();
+
+      if (flashcardSnapshot.docs.isEmpty) {
+        return false; // No flashcards linked to this lesson
+      }
+
+      final flashcardData = flashcardSnapshot.docs.first.data();
+      final topicTitle = flashcardData['topicTitle'] as String?;
+      final subject = flashcardData['subjectTitle'] as String?;
+
+      if (topicTitle == null && subject == null) {
+        return false; // No topic information available
+      }
+
+      // Step 2: Get active timetables for this user
+      final today = DateTime.now();
+      final endDate = today.add(Duration(days: intervalDays));
+      final todayStr = today.toIso8601String().split('T')[0];
+      final endDateStr = endDate.toIso8601String().split('T')[0];
+
+      final timetableSnapshot = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .where('status', isEqualTo: 'active')
+          .where('endDate', isGreaterThan: Timestamp.fromDate(today))
+          .get();
+
+      if (timetableSnapshot.docs.isEmpty) {
+        return false; // No active timetables
+      }
+
+      // Step 3: Check if any upcoming lessons match this topic
+      for (final timetableDoc in timetableSnapshot.docs) {
+        final timetableData = timetableDoc.data();
+        final dailyLessons =
+            timetableData['dailyLessons'] as List<dynamic>? ?? [];
+
+        for (final lesson in dailyLessons) {
+          final lessonMap = lesson as Map<String, dynamic>;
+          final lessonDate = lessonMap['date'] as String?;
+
+          // Check if lesson is in the upcoming interval
+          if (lessonDate != null &&
+              lessonDate.compareTo(todayStr) >= 0 &&
+              lessonDate.compareTo(endDateStr) <= 0) {
+            // Check if topics match (case-insensitive partial match)
+            final lessonTopic =
+                (lessonMap['topicTitle'] ?? lessonMap['topic'] ?? '') as String;
+            final lessonSubject = (lessonMap['subject'] ??
+                lessonMap['courseName'] ??
+                '') as String;
+
+            // Match by topic title or subject
+            final topicMatch = topicTitle != null &&
+                lessonTopic.toLowerCase().contains(topicTitle.toLowerCase());
+            final subjectMatch = subject != null &&
+                (lessonSubject.toLowerCase().contains(subject.toLowerCase()) ||
+                    lessonTopic.toLowerCase().contains(subject.toLowerCase()));
+
+            if (topicMatch || subjectMatch) {
+              Logger.info(
+                  '✅ Topic match found: Lesson $lessonId topic "$topicTitle" in timetable on $lessonDate');
+              return true;
+            }
+          }
+        }
+      }
+
+      return false; // No matching topics found in upcoming timetable
+    } catch (e) {
+      Logger.error('Error checking timetable for lesson $lessonId: $e');
+      return false; // On error, don't adjust interval
+    }
   }
 
   /// Get lessons due for review today
