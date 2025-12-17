@@ -100,6 +100,13 @@ class AITimetableService {
         exams: exams, // Pass exams for subject-specific courseId lookup
       );
 
+      // NEW (CRITICAL #5): Detect conflicts with existing timetables
+      final conflicts = await _detectTimetableConflicts(
+        userId: userId,
+        dailyLessons: dailyLessons,
+        studyHoursPerDay: studyHoursPerDay,
+      );
+
       // Step 6: Create and save timetable document with generated ID
       final timetable = {
         'id': timetableId, // Include ID for reference
@@ -126,10 +133,35 @@ class AITimetableService {
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
         'generatedBy': 'Claude Sonnet 4.5',
+        // NEW (CRITICAL #5): Include conflict information
+        'conflicts': conflicts.isNotEmpty
+            ? conflicts
+                .map((c) => {
+                      'date': c['date'],
+                      'existingCourse': c['existingCourse'],
+                      'existingHours': c['existingHours'],
+                      'proposedHours': c['proposedHours'],
+                      'totalHours': c['totalHours'],
+                      'overlapType': c['overlapType'],
+                    })
+                .toList()
+            : [],
+        'hasConflicts': conflicts.isNotEmpty,
       };
 
       // Save to Firestore using pre-generated reference
       await timetableRef.set(timetable);
+
+      // NEW (CRITICAL #5): Log conflicts for user notification
+      if (conflicts.isNotEmpty) {
+        Logger.warning(
+            '⚠️ Timetable conflicts detected: ${conflicts.length} days with overlapping lessons');
+        await _logTimetableConflicts(
+          userId: userId,
+          timetableId: timetableId,
+          conflicts: conflicts,
+        );
+      }
 
       Logger.info(
           'AI timetable generated successfully with ${dailyLessons.length} daily lessons');
@@ -1740,5 +1772,143 @@ Return ONLY valid JSON (no markdown):
     } catch (e) {
       return false;
     }
+  }
+
+  /// NEW (CRITICAL #5): Detect conflicts with existing timetables
+  /// Checks if proposed lessons overlap with existing study sessions
+  Future<List<Map<String, dynamic>>> _detectTimetableConflicts({
+    required String userId,
+    required List<Map<String, dynamic>> dailyLessons,
+    required int studyHoursPerDay,
+  }) async {
+    try {
+      final conflicts = <Map<String, dynamic>>[];
+
+      // Get all existing active timetables for this user
+      final existingTimetablesSnapshot = await _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .where('endDate', isGreaterThan: Timestamp.now())
+          .get();
+
+      if (existingTimetablesSnapshot.docs.isEmpty) {
+        Logger.info('No existing timetables found - no conflicts');
+        return conflicts;
+      }
+
+      Logger.info(
+          'Checking conflicts with ${existingTimetablesSnapshot.docs.length} existing timetables');
+
+      // Build a map of existing lessons by date
+      final existingLessonsByDate = <String, Map<String, dynamic>>{};
+
+      for (final timetableDoc in existingTimetablesSnapshot.docs) {
+        final timetableData = timetableDoc.data();
+        final existingLessons =
+            timetableData['dailyLessons'] as List<dynamic>? ?? [];
+        final courseName =
+            timetableData['title'] as String? ?? 'Unknown Course';
+
+        for (final dayData in existingLessons) {
+          final dateStr = dayData['date'] as String?;
+          if (dateStr == null) continue;
+
+          final totalHours = (dayData['totalHours'] as num?)?.toDouble() ?? 0.0;
+          final lessons = dayData['lessons'] as List<dynamic>? ?? [];
+
+          existingLessonsByDate[dateStr] = {
+            'courseName': courseName,
+            'totalHours': totalHours,
+            'lessonCount': lessons.length,
+            'timetableId': timetableDoc.id,
+          };
+        }
+      }
+
+      // Check each proposed lesson for conflicts
+      for (final proposedDay in dailyLessons) {
+        final dateStr = proposedDay['date'] as String?;
+        if (dateStr == null) continue;
+
+        final proposedHours =
+            (proposedDay['totalHours'] as num?)?.toDouble() ?? 0.0;
+
+        if (existingLessonsByDate.containsKey(dateStr)) {
+          final existing = existingLessonsByDate[dateStr]!;
+          final existingHours = existing['totalHours'] as double;
+          final totalDailyHours = existingHours + proposedHours;
+
+          // Detect different types of conflicts
+          String overlapType;
+          if (totalDailyHours > studyHoursPerDay * 1.5) {
+            overlapType = 'severe'; // 50% over limit
+          } else if (totalDailyHours > studyHoursPerDay) {
+            overlapType = 'moderate'; // Over limit but manageable
+          } else {
+            overlapType = 'minor'; // Under limit but both courses scheduled
+          }
+
+          conflicts.add({
+            'date': dateStr,
+            'existingCourse': existing['courseName'],
+            'existingHours': existingHours,
+            'existingLessons': existing['lessonCount'],
+            'proposedHours': proposedHours,
+            'totalHours': totalDailyHours,
+            'studyHoursLimit': studyHoursPerDay,
+            'overlapType': overlapType,
+            'percentOverLimit':
+                ((totalDailyHours - studyHoursPerDay) / studyHoursPerDay * 100)
+                    .round(),
+          });
+        }
+      }
+
+      Logger.info('Detected ${conflicts.length} scheduling conflicts');
+      return conflicts;
+    } catch (e, stackTrace) {
+      Logger.error('Error detecting timetable conflicts', null, e, stackTrace);
+      return []; // Return empty list on error, don't block timetable creation
+    }
+  }
+
+  /// NEW (CRITICAL #5): Log conflicts to Firestore for analytics
+  Future<void> _logTimetableConflicts({
+    required String userId,
+    required String timetableId,
+    required List<Map<String, dynamic>> conflicts,
+  }) async {
+    try {
+      await _firestore.collection('timetable_conflicts').add({
+        'userId': userId,
+        'timetableId': timetableId,
+        'conflictCount': conflicts.length,
+        'conflicts': conflicts,
+        'detectedAt': FieldValue.serverTimestamp(),
+        'severity': _calculateConflictSeverity(conflicts),
+      });
+
+      Logger.info(
+          '📊 Logged ${conflicts.length} timetable conflicts for analytics');
+    } catch (e, stackTrace) {
+      Logger.error('Failed to log timetable conflicts', null, e, stackTrace);
+      // Don't throw - analytics logging is non-critical
+    }
+  }
+
+  /// Calculate overall conflict severity
+  String _calculateConflictSeverity(List<Map<String, dynamic>> conflicts) {
+    if (conflicts.isEmpty) return 'none';
+
+    final severeCount =
+        conflicts.where((c) => c['overlapType'] == 'severe').length;
+    final moderateCount =
+        conflicts.where((c) => c['overlapType'] == 'moderate').length;
+
+    if (severeCount > 5) return 'critical';
+    if (severeCount > 0 || moderateCount > 10) return 'high';
+    if (moderateCount > 0) return 'moderate';
+    return 'low';
   }
 }
