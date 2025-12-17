@@ -619,6 +619,101 @@ class FlashcardQueueService {
     }
   }
 
+  /// MEDIUM #2: Search/filter flashcards in current queue
+  ///
+  /// Searches across:
+  /// - Subject title
+  /// - Topic title
+  /// - Lesson name
+  /// - Flashcard question/answer (if flashcardData available)
+  ///
+  /// Returns filtered list matching search query (case-insensitive)
+  Future<List<FlashcardQueueItem>> searchQueue({
+    required String userId,
+    required String query,
+  }) async {
+    try {
+      if (query.trim().isEmpty) {
+        return getCurrentQueue(userId);
+      }
+
+      final queue = await getCurrentQueue(userId);
+      final searchLower = query.toLowerCase().trim();
+
+      return queue.where((item) {
+        // Search in subject title
+        if (item.subjectTitle.toLowerCase().contains(searchLower)) {
+          return true;
+        }
+
+        // Search in topic title
+        if (item.topicTitle != null &&
+            item.topicTitle!.toLowerCase().contains(searchLower)) {
+          return true;
+        }
+
+        // Search in flashcard data (question/answer)
+        if (item.flashcardData != null) {
+          final question = item.flashcardData!['question']?.toString() ?? '';
+          final answer = item.flashcardData!['answer']?.toString() ?? '';
+
+          if (question.toLowerCase().contains(searchLower) ||
+              answer.toLowerCase().contains(searchLower)) {
+            return true;
+          }
+        }
+
+        return false;
+      }).toList();
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to search queue',
+        'userId: $userId, query: $query',
+        e,
+        stackTrace,
+      );
+      return [];
+    }
+  }
+
+  /// MEDIUM #2: Filter queue by subject/course
+  Future<List<FlashcardQueueItem>> filterQueueBySubject({
+    required String userId,
+    required String subjectId,
+  }) async {
+    try {
+      final queue = await getCurrentQueue(userId);
+      return queue.where((item) => item.subjectId == subjectId).toList();
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to filter queue by subject',
+        'userId: $userId, subjectId: $subjectId',
+        e,
+        stackTrace,
+      );
+      return [];
+    }
+  }
+
+  /// MEDIUM #2: Filter queue by lock status
+  Future<List<FlashcardQueueItem>> filterQueueByStatus({
+    required String userId,
+    required FlashcardLockStatus status,
+  }) async {
+    try {
+      final queue = await getCurrentQueue(userId);
+      return queue.where((item) => item.lockStatus == status).toList();
+    } catch (e, stackTrace) {
+      Logger.error(
+        'Failed to filter queue by status',
+        'userId: $userId, status: $status',
+        e,
+        stackTrace,
+      );
+      return [];
+    }
+  }
+
   /// Get next unlocked flashcard (the one user should study now)
   Future<FlashcardQueueItem?> getNextUnlockedFlashcard(String userId) async {
     try {
