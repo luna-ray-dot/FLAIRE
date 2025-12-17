@@ -10,6 +10,7 @@ import '../../widgets/ui/glass_card.dart';
 import 'course_detail_screen.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/animated_progress_indicator.dart';
 
 class CourseManagementScreen extends StatefulWidget {
   const CourseManagementScreen({super.key});
@@ -267,10 +268,12 @@ class _CourseManagementScreenState extends State<CourseManagementScreen>
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 4),
-            LinearProgressIndicator(
+            AnimatedProgressIndicator(
               value: progress,
+              height: 6,
+              color: Colors.blue,
               backgroundColor: Colors.grey.shade300,
-              valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+              animationDuration: const Duration(milliseconds: 800),
             ),
 
             const SizedBox(height: 12),
@@ -417,10 +420,12 @@ class _CourseManagementScreenState extends State<CourseManagementScreen>
               ],
             ),
             const SizedBox(height: 16),
-            LinearProgressIndicator(
+            AnimatedProgressIndicator(
               value: averageProgress,
+              height: 6,
+              color: Colors.blue,
               backgroundColor: Colors.grey.shade300,
-              valueColor: const AlwaysStoppedAnimation<Color>(Colors.blue),
+              animationDuration: const Duration(milliseconds: 800),
             ),
           ],
         ),
@@ -455,11 +460,12 @@ class _CourseManagementScreenState extends State<CourseManagementScreen>
                       ],
                     ),
                     const SizedBox(height: 4),
-                    LinearProgressIndicator(
+                    AnimatedProgressIndicator(
                       value: course.overallProgress,
+                      height: 6,
+                      color: Colors.blue,
                       backgroundColor: Colors.grey.shade300,
-                      valueColor:
-                          const AlwaysStoppedAnimation<Color>(Colors.blue),
+                      animationDuration: const Duration(milliseconds: 800),
                     ),
                   ],
                 ),

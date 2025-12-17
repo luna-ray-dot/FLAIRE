@@ -8,6 +8,7 @@ import '../../widgets/ui/glass_card.dart';
 import '../../models/daily_content.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/animated_progress_indicator.dart';
 
 class DailyStudyScreen extends StatefulWidget {
   const DailyStudyScreen({super.key, required this.dailyContent});
@@ -203,15 +204,15 @@ class _DailyStudyScreenState extends State<DailyStudyScreen>
     if (widget.dailyContent.cards.isEmpty) {
       return Scaffold(
         appBar: AppBar(
-        title: Text(
-          widget.dailyContent.topicName,
-          style: glassTextStyle(
-            Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+          title: Text(
+            widget.dailyContent.topicName,
+            style: glassTextStyle(
+              Theme.of(context).textTheme.titleLarge!,
+              color: Colors.white,
+            ),
           ),
-        ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
+          elevation: 0,
+          iconTheme: const IconThemeData(color: Colors.white),
         ),
         body: const Center(
           child: Text('No cards available'),
@@ -248,40 +249,39 @@ class _DailyStudyScreenState extends State<DailyStudyScreen>
       ),
       body: Column(
         children: [
-            // Frosted info banner (uses dart:ui ImageFilter.blur)
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
-                    ),
+          // Frosted info banner (uses dart:ui ImageFilter.blur)
+          ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+              child: Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: Colors.white.withValues(alpha: 0.24),
                   ),
-                  child: Text(
-                    'Track your progress and explore features.',
-                    style: glassTextStyle(
-                      ResponsiveTypography.body1(context),
-                      color: Colors.white,
-                    ),
+                ),
+                child: Text(
+                  'Track your progress and explore features.',
+                  style: glassTextStyle(
+                    ResponsiveTypography.body1(context),
+                    color: Colors.white,
                   ),
                 ),
               ),
             ),
-            const SizedBox(height: 16),
+          ),
+          const SizedBox(height: 16),
 
           // Progress bar
-          LinearProgressIndicator(
+          AnimatedProgressIndicator(
             value: progress,
+            height: 6,
             backgroundColor: Theme.of(context).colorScheme.surface,
-            valueColor: AlwaysStoppedAnimation<Color>(
-              Theme.of(context).colorScheme.primary,
-            ),
+            animationDuration: const Duration(milliseconds: 800),
           ),
 
           // Card
@@ -341,7 +341,10 @@ class _DailyStudyScreenState extends State<DailyStudyScreen>
         Text(
           'Tap to flip',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.6),
               ),
         ),
         const SizedBox(height: 32),
@@ -357,7 +360,8 @@ class _DailyStudyScreenState extends State<DailyStudyScreen>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              color:
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Text(
@@ -376,7 +380,10 @@ class _DailyStudyScreenState extends State<DailyStudyScreen>
             Icon(
               _getCardTypeIcon(card.type),
               size: 16,
-              color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+              color: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.6),
             ),
             const SizedBox(width: 4),
             Text(
@@ -407,7 +414,10 @@ class _DailyStudyScreenState extends State<DailyStudyScreen>
         Text(
           'Answer',
           style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.6),
               ),
         ),
         const SizedBox(height: 32),
