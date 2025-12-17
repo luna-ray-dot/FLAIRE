@@ -1,9 +1,14 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../providers/flashcards_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../models/flashcard.dart' as srs;
+import '../../services/study_data_export_service.dart';
 import '../../widgets/common/infinite_scroll_list.dart';
 import '../../widgets/ui/skeleton_loaders.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -63,6 +68,129 @@ class _FlashcardListScreenState extends State<FlashcardListScreen> {
     await provider.setFilterType(newFilter, userId);
   }
 
+  Future<void> _exportFlashcardsToCSV() async {
+    final flashcardsProvider = context.read<FlashcardsProvider>();
+    final flashcards = flashcardsProvider.items;
+
+    if (flashcards.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No flashcards to export'),
+          backgroundColor: Colors.orange,
+        ),
+      );
+      return;
+    }
+
+    try {
+      final exportService = StudyDataExportService();
+      final csv = await exportService.exportFlashcardData(
+        flashcards: flashcards,
+        filterTopic: null,
+      );
+
+      if (mounted) {
+        // Show export dialog with options
+        await showDialog<bool>(
+          context: context,
+          builder: (context) {
+            final totalCards = flashcards.length;
+            final dueCards = flashcards.where((f) => f.isDueForReview).length;
+            final masteredCards = flashcards
+                .where((f) => f.repetition >= 3 && f.easeFactor >= 2.5)
+                .length;
+
+            return AlertDialog(
+              title: const Row(
+                children: [
+                  Icon(Icons.file_download, color: Colors.blue),
+                  SizedBox(width: 8),
+                  Text('Export Flashcards'),
+                ],
+              ),
+              content: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('Your flashcard data is ready to export.'),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Total Cards: $totalCards',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    'Due for Review: $dueCards',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    'Mastered: $masteredCards',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                  Text(
+                    'Filter: ${_currentFilter.name}',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(context, false),
+                  child: const Text('Cancel'),
+                ),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.copy),
+                  label: const Text('Copy to Clipboard'),
+                  onPressed: () async {
+                    await Clipboard.setData(ClipboardData(text: csv));
+                    if (context.mounted) {
+                      Navigator.pop(context, true);
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('✅ CSV copied to clipboard'),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    }
+                  },
+                ),
+                ElevatedButton.icon(
+                  icon: const Icon(Icons.share),
+                  label: const Text('Share File'),
+                  onPressed: () async {
+                    Navigator.pop(context, true);
+
+                    // Save to temporary file and share
+                    final tempDir = await getTemporaryDirectory();
+                    final timestamp = DateTime.now().millisecondsSinceEpoch;
+                    final filename = 'flaire_flashcards_$timestamp.csv';
+                    final file = File('${tempDir.path}/$filename');
+                    await file.writeAsString(csv);
+
+                    if (context.mounted) {
+                      await Share.shareXFiles(
+                        [XFile(file.path)],
+                        text: 'FLAIRE Flashcard Data Export',
+                      );
+                    }
+                  },
+                ),
+              ],
+            );
+          },
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to export: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
@@ -82,6 +210,11 @@ class _FlashcardListScreenState extends State<FlashcardListScreen> {
         backgroundColor: Colors.transparent,
         elevation: 0,
         actions: [
+          IconButton(
+            icon: const Icon(Icons.file_download, color: Colors.white),
+            onPressed: _exportFlashcardsToCSV,
+            tooltip: 'Export to CSV',
+          ),
           IconButton(
             icon: Icon(
               _groupByTopic ? Icons.view_list : Icons.folder_outlined,

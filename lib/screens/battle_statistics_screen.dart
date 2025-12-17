@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:screenshot/screenshot.dart';
 import 'package:share_plus/share_plus.dart';
@@ -6,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 import 'dart:io';
 import '../models/battle_statistics.dart';
 import '../services/battle_statistics_service.dart';
+import '../services/study_data_export_service.dart';
 import '../widgets/stats/stat_card.dart';
 import '../widgets/stats/performance_chart.dart';
 import '../widgets/stats/battle_history_card.dart';
@@ -113,12 +115,18 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
       appBar: AppBar(
         title: Text(l10n?.battleStatistics ?? 'Battle Statistics'),
         actions: [
-          if (!_isLoading && _error == null)
+          if (!_isLoading && _error == null) ...[
+            IconButton(
+              icon: const Icon(Icons.file_download),
+              onPressed: _exportToCSV,
+              tooltip: 'Export to CSV',
+            ),
             IconButton(
               icon: const Icon(Icons.share),
               onPressed: _shareStatistics,
               tooltip: l10n?.shareStatistics ?? 'Share Statistics',
             ),
+          ],
         ],
         bottom: TabBar(
           controller: _tabController,
@@ -732,6 +740,112 @@ class _BattleStatisticsScreenState extends State<BattleStatisticsScreen>
   }
 
   /// Share statistics with screenshot
+  Future<void> _exportToCSV() async {
+    if (_stats == null) return;
+
+    try {
+      final exportService = StudyDataExportService();
+      final csv = await exportService.exportBattleStatistics(
+        stats: _stats!,
+        history: _history,
+        subjectStats: _subjectStats,
+        trends: _trends,
+      );
+
+      if (mounted) {
+        // Show export dialog with options
+        await showDialog<bool>(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: const Row(
+              children: [
+                Icon(Icons.file_download, color: Colors.blue),
+                SizedBox(width: 8),
+                Text('Export Battle Statistics'),
+              ],
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Your battle statistics are ready to export.'),
+                const SizedBox(height: 16),
+                Text(
+                  'Total Battles: ${_stats!.totalBattles}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                Text(
+                  'Win Rate: ${(_stats!.winRate * 100).toStringAsFixed(1)}%',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                Text(
+                  'Total XP: ${_stats!.totalXPEarned}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+                Text(
+                  'Performance: ${_stats!.performanceTier}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context, false),
+                child: const Text('Cancel'),
+              ),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy to Clipboard'),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: csv));
+                  if (context.mounted) {
+                    Navigator.pop(context, true);
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('✅ CSV copied to clipboard'),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  }
+                },
+              ),
+              ElevatedButton.icon(
+                icon: const Icon(Icons.share),
+                label: const Text('Share File'),
+                onPressed: () async {
+                  Navigator.pop(context, true);
+
+                  // Save to temporary file and share
+                  final tempDir = await getTemporaryDirectory();
+                  final timestamp = DateTime.now().millisecondsSinceEpoch;
+                  final filename = 'flaire_battle_stats_$timestamp.csv';
+                  final file = File('${tempDir.path}/$filename');
+                  await file.writeAsString(csv);
+
+                  if (context.mounted) {
+                    await Share.shareXFiles(
+                      [XFile(file.path)],
+                      text: 'FLAIRE Battle Statistics Export',
+                    );
+                  }
+                },
+              ),
+            ],
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to export: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   Future<void> _shareStatistics() async {
     final l10n = AppLocalizations.of(context);
     try {
