@@ -1231,12 +1231,35 @@ class FlashcardQueueService {
             timetableDay == null; // Include cards without date
       }).toList();
 
-      return yesterdayCards.map((doc) {
+      var incompleteCards = yesterdayCards.map((doc) {
         return {
           'id': doc.id,
           'data': doc.data(),
         };
       }).toList();
+
+      // ✅ HIGH #8: Cap failed flashcards at 50 to prevent overwhelm
+      if (incompleteCards.length > 50) {
+        Logger.info(
+          '⚠️ Found ${incompleteCards.length} failed cards, capping at 50 highest priority',
+        );
+
+        // Sort by fail count (descending) to prioritize most problematic cards
+        incompleteCards.sort((a, b) {
+          final aFailCount = (a['data'] as Map)['failCount'] as int? ?? 0;
+          final bFailCount = (b['data'] as Map)['failCount'] as int? ?? 0;
+          return bFailCount.compareTo(aFailCount); // Descending order
+        });
+
+        // Take top 50 most failed cards
+        incompleteCards = incompleteCards.take(50).toList();
+
+        Logger.info(
+          '✅ Showing top 50 failed cards (fail counts: ${incompleteCards.map((c) => (c['data'] as Map)['failCount'] ?? 0).take(5).join(", ")}...)',
+        );
+      }
+
+      return incompleteCards;
     } catch (e) {
       Logger.error('Failed to get yesterday\'s incomplete flashcards: $e');
       return [];
