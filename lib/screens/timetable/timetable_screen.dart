@@ -9,6 +9,7 @@ import '../../providers/auth_provider.dart';
 import '../../utils/theme_helper.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/loading/app_loading_screen.dart';
+import '../../widgets/timetable_conflict_highlight.dart';
 import '../../config/responsive_typography.dart';
 import '../../config/weekly_schedule_config.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
@@ -368,267 +369,361 @@ class _TimetableScreenState extends State<TimetableScreen>
 
           final event = events[eventIndex];
           return AnimatedCard(
-            child: _buildEventCard(event, eventIndex),
+            child: _buildEventCard(event, eventIndex, events),
           ).animate().fadeIn(delay: Duration(milliseconds: eventIndex * 100));
         },
       ),
     );
   }
 
-  Widget _buildEventCard(Map<String, dynamic> event, int index) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        elevation: 2,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Container(
-                    width: 4,
-                    height: 40,
-                    decoration: BoxDecoration(
-                      color: _getEventColor(event['type']),
-                      borderRadius: BorderRadius.circular(2),
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Flexible(
-                              child: Text(
-                                event['title'] ?? 'Untitled Event',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                              ),
-                            ),
-                            // "Adapted" badge with tooltip if AI modified this event
-                            if (event['wasAdapted'] == true ||
-                                event['isAdapted'] == true) ...[
-                              const SizedBox(width: 8),
-                              AdaptationIndicator(
-                                reason: event['adaptationReason'] ??
-                                    'AI optimized your schedule',
-                              ),
-                            ],
-                          ],
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          event['description'] ?? 'No description',
-                          style:
-                              Theme.of(context).textTheme.bodyMedium?.copyWith(
-                                    color: Theme.of(context)
-                                        .colorScheme
-                                        .onSurface
-                                        .withValues(alpha: 0.7),
-                                  ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  // GAP #4 FIX: Add AdaptationBadge next to event type badge
-                  if (event['wasAdapted'] == true ||
-                      event['isAdapted'] == true) ...[
-                    const SizedBox(width: 8),
-                    AdaptationBadge(
-                      isAdapted: true,
-                      reason: event['adaptationReason'],
-                    ),
-                  ],
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: _getEventColor(event['type']),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      event['type']?.toUpperCase() ?? 'EVENT',
-                      style: TextStyle(
-                        color: context.onPrimaryColor,
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(
-                    Icons.access_time,
-                    size: 16,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.7),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    _formatEventTime(event['startTime'], event['endTime']),
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                  ),
-                  const Spacer(),
-                  Icon(
-                    Icons.location_on,
-                    size: 16,
-                    color: Theme.of(context)
-                        .colorScheme
-                        .onSurface
-                        .withValues(alpha: 0.7),
-                  ),
-                  const SizedBox(width: 4),
-                  Text(
-                    event['location'] ?? 'No location',
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                          color: Theme.of(context)
-                              .colorScheme
-                              .onSurface
-                              .withValues(alpha: 0.7),
-                        ),
-                  ),
-                ],
-              ),
-              // Manual adaptation controls for AI-adapted events
-              if (event['wasAdapted'] == true ||
-                  event['isAdapted'] == true) ...[
-                const SizedBox(height: 12),
+  Widget _buildEventCard(Map<String, dynamic> event, int index,
+      List<Map<String, dynamic>> allEvents) {
+    // Detect conflicts for this event
+    final conflicts = _detectConflicts(event, allEvents);
+
+    final cardWidget = Card(
+      elevation: 2,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
                 Container(
-                  padding: const EdgeInsets.all(8),
+                  width: 4,
+                  height: 40,
                   decoration: BoxDecoration(
-                    color: AppTheme.primaryColor.withValues(alpha: 0.05),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: AppTheme.primaryColor.withValues(alpha: 0.2),
-                      width: 1,
-                    ),
+                    color: _getEventColor(event['type']),
+                    borderRadius: BorderRadius.circular(2),
                   ),
-                  child: Row(
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Icon(
-                        Icons.info_outline,
-                        size: 14,
-                        color: AppTheme.primaryColor,
-                      ),
-                      const SizedBox(width: 6),
-                      Expanded(
-                        child: Text(
-                          'AI adjusted this session based on your study patterns',
-                          style:
-                              Theme.of(context).textTheme.bodySmall?.copyWith(
-                                    color: AppTheme.primaryColor,
-                                    fontSize: 11,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              event['title'] ?? 'Untitled Event',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .titleMedium
+                                  ?.copyWith(
+                                    fontWeight: FontWeight.bold,
                                   ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // Accept button
-                      InkWell(
-                        onTap: () => _acceptAdaptation(event),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.green.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: Colors.green,
-                              width: 1,
                             ),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.check,
-                                size: 14,
-                                color: Colors.green,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Keep',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: Colors.green,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 11,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      // Reject button
-                      InkWell(
-                        onTap: () => _rejectAdaptation(event),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 10, vertical: 6),
-                          decoration: BoxDecoration(
-                            color: Colors.orange.withValues(alpha: 0.1),
-                            borderRadius: BorderRadius.circular(6),
-                            border: Border.all(
-                              color: Colors.orange,
-                              width: 1,
+                          // "Adapted" badge with tooltip if AI modified this event
+                          if (event['wasAdapted'] == true ||
+                              event['isAdapted'] == true) ...[
+                            const SizedBox(width: 8),
+                            AdaptationIndicator(
+                              reason: event['adaptationReason'] ??
+                                  'AI optimized your schedule',
                             ),
-                          ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              const Icon(
-                                Icons.close,
-                                size: 14,
-                                color: Colors.orange,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                'Revert',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .bodySmall
-                                    ?.copyWith(
-                                      color: Colors.orange,
-                                      fontWeight: FontWeight.w600,
-                                      fontSize: 11,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
+                          ],
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        event['description'] ?? 'No description',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.7),
+                            ),
                       ),
                     ],
                   ),
                 ),
+                // GAP #4 FIX: Add AdaptationBadge next to event type badge
+                if (event['wasAdapted'] == true ||
+                    event['isAdapted'] == true) ...[
+                  const SizedBox(width: 8),
+                  AdaptationBadge(
+                    isAdapted: true,
+                    reason: event['adaptationReason'],
+                  ),
+                ],
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: _getEventColor(event['type']),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    event['type']?.toUpperCase() ?? 'EVENT',
+                    style: TextStyle(
+                      color: context.onPrimaryColor,
+                      fontSize: 10,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
               ],
+            ),
+            const SizedBox(height: 12),
+            Row(
+              children: [
+                Icon(
+                  Icons.access_time,
+                  size: 16,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  _formatEventTime(event['startTime'], event['endTime']),
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                ),
+                const Spacer(),
+                Icon(
+                  Icons.location_on,
+                  size: 16,
+                  color: Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  event['location'] ?? 'No location',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                      ),
+                ),
+              ],
+            ),
+            // Manual adaptation controls for AI-adapted events
+            if (event['wasAdapted'] == true || event['isAdapted'] == true) ...[
+              const SizedBox(height: 12),
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: AppTheme.primaryColor.withValues(alpha: 0.05),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.2),
+                    width: 1,
+                  ),
+                ),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.info_outline,
+                      size: 14,
+                      color: AppTheme.primaryColor,
+                    ),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(
+                        'AI adjusted this session based on your study patterns',
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: AppTheme.primaryColor,
+                              fontSize: 11,
+                            ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Accept button
+                    InkWell(
+                      onTap: () => _acceptAdaptation(event),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.green.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.green,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.check,
+                              size: 14,
+                              color: Colors.green,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Keep',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Colors.green,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    // Reject button
+                    InkWell(
+                      onTap: () => _rejectAdaptation(event),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: Colors.orange.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: Colors.orange,
+                            width: 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.close,
+                              size: 14,
+                              color: Colors.orange,
+                            ),
+                            const SizedBox(width: 4),
+                            Text(
+                              'Revert',
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(
+                                    color: Colors.orange,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11,
+                                  ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
-          ),
+          ],
         ),
       ),
     );
+
+    // Wrap the card with conflict highlighting if there are conflicts
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: conflicts.isEmpty
+          ? cardWidget
+          : TimetableConflictHighlight(
+              conflicts: conflicts,
+              showBorder: true,
+              showBadge: true,
+              child: cardWidget,
+            ),
+    );
+  }
+
+  /// Detect scheduling conflicts for a given event
+  List<TimetableConflictData> _detectConflicts(
+      Map<String, dynamic> event, List<Map<String, dynamic>> allEvents) {
+    final conflicts = <TimetableConflictData>[];
+
+    final eventStart = event['startTime'] as String?;
+    final eventEnd = event['endTime'] as String?;
+    final eventDay = event['day'] as String?;
+    final eventId = event['id']?.toString() ?? event.hashCode.toString();
+
+    if (eventStart == null || eventEnd == null || eventDay == null) {
+      return conflicts;
+    }
+
+    // Convert time strings to minutes for comparison
+    final startMinutes = _timeToMinutes(eventStart);
+    final endMinutes = _timeToMinutes(eventEnd);
+
+    for (final otherEvent in allEvents) {
+      // Skip comparing event with itself
+      if (identical(event, otherEvent)) continue;
+
+      final otherStart = otherEvent['startTime'] as String?;
+      final otherEnd = otherEvent['endTime'] as String?;
+      final otherDay = otherEvent['day'] as String?;
+      final otherId =
+          otherEvent['id']?.toString() ?? otherEvent.hashCode.toString();
+
+      if (otherStart == null || otherEnd == null || otherDay == null) continue;
+
+      // Only check conflicts on the same day
+      if (eventDay != otherDay) continue;
+
+      final otherStartMinutes = _timeToMinutes(otherStart);
+      final otherEndMinutes = _timeToMinutes(otherEnd);
+
+      // Check for time overlap
+      final hasOverlap =
+          startMinutes < otherEndMinutes && endMinutes > otherStartMinutes;
+
+      if (hasOverlap) {
+        // Determine severity based on overlap amount
+        final overlapStart =
+            startMinutes > otherStartMinutes ? startMinutes : otherStartMinutes;
+        final overlapEnd =
+            endMinutes < otherEndMinutes ? endMinutes : otherEndMinutes;
+        final overlapMinutes = overlapEnd - overlapStart;
+
+        ConflictSeverity severity;
+        if (overlapMinutes >= 30) {
+          severity = ConflictSeverity.critical;
+        } else if (overlapMinutes >= 15) {
+          severity = ConflictSeverity.error;
+        } else {
+          severity = ConflictSeverity.warning;
+        }
+
+        final otherTitle = otherEvent['title'] ?? 'Untitled Event';
+        conflicts.add(TimetableConflictData(
+          conflictId: '${eventId}_$otherId',
+          severity: severity,
+          description: 'Conflicts with "$otherTitle" ($otherStart - $otherEnd)',
+          resolutionSuggestion: overlapMinutes >= 30
+              ? 'Move one event to a different time slot'
+              : 'Consider adjusting start/end times',
+          conflictingLessonIds: [eventId, otherId],
+          conflictTime: null, // Could parse time string to DateTime if needed
+        ));
+      }
+    }
+
+    return conflicts;
+  }
+
+  /// Convert time string (HH:mm) to minutes since midnight
+  int _timeToMinutes(String time) {
+    final parts = time.split(':');
+    if (parts.length != 2) return 0;
+    final hours = int.tryParse(parts[0]) ?? 0;
+    final minutes = int.tryParse(parts[1]) ?? 0;
+    return hours * 60 + minutes;
   }
 
   Widget _buildEmptyState() {
