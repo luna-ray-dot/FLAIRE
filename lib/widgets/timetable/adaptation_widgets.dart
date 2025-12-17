@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
+import '../animated_progress_indicator.dart';
 
 /// Subtle indicator showing a timetable slot was adapted
 /// Shows a small icon with tooltip explaining why
@@ -570,11 +571,11 @@ class AdaptationRecommendationsPanel extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 4),
-          LinearProgressIndicator(
+          AnimatedProgressIndicator(
             value: score,
+            height: 6,
+            color: color,
             backgroundColor: color.withOpacity(0.1),
-            valueColor: AlwaysStoppedAnimation<Color>(color),
-            minHeight: 6,
             borderRadius: BorderRadius.circular(3),
           ),
         ],

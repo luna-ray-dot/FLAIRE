@@ -16,6 +16,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flaire/services/flashcard_progression_service.dart';
 import 'package:flaire/models/user_progression.dart';
 import 'package:flaire/theme/app_theme.dart';
+import 'package:flaire/widgets/animated_progress_indicator.dart';
 import 'package:flaire/utils/logger.dart';
 
 class GamificationDashboard extends StatefulWidget {
@@ -267,16 +268,12 @@ class _GamificationDashboardState extends State<GamificationDashboard> {
                         ],
                       ),
                       const SizedBox(height: 8),
-                      ClipRRect(
+                      AnimatedProgressIndicator(
+                        value: progressPercent.clamp(0.0, 1.0),
+                        height: 12,
+                        color: AppTheme.primaryColor,
+                        backgroundColor: Colors.grey[200],
                         borderRadius: BorderRadius.circular(8),
-                        child: LinearProgressIndicator(
-                          value: progressPercent.clamp(0.0, 1.0),
-                          minHeight: 12,
-                          backgroundColor: Colors.grey[200],
-                          valueColor: const AlwaysStoppedAnimation<Color>(
-                            AppTheme.primaryColor,
-                          ),
-                        ),
                       ),
                       const SizedBox(height: 4),
                       Text(
@@ -416,16 +413,12 @@ class _GamificationDashboardState extends State<GamificationDashboard> {
                     ],
                   ),
                   const SizedBox(height: 6),
-                  ClipRRect(
+                  AnimatedProgressIndicator(
+                    value: progressPercent.clamp(0.0, 1.0),
+                    height: 6,
+                    color: AppTheme.primaryColor,
+                    backgroundColor: Colors.grey[200],
                     borderRadius: BorderRadius.circular(4),
-                    child: LinearProgressIndicator(
-                      value: progressPercent.clamp(0.0, 1.0),
-                      minHeight: 6,
-                      backgroundColor: Colors.grey[200],
-                      valueColor: const AlwaysStoppedAnimation<Color>(
-                        AppTheme.primaryColor,
-                      ),
-                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(

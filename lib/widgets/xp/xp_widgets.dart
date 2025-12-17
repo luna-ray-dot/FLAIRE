@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../theme/design_tokens.dart';
 import '../../services/advanced_xp_service.dart';
+import '../animated_progress_indicator.dart';
 
 /// XP system UI widgets
 ///
@@ -43,14 +44,12 @@ class LevelProgressWidget extends StatelessWidget {
                   ),
                 ),
                 SizedBox(height: DesignTokens.space1),
-                ClipRRect(
+                AnimatedProgressIndicator(
+                  value: levelInfo.progress,
+                  height: 4,
+                  color: DesignTokens.primary,
+                  backgroundColor: DesignTokens.neutral200,
                   borderRadius: BorderRadius.circular(DesignTokens.radiusFull),
-                  child: LinearProgressIndicator(
-                    value: levelInfo.progress,
-                    backgroundColor: DesignTokens.neutral200,
-                    valueColor: AlwaysStoppedAnimation(DesignTokens.primary),
-                    minHeight: 4,
-                  ),
                 ),
               ],
             ),
@@ -103,14 +102,12 @@ class LevelProgressWidget extends StatelessWidget {
             ],
           ),
           SizedBox(height: DesignTokens.space3),
-          ClipRRect(
+          AnimatedProgressIndicator(
+            value: levelInfo.progress,
+            height: 8,
+            color: DesignTokens.neutral0,
+            backgroundColor: DesignTokens.neutral0.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(DesignTokens.radiusFull),
-            child: LinearProgressIndicator(
-              value: levelInfo.progress,
-              backgroundColor: DesignTokens.neutral0.withValues(alpha: 0.3),
-              valueColor: AlwaysStoppedAnimation(DesignTokens.neutral0),
-              minHeight: 8,
-            ),
           ),
           SizedBox(height: DesignTokens.space2),
           Row(
@@ -142,7 +139,6 @@ class _LevelBadge extends StatelessWidget {
   final bool large;
 
   const _LevelBadge({
-
     required this.level,
     this.large = false,
   });
@@ -370,15 +366,13 @@ class AchievementCard extends StatelessWidget {
                 ),
                 if (!unlocked) ...[
                   SizedBox(height: DesignTokens.space2),
-                  ClipRRect(
+                  AnimatedProgressIndicator(
+                    value: progress,
+                    height: 4,
+                    color: DesignTokens.primary,
+                    backgroundColor: DesignTokens.neutral200,
                     borderRadius:
                         BorderRadius.circular(DesignTokens.radiusFull),
-                    child: LinearProgressIndicator(
-                      value: progress,
-                      backgroundColor: DesignTokens.neutral200,
-                      valueColor: AlwaysStoppedAnimation(DesignTokens.primary),
-                      minHeight: 4,
-                    ),
                   ),
                   SizedBox(height: DesignTokens.space1),
                   Text(

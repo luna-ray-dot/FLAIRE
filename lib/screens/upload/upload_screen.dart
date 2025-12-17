@@ -18,6 +18,7 @@ import '../../config/environment_config.dart';
 import '../../utils/logger.dart';
 import '../../widgets/animations/animated_button.dart';
 import '../../widgets/animations/animated_card.dart';
+import '../../widgets/animated_progress_indicator.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../navigation/app_router.dart';
@@ -671,11 +672,14 @@ class _UploadScreenState extends State<UploadScreen> {
                           ),
                     ),
                     const SizedBox(height: 16),
-                    LinearProgressIndicator(
-                      value: _pipelineProgressValue > 0
-                          ? _pipelineProgressValue
-                          : null,
-                    ),
+                    _pipelineProgressValue > 0
+                        ? AnimatedProgressIndicator(
+                            value: _pipelineProgressValue,
+                            height: 4,
+                            color: Theme.of(context).colorScheme.primary,
+                            backgroundColor: Colors.grey[300],
+                          )
+                        : LinearProgressIndicator(value: null),
                     const SizedBox(height: 16),
                     Text(
                       _pipelineProgress.isNotEmpty

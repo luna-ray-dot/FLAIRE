@@ -5,6 +5,7 @@ import '../providers/study_goals_provider.dart';
 import '../providers/auth_provider.dart';
 import '../models/study_goal.dart';
 import '../screens/settings/study_goals_screen.dart';
+import '../widgets/animated_progress_indicator.dart';
 import '../utils/logger.dart';
 
 class StudyGoalsWidget extends StatefulWidget {
@@ -283,15 +284,14 @@ class _StudyGoalsWidgetState extends State<StudyGoalsWidget> {
           Row(
             children: [
               Expanded(
-                child: LinearProgressIndicator(
+                child: AnimatedProgressIndicator(
                   value: progress.clamp(0.0, 1.0),
+                  height: 4,
+                  color: progress >= 1.0
+                      ? Colors.green
+                      : Theme.of(context).colorScheme.primary,
                   backgroundColor:
                       Theme.of(context).colorScheme.surfaceContainerHighest,
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    progress >= 1.0
-                        ? Colors.green
-                        : Theme.of(context).colorScheme.primary,
-                  ),
                 ),
               ),
               const SizedBox(width: 8),
