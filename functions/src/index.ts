@@ -941,6 +941,126 @@ export const refreshDailyFlashcardQueues = functions.pubsub
     }
   });
 
+// ============================================================================
+// CRITICAL #6: EXAM DATE EXPIRATION HANDLING
+// ============================================================================
+
+/**
+ * Check for expired timetables and mark them as completed
+ * 
+ * Runs daily at 2:00 AM UTC to detect timetables where the exam date has passed.
+ * This prevents the queue service from scheduling lessons after exams are over.
+ * 
+ * Problems Solved:
+ * - Timetable continues after exam date (affects 100% of users post-exam)
+ * - Flashcards keep appearing for completed courses
+ * - No transition to post-exam review mode
+ * 
+ * Solution:
+ * - Query all active timetables with endDate < now
+ * - Update status to 'completed' and expiredAt timestamp
+ * - Trigger analytics event for course completion tracking
+ */
+export const checkExpiredTimetables = functions.pubsub
+  .schedule('0 2 * * *')  // Every day at 2:00 AM UTC
+  .timeZone('UTC')
+  .onRun(async (context) => {
+    console.log('🗓️ Starting expired timetable check...');
+    
+    const now = admin.firestore.Timestamp.now();
+    let expiredCount = 0;
+    let errorCount = 0;
+    
+    try {
+      // Query all active timetables with exam dates in the past
+      const expiredTimetablesQuery = await admin.firestore()
+        .collectionGroup('ai_generated')
+        .where('status', '==', 'active')
+        .where('endDate', '<', now)
+        .get();
+      
+      console.log(`📋 Found ${expiredTimetablesQuery.size} expired timetables to process`);
+      
+      // Process in batches of 500 (Firestore batch limit)
+      const batches: admin.firestore.WriteBatch[] = [];
+      let currentBatch = admin.firestore().batch();
+      let operationCount = 0;
+      
+      for (const timetableDoc of expiredTimetablesQuery.docs) {
+        // Extract userId and courseId from the timetable
+        const timetableData = timetableDoc.data();
+        const pathParts = timetableDoc.ref.path.split('/');
+        const userId = pathParts[1];
+        const courseId = timetableData.courseId || 'unknown';
+        const courseName = timetableData.courseName || 'Unknown Course';
+        
+        try {
+          // Update timetable status to completed
+          currentBatch.update(timetableDoc.ref, {
+            status: 'completed',
+            expiredAt: admin.firestore.FieldValue.serverTimestamp(),
+            completionReason: 'exam_date_passed',
+          });
+          operationCount++;
+          
+          // Log expiration event for analytics
+          const expirationLogRef = admin.firestore()
+            .collection('timetable_expirations')
+            .doc();
+          
+          currentBatch.set(expirationLogRef, {
+            userId,
+            timetableId: timetableDoc.id,
+            courseId,
+            courseName,
+            endDate: timetableData.endDate,
+            expiredAt: admin.firestore.FieldValue.serverTimestamp(),
+            lessonsCompleted: timetableData.completedLessons || 0,
+            totalLessons: timetableData.totalLessons || 0,
+            completionPercentage: timetableData.completedLessons && timetableData.totalLessons
+              ? Math.round((timetableData.completedLessons / timetableData.totalLessons) * 100)
+              : 0,
+          });
+          operationCount++;
+          
+          // If we hit batch limit, commit and start new batch
+          if (operationCount >= 500) {
+            batches.push(currentBatch);
+            currentBatch = admin.firestore().batch();
+            operationCount = 0;
+          }
+          
+          expiredCount++;
+          console.log(`✅ Marked timetable ${timetableDoc.id} as completed for user ${userId}`);
+          
+        } catch (docError) {
+          console.error(`❌ Error processing timetable ${timetableDoc.id}:`, docError);
+          errorCount++;
+        }
+      }
+      
+      // Commit remaining operations
+      if (operationCount > 0) {
+        batches.push(currentBatch);
+      }
+      
+      // Commit all batches
+      for (let i = 0; i < batches.length; i++) {
+        await batches[i].commit();
+        console.log(`📦 Committed batch ${i + 1}/${batches.length}`);
+      }
+      
+      console.log(`✅ Expired timetable check complete:`);
+      console.log(`   - Processed: ${expiredCount} timetables`);
+      console.log(`   - Errors: ${errorCount}`);
+      console.log(`   - Batches committed: ${batches.length}`);
+      
+    } catch (error) {
+      console.error('❌ Error in expired timetable check:', error);
+      throw error;
+    }
+  });
+
 /**
  * Helper: Get ISO week number
  */

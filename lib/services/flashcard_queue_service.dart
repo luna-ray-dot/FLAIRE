@@ -1430,16 +1430,19 @@ class FlashcardQueueService {
       final todayStr =
           '${today.year}-${today.month.toString().padLeft(2, '0')}-${today.day.toString().padLeft(2, '0')}';
 
-      // Try to get from AI-generated timetables
+      // NEW (CRITICAL #6): Filter active timetables AND check expiration
+      // This prevents scheduling lessons after exam dates have passed
       final timetableSnapshot = await _firestore
           .collection(_timetablesCollection)
           .doc(userId)
           .collection('ai_generated')
           .where('status', isEqualTo: 'active')
+          .where('endDate', isGreaterThan: Timestamp.fromDate(today))
           .limit(1)
           .get();
 
       if (timetableSnapshot.docs.isEmpty) {
+        Logger.info('No active non-expired timetables found for today');
         return [];
       }
 
