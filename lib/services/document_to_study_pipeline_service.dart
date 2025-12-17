@@ -752,6 +752,22 @@ class DocumentToStudyPipelineService {
       print(
           '✅ Document processed: ${processedDoc.extractedText.length} characters extracted');
 
+      // NEW (HIGH #9): Validate document size to prevent crashes
+      const maxDocumentSize = 500000; // 500KB text limit (~200 pages)
+      if (processedDoc.extractedText.length > maxDocumentSize) {
+        final sizeKB =
+            (processedDoc.extractedText.length / 1000).toStringAsFixed(0);
+        final maxKB = (maxDocumentSize / 1000).toStringAsFixed(0);
+        throw Exception(
+            'Document too large (${sizeKB}KB). Maximum size is ${maxKB}KB (~200 pages). Please split your document into smaller chapters and upload them separately.');
+      }
+
+      // Validate minimum content
+      if (processedDoc.extractedText.length < 100) {
+        throw Exception(
+            'Document appears to be empty or unreadable. Please ensure your PDF/document contains extractable text.');
+      }
+
       _emitProgress(onProgress, onDetailedProgress, 0.05, 'upload',
           'Extracting text', '${processedDoc.wordCount} words extracted', null);
 
