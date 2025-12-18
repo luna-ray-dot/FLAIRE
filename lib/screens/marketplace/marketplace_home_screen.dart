@@ -15,6 +15,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/marketplace/lp_balance_widget.dart';
 import '../../widgets/marketplace/marketplace_item_card.dart';
 import '../../l10n/app_localizations.dart';
+import '../../navigation/app_router.dart';
 import 'item_detail_screen.dart';
 import 'publish_note_screen.dart';
 import 'my_earnings_screen.dart';
@@ -1306,6 +1307,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               icon: Icons.auto_awesome,
               onSeeAll: () {
                 // Navigate to full recommendations page
+                _haptics.lightImpact();
+                Navigator.pushNamed(context, AppRouter.recommendationsRoute);
               },
             ),
             const SizedBox(height: 12),

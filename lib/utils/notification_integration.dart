@@ -1,3 +1,5 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:flutter/material.dart';
 import '../core/services/service_registry.dart';
 import '../services/notifications/notification_service.dart';
 
@@ -322,6 +324,48 @@ class NotificationIntegration {
       type: NotificationType.groupMemberLeft,
       data: {'groupId': groupId, 'memberName': memberName},
       priority: NotificationPriority.low,
+    );
+  }
+
+  /// Notify user they received a group invite
+  static Future<void> groupInviteReceived({
+    required String userId,
+    required String groupName,
+    required String groupId,
+    required String inviterId,
+    String? inviterName,
+  }) async {
+    // Fetch inviter's name if not provided
+    String inviterDisplayName = inviterName ?? 'Someone';
+    if (inviterName == null) {
+      try {
+        final inviterDoc = await FirebaseFirestore.instance
+            .collection('users')
+            .doc(inviterId)
+            .get();
+        if (inviterDoc.exists) {
+          final inviterData = inviterDoc.data() as Map<String, dynamic>;
+          inviterDisplayName = inviterData['username'] ??
+              inviterData['displayName'] ??
+              'Someone';
+        }
+      } catch (e) {
+        debugPrint('Failed to fetch inviter name: $e');
+      }
+    }
+
+    await ServiceRegistry.sendNotification(
+      userId: userId,
+      title: '📨 Group Invitation',
+      body: '$inviterDisplayName invited you to join $groupName',
+      type: NotificationType.groupInvite,
+      data: {
+        'groupId': groupId,
+        'inviterId': inviterId,
+        'inviterName': inviterDisplayName,
+        'action': 'groupInvite',
+      },
+      priority: NotificationPriority.normal,
     );
   }
 

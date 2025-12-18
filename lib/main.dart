@@ -26,6 +26,7 @@ import 'services/journal_service.dart';
 import 'services/ai/ai_usage_tracking_service.dart';
 import 'utils/logger.dart';
 import 'config/feature_flags.dart';
+import 'utils/presence_manager.dart';
 
 Future<void> main() async {
   runZonedGuarded<Future<void>>(() async {
@@ -92,6 +93,10 @@ Future<void> main() async {
       // Initialize AI usage tracking service (requires Firebase)
       AIUsageTrackingService.instance.initialize();
       Logger.info('✅ AI usage tracking service initialized');
+
+      // Initialize Presence Manager for online/offline status
+      PresenceManager().initialize();
+      Logger.info('✅ Presence manager initialized');
 
       // Initialize Error Monitoring (Sentry) if configured
       if (EnvironmentConfig.isSentryEnabled) {

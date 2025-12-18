@@ -14,6 +14,7 @@ import '../../widgets/ui/glass_card.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import '../../services/haptic_feedback_service.dart';
+import '../../widgets/achievement_share_sheet.dart';
 
 enum AchievementRarity {
   common,
@@ -313,6 +314,24 @@ class _AchievementsScreenState extends State<AchievementsScreen>
                                 ),
                               ),
                             ),
+                            if (achievement.isUnlocked)
+                              IconButton(
+                                icon: const Icon(Icons.share, size: 20),
+                                onPressed: () {
+                                  HapticFeedbackService().selectionClick();
+                                  showModalBottomSheet(
+                                    context: context,
+                                    isScrollControlled: true,
+                                    backgroundColor: Colors.transparent,
+                                    builder: (context) => AchievementShareSheet(
+                                      achievement: achievement,
+                                    ),
+                                  );
+                                },
+                                tooltip: 'Share Achievement',
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints(),
+                              ),
                             if (achievement.isUnlocked)
                               Container(
                                 padding: const EdgeInsets.symmetric(

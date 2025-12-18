@@ -49,6 +49,8 @@ import '../screens/profile/edit_profile_screen.dart';
 import '../screens/profile/user_profile_screen.dart';
 import '../screens/timetable/timetable_screen.dart';
 import '../screens/achievements/achievements_screen.dart';
+import '../screens/profile/badge_collection_screen.dart';
+import '../screens/battle/battle_replays_list_screen.dart';
 import '../screens/help/help_screen.dart';
 import '../screens/help/support_screen.dart';
 import '../screens/groups/groups_screen.dart';
@@ -56,9 +58,13 @@ import '../screens/groups/create_group_screen.dart';
 import '../screens/groups/group_chat_screen.dart';
 import '../screens/groups/message_search_screen.dart'; // 🚀 WhatsApp Parity
 import '../screens/groups/starred_messages_screen.dart'; // 🚀 WhatsApp Parity
+import '../screens/groups/group_invites_screen.dart';
+import '../screens/groups/invite_friends_to_group_screen.dart';
 import '../screens/notifications/notification_settings_screen.dart';
+import '../screens/notifications/notification_list_screen.dart';
 import '../screens/offline/offline_study_screen.dart';
 import '../screens/social/friends_screen.dart';
+import '../screens/social/activity_feed_screen.dart';
 import '../screens/study_rooms/study_rooms_screen.dart';
 import '../screens/voice/voice_notes_screen.dart';
 import '../screens/advanced_study_tools/research_tools_screen.dart'; // 🔬 Research Tools
@@ -78,6 +84,10 @@ import '../screens/study/subjects_screen.dart';
 import '../screens/exams/exam_management_screen.dart';
 import '../screens/exams/proctored_exam_screen.dart';
 import '../screens/achievements/achievement_detail_screen.dart';
+import '../screens/achievements/achievement_sharing_history_screen.dart';
+import '../screens/recommendations/recommendations_screen.dart';
+import '../screens/groups/group_roles_management_screen.dart';
+import '../screens/groups/group_events_calendar_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
 import '../screens/ai/path_review_screen.dart';
@@ -149,6 +159,8 @@ import '../screens/marketplace/publish_note_screen.dart';
 import '../screens/marketplace/shopping_cart_screen.dart';
 import '../screens/marketplace/bundle_detail_screen.dart';
 import '../screens/marketplace/refund_request_screen.dart';
+import '../screens/marketplace/seller_dashboard_screen.dart';
+import '../screens/marketplace/item_preview_screen.dart';
 import '../screens/ai_coach/ai_coach_hub_screen.dart';
 // Removed: image_analysis_screen.dart - consolidated into unified AI tutor
 // Removed: problem_solving_screen.dart - consolidated into unified AI tutor
@@ -244,6 +256,8 @@ class AppRouter {
       '/profile/user'; // View other user's profile
   static const String timetableRoute = '/timetable';
   static const String achievementsRoute = '/achievements';
+  static const String badgeCollectionRoute = '/profile/badges';
+  static const String battleReplaysRoute = '/battles/replays';
   static const String helpRoute = '/help';
   static const String supportRoute = '/support';
 
@@ -258,7 +272,11 @@ class AppRouter {
       '/groups/search'; // 🚀 WhatsApp Parity
   static const String groupStarredMessagesRoute =
       '/groups/starred'; // 🚀 WhatsApp Parity
+  static const String groupInvitesRoute = '/groups/invites';
+  static const String inviteFriendsToGroupRoute = '/groups/invite-friends';
   static const String notificationsRoute = '/notifications';
+  static const String notificationsListRoute = '/notifications/list';
+  static const String notificationDetailRoute = '/notifications/detail';
   static const String offlineRoute = '/offline';
   static const String researchToolsRoute =
       '/research-tools'; // 🔬 Research Tools
@@ -314,6 +332,11 @@ class AppRouter {
   static const String examManagementRoute = '/exams/manage';
   static const String proctoredExamRoute = '/exams/proctored';
   static const String achievementDetailRoute = '/achievements/detail';
+  static const String achievementSharingHistoryRoute =
+      '/achievements/sharing-history';
+  static const String recommendationsRoute = '/recommendations';
+  static const String groupRolesManagementRoute = '/groups/roles-management';
+  static const String groupEventsCalendarRoute = '/groups/events-calendar';
   static const String aiTutorMainRoute = '/ai-tutor/main';
   static const String organizedAIChatRoute = '/ai/organized-chat';
   static const String practiceSessionRoute = '/practice-session';
@@ -422,6 +445,8 @@ class AppRouter {
   static const String marketplaceRefundRequestRoute = '/marketplace/refund';
   static const String marketplaceRefundHistoryRoute =
       '/marketplace/refund-history';
+  static const String sellerDashboardRoute = '/marketplace/seller-dashboard';
+  static const String itemPreviewRoute = '/marketplace/item-preview';
 
   // 🤖 AI Coach & Tutor Routes
   static const String aiCoachHubRoute = '/ai-coach/hub';
@@ -482,6 +507,7 @@ class AppRouter {
   // 🤝 Social Feature Routes (NEW - Phase 4)
   static const String friendsRoute = '/social/friends';
   static const String friendRequestsRoute = '/social/friend-requests';
+  static const String activityFeedRoute = '/social/activity-feed';
 
   // 📊 Analytics Routes (NEW - Phase 3)
   static const String memberAnalyticsRoute = '/groups/member-analytics';
@@ -996,6 +1022,18 @@ class AppRouter {
           settings: settings,
         );
 
+      case badgeCollectionRoute:
+        return MaterialPageRoute(
+          builder: (_) => const BadgeCollectionScreen(),
+          settings: settings,
+        );
+
+      case battleReplaysRoute:
+        return MaterialPageRoute(
+          builder: (_) => const BattleReplaysListScreen(),
+          settings: settings,
+        );
+
       case helpRoute:
         return MaterialPageRoute(
           builder: (_) => const HelpScreen(),
@@ -1067,7 +1105,24 @@ class AppRouter {
           settings: settings,
         );
 
-      // 📞 NEW Communication Routes (Phase 1)
+      // � Group Invites
+      case groupInvitesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const GroupInvitesScreen(),
+          settings: settings,
+        );
+
+      case inviteFriendsToGroupRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => InviteFriendsToGroupScreen(
+            groupId: args?['groupId'] ?? '',
+            groupName: args?['groupName'] ?? 'Group',
+          ),
+          settings: settings,
+        );
+
+      // �📞 NEW Communication Routes (Phase 1)
       case voiceCallRoute:
         final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
@@ -1144,6 +1199,20 @@ class AppRouter {
           settings: settings,
         );
 
+      case notificationsListRoute:
+        return MaterialPageRoute(
+          builder: (_) => const NotificationListScreen(),
+          settings: settings,
+        );
+
+      case notificationDetailRoute:
+        // For now, detail route opens the list screen
+        // Future: can add detail view with specific notification highlighted
+        return MaterialPageRoute(
+          builder: (_) => const NotificationListScreen(),
+          settings: settings,
+        );
+
       case offlineRoute:
         return MaterialPageRoute(
           builder: (_) => const OfflineStudyScreen(),
@@ -1159,6 +1228,12 @@ class AppRouter {
       case socialRoute:
         return MaterialPageRoute(
           builder: (_) => const FriendsScreen(),
+          settings: settings,
+        );
+
+      case activityFeedRoute:
+        return MaterialPageRoute(
+          builder: (_) => const ActivityFeedScreen(),
           settings: settings,
         );
 
@@ -1258,6 +1333,57 @@ class AppRouter {
         return MaterialPageRoute(
           builder: (_) => AchievementDetailScreen(
             achievement: args?['achievement'],
+          ),
+          settings: settings,
+        );
+
+      case achievementSharingHistoryRoute:
+        return MaterialPageRoute(
+          builder: (_) => const AchievementSharingHistoryScreen(),
+          settings: settings,
+        );
+
+      case recommendationsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const RecommendationsScreen(),
+          settings: settings,
+        );
+
+      case groupRolesManagementRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        if (args == null ||
+            !args.containsKey('groupId') ||
+            !args.containsKey('groupName')) {
+          return MaterialPageRoute(
+            builder: (_) => const Scaffold(
+              body: Center(
+                child: Text('Missing required arguments'),
+              ),
+            ),
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => GroupRolesManagementScreen(
+            groupId: args['groupId'] as String,
+            groupName: args['groupName'] as String,
+          ),
+          settings: settings,
+        );
+
+      case groupEventsCalendarRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        if (args == null || !args.containsKey('group')) {
+          return MaterialPageRoute(
+            builder: (_) => const Scaffold(
+              body: Center(
+                child: Text('Missing required arguments'),
+              ),
+            ),
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => GroupEventsCalendarScreen(
+            group: args['group'],
           ),
           settings: settings,
         );
@@ -1792,6 +1918,19 @@ class AppRouter {
       case marketplaceRefundHistoryRoute:
         return MaterialPageRoute(
           builder: (_) => const RefundHistoryScreen(),
+          settings: settings,
+        );
+
+      case sellerDashboardRoute:
+        return MaterialPageRoute(
+          builder: (_) => const SellerDashboardScreen(),
+          settings: settings,
+        );
+
+      case itemPreviewRoute:
+        final item = settings.arguments as MarketplaceItem;
+        return MaterialPageRoute(
+          builder: (_) => ItemPreviewScreen(item: item),
           settings: settings,
         );
 

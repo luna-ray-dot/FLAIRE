@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import '../services/integration_service.dart';
 import '../services/sound_service.dart';
 import '../core/result/result.dart';
+import '../models/achievement.dart';
 
 /// Achievement provider for managing user achievements and badges
 class AchievementProvider extends ChangeNotifier {
@@ -12,6 +13,7 @@ class AchievementProvider extends ChangeNotifier {
 
   List<Map<String, dynamic>> _achievements = [];
   List<Map<String, dynamic>> _recentAchievements = [];
+  List<Achievement> _parsedAchievements = [];
   bool _isLoading = false;
   String? _error;
   String _currentUserId = '';
@@ -19,6 +21,30 @@ class AchievementProvider extends ChangeNotifier {
   // Getters
   List<Map<String, dynamic>> get achievements => _achievements;
   List<Map<String, dynamic>> get recentAchievements => _recentAchievements;
+
+  /// Get all achievements as Achievement objects
+  List<Achievement> get allAchievements => _parsedAchievements;
+
+  /// Get earned achievements (badges)
+  List<Achievement> get earnedAchievements =>
+      _parsedAchievements.where((a) => a.isEarned).toList();
+
+  /// Get locked achievements
+  List<Achievement> get lockedAchievements =>
+      _parsedAchievements.where((a) => !a.isEarned).toList();
+
+  /// Get earned count
+  int get earnedCount => earnedAchievements.length;
+
+  /// Get locked count
+  int get lockedCount => lockedAchievements.length;
+
+  /// Get completion percentage
+  double get completionPercentage {
+    if (_parsedAchievements.isEmpty) return 0.0;
+    return (earnedCount / _parsedAchievements.length) * 100;
+  }
+
   bool get isLoading => _isLoading;
   String? get error => _error;
 
@@ -34,6 +60,8 @@ class AchievementProvider extends ChangeNotifier {
       final result = await _integrationService.getAchievements();
       if (result.isSuccess) {
         _achievements = result.data ?? [];
+        _parsedAchievements =
+            _achievements.map((map) => Achievement.fromMap(map)).toList();
         _error = null;
       } else {
         _error = result.errorMessage;
@@ -43,6 +71,12 @@ class AchievementProvider extends ChangeNotifier {
     } finally {
       _setLoading(false);
     }
+  }
+
+  /// Load achievements for a specific user
+  Future<void> loadUserAchievements(String userId) async {
+    _currentUserId = userId;
+    await loadAchievements();
   }
 
   /// Load recent achievements

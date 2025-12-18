@@ -941,6 +941,37 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
             title: 'Advanced Features',
             children: [
               ListTile(
+                leading: const Icon(Icons.shield, color: Colors.red),
+                title: const Text('Manage Roles & Permissions'),
+                subtitle: const Text('Control member roles and permissions'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.groupRolesManagementRoute,
+                    arguments: {
+                      'groupId': widget.group.id,
+                      'groupName': widget.group.name,
+                    },
+                  );
+                },
+              ),
+              ListTile(
+                leading: const Icon(Icons.event, color: Colors.indigo),
+                title: const Text('Events & Calendar'),
+                subtitle: const Text('Manage group events and activities'),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.pushNamed(
+                    context,
+                    AppRouter.groupEventsCalendarRoute,
+                    arguments: {
+                      'group': widget.group,
+                    },
+                  );
+                },
+              ),
+              ListTile(
                 leading: const Icon(Icons.schedule_send, color: Colors.purple),
                 title: const Text('Scheduled Messages'),
                 subtitle: const Text('Schedule messages for later'),

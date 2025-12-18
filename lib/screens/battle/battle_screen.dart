@@ -10,6 +10,8 @@ import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
 import 'battle_results_screen.dart';
 import '../../services/haptic_feedback_service.dart';
+import '../../services/connection_monitor_service.dart';
+import 'widgets/connection_status_banner.dart';
 
 class BattleScreen extends StatefulWidget {
   const BattleScreen({
@@ -31,16 +33,19 @@ class _BattleScreenState extends State<BattleScreen>
   late AnimationController _timerController;
   late AnimationController _questionController;
   late Animation<double> _timerAnimation;
+  late ConnectionMonitorService _connectionService;
 
   int _currentQuestionIndex = 0;
   String? _selectedAnswer;
   bool _isAnswered = false;
   bool _showResult = false;
   bool _isVerifying = false; // ✅ NEW: Track verification state
+  bool _isPausedDueToConnection = false; // ✅ NEW: Track if paused
 
   @override
   void initState() {
     super.initState();
+    _connectionService = ConnectionMonitorService();
     _timerController = AnimationController(
       duration: const Duration(seconds: 30), // 30 seconds per question
       vsync: this,
@@ -74,6 +79,7 @@ class _BattleScreenState extends State<BattleScreen>
   void dispose() {
     _timerController.dispose();
     _questionController.dispose();
+    _connectionService.dispose();
     super.dispose();
   }
 
@@ -166,6 +172,46 @@ class _BattleScreenState extends State<BattleScreen>
     }
   }
 
+  void _handleConnectionLost() {
+    if (!_isPausedDueToConnection && !_isAnswered) {
+      setState(() {
+        _isPausedDueToConnection = true;
+      });
+      _timerController.stop();
+      HapticFeedbackService().warning();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Battle paused - Connection lost'),
+          backgroundColor: Colors.orange,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _handleConnectionRestored() {
+    if (_isPausedDueToConnection) {
+      setState(() {
+        _isPausedDueToConnection = false;
+      });
+
+      if (!_isAnswered) {
+        _timerController.forward();
+      }
+
+      HapticFeedbackService().success();
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Connection restored - Battle resumed'),
+          backgroundColor: Colors.green,
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
   void _finishBattle() {
     context
         .read<EnhancedBattleProvider>()
@@ -201,6 +247,12 @@ class _BattleScreenState extends State<BattleScreen>
         child: SafeArea(
           child: Column(
             children: [
+              // Connection status banner
+              ConnectionStatusBanner(
+                connectionService: _connectionService,
+                onDisconnected: _handleConnectionLost,
+                onReconnected: _handleConnectionRestored,
+              ),
               // Custom App Bar with glassmorphism
               _buildGlassAppBar(),
               Expanded(

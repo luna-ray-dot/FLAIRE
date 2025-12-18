@@ -1540,3 +1540,25 @@ export {
 // IMAGEN 3 IMAGE GENERATION (Vertex AI)
 // ============================================================================
 export { generateImageWithImagen } from './generateImageWithImagen';
+
+// ============================================================================
+// MARKETPLACE FUNCTIONS (Escrow, Plagiarism, Cleanup)
+// ============================================================================
+export {
+  autoReleaseEscrow,
+  onItemApproved,
+  cleanRateLimits,
+  cleanOldRefundRequests,
+  manualReleaseEscrow,
+  manualPlagiarismCheck,
+} from './marketplace';
+
+// ============================================================================
+// CSRF PROTECTION FUNCTIONS
+// ============================================================================
+export {
+  generateCsrfToken,
+  validateCsrfToken,
+  invalidateSession,
+  cleanupExpiredTokens,
+} from './csrf-protection';

@@ -20,11 +20,12 @@ import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../widgets/gamification/gamification_dashboard.dart';
-import '../../services/flashcard_progression_service.dart';
 import '../../l10n/app_localizations.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../services/sound_service.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
+import '../../widgets/profile/profile_badge_widget.dart';
+import '../../providers/achievement_provider.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -909,13 +910,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _buildAchievementsPreview(user) {
     final authProvider = context.read<AuthProvider>();
     final userId = authProvider.user?.id;
-    final l10n = AppLocalizations.of(context);
 
     if (userId == null) {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
-
-    final progressionService = FlashcardProgressionService();
 
     return SliverToBoxAdapter(
       child: Padding(
@@ -927,17 +925,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 AppTheme.gradientText(
-                  l10n?.achievements ?? 'Achievements',
+                  'Badges',
                   style: ResponsiveTypography.title1(context),
                 ),
                 TextButton.icon(
                   onPressed: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const AchievementsScreen(),
-                      ),
-                    );
+                    Navigator.pushNamed(
+                        context, AppRouter.badgeCollectionRoute);
                   },
                   icon: Icon(
                     Icons.arrow_forward,
@@ -945,7 +939,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     size: 18,
                   ),
                   label: Text(
-                    l10n?.viewAll ?? 'View All',
+                    'View All',
                     style: ResponsiveTypography.body2(context).copyWith(
                       color: Colors.white.withValues(alpha: 0.8),
                     ),
@@ -954,11 +948,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               ],
             ),
             const SizedBox(height: 12),
-            // Achievements Grid from FlashcardProgressionService
-            FutureBuilder<List<Map<String, dynamic>>>(
-              future: progressionService.getRecentAchievements(userId),
-              builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+            // Badge Showcase
+            Consumer<AchievementProvider>(
+              builder: (context, achievementProvider, child) {
+                // Load achievements if not already loaded
+                if (achievementProvider.allAchievements.isEmpty &&
+                    !achievementProvider.isLoading) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    achievementProvider.loadUserAchievements(userId);
+                  });
+                }
+
+                if (achievementProvider.isLoading) {
                   return const AnimatedCard(
                     child: GlassCard(
                       child: Padding(
@@ -974,8 +975,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   );
                 }
 
-                final achievements = snapshot.data ?? [];
-                if (achievements.isEmpty) {
+                final earnedBadges = achievementProvider.earnedAchievements;
+
+                if (earnedBadges.isEmpty) {
                   return AnimatedCard(
                     child: GlassCard(
                       child: Padding(
@@ -984,13 +986,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           child: Column(
                             children: [
                               Icon(
-                                Icons.emoji_events_outlined,
+                                Icons.workspace_premium_outlined,
                                 size: 48,
                                 color: Colors.white.withValues(alpha: 0.5),
                               ),
                               const SizedBox(height: 12),
                               Text(
-                                'No achievements yet',
+                                'No badges yet',
                                 style: ResponsiveTypography.body1(context)
                                     .copyWith(
                                   color: Colors.white.withValues(alpha: 0.7),
@@ -998,7 +1000,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               ),
                               const SizedBox(height: 4),
                               Text(
-                                'Start studying to earn achievements!',
+                                'Start studying to earn badges!',
                                 style: ResponsiveTypography.caption1(context)
                                     .copyWith(
                                   color: Colors.white.withValues(alpha: 0.5),
@@ -1012,31 +1014,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
                   );
                 }
 
-                // Display achievements in grid (2 columns for compact view)
+                // Display badge showcase
                 return AnimatedCard(
                   child: GlassCard(
                     child: Padding(
                       padding: const EdgeInsets.all(16),
-                      child: GridView.builder(
-                        shrinkWrap: true,
-                        physics: const NeverScrollableScrollPhysics(),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 4,
-                          mainAxisSpacing: 16,
-                          crossAxisSpacing: 16,
-                          childAspectRatio: 0.75,
-                        ),
-                        itemCount:
-                            achievements.length.clamp(0, 4), // Max 4 in preview
-                        itemBuilder: (context, index) {
-                          final achievement = achievements[index];
-                          return _buildAchievementBadge(
-                            _getAchievementIcon(achievement['type'] as String),
-                            achievement['title'] as String,
-                            _getAchievementColor(achievement['type'] as String),
-                            achievement['unlockedAt'] != null,
-                          );
+                      child: ProfileBadgeShowcase(
+                        achievements: earnedBadges,
+                        onViewAll: () {
+                          Navigator.pushNamed(
+                              context, AppRouter.badgeCollectionRoute);
                         },
                       ),
                     ),
@@ -1048,94 +1035,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ],
         ),
       ),
-    );
-  }
-
-  IconData _getAchievementIcon(String type) {
-    switch (type) {
-      case 'first_card':
-        return Icons.play_circle_outline;
-      case 'study_streak':
-        return Icons.local_fire_department;
-      case 'perfect_score':
-        return Icons.star;
-      case 'level_up':
-        return Icons.trending_up;
-      case 'milestone':
-        return Icons.emoji_events;
-      default:
-        return Icons.workspace_premium;
-    }
-  }
-
-  Color _getAchievementColor(String type) {
-    switch (type) {
-      case 'first_card':
-        return AppTheme.primaryColor;
-      case 'study_streak':
-        return Colors.orange;
-      case 'perfect_score':
-        return Colors.amber;
-      case 'level_up':
-        return AppTheme.successColor;
-      case 'milestone':
-        return AppTheme.warningColor;
-      default:
-        return AppTheme.accentColor;
-    }
-  }
-
-  Widget _buildAchievementBadge(
-      IconData icon, String name, Color color, bool unlocked) {
-    return Column(
-      children: [
-        Container(
-          width: 60,
-          height: 60,
-          decoration: BoxDecoration(
-            gradient: unlocked
-                ? LinearGradient(
-                    colors: [color, color.withValues(alpha: 0.7)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  )
-                : null,
-            color: unlocked ? null : Colors.white.withValues(alpha: 0.2),
-            shape: BoxShape.circle,
-            boxShadow: unlocked
-                ? [
-                    BoxShadow(
-                      color: color.withValues(alpha: 0.4),
-                      blurRadius: 15,
-                      spreadRadius: 1,
-                    ),
-                  ]
-                : null,
-          ),
-          child: Icon(
-            icon,
-            color:
-                unlocked ? Colors.white : Colors.white.withValues(alpha: 0.3),
-            size: 32,
-          ),
-        ),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: 70,
-          child: Text(
-            name,
-            style: ResponsiveTypography.caption1(context).copyWith(
-              color: unlocked
-                  ? Colors.white.withValues(alpha: 0.9)
-                  : Colors.white.withValues(alpha: 0.5),
-              fontSize: 10,
-            ),
-            textAlign: TextAlign.center,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-          ),
-        ),
-      ],
     );
   }
 }

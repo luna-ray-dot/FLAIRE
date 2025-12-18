@@ -1,3 +1,7 @@
+// ⚠️ DEPRECATED: This in-memory social service is deprecated.
+// Use social_service_firestore.dart for production with full persistence.
+// This file is kept for backward compatibility only.
+
 import 'package:flutter/foundation.dart';
 import '../core/services/service_registry.dart';
 import '../utils/notification_integration.dart';
@@ -7,6 +11,17 @@ enum FriendRequestStatus {
   pending,
   accepted,
   rejected,
+}
+
+@Deprecated(
+    'Use SocialServiceFirestore from social_service_firestore.dart instead')
+class SocialServiceDeprecated {
+  static void showDeprecationWarning() {
+    debugPrint('⚠️ WARNING: Using deprecated in-memory SocialService!');
+    debugPrint(
+        '   Please migrate to SocialServiceFirestore for data persistence.');
+    debugPrint('   See: lib/services/social_service_firestore.dart');
+  }
 }
 
 /// Friend request data model

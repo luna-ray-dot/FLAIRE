@@ -106,6 +106,7 @@ class Group {
   final Map<String, int>? memberContributions; // userId -> contribution count
   final double groupScore; // Average group performance
   final DateTime? lastStudySessionAt; // Last group study session
+  final int maxMembers; // Maximum number of members allowed (default 500)
 
   Group({
     required this.id,
@@ -131,6 +132,7 @@ class Group {
     this.memberContributions,
     this.groupScore = 0.0,
     this.lastStudySessionAt,
+    this.maxMembers = 500, // Default max group size
   });
 
   factory Group.fromFirestore(DocumentSnapshot doc) {
@@ -171,6 +173,7 @@ class Group {
       lastStudySessionAt: data['lastStudySessionAt'] != null
           ? (data['lastStudySessionAt'] as Timestamp).toDate()
           : null,
+      maxMembers: data['maxMembers'] ?? 500,
     );
   }
 
@@ -193,6 +196,7 @@ class Group {
       'battleCount': battleCount,
       'featuredMaterials': featuredMaterials,
       'groupScore': groupScore,
+      'maxMembers': maxMembers,
     };
 
     if (inviteCode != null) {
@@ -237,6 +241,7 @@ class Group {
     Map<String, int>? memberContributions,
     double? groupScore,
     DateTime? lastStudySessionAt,
+    int? maxMembers,
   }) {
     return Group(
       id: id ?? this.id,
@@ -261,6 +266,7 @@ class Group {
       memberContributions: memberContributions ?? this.memberContributions,
       groupScore: groupScore ?? this.groupScore,
       lastStudySessionAt: lastStudySessionAt ?? this.lastStudySessionAt,
+      maxMembers: maxMembers ?? this.maxMembers,
     );
   }
 

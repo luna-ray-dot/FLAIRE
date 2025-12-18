@@ -14,7 +14,7 @@ import '../../services/battle_service.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../services/tournament_service.dart';
 import '../../services/group_service.dart';
-import '../../services/social_service.dart';
+import '../../services/social_service_firestore.dart';
 import '../../services/analytics_service.dart';
 import '../../services/performance_service.dart';
 import '../../services/ai_service.dart';
@@ -267,8 +267,8 @@ class ServiceRegistry {
       factory: (_) => GroupService(),
     );
 
-    register<SocialService>(
-      factory: (_) => SocialService(),
+    register<SocialServiceFirestore>(
+      factory: (_) => SocialServiceFirestore(),
     );
 
     // Analytics & Performance

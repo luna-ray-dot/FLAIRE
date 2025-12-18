@@ -30,6 +30,7 @@ import '../../widgets/dashboard/heatmap_calendar_widget.dart';
 import '../../widgets/dashboard/streak_freeze_widget.dart';
 import '../../widgets/dashboard/league_standings_widget.dart';
 import '../../widgets/dashboard/upcoming_exams_card.dart';
+import '../../widgets/notification_bell_icon.dart';
 
 /// Main Dashboard Screen - Enterprise QOP Dashboard with Real-Time Mastery, AI Insights, and Social Features
 class DashboardScreen extends StatefulWidget {
@@ -282,6 +283,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     ),
                   ),
                   actions: [
+                    // Notifications
+                    const NotificationBellIcon(),
                     // Battle Arena
                     IconButton(
                       icon:
@@ -623,6 +626,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 },
               ),
 
+              // Recommendations Card - Personalized Content Discovery
+              _buildFeatureCard(
+                icon: Icons.auto_awesome,
+                title: 'Recommendations',
+                description: 'Discover content tailored to your interests',
+                gradientColors: [
+                  Colors.purple.shade500,
+                  Colors.deepPurple.shade400,
+                ],
+                iconColor: Colors.purpleAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_recommendations_tapped');
+                  AppRouter.pushNamed(context, AppRouter.recommendationsRoute);
+                },
+              ),
+
               // Flashcards Card
               _buildFeatureCard(
                 icon: Icons.style_rounded,
@@ -654,6 +674,24 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   _analytics.logEvent(
                       eventName: 'quick_access_timetable_tapped');
                   AppRouter.pushNamed(context, AppRouter.timetableRoute);
+                },
+              ),
+
+              // Notifications Card
+              _buildFeatureCard(
+                icon: Icons.notifications_active_rounded,
+                title: 'Notifications',
+                description: 'View all notifications, invites & updates',
+                gradientColors: [
+                  Colors.pink.shade400,
+                  Colors.red.shade300,
+                ],
+                iconColor: Colors.pinkAccent,
+                onTap: () {
+                  _analytics.logEvent(
+                      eventName: 'quick_access_notifications_tapped');
+                  AppRouter.pushNamed(
+                      context, AppRouter.notificationsListRoute);
                 },
               ),
 

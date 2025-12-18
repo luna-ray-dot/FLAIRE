@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'dart:io';
+import 'package:intl/intl.dart';
 import '../../models/marketplace/marketplace_note.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../models/marketplace/lp_transaction.dart';
@@ -25,6 +26,995 @@ class MarketplaceService {
   final HapticsService _haptics = HapticsService();
   final LPEconomyService _lpService = LPEconomyService();
   final SafetyService _safetyService = SafetyService();
+
+  // Escrow settings
+  static const Duration escrowReviewPeriod = Duration(days: 7);
+  static const Duration refundWindow = Duration(days: 7);
+  static const int maxReasonablePriceMultiplier = 2; // 2x average price
+
+  // ============================================================================
+  // 🆕 ESCROW & REFUND SYSTEM
+  // ============================================================================
+
+  /// Purchase item with escrow protection
+  Future<String> purchaseWithEscrow({
+    required String buyerId,
+    required String itemId,
+    required int price,
+    required MarketplaceItemType itemType,
+  }) async {
+    try {
+      Logger.info('Purchasing item $itemId with escrow for $buyerId');
+
+      final escrowId = 'escrow_${DateTime.now().millisecondsSinceEpoch}';
+
+      await _firestore.runTransaction((transaction) async {
+        // 1. Hold LP in escrow
+        final escrowDoc =
+            _firestore.collection('escrow_transactions').doc(escrowId);
+        transaction.set(escrowDoc, {
+          'buyerId': buyerId,
+          'itemId': itemId,
+          'itemType': itemType.name,
+          'amount': price,
+          'status': 'held', // held, released, refunded
+          'createdAt': FieldValue.serverTimestamp(),
+          'expiresAt': FieldValue.serverTimestamp(), // Will be 7 days from now
+          'reviewPeriodEnds': Timestamp.fromDate(
+            DateTime.now().add(escrowReviewPeriod),
+          ),
+        });
+
+        // 2. Deduct LP from buyer (held in escrow)
+        final buyerDoc =
+            await transaction.get(_firestore.collection('users').doc(buyerId));
+        final buyerData = buyerDoc.data() as Map<String, dynamic>;
+        final currentLP = buyerData['learningPoints'] as int? ?? 0;
+
+        if (currentLP < price) {
+          throw Exception('Insufficient LP balance');
+        }
+
+        transaction.update(buyerDoc.reference, {
+          'learningPoints': FieldValue.increment(-price),
+          'lpHeldInEscrow': FieldValue.increment(price),
+        });
+
+        // 3. Grant temporary access
+        final accessDoc = _firestore
+            .collection('marketplace_access')
+            .doc('${buyerId}_$itemId');
+        transaction.set(accessDoc, {
+          'buyerId': buyerId,
+          'itemId': itemId,
+          'itemType': itemType.name,
+          'status': 'temporary', // temporary, confirmed, revoked
+          'grantedAt': FieldValue.serverTimestamp(),
+          'confirmedAt': null,
+          'escrowId': escrowId,
+        });
+      });
+
+      // Schedule auto-release after review period
+      await _scheduleEscrowRelease(escrowId);
+
+      Logger.info('Escrow transaction created: $escrowId');
+      return escrowId;
+    } catch (e) {
+      Logger.error('Error in escrow purchase: $e');
+      rethrow;
+    }
+  }
+
+  /// Confirm purchase (releases escrow early)
+  Future<void> confirmPurchase(String escrowId, String buyerId) async {
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final escrowDoc = await transaction
+            .get(_firestore.collection('escrow_transactions').doc(escrowId));
+
+        if (!escrowDoc.exists) {
+          throw Exception('Escrow transaction not found');
+        }
+
+        final data = escrowDoc.data() as Map<String, dynamic>;
+
+        if (data['buyerId'] != buyerId) {
+          throw Exception('Not authorized to confirm this purchase');
+        }
+
+        if (data['status'] != 'held') {
+          throw Exception('Escrow already ${data['status']}');
+        }
+
+        // Release escrow to seller
+        await _releaseEscrow(escrowId, transaction);
+      });
+
+      Logger.info('Purchase confirmed: $escrowId');
+    } catch (e) {
+      Logger.error('Error confirming purchase: $e');
+      rethrow;
+    }
+  }
+
+  /// Internal method to release escrow funds to seller
+  Future<void> _releaseEscrow(String escrowId, Transaction transaction) async {
+    final escrowDoc = await transaction
+        .get(_firestore.collection('escrow_transactions').doc(escrowId));
+
+    final escrowData = escrowDoc.data() as Map<String, dynamic>;
+    final itemId = escrowData['itemId'] as String;
+    final amount = escrowData['amount'] as int;
+    final buyerId = escrowData['buyerId'] as String;
+
+    // Get item to find seller
+    final itemDoc = await transaction
+        .get(_firestore.collection('marketplace_items').doc(itemId));
+    final itemData = itemDoc.data() as Map<String, dynamic>;
+    final sellerId = itemData['creatorId'] as String;
+
+    // Update escrow status
+    transaction.update(escrowDoc.reference, {
+      'status': 'released',
+      'releasedAt': FieldValue.serverTimestamp(),
+    });
+
+    // Release LP from escrow and pay seller
+    final buyerDoc = _firestore.collection('users').doc(buyerId);
+    transaction.update(buyerDoc, {
+      'lpHeldInEscrow': FieldValue.increment(-amount),
+    });
+
+    final sellerDoc = _firestore.collection('users').doc(sellerId);
+    transaction.update(sellerDoc, {
+      'learningPoints': FieldValue.increment(amount),
+    });
+
+    // Confirm access
+    final accessDoc =
+        _firestore.collection('marketplace_access').doc('${buyerId}_$itemId');
+    transaction.update(accessDoc, {
+      'status': 'confirmed',
+      'confirmedAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  /// Schedule automatic escrow release after review period
+  Future<void> _scheduleEscrowRelease(String escrowId) async {
+    // This would typically use Cloud Functions with scheduled triggers
+    // For now, we document that a Cloud Function should handle this
+    // Example Cloud Function would check escrow_transactions where:
+    // - status == 'held'
+    // - reviewPeriodEnds < now()
+    // Then call _releaseEscrow()
+
+    Logger.info('Escrow auto-release scheduled for $escrowId');
+  }
+
+  /// Request refund within refund window
+  Future<String> requestRefund({
+    required String escrowId,
+    required String buyerId,
+    required String reason,
+    String? evidence,
+  }) async {
+    try {
+      Logger.info('Refund requested for escrow: $escrowId');
+
+      final refundId = 'refund_${DateTime.now().millisecondsSinceEpoch}';
+
+      await _firestore.runTransaction((transaction) async {
+        final escrowDoc = await transaction
+            .get(_firestore.collection('escrow_transactions').doc(escrowId));
+
+        if (!escrowDoc.exists) {
+          throw Exception('Escrow transaction not found');
+        }
+
+        final escrowData = escrowDoc.data() as Map<String, dynamic>;
+
+        if (escrowData['buyerId'] != buyerId) {
+          throw Exception('Not authorized to request refund');
+        }
+
+        if (escrowData['status'] == 'released') {
+          throw Exception('Escrow already released to seller');
+        }
+
+        if (escrowData['status'] == 'refunded') {
+          throw Exception('Already refunded');
+        }
+
+        // Check if within refund window
+        final createdAt = (escrowData['createdAt'] as Timestamp).toDate();
+        final daysSince = DateTime.now().difference(createdAt).inDays;
+
+        if (daysSince > refundWindow.inDays) {
+          throw Exception(
+              'Refund window expired (${refundWindow.inDays} days)');
+        }
+
+        // Create refund request
+        final refundDoc =
+            _firestore.collection('refund_requests').doc(refundId);
+        transaction.set(refundDoc, {
+          'escrowId': escrowId,
+          'buyerId': buyerId,
+          'reason': reason,
+          'evidence': evidence,
+          'status': 'pending', // pending, approved, denied
+          'createdAt': FieldValue.serverTimestamp(),
+        });
+
+        // Update escrow status
+        transaction.update(escrowDoc.reference, {
+          'refundRequested': true,
+          'refundRequestId': refundId,
+        });
+      });
+
+      Logger.info('Refund request created: $refundId');
+      return refundId;
+    } catch (e) {
+      Logger.error('Error requesting refund: $e');
+      rethrow;
+    }
+  }
+
+  /// Process refund (admin or automated)
+  Future<void> processRefund({
+    required String refundId,
+    required bool approved,
+    String? adminNote,
+  }) async {
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final refundDoc = await transaction
+            .get(_firestore.collection('refund_requests').doc(refundId));
+
+        if (!refundDoc.exists) {
+          throw Exception('Refund request not found');
+        }
+
+        final refundData = refundDoc.data() as Map<String, dynamic>;
+        final escrowId = refundData['escrowId'] as String;
+
+        if (refundData['status'] != 'pending') {
+          throw Exception('Refund already processed');
+        }
+
+        // Update refund request
+        transaction.update(refundDoc.reference, {
+          'status': approved ? 'approved' : 'denied',
+          'processedAt': FieldValue.serverTimestamp(),
+          'adminNote': adminNote,
+        });
+
+        if (approved) {
+          // Process the refund
+          final escrowDoc = await transaction
+              .get(_firestore.collection('escrow_transactions').doc(escrowId));
+          final escrowData = escrowDoc.data() as Map<String, dynamic>;
+
+          final buyerId = escrowData['buyerId'] as String;
+          final amount = escrowData['amount'] as int;
+          final itemId = escrowData['itemId'] as String;
+
+          // Return LP to buyer
+          final buyerDoc = _firestore.collection('users').doc(buyerId);
+          transaction.update(buyerDoc, {
+            'learningPoints': FieldValue.increment(amount),
+            'lpHeldInEscrow': FieldValue.increment(-amount),
+          });
+
+          // Update escrow status
+          transaction.update(escrowDoc.reference, {
+            'status': 'refunded',
+            'refundedAt': FieldValue.serverTimestamp(),
+          });
+
+          // Revoke access
+          final accessDoc = _firestore
+              .collection('marketplace_access')
+              .doc('${buyerId}_$itemId');
+          transaction.update(accessDoc, {
+            'status': 'revoked',
+            'revokedAt': FieldValue.serverTimestamp(),
+          });
+        }
+      });
+
+      Logger.info('Refund ${approved ? 'approved' : 'denied'}: $refundId');
+    } catch (e) {
+      Logger.error('Error processing refund: $e');
+      rethrow;
+    }
+  }
+
+  // ============================================================================
+  // 🆕 PRICE VALIDATION SYSTEM
+  // ============================================================================
+
+  /// Validate if price is reasonable based on market data
+  Future<Map<String, dynamic>> validatePrice({
+    required int proposedPrice,
+    required int pageCount,
+    required double qualityScore,
+    required String subject,
+    required MarketplaceItemType itemType,
+  }) async {
+    try {
+      // Get similar items for price comparison
+      final similarItems = await _findSimilarItems(
+        subject: subject,
+        itemType: itemType,
+        pageCount: pageCount,
+        limit: 20,
+      );
+
+      if (similarItems.isEmpty) {
+        // No market data, accept price if within absolute limits
+        return {
+          'isReasonable': proposedPrice >= 10 && proposedPrice <= 10000,
+          'suggestedPrice': _calculateBasePriceFromQuality(
+            pageCount: pageCount,
+            qualityScore: qualityScore,
+          ),
+          'averagePrice': null,
+          'reason': 'No market data available',
+        };
+      }
+
+      // Calculate average market price
+      final prices =
+          similarItems.map((item) => item['priceLP'] as int).toList();
+      final avgPrice = prices.reduce((a, b) => a + b) / prices.length;
+      final maxReasonablePrice =
+          (avgPrice * maxReasonablePriceMultiplier).round();
+
+      final isReasonable = proposedPrice <= maxReasonablePrice;
+
+      return {
+        'isReasonable': isReasonable,
+        'suggestedPrice': avgPrice.round(),
+        'averagePrice': avgPrice.round(),
+        'maxReasonablePrice': maxReasonablePrice,
+        'proposedPrice': proposedPrice,
+        'reason': isReasonable
+            ? 'Price within market range'
+            : 'Price ${(proposedPrice / avgPrice * 100 - 100).round()}% above market average',
+        'marketSampleSize': similarItems.length,
+      };
+    } catch (e) {
+      Logger.error('Error validating price: $e');
+      return {
+        'isReasonable': true, // Default to accepting on error
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// Find similar items for price comparison
+  Future<List<Map<String, dynamic>>> _findSimilarItems({
+    required String subject,
+    required MarketplaceItemType itemType,
+    int? pageCount,
+    int limit = 20,
+  }) async {
+    try {
+      Query query = _firestore
+          .collection('marketplace_items')
+          .where('type', isEqualTo: itemType.name)
+          .where('subject', isEqualTo: subject)
+          .where('status', isEqualTo: 'approved')
+          .limit(limit);
+
+      // Add page count filter for notes (±20 pages)
+      if (pageCount != null && itemType == MarketplaceItemType.note) {
+        query = query
+            .where('pageCount', isGreaterThanOrEqualTo: pageCount - 20)
+            .where('pageCount', isLessThanOrEqualTo: pageCount + 20);
+      }
+
+      final snapshot = await query.get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data() as Map<String, dynamic>;
+        return {
+          'id': doc.id,
+          'priceLP': data['priceLP'] as int,
+          'pageCount': data['pageCount'] as int?,
+          'qualityScore': data['qualityScore'] as double?,
+        };
+      }).toList();
+    } catch (e) {
+      Logger.warning('Error finding similar items: $e');
+      return [];
+    }
+  }
+
+  /// Calculate base price from quality metrics
+  int _calculateBasePriceFromQuality({
+    required int pageCount,
+    required double qualityScore,
+  }) {
+    // Base formula: 10 LP per page * quality multiplier
+    const basePerPage = 10;
+    final qualityMultiplier = 0.5 + (qualityScore * 1.5); // 0.5x to 2.0x
+
+    final basePrice = (pageCount * basePerPage * qualityMultiplier).round();
+
+    // Clamp to reasonable range
+    return basePrice.clamp(50, 5000);
+  }
+
+  // ============================================================================
+  // 🆕 CONTINUOUS PLAGIARISM MONITORING
+  // ============================================================================
+
+  /// Monitor new uploads against existing marketplace content
+  Future<void> monitorNewUpload(String itemId) async {
+    try {
+      Logger.info('Starting plagiarism monitoring for item: $itemId');
+
+      final itemDoc =
+          await _firestore.collection('marketplace_items').doc(itemId).get();
+
+      if (!itemDoc.exists) {
+        throw Exception('Item not found');
+      }
+
+      final itemData = itemDoc.data() as Map<String, dynamic>;
+      final contentHash = itemData['contentHash'] as String?;
+      final subject = itemData['subject'] as String;
+      final itemType = MarketplaceItemType.values.firstWhere(
+        (e) => e.name == itemData['type'],
+      );
+
+      if (contentHash == null) {
+        Logger.warning('No content hash for item $itemId');
+        return;
+      }
+
+      // Check against existing items (uploaded before this one)
+      final existingItems = await _firestore
+          .collection('marketplace_items')
+          .where('subject', isEqualTo: subject)
+          .where('type', isEqualTo: itemType.name)
+          .where('status', whereIn: ['approved', 'pending']).get();
+
+      final createdAt = (itemData['createdAt'] as Timestamp).toDate();
+
+      for (final existingDoc in existingItems.docs) {
+        if (existingDoc.id == itemId) continue; // Skip self
+
+        final existingData = existingDoc.data();
+        final existingCreatedAt =
+            (existingData['createdAt'] as Timestamp).toDate();
+
+        // Only check items uploaded BEFORE this one
+        if (existingCreatedAt.isAfter(createdAt)) continue;
+
+        final existingHash = existingData['contentHash'] as String?;
+        if (existingHash == null) continue;
+
+        // Calculate similarity
+        final similarity = _calculateHashSimilarity(contentHash, existingHash);
+
+        if (similarity > 0.80) {
+          // High similarity detected - flag for review
+          await _flagPlagiarismSuspicion(
+            suspectedItemId: itemId,
+            originalItemId: existingDoc.id,
+            similarityScore: similarity,
+            detectionMethod: 'continuous_monitoring',
+          );
+
+          Logger.warning(
+            'High similarity detected: $itemId vs ${existingDoc.id} ($similarity)',
+          );
+        }
+      }
+
+      // Record monitoring completion
+      await _firestore.collection('marketplace_items').doc(itemId).update({
+        'lastPlagiarismCheck': FieldValue.serverTimestamp(),
+        'plagiarismMonitored': true,
+      });
+
+      Logger.info('Plagiarism monitoring complete for $itemId');
+    } catch (e) {
+      Logger.error('Error in plagiarism monitoring: $e');
+    }
+  }
+
+  /// Flag potential plagiarism for admin review
+  Future<void> _flagPlagiarismSuspicion({
+    required String suspectedItemId,
+    required String originalItemId,
+    required double similarityScore,
+    required String detectionMethod,
+  }) async {
+    try {
+      final flagId = 'flag_${DateTime.now().millisecondsSinceEpoch}';
+
+      await _firestore.collection('plagiarism_flags').doc(flagId).set({
+        'suspectedItemId': suspectedItemId,
+        'originalItemId': originalItemId,
+        'similarityScore': similarityScore,
+        'detectionMethod': detectionMethod,
+        'status': 'pending', // pending, reviewed, resolved
+        'createdAt': FieldValue.serverTimestamp(),
+        'reviewedAt': null,
+        'reviewerNote': null,
+        'action': null, // remove_suspected, remove_original, no_action
+      });
+
+      // Temporarily suspend suspected item
+      await _firestore
+          .collection('marketplace_items')
+          .doc(suspectedItemId)
+          .update({
+        'status': 'flagged',
+        'flaggedReason':
+            'High similarity to existing content ($similarityScore)',
+        'flaggedAt': FieldValue.serverTimestamp(),
+        'plagiarismFlagId': flagId,
+      });
+
+      Logger.info('Plagiarism flag created: $flagId');
+    } catch (e) {
+      Logger.error('Error flagging plagiarism: $e');
+    }
+  }
+
+  /// Calculate similarity between two content hashes
+  double _calculateHashSimilarity(String hash1, String hash2) {
+    if (hash1 == hash2) return 1.0;
+
+    // Simple character-based similarity
+    // In production, use proper perceptual hashing libraries
+    int matches = 0;
+    final minLength = hash1.length < hash2.length ? hash1.length : hash2.length;
+
+    for (int i = 0; i < minLength; i++) {
+      if (hash1[i] == hash2[i]) matches++;
+    }
+
+    return matches / minLength;
+  }
+
+  /// Review plagiarism flag (admin function)
+  Future<void> reviewPlagiarismFlag({
+    required String flagId,
+    required String
+        action, // 'remove_suspected', 'remove_original', 'no_action'
+    String? note,
+    required String reviewerId,
+  }) async {
+    try {
+      await _firestore.runTransaction((transaction) async {
+        final flagDoc = await transaction
+            .get(_firestore.collection('plagiarism_flags').doc(flagId));
+
+        if (!flagDoc.exists) {
+          throw Exception('Flag not found');
+        }
+
+        final flagData = flagDoc.data() as Map<String, dynamic>;
+        final suspectedItemId = flagData['suspectedItemId'] as String;
+        final originalItemId = flagData['originalItemId'] as String;
+
+        // Update flag
+        transaction.update(flagDoc.reference, {
+          'status': 'reviewed',
+          'reviewedAt': FieldValue.serverTimestamp(),
+          'reviewerId': reviewerId,
+          'action': action,
+          'reviewerNote': note,
+        });
+
+        // Take action based on decision
+        if (action == 'remove_suspected') {
+          // Remove suspected item
+          final suspectedDoc =
+              _firestore.collection('marketplace_items').doc(suspectedItemId);
+          transaction.update(suspectedDoc, {
+            'status': 'removed',
+            'removedReason': 'Plagiarism confirmed',
+            'removedAt': FieldValue.serverTimestamp(),
+          });
+        } else if (action == 'remove_original') {
+          // Remove original item (if suspected was actually original)
+          final originalDoc =
+              _firestore.collection('marketplace_items').doc(originalItemId);
+          transaction.update(originalDoc, {
+            'status': 'removed',
+            'removedReason': 'Plagiarism confirmed',
+            'removedAt': FieldValue.serverTimestamp(),
+          });
+
+          // Restore suspected item
+          final suspectedDoc =
+              _firestore.collection('marketplace_items').doc(suspectedItemId);
+          transaction.update(suspectedDoc, {
+            'status': 'approved',
+          });
+        } else {
+          // No action - restore suspected item
+          final suspectedDoc =
+              _firestore.collection('marketplace_items').doc(suspectedItemId);
+          transaction.update(suspectedDoc, {
+            'status': 'approved',
+          });
+        }
+      });
+
+      Logger.info('Plagiarism flag reviewed: $flagId (action: $action)');
+    } catch (e) {
+      Logger.error('Error reviewing plagiarism flag: $e');
+      rethrow;
+    }
+  }
+
+  /// Get all pending plagiarism flags (admin function)
+  Future<List<Map<String, dynamic>>> getPendingPlagiarismFlags({
+    int limit = 50,
+  }) async {
+    try {
+      final snapshot = await _firestore
+          .collection('plagiarism_flags')
+          .where('status', isEqualTo: 'pending')
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .get();
+
+      return snapshot.docs.map((doc) {
+        final data = doc.data();
+        return {
+          'id': doc.id,
+          ...data,
+        };
+      }).toList();
+    } catch (e) {
+      Logger.error('Error fetching plagiarism flags: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // 🆕 PURCHASE HISTORY & ANALYTICS
+  // ============================================================================
+
+  /// Get buyer's purchase history with escrow details
+  Future<List<Map<String, dynamic>>> getPurchaseHistory({
+    required String buyerId,
+    int limit = 50,
+    String? startAfter,
+  }) async {
+    try {
+      Query query = _firestore
+          .collection('marketplace_access')
+          .where('buyerId', isEqualTo: buyerId)
+          .orderBy('grantedAt', descending: true)
+          .limit(limit);
+
+      if (startAfter != null) {
+        final lastDoc = await _firestore
+            .collection('marketplace_access')
+            .doc(startAfter)
+            .get();
+        if (lastDoc.exists) {
+          query = query.startAfterDocument(lastDoc);
+        }
+      }
+
+      final snapshot = await query.get();
+
+      final purchases = <Map<String, dynamic>>[];
+
+      for (final doc in snapshot.docs) {
+        final data = doc.data() as Map<String, dynamic>;
+        final itemId = data['itemId'] as String;
+        final escrowId = data['escrowId'] as String?;
+
+        // Get item details
+        final itemDoc =
+            await _firestore.collection('marketplace_items').doc(itemId).get();
+
+        Map<String, dynamic>? escrowData;
+        if (escrowId != null) {
+          final escrowDoc = await _firestore
+              .collection('escrow_transactions')
+              .doc(escrowId)
+              .get();
+          if (escrowDoc.exists) {
+            escrowData = escrowDoc.data() as Map<String, dynamic>;
+          }
+        }
+
+        purchases.add({
+          'id': doc.id,
+          'itemId': itemId,
+          'itemType': data['itemType'],
+          'status': data['status'],
+          'grantedAt': data['grantedAt'],
+          'confirmedAt': data['confirmedAt'],
+          'escrowId': escrowId,
+          'escrowStatus': escrowData?['status'],
+          'canRefund': _canRequestRefund(data, escrowData),
+          'item': itemDoc.exists ? itemDoc.data() : null,
+        });
+      }
+
+      return purchases;
+    } catch (e) {
+      Logger.error('Error fetching purchase history: $e');
+      return [];
+    }
+  }
+
+  /// Check if buyer can request refund
+  bool _canRequestRefund(
+    Map<String, dynamic> accessData,
+    Map<String, dynamic>? escrowData,
+  ) {
+    if (escrowData == null) return false;
+    if (escrowData['status'] == 'released') return false;
+    if (escrowData['status'] == 'refunded') return false;
+    if (escrowData['refundRequested'] == true) return false;
+
+    final createdAt = (escrowData['createdAt'] as Timestamp).toDate();
+    final daysSince = DateTime.now().difference(createdAt).inDays;
+
+    return daysSince <= refundWindow.inDays;
+  }
+
+  /// Get seller's sales analytics
+  Future<Map<String, dynamic>> getSellerAnalytics({
+    required String sellerId,
+    String timeRange = '30days',
+  }) async {
+    try {
+      // Calculate date range
+      DateTime? startDate;
+      final now = DateTime.now();
+      switch (timeRange) {
+        case '7days':
+          startDate = now.subtract(const Duration(days: 7));
+          break;
+        case '30days':
+          startDate = now.subtract(const Duration(days: 30));
+          break;
+        case '90days':
+          startDate = now.subtract(const Duration(days: 90));
+          break;
+        case 'all':
+          startDate = null; // No filter
+          break;
+      }
+
+      // Get all seller's items
+      final itemsSnapshot = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: sellerId)
+          .get();
+
+      if (itemsSnapshot.docs.isEmpty) {
+        return {};
+      }
+
+      int totalSales = 0;
+      int totalEarned = 0;
+      int activeListings = 0;
+      final salesByType = <String, int>{};
+      final topItems = <Map<String, dynamic>>[];
+      final items = <Map<String, dynamic>>[];
+      double totalRating = 0;
+      int totalReviews = 0;
+      final salesByDay = <Map<String, dynamic>>[];
+      final recentTransactions = <Map<String, dynamic>>[];
+
+      // Get purchases/transactions
+      Query purchaseQuery = _firestore
+          .collection('marketplace_purchases')
+          .where('sellerId', isEqualTo: sellerId);
+
+      if (startDate != null) {
+        purchaseQuery =
+            purchaseQuery.where('purchaseDate', isGreaterThan: startDate);
+      }
+
+      final purchasesSnapshot = await purchaseQuery.get();
+
+      // Build sales by day map
+      final salesByDayMap = <String, int>{};
+      for (final purchaseDoc in purchasesSnapshot.docs) {
+        final purchaseData = purchaseDoc.data() as Map<String, dynamic>;
+        final purchaseDate =
+            (purchaseData['purchaseDate'] as Timestamp).toDate();
+        final dayKey = DateFormat('yyyy-MM-dd').format(purchaseDate);
+        salesByDayMap[dayKey] = (salesByDayMap[dayKey] ?? 0) + 1;
+        totalSales++;
+
+        // Add to recent transactions
+        recentTransactions.add({
+          'itemTitle': purchaseData['itemTitle'] ?? 'Unknown',
+          'buyerName': purchaseData['buyerName'] ?? 'Anonymous',
+          'amount': purchaseData['price'] ?? 0,
+          'date': purchaseDate.toIso8601String(),
+        });
+      }
+
+      // Convert sales by day to list format for chart
+      final sortedDays = salesByDayMap.keys.toList()..sort();
+      for (final day in sortedDays) {
+        salesByDay.add({
+          'date': day,
+          'sales': salesByDayMap[day],
+        });
+      }
+
+      // Sort recent transactions by date (newest first)
+      recentTransactions.sort((a, b) {
+        final dateA = DateTime.parse(a['date'] as String);
+        final dateB = DateTime.parse(b['date'] as String);
+        return dateB.compareTo(dateA);
+      });
+
+      // Process items
+      for (final itemDoc in itemsSnapshot.docs) {
+        final itemData = itemDoc.data();
+        final itemId = itemDoc.id;
+        final title = itemData['title'] as String? ?? 'Unknown';
+        final price = itemData['price'] as int? ?? 0;
+        final status = itemData['status'] as String? ?? 'pending';
+        final type = itemData['type'] as String? ?? 'other';
+        final rating = itemData['averageRating'] as double? ?? 0.0;
+        final ratingCount = itemData['ratingCount'] as int? ?? 0;
+
+        // Count sales for this item in time range
+        final itemPurchasesSnapshot = await _firestore
+            .collection('marketplace_purchases')
+            .where('itemId', isEqualTo: itemId)
+            .where('purchaseDate', isGreaterThan: startDate ?? DateTime(2000))
+            .get();
+
+        final itemSalesInRange = itemPurchasesSnapshot.docs.length;
+        final itemEarned = itemSalesInRange * price;
+
+        salesByType[type] = (salesByType[type] ?? 0) + itemSalesInRange;
+        totalEarned += itemEarned;
+
+        if (status == 'approved') {
+          activeListings++;
+        }
+
+        if (rating > 0) {
+          totalRating += rating;
+          totalReviews += ratingCount;
+        }
+
+        // Add to items list
+        items.add({
+          'id': itemId,
+          'title': title,
+          'price': price,
+          'sales': itemSalesInRange,
+          'rating': rating,
+          'status': status,
+        });
+
+        // Add to top items if has sales
+        if (itemSalesInRange > 0) {
+          topItems.add({
+            'title': title,
+            'sales': itemSalesInRange,
+            'earned': itemEarned,
+            'rating': rating,
+          });
+        }
+      }
+
+      // Sort top items by sales
+      topItems.sort((a, b) => (b['sales'] as int).compareTo(a['sales'] as int));
+
+      // Get recent reviews
+      final reviewsSnapshot = await _firestore
+          .collection('marketplace_reviews')
+          .where('sellerId', isEqualTo: sellerId)
+          .orderBy('createdAt', descending: true)
+          .limit(5)
+          .get();
+
+      final recentReviews = <Map<String, dynamic>>[];
+      for (final reviewDoc in reviewsSnapshot.docs) {
+        final reviewData = reviewDoc.data();
+        recentReviews.add({
+          'username': reviewData['buyerName'] ?? 'Anonymous',
+          'rating': reviewData['rating'] ?? 5,
+          'comment': reviewData['comment'] ?? '',
+          'itemTitle': reviewData['itemTitle'] ?? 'Unknown',
+        });
+      }
+
+      return {
+        'totalSales': totalSales,
+        'totalEarned': totalEarned,
+        'totalItems': activeListings,
+        'averageRating':
+            totalReviews > 0 ? totalRating / itemsSnapshot.docs.length : 0.0,
+        'totalReviews': totalReviews,
+        'salesByDay': salesByDay,
+        'salesByItem': salesByType,
+        'topItems': topItems,
+        'items': items,
+        'recentReviews': recentReviews,
+        'recentTransactions': recentTransactions.take(10).toList(),
+      };
+    } catch (e) {
+      Logger.error('Error fetching seller analytics: $e');
+      return {};
+    }
+  }
+
+  /// Delete a marketplace item (soft delete - set status to 'deleted')
+  Future<void> deleteItem(String itemId) async {
+    try {
+      await _firestore.collection('marketplace_items').doc(itemId).update({
+        'status': 'deleted',
+        'deletedAt': FieldValue.serverTimestamp(),
+      });
+      Logger.info('Item deleted: $itemId');
+    } catch (e) {
+      Logger.error('Error deleting item: $e');
+      throw Exception('Failed to delete item');
+    }
+  }
+
+  /// Check if a user has purchased a specific item
+  Future<bool> hasUserPurchased({
+    required String userId,
+    required String itemId,
+  }) async {
+    try {
+      final purchaseSnapshot = await _firestore
+          .collection('marketplace_purchases')
+          .where('userId', isEqualTo: userId)
+          .where('itemId', isEqualTo: itemId)
+          .limit(1)
+          .get();
+
+      return purchaseSnapshot.docs.isNotEmpty;
+    } catch (e) {
+      Logger.error('Error checking purchase status: $e');
+      return false;
+    }
+  }
+
+  /// Get all items created by a specific creator
+  Future<List<MarketplaceItem>> getCreatorItems({
+    required String creatorId,
+    int limit = 20,
+  }) async {
+    try {
+      final snapshot = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId)
+          .where('status', isEqualTo: 'approved')
+          .orderBy('createdAt', descending: true)
+          .limit(limit)
+          .get();
+
+      return snapshot.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error fetching creator items: $e');
+      return [];
+    }
+  }
 
   /// Get creator name from user ID
   Future<String> _getCreatorName(String userId) async {

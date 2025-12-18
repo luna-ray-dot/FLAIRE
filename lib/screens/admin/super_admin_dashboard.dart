@@ -9,6 +9,9 @@ import 'enhanced_analytics_tab.dart';
 import 'activity_reports_tabs.dart';
 import 'kyc_review_tab.dart';
 import 'admin_messaging_tab.dart';
+import 'plagiarism_flags_tab.dart';
+import 'refund_requests_tab.dart';
+import 'reports_tab.dart';
 
 /// 🔐 Super Admin Dashboard
 /// Central hub for platform management: verify creators, block users
@@ -28,7 +31,7 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 8, vsync: this);
+    _tabController = TabController(length: 11, vsync: this);
 
     // Load data on init
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -149,11 +152,14 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard>
             Tab(icon: Icon(Icons.dashboard), text: 'Analytics'),
             Tab(icon: Icon(Icons.feed), text: 'Activity'),
             Tab(icon: Icon(Icons.report), text: 'Reports'),
+            Tab(icon: Icon(Icons.gavel), text: 'Moderation'),
             Tab(icon: Icon(Icons.verified_outlined), text: 'KYC Review'),
             Tab(icon: Icon(Icons.notifications_active), text: 'Messaging'),
             Tab(icon: Icon(Icons.people), text: 'Users'),
             Tab(icon: Icon(Icons.verified_user), text: 'Creators'),
             Tab(icon: Icon(Icons.history), text: 'Audit Logs'),
+            Tab(icon: Icon(Icons.flag), text: 'Plagiarism'),
+            Tab(icon: Icon(Icons.money_off), text: 'Refunds'),
           ],
         ),
       ),
@@ -179,11 +185,14 @@ class _SuperAdminDashboardState extends State<SuperAdminDashboard>
               const EnhancedAnalyticsTab(),
               const ActivityFeedTab(),
               const ReportsTab(),
+              const ModerationReportsTab(),
               KYCReviewTab(adminId: authProvider.user?.id ?? ''),
               const AdminMessagingTab(),
               _buildUsersTab(provider),
               _buildCreatorsTab(provider),
               _buildAuditLogsTab(provider),
+              PlagiarismFlagsTab(adminId: authProvider.user?.id ?? ''),
+              RefundRequestsTab(adminId: authProvider.user?.id ?? ''),
             ],
           );
         },

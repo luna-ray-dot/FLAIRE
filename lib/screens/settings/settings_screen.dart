@@ -28,6 +28,8 @@ import 'cache_management_screen.dart';
 import 'verification_application_screen.dart';
 import 'ban_appeal_screen.dart';
 import '../../l10n/app_localizations.dart';
+import '../../widgets/notification_bell_icon.dart';
+import '../../utils/test_notifications.dart';
 
 /// Settings Screen
 class SettingsScreen extends StatefulWidget {
@@ -65,6 +67,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   ),
                   background: const SizedBox.shrink(),
                 ),
+                actions: const [
+                  NotificationBellIcon(),
+                ],
               ),
 
               // Content
@@ -190,6 +195,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     SettingsSectionWidget(
                       title: l10n?.notifications ?? 'Notifications',
                       children: [
+                        SettingsTileWidget(
+                          icon: Icons.notifications_active,
+                          title: 'View All Notifications',
+                          subtitle: 'See all your notifications and updates',
+                          onTap: () {
+                            AppRouter.pushNamed(
+                                context, AppRouter.notificationsListRoute);
+                          },
+                        ),
                         NotificationSettingsWidget(
                           onNotificationSettingsChanged:
                               _updateNotificationSettings,
@@ -370,6 +384,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
                     const SizedBox(height: AppTheme.spacingL),
 
+                    // Debug & Testing (Development only)
+                    SettingsSectionWidget(
+                      title: 'Debug & Testing',
+                      children: [
+                        SettingsTileWidget(
+                          icon: Icons.bug_report,
+                          title: 'Test Notifications',
+                          subtitle: 'Send test notifications to verify system',
+                          onTap: _showTestNotificationsDialog,
+                        ),
+                      ],
+                    ),
+
+                    const SizedBox(height: AppTheme.spacingL),
+
                     // Account Actions & Verification
                     SettingsSectionWidget(
                       title: l10n?.account ?? 'Account',
@@ -463,6 +492,94 @@ class _SettingsScreenState extends State<SettingsScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => const SoundSettingsScreen(),
+      ),
+    );
+  }
+
+  void _showTestNotificationsDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Test Notifications'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            const Text('Send test notifications to verify the system:'),
+            const SizedBox(height: 16),
+            ElevatedButton.icon(
+              onPressed: () async {
+                Navigator.pop(context);
+                await TestNotifications.sendTestGroupInvite();
+                _showSuccessSnackBar('Test group invite sent');
+              },
+              icon: const Icon(Icons.group),
+              label: const Text('Group Invite'),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: () async {
+                Navigator.pop(context);
+                await TestNotifications.sendTestFriendRequest();
+                _showSuccessSnackBar('Test friend request sent');
+              },
+              icon: const Icon(Icons.person_add),
+              label: const Text('Friend Request'),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: () async {
+                Navigator.pop(context);
+                await TestNotifications.sendTestBattleChallenge();
+                _showSuccessSnackBar('Test battle challenge sent');
+              },
+              icon: const Icon(Icons.sports_esports),
+              label: const Text('Battle Challenge'),
+            ),
+            const SizedBox(height: 8),
+            ElevatedButton.icon(
+              onPressed: () async {
+                Navigator.pop(context);
+                await TestNotifications.sendAllTestNotifications();
+                _showSuccessSnackBar('All test notifications sent');
+              },
+              icon: const Icon(Icons.send),
+              label: const Text('Send All Tests'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.primaryColor,
+              ),
+            ),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: () async {
+                Navigator.pop(context);
+                await TestNotifications.clearTestNotifications();
+                _showSuccessSnackBar('Test notifications cleared');
+              },
+              icon: const Icon(Icons.clear_all),
+              label: const Text('Clear Test Notifications'),
+              style: TextButton.styleFrom(
+                foregroundColor: AppTheme.errorColor,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showSuccessSnackBar(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: AppTheme.successColor,
+        duration: const Duration(seconds: 2),
       ),
     );
   }

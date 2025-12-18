@@ -279,6 +279,29 @@ service cloud.firestore {
       }
     }
     
+    // 🆕 Group resources - study materials shared within groups
+    match /group_resources/{resourceId} {
+      // Members can read non-deleted resources in their groups
+      allow read: if isAuthenticated() && 
+                     exists(/databases/$(database)/documents/study_groups/$(resource.data.groupId)) &&
+                     request.auth.uid in get(/databases/$(database)/documents/study_groups/$(resource.data.groupId)).data.members &&
+                     resource.data.deleted != true;
+      
+      // Allow list queries for group resources
+      allow list: if isAuthenticated();
+      
+      // Members with permission can create resources
+      allow create: if isAuthenticated() && 
+                       request.resource.data.creatorId == request.auth.uid &&
+                       exists(/databases/$(database)/documents/study_groups/$(request.resource.data.groupId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/study_groups/$(request.resource.data.groupId)).data.members;
+      
+      // Creator or group admin can update/delete resources
+      allow update, delete: if isAuthenticated() && 
+                               (resource.data.creatorId == request.auth.uid ||
+                                isGroupAdmin(resource.data.groupId));
+    }
+    
     // ============================================================================
     // STUDY ROOMS
     // ============================================================================
@@ -456,6 +479,121 @@ service cloud.firestore {
       // Only seller can update/delete their notes
       allow update, delete: if isAuthenticated() && 
                                resource.data.sellerId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // 🆕 MARKETPLACE BUYER PROTECTION (Escrow, Refunds, Plagiarism)
+    // ============================================================================
+    
+    // Escrow transactions - hold LP during review period
+    match /escrow_transactions/{escrowId} {
+      // Buyer can read their own escrow transactions
+      allow read: if isAuthenticated() && 
+                     resource.data.buyerId == request.auth.uid;
+      
+      // Seller can read escrows for their items
+      allow read: if isAuthenticated() && 
+                     exists(/databases/$(database)/documents/marketplace_items/$(resource.data.itemId)) &&
+                     get(/databases/$(database)/documents/marketplace_items/$(resource.data.itemId)).data.creatorId == request.auth.uid;
+      
+      // Admin can read all escrows
+      allow read: if isAdmin();
+      
+      // Only authenticated users can create escrows (via purchase)
+      allow create: if isAuthenticated() && 
+                       request.resource.data.buyerId == request.auth.uid;
+      
+      // Only Cloud Functions can update escrows (release/refund)
+      // Buyers can update to confirm purchase early
+      allow update: if isAuthenticated() && 
+                       resource.data.buyerId == request.auth.uid &&
+                       request.resource.data.status == 'released' &&
+                       resource.data.status == 'held';
+      
+      // Never allow delete
+      allow delete: if false;
+    }
+    
+    // Marketplace access - track buyer access with escrow links
+    match /marketplace_access/{accessId} {
+      // Buyer can read their own access records
+      allow read: if isAuthenticated() && 
+                     resource.data.buyerId == request.auth.uid;
+      
+      // Seller can read access for their items
+      allow read: if isAuthenticated() && 
+                     exists(/databases/$(database)/documents/marketplace_items/$(resource.data.itemId)) &&
+                     get(/databases/$(database)/documents/marketplace_items/$(resource.data.itemId)).data.creatorId == request.auth.uid;
+      
+      // Only system can create/update access records
+      allow create, update: if isAuthenticated() && 
+                               request.resource.data.buyerId == request.auth.uid;
+      
+      // Never allow delete
+      allow delete: if false;
+    }
+    
+    // Refund requests - buyers can request refunds within 7 days
+    match /refund_requests/{refundId} {
+      // Buyer can read their own refund requests
+      allow read: if isAuthenticated() && 
+                     resource.data.buyerId == request.auth.uid;
+      
+      // Admin can read all refund requests
+      allow read: if isAdmin();
+      
+      // Buyer can create refund requests
+      allow create: if isAuthenticated() && 
+                       request.resource.data.buyerId == request.auth.uid &&
+                       request.resource.data.status == 'pending';
+      
+      // Only admin can update refund requests (approve/deny)
+      allow update: if isAdmin();
+      
+      // Never allow delete
+      allow delete: if false;
+    }
+    
+    // Plagiarism flags - auto-generated by Cloud Functions
+    match /plagiarism_flags/{flagId} {
+      // Admin can read all flags
+      allow read: if isAdmin();
+      
+      // Creator of suspected item can read flags about their item
+      allow read: if isAuthenticated() && 
+                     exists(/databases/$(database)/documents/marketplace_items/$(resource.data.suspectedItemId)) &&
+                     get(/databases/$(database)/documents/marketplace_items/$(resource.data.suspectedItemId)).data.creatorId == request.auth.uid;
+      
+      // Only Cloud Functions can create flags
+      allow create: if false;
+      
+      // Only admin can update flags (review and take action)
+      allow update: if isAdmin();
+      
+      // Never allow delete
+      allow delete: if false;
+    }
+    
+    // Social rate limits - track rate limiting for social actions
+    match /social_rate_limits/{limitId} {
+      // Users can read their own rate limits
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      
+      // System can create/update rate limits
+      allow create, update: if isAuthenticated();
+      
+      // Cloud Functions can delete expired limits
+      allow delete: if false;
+    }
+    
+    // Refund requests archive - old refund requests moved here
+    match /refund_requests_archive/{refundId} {
+      // Admin can read archived refunds
+      allow read: if isAdmin();
+      
+      // No write access (managed by Cloud Functions)
+      allow write: if false;
     }
     
     // ============================================================================
@@ -1672,6 +1810,93 @@ service cloud.firestore {
       
       // No updates or deletes
       allow update, delete: if false;
+    }
+    
+    // ============================================================================
+    // MODERATION & REPORTS
+    // ============================================================================
+    
+    // User reports collection
+    match /user_reports/{reportId} {
+      // Admins can read all reports
+      allow read: if isAdmin();
+      
+      // Users can create reports
+      allow create: if isAuthenticated() && 
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.reportedUserId != request.auth.uid && // Can't report yourself
+        request.resource.data.keys().hasAll(['reporterId', 'reportedUserId', 'reason', 'status', 'createdAt']);
+      
+      // Only admins can update (review) reports
+      allow update: if isAdmin() && 
+        request.resource.data.keys().hasAll(['status', 'reviewedAt', 'reviewedBy', 'action']);
+      
+      // No one can delete reports (audit trail)
+      allow delete: if false;
+    }
+    
+    // Content reports collection
+    match /content_reports/{reportId} {
+      // Admins can read all reports
+      allow read: if isAdmin();
+      
+      // Users can create reports
+      allow create: if isAuthenticated() && 
+        request.resource.data.reporterId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['reporterId', 'contentType', 'contentId', 'reason', 'status', 'createdAt']);
+      
+      // Only admins can update (review) reports
+      allow update: if isAdmin() && 
+        request.resource.data.keys().hasAll(['status', 'reviewedAt', 'reviewedBy', 'action']);
+      
+      // No one can delete reports (audit trail)
+      allow delete: if false;
+    }
+    
+    // User warnings collection (admin only)
+    match /user_warnings/{warningId} {
+      // User can read their own warnings, admins can read all
+      allow read: if isAuthenticated() && 
+        (resource.data.userId == request.auth.uid || isAdmin());
+      
+      // Only admins can create warnings
+      allow create: if isAdmin();
+      
+      // No updates or deletes
+      allow update, delete: if false;
+    }
+    
+    // ============================================================================
+    // PROFILE AUDIT & HISTORY
+    // ============================================================================
+    
+    // Profile edit history collection
+    match /profile_edit_history/{editId} {
+      // Users can read their own edit history, admins can read all
+      allow read: if isAuthenticated() && 
+        (resource.data.userId == request.auth.uid || isAdmin());
+      
+      // System can create edit history (via service)
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'editType', 'fieldName', 'newValue', 'editedAt']);
+      
+      // Only admins can update (review) edits
+      allow update: if isAdmin();
+      
+      // No one can delete edit history (audit trail)
+      allow delete: if false;
+    }
+    
+    // ============================================================================
+    // CSRF TOKENS (Managed by Cloud Functions)
+    // ============================================================================
+    
+    // CSRF tokens collection - only Cloud Functions should access
+    match /csrf_tokens/{tokenId} {
+      // No direct read/write access from clients
+      // All operations go through Cloud Functions
+      allow read, write: if false;
     }
     
     // ============================================================================

@@ -5,7 +5,7 @@ import '../../models/achievement.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
-import '../../widgets/ui/glass_card.dart';
+import '../../widgets/achievement_share_sheet.dart';
 
 class AchievementDetailScreen extends StatefulWidget {
   const AchievementDetailScreen({
@@ -654,9 +654,13 @@ class _AchievementDetailScreenState extends State<AchievementDetailScreen>
   }
 
   void _shareAchievement() {
-    // Implement sharing functionality
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Achievement shared successfully!')),
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) => AchievementShareSheet(
+        achievement: widget.achievement,
+      ),
     );
   }
 }

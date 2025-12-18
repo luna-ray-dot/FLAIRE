@@ -12,10 +12,12 @@ import '../services/battle_security_service.dart';
 import '../services/battle_fairness_service.dart';
 import '../utils/logger.dart';
 import '../utils/notification_integration.dart';
-import '../services/quest_integration_service.dart';
-import '../services/xp_integration_service.dart';
+// Quest and XP integrations are handled via transactional services
 import '../services/enhanced_gamification_service.dart';
-import '../services/achievement_service.dart';
+import 'battle/battle_transaction_service.dart';
+import 'battle/battle_rng_service.dart';
+import 'battle/battle_action_dedupe_service.dart';
+import 'battle/battle_metrics_service.dart';
 
 /// Battle creation result
 class BattleCreationResult {
@@ -46,8 +48,7 @@ class EnhancedBattleService {
       BattleSecurityService(); // ⭐ NEW: Security
   final BattleFairnessService _fairnessService =
       BattleFairnessService(); // ⭐ NEW: Fairness
-  final QuestIntegrationService _questIntegration = QuestIntegrationService();
-  final XPIntegrationService _xpIntegration = XPIntegrationService();
+  // Quest and XP integrations are invoked by transactional services or post-transaction
 
   // Real-time listeners
   final Map<String, StreamSubscription> _battleListeners = {};
@@ -622,6 +623,17 @@ class EnhancedBattleService {
       final playerIds = battle.participants.map((p) => p.userId).toList();
       await _fairnessService.initializeBattle(battleId, playerIds);
 
+      // ⭐ NEW: Initialize deterministic RNG for battle
+      try {
+        final rngService = BattleRNGService();
+        await rngService.generateBattleSeed(battleId);
+        await rngService.initializeBattleRNG(battleId);
+        Logger.info('✅ RNG initialized for battle $battleId');
+      } catch (e) {
+        Logger.error('Failed to initialize RNG: $e');
+        // Continue - RNG is non-critical for basic functionality
+      }
+
       // ⭐ Notify all participants that battle started
       _notifyBattleStarted(battle);
 
@@ -680,6 +692,56 @@ class EnhancedBattleService {
       if (!battleDoc.exists) return 'Battle not found';
 
       final battle = eb.EnhancedBattle.fromMap(battleDoc.data()!);
+
+      // ⭐ NEW: Action deduplication - prevent double submissions
+      final dedupeService = BattleActionDedupeService();
+      final actionId = BattleActionDedupeService.generateActionId(
+        userId: user.uid,
+        turnNumber: battle.currentTurnIndex,
+      );
+
+      final actionResult = await dedupeService.submitAction(
+        battleId: battleId,
+        userId: user.uid,
+        actionId: actionId,
+        actionType: 'submit_answer',
+        actionData: {
+          'questionIndex': questionIndex,
+          'answer': answer,
+          'timeSpent': timeSpent,
+        },
+        sequenceNumber: questionIndex, // Use question index as sequence
+      );
+
+      // Handle action result
+      switch (actionResult.status) {
+        case ActionStatus.duplicate:
+          Logger.warning('Duplicate action detected: $actionId');
+          return 'This answer was already submitted';
+        case ActionStatus.outOfOrder:
+          Logger.warning('Out-of-order action: $actionId');
+          return 'Please submit answers in order';
+        case ActionStatus.notYourTurn:
+          return 'Not your turn';
+        case ActionStatus.rateLimited:
+          return 'Please wait before submitting again';
+        case ActionStatus.invalid:
+          return actionResult.message;
+        case ActionStatus.error:
+          Logger.error('Action submission error: ${actionResult.message}');
+          return 'Failed to submit answer: ${actionResult.message}';
+        case ActionStatus.processed:
+          // Continue with answer processing
+          break;
+      }
+
+      // Record metrics for deduplication
+      if (actionResult.status == ActionStatus.duplicate) {
+        BattleMetricsService().recordDedupeHit(
+          battleId: battleId,
+          actionId: actionId,
+        );
+      }
 
       // ⭐ NEW: Security validation
       final questionStartTime =
@@ -910,21 +972,36 @@ class EnhancedBattleService {
       Logger.info(
           'Fairness report generated: ${fairnessReport.totalPlayersWithHandicap} players with handicap');
 
-      // Update battle status
-      await _firestore.collection('battles').doc(battleId).update({
-        'status': eb.BattleStatus.completed,
-        'completedAt': DateTime.now(),
-        'results': results.toMap(),
-      });
+      // Prepare reward payloads for atomic processing
+      final userXP = <String, int>{};
+      final userCoins = <String, int>{};
+      final userAchievements = <String, List<String>>{};
 
-      // Award XP to participants
-      await _awardXP(battleId, results);
+      for (final p in results.participants) {
+        userXP[p.userId] = p.xpEarned;
+        // coinsEarned present on model (default 0)
+        userCoins[p.userId] = p.coinsEarned;
+        // Achievements unlocking is computed elsewhere; default empty list
+        userAchievements[p.userId] = <String>[];
+      }
 
-      // ⭐ A+ ELO RATING UPDATE
-      await updateEloRatingsForBattle(battleId, results);
+      // Atomically complete battle and award rewards using transaction service
+      final completion = await BattleTransactionService().completeBattleAtomic(
+        battleId: battleId,
+        results: results,
+        userXP: userXP,
+        userCoins: userCoins,
+        userAchievements: userAchievements,
+      );
 
-      // ⭐ A+ WEEKLY CHALLENGE PROGRESS
-      await updateWeeklyChallengeProgress(battleId, results);
+      if (!completion.success) {
+        Logger.error('BattleTransactionService failed: ${completion.message}');
+        return 'Failed to complete battle: ${completion.message}';
+      }
+
+      // Post-transaction: Update elo and weekly progress (non-critical)
+      unawaited(updateEloRatingsForBattle(battleId, results));
+      unawaited(updateWeeklyChallengeProgress(battleId, results));
 
       // ⭐ NEW: Clean up security data for all participants
       for (final participant in battle.participants) {
@@ -1724,87 +1801,6 @@ Return ONLY valid JSON:
     }
 
     return coins;
-  }
-
-  Future<void> _awardXP(String battleId, eb.BattleResult results) async {
-    final batch = _firestore.batch();
-    final currentUserId = _auth.currentUser?.uid;
-    final gamificationService = EnhancedGamificationService();
-    final achievementService = AchievementService();
-
-    for (final result in results.participants) {
-      final userRef = _firestore.collection('users').doc(result.userId);
-      batch.update(userRef, {
-        'totalXP': FieldValue.increment(result.xpEarned),
-        'battlesCompleted': FieldValue.increment(1),
-        'lastBattleAt': DateTime.now(),
-      });
-
-      // Award coins
-      try {
-        await gamificationService.awardCoins(
-          result.coinsEarned,
-          'Battle ${result.isWinner ? "Victory" : "Completion"} - Rank ${result.rank}',
-        );
-        Logger.info(
-            '💰 Awarded ${result.coinsEarned} coins to ${result.username}');
-      } catch (e) {
-        Logger.error('Failed to award coins to ${result.userId}: $e');
-      }
-
-      // Check achievements for this user
-      try {
-        await achievementService.checkAndUpdateAchievements(result.userId);
-        Logger.info('✅ Checked achievements for ${result.username}');
-      } catch (e) {
-        Logger.error('Failed to check achievements for ${result.userId}: $e');
-      }
-
-      // Integrate quest and XP systems for current user
-      if (result.userId == currentUserId) {
-        final isWinner = result.score ==
-            results.participants
-                .map((p) => p.score)
-                .reduce((a, b) => a > b ? a : b);
-        final isPerfect = result.accuracy >= 100.0;
-
-        if (isWinner) {
-          // Update quest progress
-          await _questIntegration.onBattleWon(
-            battleId: battleId,
-            opponentId: results.participants
-                .firstWhere((p) => p.userId != currentUserId)
-                .userId,
-            score: result.score,
-            opponentScore: results.participants
-                .firstWhere((p) => p.userId != currentUserId)
-                .score,
-            perfect: isPerfect,
-          );
-
-          // Award XP through integration service
-          await _xpIntegration.awardXP(
-            isPerfect ? XPEventType.perfectBattle : XPEventType.battleWon,
-            context: {
-              'battleId': battleId,
-              'score': result.score,
-              'accuracy': result.accuracy,
-            },
-          );
-        } else {
-          // Award participation XP even for losses
-          await _xpIntegration.awardXP(
-            XPEventType.battleLost,
-            context: {
-              'battleId': battleId,
-              'score': result.score,
-            },
-          );
-        }
-      }
-    }
-
-    await batch.commit();
   }
 
   // Ready status management

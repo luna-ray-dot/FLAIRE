@@ -13,6 +13,8 @@ import '../battle/create_battle_wizard_screen.dart'; // ⭐ P1.1: Updated to new
 import '../../widgets/battle/quick_match_button.dart'; // ⭐ P3.1: Quick Match
 import 'matchmaking_queue_screen.dart'; // ⭐ P3.1: Matchmaking Queue
 import '../../services/haptic_feedback_service.dart';
+import '../../services/connection_monitor_service.dart';
+import 'widgets/connection_status_banner.dart';
 
 class BattleLobbyScreen extends StatefulWidget {
   const BattleLobbyScreen({super.key});
@@ -24,12 +26,14 @@ class BattleLobbyScreen extends StatefulWidget {
 class _BattleLobbyScreenState extends State<BattleLobbyScreen>
     with TickerProviderStateMixin {
   late TabController _tabController;
+  late ConnectionMonitorService _connectionService;
   bool _hasInitialized = false;
 
   @override
   void initState() {
     super.initState();
     _tabController = TabController(length: 3, vsync: this);
+    _connectionService = ConnectionMonitorService();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       // Read arguments for direct tab navigation (e.g., from View History button)
       final args = ModalRoute.of(context)?.settings.arguments as Map?;
@@ -50,6 +54,7 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
   @override
   void dispose() {
     _tabController.dispose();
+    _connectionService.dispose();
     super.dispose();
   }
 
@@ -71,6 +76,14 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
         iconTheme:
             IconThemeData(color: Theme.of(context).colorScheme.onSurface),
         actions: [
+          IconButton(
+            icon: Icon(Icons.history,
+                color: Theme.of(context).colorScheme.onSurface),
+            tooltip: 'Battle Replays',
+            onPressed: () {
+              Navigator.pushNamed(context, '/battles/replays');
+            },
+          ),
           IconButton(
             icon: Icon(Icons.search,
                 color: Theme.of(context).colorScheme.onSurface),
@@ -119,21 +132,31 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
             ],
           ),
         ),
-        child: Consumer<EnhancedBattleProvider>(
-          builder: (context, battleProvider, child) {
-            if (battleProvider.isLoading) {
-              return const Center(child: CircularProgressIndicator());
-            }
+        child: Column(
+          children: [
+            // Connection status banner
+            ConnectionStatusBanner(
+              connectionService: _connectionService,
+            ),
+            Expanded(
+              child: Consumer<EnhancedBattleProvider>(
+                builder: (context, battleProvider, child) {
+                  if (battleProvider.isLoading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
 
-            return TabBarView(
-              controller: _tabController,
-              children: [
-                _buildAvailableBattlesTab(battleProvider),
-                _buildMyBattlesTab(battleProvider),
-                _buildBattleHistoryTab(battleProvider),
-              ],
-            );
-          },
+                  return TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildAvailableBattlesTab(battleProvider),
+                      _buildMyBattlesTab(battleProvider),
+                      _buildBattleHistoryTab(battleProvider),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ],
         ),
       ),
     );

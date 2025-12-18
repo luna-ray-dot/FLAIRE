@@ -316,7 +316,7 @@ class _GroupsScreenState extends State<GroupsScreen>
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  '${group.memberCount} members',
+                  '${group.memberCount}/${group.maxMembers} members',
                   style: TextStyle(
                     fontSize: 12,
                     color: Theme.of(context)
@@ -654,7 +654,7 @@ class GroupSearchDialogState extends State<GroupSearchDialog> {
                 ),
                 const SizedBox(width: 4),
                 Text(
-                  '${group.memberCount} members',
+                  '${group.memberCount}/${group.maxMembers} members',
                   style: TextStyle(
                     fontSize: 12,
                     color: Theme.of(context)
@@ -708,6 +708,22 @@ class GroupSearchDialogState extends State<GroupSearchDialog> {
   }
 
   Future<void> _joinGroup(Group group) async {
+    // Check if group is full before attempting to join
+    if (group.memberCount >= group.maxMembers) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              'Cannot join ${group.name} - Group is full (${group.maxMembers}/${group.maxMembers} members)',
+            ),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+      return;
+    }
+
     try {
       final groupProvider =
           Provider.of<GroupChatProvider>(context, listen: false);
@@ -731,10 +747,21 @@ class GroupSearchDialogState extends State<GroupSearchDialog> {
       }
     } catch (e) {
       if (mounted) {
+        String errorMessage = 'Error joining group: ${e.toString()}';
+
+        // Check for specific error messages from service
+        if (e.toString().contains('Group is full')) {
+          errorMessage =
+              'Group is full - Maximum ${group.maxMembers} members allowed';
+        } else if (e.toString().contains('already a member')) {
+          errorMessage = 'You are already a member of this group';
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error joining group: ${e.toString()}'),
+            content: Text(errorMessage),
             backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
           ),
         );
       }

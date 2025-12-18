@@ -1297,15 +1297,26 @@ class _EnhancedBattleResultsScreenState
             ),
             const SizedBox(width: 16),
             Expanded(
-              child: ElevatedButton(
-                onPressed: () => _newBattle(),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: Colors.deepPurple,
-                ),
-                child: const Text('New Battle'),
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.play_circle_outline),
+                label: const Text('Replays'),
+                onPressed: () {
+                  Navigator.pushNamed(context, '/battles/replays');
+                },
               ),
             ),
           ],
+        ),
+        const SizedBox(height: 12),
+        SizedBox(
+          width: double.infinity,
+          child: ElevatedButton(
+            onPressed: () => _newBattle(),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.deepPurple,
+            ),
+            child: const Text('New Battle'),
+          ),
         ),
       ],
     );
