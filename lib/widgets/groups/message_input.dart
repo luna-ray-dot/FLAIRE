@@ -9,10 +9,12 @@ import 'package:path_provider/path_provider.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import '../../models/groups/group_message.dart';
 import '../../models/groups/group_member.dart';
+import '../../models/gif_model.dart';
 import '../../providers/auth_provider.dart';
 import '../../providers/groups/advanced_group_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../services/sounds/sound_manager.dart';
+import 'gif_picker.dart';
 
 class MessageInput extends StatefulWidget {
   final String groupId;
@@ -295,6 +297,63 @@ class _MessageInputState extends State<MessageInput> {
       _showError('Failed to pick file: $e');
     } finally {
       setState(() => _isUploading = false);
+    }
+  }
+
+  // 🎬 MEDIUM #11: GIF Picker Integration
+  void _showGifPicker() {
+    final soundManager = context.read<SoundManager>();
+    soundManager.playSound(SoundEvent.buttonPress);
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      isDismissible: true,
+      enableDrag: true,
+      builder: (context) => GifPicker(
+        maxHeight: MediaQuery.of(context).size.height * 0.7,
+        onGifSelected: (gif) {
+          Navigator.pop(context);
+          _sendGifMessage(gif);
+        },
+        onDismiss: () => Navigator.pop(context),
+      ),
+    );
+  }
+
+  // 🎬 MEDIUM #11: Send GIF Message
+  Future<void> _sendGifMessage(GifModel gif) async {
+    final authProvider = context.read<AuthProvider>();
+    final groupChatService = context.read<AdvancedGroupProvider>();
+    final soundManager = context.read<SoundManager>();
+
+    try {
+      await groupChatService.sendMessage(
+        groupId: widget.groupId,
+        channelId: widget.channelId,
+        senderId: authProvider.user?.id ?? '',
+        senderName: authProvider.user?.displayName ?? 'Anonymous',
+        content: gif.title,
+        type: MessageType.image,
+        media: [
+          MessageMedia(
+            url: gif.originalUrl,
+            type: 'image/gif',
+            thumbnail: gif.stillUrl,
+            width: gif.width,
+            height: gif.height,
+            size: gif.size,
+            filename: '${gif.id}.gif',
+          ),
+        ],
+      );
+
+      if (mounted) {
+        await soundManager.playSound(SoundEvent.messageSent);
+      }
+    } catch (e) {
+      _showError('Failed to send GIF: $e');
     }
   }
 
@@ -868,6 +927,15 @@ class _MessageInputState extends State<MessageInput> {
                   onTap: () {
                     Navigator.pop(context);
                     _pickVideo();
+                  },
+                ),
+                _buildAttachmentOption(
+                  icon: Icons.gif_box,
+                  label: 'GIF',
+                  color: Colors.orange,
+                  onTap: () {
+                    Navigator.pop(context);
+                    _showGifPicker();
                   },
                 ),
                 _buildAttachmentOption(

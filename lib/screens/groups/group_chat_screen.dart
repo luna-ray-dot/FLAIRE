@@ -8,6 +8,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../config/responsive_typography.dart';
@@ -55,6 +56,7 @@ import '../../services/message_status_service.dart';
 import '../../widgets/groups/message_status_indicator.dart';
 import '../../widgets/groups/read_receipts_dialog.dart';
 import '../../widgets/groups/last_seen_widget.dart';
+import '../../widgets/groups/voice_message_player.dart';
 
 class GroupChatScreen extends StatefulWidget {
   const GroupChatScreen({
@@ -1069,16 +1071,53 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                           ),
                           const SizedBox(height: 4),
                         ],
-                        // 🚀 PHASE 4.3: Use MentionText to highlight @mentions
-                        FutureBuilder<List<Mention>>(
-                          future: _parseMentionsFromMessage(message),
-                          builder: (context, snapshot) {
-                            final mentions = snapshot.data ?? [];
+                        // � MEDIUM #11: GIF/Image Display
+                        if (message.type == MessageType.image &&
+                            message.media.isNotEmpty)
+                          _buildMediaMessage(message.media.first, isUser)
+                        else if (message.type == MessageType.voice)
+                          // 🎤 MEDIUM #10: Voice Message Player
+                          VoiceMessagePlayer(
+                            audioUrl: message.voiceUrl ??
+                                message.metadata?['voiceUrl'] ??
+                                '',
+                            durationInSeconds:
+                                message.voiceDuration?.inSeconds ??
+                                    message.metadata?['duration'] ??
+                                    0,
+                            isCurrentUser: isUser,
+                            onPlayStateChanged: () {
+                              // Optional: Pause other players when this one starts
+                            },
+                          )
+                        else
+                          // 🚀 PHASE 4.3: Use MentionText to highlight @mentions
+                          FutureBuilder<List<Mention>>(
+                            future: _parseMentionsFromMessage(message),
+                            builder: (context, snapshot) {
+                              final mentions = snapshot.data ?? [];
 
-                            if (mentions.isEmpty) {
-                              // No mentions, use regular text
-                              return Text(
-                                message.content,
+                              if (mentions.isEmpty) {
+                                // No mentions, use regular text
+                                return Text(
+                                  message.content,
+                                  style: ResponsiveTypography.body1(context)
+                                      .copyWith(
+                                    color: isUser
+                                        ? Theme.of(context)
+                                            .colorScheme
+                                            .onPrimary
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                  ),
+                                );
+                              }
+
+                              // Has mentions, use MentionText
+                              return MentionText(
+                                text: message.content,
+                                mentions: mentions,
                                 style: ResponsiveTypography.body1(context)
                                     .copyWith(
                                   color: isUser
@@ -1087,36 +1126,21 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                                           .colorScheme
                                           .onSurfaceVariant,
                                 ),
-                              );
-                            }
-
-                            // Has mentions, use MentionText
-                            return MentionText(
-                              text: message.content,
-                              mentions: mentions,
-                              style:
-                                  ResponsiveTypography.body1(context).copyWith(
-                                color: isUser
-                                    ? Theme.of(context).colorScheme.onPrimary
-                                    : Theme.of(context)
-                                        .colorScheme
-                                        .onSurfaceVariant,
-                              ),
-                              onMentionTap: (userId, userName) {
-                                // 🚀 PHASE 4.3: Navigate to user profile
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => UserProfileScreen(
-                                      userId: userId,
-                                      userName: userName,
+                                onMentionTap: (userId, userName) {
+                                  // 🚀 PHASE 4.3: Navigate to user profile
+                                  Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => UserProfileScreen(
+                                        userId: userId,
+                                        userName: userName,
+                                      ),
                                     ),
-                                  ),
-                                );
-                              },
-                            );
-                          },
-                        ),
+                                  );
+                                },
+                              );
+                            },
+                          ),
                         const SizedBox(height: 4),
                         Row(
                           mainAxisSize: MainAxisSize.min,
@@ -2090,6 +2114,142 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         .where('isRead', isEqualTo: false)
         .snapshots()
         .map((snapshot) => snapshot.docs.length);
+  }
+
+  // 🎬 MEDIUM #11: Media Message Builder (Images & GIFs)
+  Widget _buildMediaMessage(MessageMedia media, bool isUser) {
+    final isGif = media.type.toLowerCase().contains('gif');
+
+    return GestureDetector(
+      onTap: () => _showFullScreenMedia(media),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: Container(
+          constraints: const BoxConstraints(
+            maxWidth: 250,
+            maxHeight: 300,
+          ),
+          child: CachedNetworkImage(
+            imageUrl: media.url,
+            fit: BoxFit.cover,
+            placeholder: (context, url) => Container(
+              width: 250,
+              height: 200,
+              color: (isUser
+                      ? Theme.of(context).colorScheme.onPrimary
+                      : Theme.of(context).colorScheme.onSurfaceVariant)
+                  .withValues(alpha: 0.1),
+              child: media.thumbnail != null && media.thumbnail!.isNotEmpty
+                  ? Image.network(
+                      media.thumbnail!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) => Center(
+                        child: Icon(
+                          isGif ? Icons.gif_box : Icons.image,
+                          size: 48,
+                          color: (isUser
+                                  ? Theme.of(context).colorScheme.onPrimary
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant)
+                              .withValues(alpha: 0.3),
+                        ),
+                      ),
+                    )
+                  : Center(
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          (isUser
+                                  ? Theme.of(context).colorScheme.onPrimary
+                                  : Theme.of(context)
+                                      .colorScheme
+                                      .onSurfaceVariant)
+                              .withValues(alpha: 0.5),
+                        ),
+                      ),
+                    ),
+            ),
+            errorWidget: (context, url, error) => Container(
+              width: 250,
+              height: 200,
+              color: Colors.grey.withValues(alpha: 0.2),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.broken_image,
+                    size: 48,
+                    color: (isUser
+                            ? Theme.of(context).colorScheme.onPrimary
+                            : Theme.of(context).colorScheme.onSurfaceVariant)
+                        .withValues(alpha: 0.5),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Failed to load ${isGif ? 'GIF' : 'image'}',
+                    style: ResponsiveTypography.caption2(context).copyWith(
+                      color: (isUser
+                              ? Theme.of(context).colorScheme.onPrimary
+                              : Theme.of(context).colorScheme.onSurfaceVariant)
+                          .withValues(alpha: 0.7),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  // 🎬 MEDIUM #11: Show Full Screen Media
+  void _showFullScreenMedia(MessageMedia media) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => Scaffold(
+          backgroundColor: Colors.black,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            leading: IconButton(
+              icon: const Icon(Icons.close, color: Colors.white),
+              onPressed: () => Navigator.pop(context),
+            ),
+          ),
+          body: Center(
+            child: InteractiveViewer(
+              minScale: 0.5,
+              maxScale: 4.0,
+              child: CachedNetworkImage(
+                imageUrl: media.url,
+                fit: BoxFit.contain,
+                placeholder: (context, url) => const CircularProgressIndicator(
+                  valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
+                ),
+                errorWidget: (context, url, error) => Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Icon(
+                      Icons.broken_image,
+                      size: 64,
+                      color: Colors.white54,
+                    ),
+                    const SizedBox(height: 16),
+                    Text(
+                      'Failed to load ${media.type.contains('gif') ? 'GIF' : 'image'}',
+                      style: const TextStyle(color: Colors.white70),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   String _formatTime(DateTime timestamp) {

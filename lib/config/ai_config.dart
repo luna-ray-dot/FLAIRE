@@ -113,6 +113,19 @@ class AIConfig {
           : dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
 
   // ============================================================================
+  // GIPHY - GIF SEARCH & SHARING
+  // ============================================================================
+  /// Get Giphy API key from environment
+  /// Free tier: 1000 requests/day
+  /// Sign up at: https://developers.giphy.com/
+  static String get giphyAPIKey =>
+      const String.fromEnvironment('GIPHY_API_KEY').isNotEmpty
+          ? const String.fromEnvironment('GIPHY_API_KEY')
+          : dotenv.env['GIPHY_API_KEY'] ?? '';
+
+  static const String giphyBaseUrl = 'https://api.giphy.com/v1/gifs';
+
+  // ============================================================================
   // ELEVENLABS - PREMIUM TTS (Ultra-realistic AI Voices)
   // ============================================================================
   /// Get ElevenLabs API key from environment

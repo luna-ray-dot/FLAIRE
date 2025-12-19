@@ -302,6 +302,28 @@ service cloud.firestore {
                                 isGroupAdmin(resource.data.groupId));
     }
     
+    // 🆕 Group resource folders - organization system for group resources
+    match /group_resource_folders/{folderId} {
+      // Members can read folders in their groups
+      allow read: if isAuthenticated() && 
+                     exists(/databases/$(database)/documents/study_groups/$(resource.data.groupId)) &&
+                     request.auth.uid in get(/databases/$(database)/documents/study_groups/$(resource.data.groupId)).data.members;
+      
+      // Allow list queries for group folders
+      allow list: if isAuthenticated();
+      
+      // Members can create folders in their groups
+      allow create: if isAuthenticated() && 
+                       request.resource.data.createdBy == request.auth.uid &&
+                       exists(/databases/$(database)/documents/study_groups/$(request.resource.data.groupId)) &&
+                       request.auth.uid in get(/databases/$(database)/documents/study_groups/$(request.resource.data.groupId)).data.members;
+      
+      // Creator or group admin can update/delete folders
+      allow update, delete: if isAuthenticated() && 
+                               (resource.data.createdBy == request.auth.uid ||
+                                isGroupAdmin(resource.data.groupId));
+    }
+    
     // ============================================================================
     // STUDY ROOMS
     // ============================================================================

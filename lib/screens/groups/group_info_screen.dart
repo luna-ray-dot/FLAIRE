@@ -25,6 +25,7 @@ import 'group_notification_settings_screen.dart';
 import 'scheduled_messages_screen.dart';
 import 'member_analytics_dashboard_screen.dart';
 import 'transfer_ownership_screen.dart';
+import 'group_resource_organization_screen.dart';
 import '../../widgets/report_member_dialog.dart';
 
 /// 🚀 PHASE 1: Group Info Screen - WhatsApp-Level Group Details
@@ -837,41 +838,68 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
   }
 
   Widget _buildMaterialsTab() {
-    if (_materials.isEmpty) {
-      return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.library_books,
-              size: 64,
-              color: Theme.of(context)
-                  .colorScheme
-                  .onSurface
-                  .withValues(alpha: 0.3),
+    return Column(
+      children: [
+        // Organize Button
+        Padding(
+          padding: const EdgeInsets.all(16),
+          child: ElevatedButton.icon(
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => GroupResourceOrganizationScreen(
+                    groupId: widget.group.id,
+                  ),
+                ),
+              );
+            },
+            icon: const Icon(Icons.folder_open),
+            label: const Text('Organize Resources'),
+            style: ElevatedButton.styleFrom(
+              minimumSize: const Size.fromHeight(48),
             ),
-            const SizedBox(height: 16),
-            Text(
-              'No materials shared yet',
-              style: TextStyle(
-                color: Theme.of(context)
-                    .colorScheme
-                    .onSurface
-                    .withValues(alpha: 0.6),
-              ),
-            ),
-          ],
+          ),
         ),
-      );
-    }
 
-    return ListView.builder(
-      padding: const EdgeInsets.all(16),
-      itemCount: _materials.length,
-      itemBuilder: (context, index) {
-        final material = _materials[index];
-        return _buildMaterialItem(material);
-      },
+        // Materials List
+        Expanded(
+          child: _materials.isEmpty
+              ? Center(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        Icons.library_books,
+                        size: 64,
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.3),
+                      ),
+                      const SizedBox(height: 16),
+                      Text(
+                        'No materials shared yet',
+                        style: TextStyle(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.6),
+                        ),
+                      ),
+                    ],
+                  ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  itemCount: _materials.length,
+                  itemBuilder: (context, index) {
+                    final material = _materials[index];
+                    return _buildMaterialItem(material);
+                  },
+                ),
+        ),
+      ],
     );
   }
 

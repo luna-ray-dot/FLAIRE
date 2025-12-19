@@ -56,6 +56,7 @@ import '../screens/help/support_screen.dart';
 import '../screens/groups/groups_screen.dart';
 import '../screens/groups/create_group_screen.dart';
 import '../screens/groups/group_chat_screen.dart';
+import '../screens/groups/group_search_screen.dart'; // 🔍 MEDIUM #13: Group Search
 import '../screens/groups/message_search_screen.dart'; // 🚀 WhatsApp Parity
 import '../screens/groups/starred_messages_screen.dart'; // 🚀 WhatsApp Parity
 import '../screens/groups/group_invites_screen.dart';
@@ -88,6 +89,7 @@ import '../screens/achievements/achievement_sharing_history_screen.dart';
 import '../screens/recommendations/recommendations_screen.dart';
 import '../screens/groups/group_roles_management_screen.dart';
 import '../screens/groups/group_events_calendar_screen.dart';
+import '../screens/groups/group_resource_organization_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
 import '../screens/ai/path_review_screen.dart';
@@ -268,8 +270,12 @@ class AppRouter {
   static const String groupsRoute = '/groups';
   static const String createGroupRoute = '/groups/create';
   static const String groupChatRoute = '/groups/chat';
+  static const String groupSearchRoute =
+      '/groups/search-groups'; // 🔍 MEDIUM #13: Group Search
+  static const String groupResourceOrganizationRoute =
+      '/groups/resources/organize';
   static const String groupMessageSearchRoute =
-      '/groups/search'; // 🚀 WhatsApp Parity
+      '/groups/search'; // 🚀 WhatsApp Parity (message search)
   static const String groupStarredMessagesRoute =
       '/groups/starred'; // 🚀 WhatsApp Parity
   static const String groupInvitesRoute = '/groups/invites';
@@ -1082,6 +1088,22 @@ class AppRouter {
         return MaterialPageRoute(
           builder: (_) => GroupChatScreen(
             group: args?['group'],
+          ),
+          settings: settings,
+        );
+
+      // 🔍 MEDIUM #13: Group Search
+      case groupSearchRoute:
+        return MaterialPageRoute(
+          builder: (_) => const GroupSearchScreen(),
+          settings: settings,
+        );
+
+      case groupResourceOrganizationRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => GroupResourceOrganizationScreen(
+            groupId: args?['groupId'] ?? '',
           ),
           settings: settings,
         );

@@ -26,6 +26,9 @@ import '../../services/sound_service.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
 import '../../widgets/profile/profile_badge_widget.dart';
 import '../../providers/achievement_provider.dart';
+import 'theme_selector_screen.dart';
+import '../../services/profile_theme_service.dart';
+import '../../models/profile_theme.dart';
 
 class ProfileScreen extends StatefulWidget {
   const ProfileScreen({super.key});
@@ -43,6 +46,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   int _dailyCardGoal = 50;
   int _cardsCompletedToday = 23; // Would be from provider in production
 
+  // 🎨 PROFILE THEME
+  ProfileTheme? _profileTheme;
+  final ProfileThemeService _themeService = ProfileThemeService();
+
   @override
   void initState() {
     super.initState();
@@ -50,8 +57,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
       final auth = context.read<AuthProvider>();
       if (auth.user != null) {
         context.read<UserProvider>().loadUser(auth.user!.id);
+        _loadProfileTheme(auth.user!.id);
       }
     });
+  }
+
+  Future<void> _loadProfileTheme(String userId) async {
+    try {
+      final theme = await _themeService.getUserTheme(userId);
+      setState(() {
+        _profileTheme = theme ?? ProfileTheme.predefinedThemes.first;
+      });
+    } catch (e) {
+      // Use default theme if loading fails
+      setState(() {
+        _profileTheme = ProfileTheme.predefinedThemes.first;
+      });
+    }
   }
 
   // 🎯 A+ FOCUS MODE TOGGLE
@@ -272,7 +294,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           body: AnimatedContainer(
             duration: const Duration(milliseconds: 500),
             decoration: BoxDecoration(
-              gradient: gradientProvider.currentGradient,
+              gradient: _profileTheme?.backgroundGradient ??
+                  gradientProvider.currentGradient,
+              color: _profileTheme?.backgroundGradient == null
+                  ? _profileTheme?.backgroundColor
+                  : null,
             ),
             child: Consumer2<UserProvider, AuthProvider>(
               builder: (context, userProvider, authProvider, child) {
@@ -321,7 +347,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       expandedHeight: 200,
       floating: false,
       pinned: true,
-      backgroundColor: AppTheme.primaryColor,
+      backgroundColor: _profileTheme?.primaryColor ?? AppTheme.primaryColor,
       flexibleSpace: FlexibleSpaceBar(
         title: Text(
           user.displayName,
@@ -336,8 +362,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                AppTheme.primaryColor,
-                AppTheme.primaryColor.withValues(alpha: 0.8),
+                _profileTheme?.primaryColor ?? AppTheme.primaryColor,
+                (_profileTheme?.secondaryColor ?? AppTheme.primaryColor)
+                    .withValues(alpha: 0.8),
               ],
             ),
           ),
@@ -421,7 +448,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       l10n?.totalXP ?? 'Total XP',
                       '${stats['totalXP'] ?? 0}',
                       Icons.stars,
-                      AppTheme.accentColor,
+                      _profileTheme?.accentColor ?? AppTheme.accentColor,
                     ),
                   ),
                 ),
@@ -436,7 +463,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       l10n?.cardsStudied ?? 'Cards Studied',
                       '${stats['cardsStudied'] ?? 0}',
                       Icons.school,
-                      AppTheme.primaryColor,
+                      _profileTheme?.primaryColor ?? AppTheme.primaryColor,
                     ),
                   ),
                 ),
@@ -447,7 +474,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       l10n?.examsTaken ?? 'Exams Taken',
                       '${stats['examsTaken'] ?? 0}',
                       Icons.quiz,
-                      AppTheme.secondaryColor,
+                      _profileTheme?.secondaryColor ?? AppTheme.secondaryColor,
                     ),
                   ),
                 ),
@@ -626,7 +653,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: _buildActionButton(
                       l10n?.studyStats ?? 'Study Stats',
                       Icons.analytics,
-                      AppTheme.primaryColor,
+                      _profileTheme?.primaryColor ?? AppTheme.primaryColor,
                       () => Navigator.push(
                         context,
                         MaterialPageRoute(
@@ -750,6 +777,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
               padding: EdgeInsets.zero,
               child: Column(
                 children: [
+                  _buildSettingsTile(
+                    '🎨 Profile Themes',
+                    Icons.palette,
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const ThemeSelectorScreen(),
+                      ),
+                    ),
+                  ),
+                  Divider(
+                      height: 1, color: Colors.white.withValues(alpha: 0.2)),
                   _buildSettingsTile(
                     l10n?.battleStatistics ?? 'Battle Statistics',
                     Icons.bar_chart,
