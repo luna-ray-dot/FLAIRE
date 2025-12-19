@@ -486,6 +486,43 @@ class ShoppingCartService {
       return 'User';
     }
   }
+
+  // ============================================================================
+  // BUNDLE DISCOUNT INTEGRATION
+  // ============================================================================
+
+  /// Get eligible bundle discounts for cart items
+  Future<List<dynamic>> getEligibleBundles(String userId) async {
+    try {
+      final cart = await getCart(userId);
+      if (cart.items.isEmpty) return [];
+
+      // Get eligible bundles from marketplace service
+      final itemIds = cart.items;
+      final bundles = await _marketplaceService.getEligibleBundles(itemIds);
+
+      return bundles;
+    } catch (e) {
+      Logger.error('Error getting eligible bundles: $e');
+      return [];
+    }
+  }
+
+  /// Get bundle preview for cart
+  Future<Map<String, dynamic>?> getBundlePreview(String userId) async {
+    try {
+      final cart = await getCart(userId);
+      if (cart.items.isEmpty) return null;
+
+      final itemIds = cart.items;
+      final preview = await _marketplaceService.getBundlePreview(itemIds);
+
+      return preview;
+    } catch (e) {
+      Logger.error('Error getting bundle preview: $e');
+      return null;
+    }
+  }
 }
 
 // ============================================================================

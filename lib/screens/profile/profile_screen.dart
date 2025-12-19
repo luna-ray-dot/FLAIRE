@@ -16,6 +16,7 @@ import '../achievements/achievements_screen.dart';
 import '../battle_statistics_screen.dart';
 import '../settings/privacy_settings_screen.dart'; // Moved to settings folder
 import 'help_support_screen.dart';
+import '../analytics/creator_analytics_dashboard_screen.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import '../../widgets/journal/floating_journal_button.dart';
@@ -808,6 +809,19 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       context,
                       MaterialPageRoute(
                         builder: (context) => const PrivacySettingsScreen(),
+                      ),
+                    ),
+                  ),
+                  Divider(
+                      height: 1, color: Colors.white.withValues(alpha: 0.2)),
+                  _buildSettingsTile(
+                    '📊 Creator Analytics',
+                    Icons.analytics_outlined,
+                    () => Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) =>
+                            const CreatorAnalyticsDashboardScreen(),
                       ),
                     ),
                   ),

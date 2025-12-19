@@ -1922,6 +1922,142 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // CREATOR ANALYTICS
+    // ============================================================================
+    
+    // Creator analytics collection
+    match /creator_analytics/{analyticsId} {
+      // Creators can read their own analytics
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // System creates analytics (via service)
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid;
+      
+      // System updates analytics
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // No deletes - keep historical data
+      allow delete: if false;
+    }
+    
+    // Creator goals collection
+    match /creator_goals/{goalId} {
+      // Users can read their own goals
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Users can create their own goals
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'title', 'targetValue', 'type', 'deadline', 'createdAt']);
+      
+      // Users can update their own goals
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Users can delete their own goals
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
+    // SOCIAL SHARING & ACTIVITY FEED
+    // ============================================================================
+    
+    // Activity feed collection
+    match /activity_feed/{postId} {
+      // Public posts readable by authenticated users
+      allow read: if isAuthenticated() && resource.data.visibility == 'public';
+      
+      // Users can create their own posts
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['userId', 'type', 'title', 'content', 'visibility', 'createdAt']);
+      
+      // Users can update their own posts
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Users can delete their own posts
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Comments subcollection
+      match /comments/{commentId} {
+        // Anyone can read public post comments
+        allow read: if isAuthenticated();
+        
+        // Users can comment
+        allow create: if isAuthenticated() && 
+          request.resource.data.userId == request.auth.uid;
+        
+        // Users can delete their own comments
+        allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      }
+      
+      // Likes subcollection
+      match /likes/{userId} {
+        // Anyone can read likes
+        allow read: if isAuthenticated();
+        
+        // Users can like/unlike
+        allow write: if isAuthenticated() && userId == request.auth.uid;
+      }
+    }
+    
+    // ============================================================================
+    // GAMIFICATION SYSTEM
+    // ============================================================================
+    
+    // User achievements collection
+    match /user_achievements/{achievementId} {
+      // Users can read their own achievements, others can read for profiles
+      allow read: if isAuthenticated();
+      
+      // System creates achievements (via service)
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid;
+      
+      // No updates or deletes - achievements are permanent
+      allow update, delete: if false;
+    }
+    
+    // Daily challenges collection
+    match /daily_challenges/{challengeId} {
+      // Users can read their own challenges
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // System creates challenges (via service)
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid;
+      
+      // System updates challenge progress
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Challenges auto-expire, no manual delete
+      allow delete: if false;
+    }
+    
+    // Leaderboards are computed from user stats, so use existing user rules
+    
+    // ============================================================================
+    // NOTIFICATIONS
+    // ============================================================================
+    
+    // Notifications collection (if not already covered)
+    match /notifications/{notificationId} {
+      // Users can read their own notifications
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // System creates notifications
+      allow create: if isAuthenticated();
+      
+      // Users can mark as read
+      allow update: if isAuthenticated() && 
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      
+      // Users can delete their own notifications
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // ============================================================================
     // CATCH-ALL DENY
     // ============================================================================
     

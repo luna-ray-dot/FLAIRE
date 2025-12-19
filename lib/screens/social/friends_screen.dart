@@ -11,6 +11,7 @@ import '../../theme/app_theme.dart';
 import '../../navigation/app_router.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../services/sound_service.dart';
+import '../../services/friend_suggestion_notification_service.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
 
 class FriendsScreen extends StatefulWidget {
@@ -24,8 +25,11 @@ class _FriendsScreenState extends State<FriendsScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
   final SocialProvider _socialProvider = SocialProvider();
+  final FriendSuggestionNotificationService _notificationService =
+      FriendSuggestionNotificationService();
   List<Map<String, dynamic>> _suggestedFriends = [];
   bool _isLoadingSuggestions = true;
+  int _suggestionsBadgeCount = 0;
 
   // 🎯 A+ FEATURES - Duo Streaks & Study Rooms
   final Map<String, int> _duoStreaks = {}; // friendId -> streak count
@@ -36,10 +40,26 @@ class _FriendsScreenState extends State<FriendsScreen>
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController =
+        TabController(length: 4, vsync: this); // Changed from 3 to 4
     _loadFriends();
     _loadSuggestions();
     _simulateOnlineStatus();
+    _loadSuggestionsBadgeCount();
+  }
+
+  Future<void> _loadSuggestionsBadgeCount() async {
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.user != null) {
+      final count = await _notificationService.getSuggestionsBadgeCount(
+        authProvider.user!.id,
+      );
+      if (mounted) {
+        setState(() {
+          _suggestionsBadgeCount = count;
+        });
+      }
+    }
   }
 
   @override
@@ -306,10 +326,21 @@ class _FriendsScreenState extends State<FriendsScreen>
           labelColor: Theme.of(context).colorScheme.onSurface,
           unselectedLabelColor:
               Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-          tabs: const [
-            Tab(icon: Icon(Icons.people), text: 'All Friends'),
-            Tab(icon: Icon(Icons.pending), text: 'Pending'),
-            Tab(icon: Icon(Icons.search), text: 'Find Friends'),
+          isScrollable: true, // Make tabs scrollable to fit 4 tabs
+          tabs: [
+            const Tab(icon: Icon(Icons.people), text: 'All Friends'),
+            const Tab(icon: Icon(Icons.pending), text: 'Pending'),
+            Tab(
+              icon: Badge(
+                label: _suggestionsBadgeCount > 0
+                    ? Text('$_suggestionsBadgeCount')
+                    : null,
+                isLabelVisible: _suggestionsBadgeCount > 0,
+                child: const Icon(Icons.auto_awesome),
+              ),
+              text: 'Suggestions',
+            ), // NEW: AI Suggestions tab with badge
+            const Tab(icon: Icon(Icons.search), text: 'Find Friends'),
           ],
         ),
       ),
@@ -330,6 +361,7 @@ class _FriendsScreenState extends State<FriendsScreen>
           children: [
             _buildAllFriendsTab(),
             _buildPendingTab(),
+            _buildSuggestionsTab(), // NEW: AI Suggestions tab
             _buildFindFriendsTab(),
           ],
         ),
@@ -410,6 +442,199 @@ class _FriendsScreenState extends State<FriendsScreen>
           ),
         );
       },
+    );
+  }
+
+  /// 🤖 AI-Powered Friend Suggestions Tab
+  /// Navigates to the dedicated Friend Suggestions screen with world-class algorithm
+  Widget _buildSuggestionsTab() {
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            // AI Brain Animation Icon
+            Container(
+              width: 120,
+              height: 120,
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    AppTheme.primaryColor,
+                    AppTheme.primaryColor.withValues(alpha: 0.6),
+                  ],
+                ),
+                shape: BoxShape.circle,
+                boxShadow: [
+                  BoxShadow(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                    blurRadius: 30,
+                    offset: const Offset(0, 10),
+                  ),
+                ],
+              ),
+              child: const Icon(
+                Icons.auto_awesome,
+                size: 60,
+                color: Colors.white,
+              ),
+            ),
+            const SizedBox(height: 32),
+
+            // Title
+            Text(
+              'AI Friend Suggestions',
+              style: Theme.of(context).textTheme.headlineMedium?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+
+            // Description
+            Text(
+              'Discover perfect study partners using our world-class AI recommendation engine',
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.7),
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+
+            // Features List
+            _buildFeatureItem(
+              icon: Icons.school,
+              title: 'Similar Study Interests',
+              description: 'Match with students studying the same subjects',
+            ),
+            const SizedBox(height: 16),
+            _buildFeatureItem(
+              icon: Icons.people,
+              title: 'Mutual Friends',
+              description: 'Connect with friends of friends',
+            ),
+            const SizedBox(height: 16),
+            _buildFeatureItem(
+              icon: Icons.schedule,
+              title: 'Compatible Schedules',
+              description: 'Find study buddies active at the same time',
+            ),
+            const SizedBox(height: 16),
+            _buildFeatureItem(
+              icon: Icons.psychology,
+              title: 'Smart Matching',
+              description:
+                  '5-layer AI algorithm with 15+ compatibility factors',
+            ),
+            const SizedBox(height: 40),
+
+            // CTA Button
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton.icon(
+                onPressed: () {
+                  HapticFeedbackService().buttonPress();
+                  SoundService().playButtonTap();
+                  Navigator.pushNamed(
+                      context, AppRouter.friendSuggestionsRoute);
+                },
+                icon: const Icon(Icons.auto_awesome, size: 24),
+                label: const Text('View AI Suggestions',
+                    style: TextStyle(fontSize: 18)),
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                  foregroundColor: Colors.white,
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  elevation: 5,
+                  shadowColor: AppTheme.primaryColor.withValues(alpha: 0.5),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+
+            // Info text
+            Text(
+              'Based on your study habits, friends, and goals',
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.5),
+                    fontStyle: FontStyle.italic,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Helper method to build feature list items
+  Widget _buildFeatureItem({
+    required IconData icon,
+    required String title,
+    required String description,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.2),
+        ),
+      ),
+      child: Row(
+        children: [
+          Container(
+            width: 48,
+            height: 48,
+            decoration: BoxDecoration(
+              color: AppTheme.primaryColor.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Icon(
+              icon,
+              color: AppTheme.primaryColor,
+              size: 24,
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: Theme.of(context).colorScheme.onSurface,
+                      ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  description,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.6),
+                      ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
     );
   }
 

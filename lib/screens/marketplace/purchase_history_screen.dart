@@ -256,7 +256,7 @@ class _PurchaseHistoryScreenState extends State<PurchaseHistoryScreen> {
               ),
             ),
             Text(
-              '\$${(item['price'] as num?)?.toStringAsFixed(2) ?? '0.00'}',
+              '${(item['price'] as num?)?.toInt() ?? 0} LP',
               style: const TextStyle(
                 fontWeight: FontWeight.bold,
                 fontSize: 18,

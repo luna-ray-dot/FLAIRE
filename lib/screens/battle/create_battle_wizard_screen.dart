@@ -850,27 +850,113 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
   }
 
   Widget _buildPrivacySelector() {
-    return GlassCard(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          children: [
-            _buildPrivacyOption(
-              access: BattleAccess.public,
-              title: '🌐 Public Battle',
-              description: 'Anyone can discover and join this battle',
-              icon: Icons.public,
+    return Column(
+      children: [
+        GlassCard(
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Column(
+              children: [
+                _buildPrivacyOption(
+                  access: BattleAccess.public,
+                  title: '🌐 Public Battle',
+                  description: 'Anyone can discover and join this battle',
+                  icon: Icons.public,
+                ),
+                const Divider(color: Colors.white24),
+                _buildPrivacyOption(
+                  access: BattleAccess.private,
+                  title: '🔒 Private Battle',
+                  description: 'Only users with the battle code can join',
+                  icon: Icons.lock,
+                ),
+              ],
             ),
-            const Divider(color: Colors.white24),
-            _buildPrivacyOption(
-              access: BattleAccess.private,
-              title: '🔒 Private Battle',
-              description: 'Only users with the battle code can join',
-              icon: Icons.lock,
-            ),
-          ],
+          ),
         ),
-      ),
+
+        // Spectator Whitelist Management for Private Battles
+        if (_access == BattleAccess.private) ...[
+          const SizedBox(height: 16),
+          GlassCard(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(
+                        Icons.visibility,
+                        color: Colors.white70,
+                        size: 20,
+                      ),
+                      const SizedBox(width: 8),
+                      Text(
+                        'Spectator Access',
+                        style: ResponsiveTypography.body1(context).copyWith(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'By default, private battles block all spectators. You can grant specific users permission to spectate this battle.',
+                    style: ResponsiveTypography.body2(context).copyWith(
+                      color: Colors.white70,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  ElevatedButton.icon(
+                    onPressed: () {
+                      // Note: Whitelist can only be managed after battle is created
+                      // Show info dialog
+                      showDialog(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Row(
+                            children: [
+                              Icon(Icons.info_outline, color: Colors.blue),
+                              SizedBox(width: 8),
+                              Text('Spectator Whitelist'),
+                            ],
+                          ),
+                          content: const Text(
+                            'You can manage spectator access after creating the battle.\n\n'
+                            'Once the battle is created, you\'ll be able to:\n'
+                            '• Search and add specific users\n'
+                            '• Remove users from the whitelist\n'
+                            '• View all whitelisted spectators\n\n'
+                            'Only whitelisted users will be able to spectate your private battle.',
+                          ),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: const Text('Got it'),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
+                    icon: const Icon(Icons.people_outline, size: 18),
+                    label: const Text('Manage Spectators (After Creation)'),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.blue.withValues(alpha: 0.2),
+                      foregroundColor: Colors.white,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
     );
   }
 

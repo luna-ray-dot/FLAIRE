@@ -58,6 +58,15 @@ import '../../services/haptic_feedback_service.dart';
 import '../../services/offline_conflict_resolver.dart';
 import '../../utils/memory_optimizer.dart';
 
+// Phase 7 & 8: Analytics Export & Insights services
+import '../../services/analytics/marketplace_analytics_service.dart';
+import '../../services/analytics/analytics_export_service.dart';
+import '../../services/analytics/analytics_insights_service.dart';
+
+// Social Sharing & Gamification services
+import '../../services/social/social_sharing_service.dart';
+import '../../services/gamification/gamification_service.dart';
+
 /// Optimized provider setup with lazy loading and better organization
 class OptimizedProviders {
   /// Create all providers with lazy loading and dependency injection
@@ -182,6 +191,12 @@ class OptimizedProviders {
         lazy: true,
       ),
 
+      // Social Sharing Service
+      Provider<SocialSharingService>(
+        create: (_) => SocialSharingService(),
+        lazy: true,
+      ),
+
       // Analytics & Performance
       ChangeNotifierProvider<AnalyticsProvider>(
         create: (_) => AnalyticsProvider(
@@ -189,6 +204,25 @@ class OptimizedProviders {
         ),
         lazy: true,
       ),
+
+      // Phase 7 & 8: Advanced Analytics Services
+      Provider<MarketplaceAnalyticsService>(
+        create: (_) => MarketplaceAnalyticsService(),
+        lazy: true,
+      ),
+      Provider<AnalyticsExportService>(
+        create: (context) => AnalyticsExportService(
+          context.read<MarketplaceAnalyticsService>(),
+        ),
+        lazy: true,
+      ),
+      Provider<AnalyticsInsightsService>(
+        create: (context) => AnalyticsInsightsService(
+          context.read<MarketplaceAnalyticsService>(),
+        ),
+        lazy: true,
+      ),
+
       ChangeNotifierProvider<AchievementProvider>(
         create: (_) => AchievementProvider(
           integrationService: ServiceRegistry().get<IntegrationService>(),
@@ -211,6 +245,12 @@ class OptimizedProviders {
       // Gamification
       ChangeNotifierProvider<GamificationProvider>(
         create: (_) => GamificationProvider(),
+        lazy: true,
+      ),
+
+      // Advanced Gamification Service (depends on SocialSharingService)
+      ProxyProvider<SocialSharingService, GamificationService>(
+        update: (_, socialService, __) => GamificationService(socialService),
         lazy: true,
       ),
 

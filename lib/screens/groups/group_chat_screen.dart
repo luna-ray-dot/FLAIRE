@@ -57,6 +57,8 @@ import '../../widgets/groups/message_status_indicator.dart';
 import '../../widgets/groups/read_receipts_dialog.dart';
 import '../../widgets/groups/last_seen_widget.dart';
 import '../../widgets/groups/voice_message_player.dart';
+import '../../widgets/groups/gif_picker.dart';
+import '../../models/gif_model.dart';
 
 class GroupChatScreen extends StatefulWidget {
   const GroupChatScreen({
@@ -1073,8 +1075,15 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                         ],
                         // � MEDIUM #11: GIF/Image Display
                         if (message.type == MessageType.image &&
-                            message.media.isNotEmpty)
-                          _buildMediaMessage(message.media.first, isUser)
+                            (message.media.isNotEmpty ||
+                                message.metadata?['gifUrl'] != null ||
+                                message.metadata?['imageUrl'] != null))
+                          _buildMediaMessage(
+                            message.media.isNotEmpty
+                                ? message.media.first
+                                : _createMediaFromMetadata(message),
+                            isUser,
+                          )
                         else if (message.type == MessageType.voice)
                           // 🎤 MEDIUM #10: Voice Message Player
                           VoiceMessagePlayer(
@@ -1353,6 +1362,17 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
               },
             ),
             ListTile(
+              leading: const Icon(Icons.gif_box),
+              title: Text(
+                'Send GIF',
+                style: ResponsiveTypography.body2(context),
+              ),
+              onTap: () {
+                Navigator.pop(context);
+                _showGifPicker();
+              },
+            ),
+            ListTile(
               leading: const Icon(Icons.mic),
               title: Text(
                 'Voice Message',
@@ -1602,6 +1622,85 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
     } catch (e) {
       Logger.error('Error uploading voice message: $e');
       rethrow;
+    }
+  }
+
+  // 🎬 GIF SUPPORT - Show GIF picker bottom sheet
+  Future<void> _showGifPicker() async {
+    try {
+      showModalBottomSheet(
+        context: context,
+        isScrollControlled: true,
+        backgroundColor: Colors.transparent,
+        builder: (context) => Container(
+          height: MediaQuery.of(context).size.height * 0.7,
+          decoration: BoxDecoration(
+            color: Theme.of(context).colorScheme.surface,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+          ),
+          child: GifPicker(
+            onGifSelected: (gif) {
+              Navigator.pop(context);
+              _sendGifMessage(gif);
+            },
+            onDismiss: () {
+              Navigator.pop(context);
+            },
+          ),
+        ),
+      );
+    } catch (e) {
+      Logger.error('Error showing GIF picker: $e');
+      _showErrorSnackBar('Error loading GIF picker');
+    }
+  }
+
+  // 🎬 GIF SUPPORT - Send selected GIF as image message
+  Future<void> _sendGifMessage(GifModel gif) async {
+    try {
+      // Cache providers before awaits
+      final authProvider = Provider.of<AuthProvider>(context, listen: false);
+      final groupChatProvider =
+          Provider.of<GroupChatProvider>(context, listen: false);
+
+      if (authProvider.user == null) return;
+
+      _showLoadingSnackBar('Sending GIF...');
+
+      // Send GIF as image message with metadata
+      // The GIF URL is from Giphy, no upload needed
+      await groupChatProvider.sendMessage(
+        widget.group.id,
+        gif.title.isNotEmpty ? gif.title : 'GIF',
+        messageType: MessageType.image,
+        metadata: {
+          'isGif': true,
+          'gifId': gif.id,
+          'gifUrl': gif.originalUrl,
+          'previewUrl': gif.previewUrl,
+          'stillUrl': gif.stillUrl,
+          'width': gif.width,
+          'height': gif.height,
+          'gifSize': gif.size,
+          'media': [
+            {
+              'url': gif.originalUrl,
+              'type': 'image',
+              'thumbnail': gif.previewUrl,
+              'filename': 'gif_${gif.id}.gif',
+              'size': gif.size,
+              'width': gif.width,
+              'height': gif.height,
+            },
+          ],
+        },
+      );
+
+      ScaffoldMessenger.of(context).hideCurrentSnackBar();
+      Logger.info('GIF sent successfully: ${gif.id}');
+    } catch (e) {
+      Logger.error('Error sending GIF message: $e');
+      _showErrorSnackBar('Error sending GIF');
     }
   }
 
@@ -2114,6 +2213,38 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
         .where('isRead', isEqualTo: false)
         .snapshots()
         .map((snapshot) => snapshot.docs.length);
+  }
+
+  // 🎬 MEDIUM #11: Create MessageMedia from metadata (for GIFs/images without media array)
+  MessageMedia _createMediaFromMetadata(GroupMessage message) {
+    // Check for GIF metadata first
+    if (message.metadata?['gifUrl'] != null) {
+      return MessageMedia(
+        url: message.metadata!['gifUrl'] as String,
+        type: 'image',
+        thumbnail: message.metadata?['previewUrl'] as String?,
+        filename: 'gif_${message.metadata?['gifId'] ?? 'unknown'}.gif',
+        size: message.metadata?['gifSize'] as int?,
+        width: message.metadata?['width'] as int?,
+        height: message.metadata?['height'] as int?,
+      );
+    }
+    // Fall back to image metadata
+    else if (message.metadata?['imageUrl'] != null) {
+      return MessageMedia(
+        url: message.metadata!['imageUrl'] as String,
+        type: 'image',
+        thumbnail: message.metadata?['thumbnailUrl'] as String?,
+        filename: message.metadata?['fileName'] as String? ?? 'image.jpg',
+        size: message.metadata?['fileSize'] as int?,
+        width: message.metadata?['width'] as int?,
+        height: message.metadata?['height'] as int?,
+      );
+    }
+    // Shouldn't happen, but return empty media as fallback
+    else {
+      return MessageMedia(url: '', type: 'image');
+    }
   }
 
   // 🎬 MEDIUM #11: Media Message Builder (Images & GIFs)

@@ -6,6 +6,8 @@ import '../../models/marketplace/marketplace_item.dart';
 import '../../utils/haptics_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
+import '../../widgets/marketplace/bundle_suggestion_banner.dart';
+import 'bundle_detail_screen.dart';
 
 /// Shopping Cart Screen
 /// Multi-item cart with bulk discounts and checkout
@@ -27,6 +29,7 @@ class _ShoppingCartScreenState extends State<ShoppingCartScreen> {
   bool _isCheckingOut = false;
   Set<String> _selectedItems = {};
   bool _selectAll = true;
+  Map<String, dynamic>? _bundlePreview;
 
   @override
   void initState() {
@@ -42,10 +45,12 @@ class _ShoppingCartScreenState extends State<ShoppingCartScreen> {
 
       final summary = await _cartService.calculateCartSummary(userId);
       final wallet = await _lpService.getWallet(userId);
+      final bundlePreview = await _cartService.getBundlePreview(userId);
 
       setState(() {
         _summary = summary;
         _userBalance = wallet.balance;
+        _bundlePreview = bundlePreview;
         // Select all items by default
         _selectedItems = summary.items.map((item) => item.id).toSet();
         _isLoading = false;
@@ -340,6 +345,38 @@ class _ShoppingCartScreenState extends State<ShoppingCartScreen> {
             ],
           ),
         ),
+
+        // Bundle Suggestion Banner
+        if (_bundlePreview != null)
+          BundleSuggestionBanner(
+            bundlePreview: _bundlePreview!,
+            onApplyBundle: () {
+              _haptics.mediumImpact();
+              final bundleId = _bundlePreview!['bundleId'] as String?;
+              if (bundleId != null) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        BundleDetailScreen(bundleId: bundleId),
+                  ),
+                );
+              }
+            },
+            onViewDetails: () {
+              _haptics.lightImpact();
+              final bundleId = _bundlePreview!['bundleId'] as String?;
+              if (bundleId != null) {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) =>
+                        BundleDetailScreen(bundleId: bundleId),
+                  ),
+                );
+              }
+            },
+          ),
 
         // Cart Items List
         Expanded(

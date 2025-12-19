@@ -373,3 +373,313 @@ class AIInsight {
     );
   }
 }
+
+// ============================================================================
+// MARKETPLACE ANALYTICS BASE MODELS
+// ============================================================================
+
+/// Time range for analytics queries
+class AnalyticsDateRange {
+  final DateTime start;
+  final DateTime end;
+
+  const AnalyticsDateRange({
+    required this.start,
+    required this.end,
+  });
+
+  /// Get duration in days
+  int get durationInDays => end.difference(start).inDays;
+
+  /// Check if date is in range
+  bool contains(DateTime date) {
+    return date.isAfter(start) && date.isBefore(end);
+  }
+
+  /// Predefined date ranges
+  static AnalyticsDateRange today() {
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    return AnalyticsDateRange(start: startOfDay, end: now);
+  }
+
+  static AnalyticsDateRange yesterday() {
+    final now = DateTime.now();
+    final yesterday = now.subtract(const Duration(days: 1));
+    final startOfDay = DateTime(yesterday.year, yesterday.month, yesterday.day);
+    final endOfDay =
+        DateTime(yesterday.year, yesterday.month, yesterday.day, 23, 59, 59);
+    return AnalyticsDateRange(start: startOfDay, end: endOfDay);
+  }
+
+  static AnalyticsDateRange last7Days() {
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    final sevenDaysAgo = startOfDay.subtract(const Duration(days: 7));
+    return AnalyticsDateRange(start: sevenDaysAgo, end: now);
+  }
+
+  static AnalyticsDateRange last30Days() {
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    final thirtyDaysAgo = startOfDay.subtract(const Duration(days: 30));
+    return AnalyticsDateRange(start: thirtyDaysAgo, end: now);
+  }
+
+  static AnalyticsDateRange thisMonth() {
+    final now = DateTime.now();
+    final startOfMonth = DateTime(now.year, now.month, 1);
+    return AnalyticsDateRange(start: startOfMonth, end: now);
+  }
+
+  static AnalyticsDateRange lastMonth() {
+    final now = DateTime.now();
+    final firstDayOfLastMonth = DateTime(now.year, now.month - 1, 1);
+    final lastDayOfLastMonth = DateTime(now.year, now.month, 0, 23, 59, 59);
+    return AnalyticsDateRange(
+        start: firstDayOfLastMonth, end: lastDayOfLastMonth);
+  }
+
+  static AnalyticsDateRange last90Days() {
+    final now = DateTime.now();
+    final startOfDay = DateTime(now.year, now.month, now.day);
+    final ninetyDaysAgo = startOfDay.subtract(const Duration(days: 90));
+    return AnalyticsDateRange(start: ninetyDaysAgo, end: now);
+  }
+
+  static AnalyticsDateRange thisYear() {
+    final now = DateTime.now();
+    final startOfYear = DateTime(now.year, 1, 1);
+    return AnalyticsDateRange(start: startOfYear, end: now);
+  }
+
+  static AnalyticsDateRange custom(DateTime start, DateTime end) {
+    return AnalyticsDateRange(start: start, end: end);
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'start': start.toIso8601String(),
+      'end': end.toIso8601String(),
+    };
+  }
+
+  factory AnalyticsDateRange.fromMap(Map<String, dynamic> map) {
+    return AnalyticsDateRange(
+      start: DateTime.parse(map['start']),
+      end: DateTime.parse(map['end']),
+    );
+  }
+}
+
+/// Time series data point
+class TimeSeriesDataPoint {
+  final DateTime timestamp;
+  final double value;
+  final Map<String, dynamic>? metadata;
+
+  const TimeSeriesDataPoint({
+    required this.timestamp,
+    required this.value,
+    this.metadata,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'timestamp': timestamp.toIso8601String(),
+      'value': value,
+      if (metadata != null) 'metadata': metadata,
+    };
+  }
+
+  factory TimeSeriesDataPoint.fromMap(Map<String, dynamic> map) {
+    return TimeSeriesDataPoint(
+      timestamp: DateTime.parse(map['timestamp']),
+      value: (map['value'] as num).toDouble(),
+      metadata: map['metadata'],
+    );
+  }
+}
+
+/// Chart data for visualizations
+class ChartData {
+  final String label;
+  final double value;
+  final String? color;
+  final Map<String, dynamic>? metadata;
+
+  const ChartData({
+    required this.label,
+    required this.value,
+    this.color,
+    this.metadata,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'label': label,
+      'value': value,
+      if (color != null) 'color': color,
+      if (metadata != null) 'metadata': metadata,
+    };
+  }
+
+  factory ChartData.fromMap(Map<String, dynamic> map) {
+    return ChartData(
+      label: map['label'],
+      value: (map['value'] as num).toDouble(),
+      color: map['color'],
+      metadata: map['metadata'],
+    );
+  }
+}
+
+/// Metric with trend comparison
+class MetricWithTrend {
+  final String name;
+  final double currentValue;
+  final double previousValue;
+  final String unit;
+  final bool isPercentage;
+
+  const MetricWithTrend({
+    required this.name,
+    required this.currentValue,
+    required this.previousValue,
+    required this.unit,
+    this.isPercentage = false,
+  });
+
+  /// Calculate percentage change
+  double get percentageChange {
+    if (previousValue == 0) return currentValue > 0 ? 100.0 : 0.0;
+    return ((currentValue - previousValue) / previousValue) * 100;
+  }
+
+  /// Check if trending up
+  bool get isTrendingUp => currentValue > previousValue;
+
+  /// Check if trending down
+  bool get isTrendingDown => currentValue < previousValue;
+
+  /// Check if no change
+  bool get isFlat => currentValue == previousValue;
+
+  /// Get trend icon
+  String get trendIcon {
+    if (isTrendingUp) return '↑';
+    if (isTrendingDown) return '↓';
+    return '→';
+  }
+
+  /// Get formatted value
+  String get formattedCurrent {
+    if (isPercentage) return '${currentValue.toStringAsFixed(1)}%';
+    return '${currentValue.toStringAsFixed(0)} $unit';
+  }
+
+  /// Get formatted change
+  String get formattedChange {
+    final change = percentageChange.abs();
+    final sign = percentageChange >= 0 ? '+' : '-';
+    return '$sign${change.toStringAsFixed(1)}%';
+  }
+
+  Map<String, dynamic> toMap() {
+    return {
+      'name': name,
+      'currentValue': currentValue,
+      'previousValue': previousValue,
+      'unit': unit,
+      'isPercentage': isPercentage,
+    };
+  }
+
+  factory MetricWithTrend.fromMap(Map<String, dynamic> map) {
+    return MetricWithTrend(
+      name: map['name'],
+      currentValue: (map['currentValue'] as num).toDouble(),
+      previousValue: (map['previousValue'] as num).toDouble(),
+      unit: map['unit'],
+      isPercentage: map['isPercentage'] ?? false,
+    );
+  }
+}
+
+/// Top performer item
+class TopPerformer {
+  final String id;
+  final String title;
+  final String? imageUrl;
+  final double value;
+  final String metric; // e.g., 'revenue', 'sales', 'views'
+  final int rank;
+  final Map<String, dynamic>? details;
+
+  const TopPerformer({
+    required this.id,
+    required this.title,
+    this.imageUrl,
+    required this.value,
+    required this.metric,
+    required this.rank,
+    this.details,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'id': id,
+      'title': title,
+      if (imageUrl != null) 'imageUrl': imageUrl,
+      'value': value,
+      'metric': metric,
+      'rank': rank,
+      if (details != null) 'details': details,
+    };
+  }
+
+  factory TopPerformer.fromMap(Map<String, dynamic> map) {
+    return TopPerformer(
+      id: map['id'],
+      title: map['title'],
+      imageUrl: map['imageUrl'],
+      value: (map['value'] as num).toDouble(),
+      metric: map['metric'],
+      rank: map['rank'],
+      details: map['details'],
+    );
+  }
+}
+
+/// Percentage distribution
+class PercentageDistribution {
+  final String category;
+  final double percentage;
+  final double value;
+  final int count;
+
+  const PercentageDistribution({
+    required this.category,
+    required this.percentage,
+    required this.value,
+    required this.count,
+  });
+
+  Map<String, dynamic> toMap() {
+    return {
+      'category': category,
+      'percentage': percentage,
+      'value': value,
+      'count': count,
+    };
+  }
+
+  factory PercentageDistribution.fromMap(Map<String, dynamic> map) {
+    return PercentageDistribution(
+      category: map['category'],
+      percentage: (map['percentage'] as num).toDouble(),
+      value: (map['value'] as num).toDouble(),
+      count: map['count'],
+    );
+  }
+}

@@ -13,6 +13,8 @@ import '../../core/events/app_event_bus.dart';
 import '../app_sound_notification_service.dart';
 import 'lp_economy_service.dart';
 import 'safety_service.dart';
+import 'bundle_discount_service.dart';
+import '../../models/marketplace/bundle_discount.dart';
 
 /// Marketplace Service
 /// Handles note publishing, unlocking, ratings, and searches
@@ -26,6 +28,7 @@ class MarketplaceService {
   final HapticsService _haptics = HapticsService();
   final LPEconomyService _lpService = LPEconomyService();
   final SafetyService _safetyService = SafetyService();
+  final BundleDiscountService _bundleService = BundleDiscountService();
 
   // Escrow settings
   static const Duration escrowReviewPeriod = Duration(days: 7);
@@ -329,6 +332,318 @@ class MarketplaceService {
     } catch (e) {
       Logger.error('Error processing refund: $e');
       rethrow;
+    }
+  }
+
+  // ============================================================================
+  // 🆕 BUNDLE DISCOUNT INTEGRATION
+  // ============================================================================
+
+  /// Purchase multiple items with automatic bundle discount detection
+  /// Returns escrow IDs for each purchased item
+  Future<Map<String, dynamic>> purchaseItemsWithBundleDiscount({
+    required String buyerId,
+    required List<String> itemIds,
+    String? bundleId,
+  }) async {
+    try {
+      Logger.info(
+          'Purchasing ${itemIds.length} items for $buyerId with bundle detection');
+
+      // Fetch item details
+      final itemDocs = await Future.wait(
+        itemIds.map(
+            (id) => _firestore.collection('marketplace_items').doc(id).get()),
+      );
+
+      final items = itemDocs
+          .where((doc) => doc.exists)
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+
+      if (items.length != itemIds.length) {
+        throw Exception('Some items not found');
+      }
+
+      // Calculate item prices
+      final Map<String, int> itemPrices = {};
+      for (final item in items) {
+        itemPrices[item.id] = item.priceLP;
+      }
+
+      // Check for bundle discount
+      BundleDiscount? appliedBundle;
+      int bundleDiscount = 0;
+      int originalTotal = itemPrices.values.reduce((a, b) => a + b);
+      int finalTotal = originalTotal;
+
+      if (bundleId != null) {
+        // User explicitly selected a bundle
+        appliedBundle = await _bundleService.getBundleById(bundleId);
+        if (appliedBundle != null && appliedBundle.isActive) {
+          final canPurchase = await _bundleService.canUserPurchaseBundle(
+            bundleId: bundleId,
+            userId: buyerId,
+          );
+
+          if (!canPurchase) {
+            throw Exception('Bundle purchase limit reached or not eligible');
+          }
+
+          bundleDiscount = appliedBundle.calculateDiscount(itemIds, itemPrices);
+          finalTotal = originalTotal - bundleDiscount;
+        }
+      } else {
+        // Auto-detect best bundle
+        final bestBundleData = await _bundleService.findBestBundle(itemIds);
+        if (bestBundleData != null) {
+          appliedBundle = bestBundleData['bundle'] as BundleDiscount;
+          bundleDiscount = bestBundleData['discount'] as int;
+          finalTotal = originalTotal - bundleDiscount;
+
+          Logger.info(
+              'Auto-detected bundle: ${appliedBundle.title} saving $bundleDiscount LP');
+        }
+      }
+
+      // Execute purchase transaction
+      final escrowIds = <String>[];
+      String? bundlePurchaseId;
+
+      await _firestore.runTransaction((transaction) async {
+        // Verify buyer has enough LP
+        final buyerDoc = await transaction.get(
+          _firestore.collection('users').doc(buyerId),
+        );
+        final buyerData = buyerDoc.data() as Map<String, dynamic>;
+        final currentLP = buyerData['learningPoints'] as int? ?? 0;
+
+        if (currentLP < finalTotal) {
+          throw Exception(
+              'Insufficient LP balance. Need $finalTotal LP, have $currentLP LP');
+        }
+
+        // Deduct total from buyer
+        transaction.update(buyerDoc.reference, {
+          'learningPoints': FieldValue.increment(-finalTotal),
+          'lpHeldInEscrow': FieldValue.increment(finalTotal),
+        });
+
+        // Create escrow for each item
+        for (final item in items) {
+          final escrowId =
+              'escrow_${DateTime.now().millisecondsSinceEpoch}_${item.id}';
+          escrowIds.add(escrowId);
+
+          // Calculate individual item price after bundle discount
+          final itemOriginalPrice = itemPrices[item.id]!;
+          final itemFinalPrice = appliedBundle != null
+              ? (itemOriginalPrice * (finalTotal / originalTotal)).round()
+              : itemOriginalPrice;
+
+          final escrowDoc =
+              _firestore.collection('escrow_transactions').doc(escrowId);
+          transaction.set(escrowDoc, {
+            'buyerId': buyerId,
+            'itemId': item.id,
+            'itemType': item.type.name,
+            'amount': itemFinalPrice,
+            'originalAmount': itemOriginalPrice,
+            'bundleId': appliedBundle?.id,
+            'bundleDiscount': appliedBundle != null
+                ? (itemOriginalPrice - itemFinalPrice)
+                : 0,
+            'status': 'held',
+            'createdAt': FieldValue.serverTimestamp(),
+            'reviewPeriodEnds': Timestamp.fromDate(
+              DateTime.now().add(escrowReviewPeriod),
+            ),
+          });
+
+          // Grant temporary access
+          final accessDoc = _firestore
+              .collection('marketplace_access')
+              .doc('${buyerId}_${item.id}');
+          transaction.set(accessDoc, {
+            'buyerId': buyerId,
+            'itemId': item.id,
+            'itemType': item.type.name,
+            'status': 'temporary',
+            'grantedAt': FieldValue.serverTimestamp(),
+            'confirmedAt': null,
+            'escrowId': escrowId,
+            'bundleId': appliedBundle?.id,
+          });
+        }
+
+        // Record bundle purchase if bundle was applied
+        if (appliedBundle != null) {
+          bundlePurchaseId =
+              'bundle_purchase_${DateTime.now().millisecondsSinceEpoch}';
+          final bundlePurchaseDoc =
+              _firestore.collection('bundle_purchases').doc(bundlePurchaseId);
+
+          transaction.set(
+              bundlePurchaseDoc,
+              BundlePurchase(
+                id: bundlePurchaseId!,
+                bundleId: appliedBundle.id,
+                buyerId: buyerId,
+                itemIds: itemIds,
+                originalPrice: originalTotal,
+                discountAmount: bundleDiscount,
+                finalPrice: finalTotal,
+                purchasedAt: DateTime.now(),
+              ).toFirestore());
+
+          // Update bundle stats (increment purchase count, revenue)
+          final bundleDoc = _firestore
+              .collection('marketplace_bundles')
+              .doc(appliedBundle.id);
+          transaction.update(bundleDoc, {
+            'purchaseCount': FieldValue.increment(1),
+            'totalRevenue': FieldValue.increment(finalTotal),
+            'totalSavingsProvided': FieldValue.increment(bundleDiscount),
+          });
+        }
+      });
+
+      // Schedule auto-release for each escrow
+      for (final escrowId in escrowIds) {
+        await _scheduleEscrowRelease(escrowId);
+      }
+
+      Logger.info(
+          'Bundle purchase complete: ${escrowIds.length} items, saved $bundleDiscount LP');
+
+      return {
+        'success': true,
+        'escrowIds': escrowIds,
+        'bundlePurchaseId': bundlePurchaseId,
+        'bundleApplied': appliedBundle != null,
+        'bundleId': appliedBundle?.id,
+        'bundleTitle': appliedBundle?.title,
+        'originalTotal': originalTotal,
+        'bundleDiscount': bundleDiscount,
+        'finalTotal': finalTotal,
+        'savings': bundleDiscount,
+        'itemCount': items.length,
+      };
+    } catch (e) {
+      Logger.error('Error in bundle purchase: $e');
+      rethrow;
+    }
+  }
+
+  /// Check for eligible bundles for given items
+  /// Returns available bundles with savings information
+  Future<List<Map<String, dynamic>>> getEligibleBundles(
+      List<String> itemIds) async {
+    try {
+      if (itemIds.isEmpty) return [];
+
+      // Get bundles containing these items
+      final bundles = await _bundleService.getBundlesForItems(itemIds);
+
+      // Fetch item prices
+      final itemDocs = await Future.wait(
+        itemIds.map(
+            (id) => _firestore.collection('marketplace_items').doc(id).get()),
+      );
+
+      final Map<String, int> itemPrices = {};
+      for (final doc in itemDocs.where((d) => d.exists)) {
+        final item = MarketplaceItem.fromFirestore(doc);
+        itemPrices[item.id] = item.priceLP;
+      }
+
+      final originalTotal = itemPrices.values.isEmpty
+          ? 0
+          : itemPrices.values.reduce((a, b) => a + b);
+
+      // Calculate savings for each bundle
+      final eligibleBundles = <Map<String, dynamic>>[];
+
+      for (final bundle in bundles) {
+        if (!bundle.isActive) continue;
+
+        final discount = bundle.calculateDiscount(itemIds, itemPrices);
+        final finalTotal = originalTotal - discount;
+        final savingsPercent =
+            originalTotal > 0 ? (discount / originalTotal * 100).round() : 0;
+
+        eligibleBundles.add({
+          'bundle': bundle,
+          'bundleId': bundle.id,
+          'bundleTitle': bundle.title,
+          'bundleDescription': bundle.description,
+          'originalTotal': originalTotal,
+          'discount': discount,
+          'finalTotal': finalTotal,
+          'savingsPercent': savingsPercent,
+          'isEndingSoon': bundle.isEndingSoon,
+          'isNew': bundle.isNew,
+          'itemsIncluded': itemIds.length,
+          'totalItemsInBundle': bundle.itemIds.length,
+        });
+      }
+
+      // Sort by discount amount (highest savings first)
+      eligibleBundles.sort(
+          (a, b) => (b['discount'] as int).compareTo(a['discount'] as int));
+
+      return eligibleBundles;
+    } catch (e) {
+      Logger.error('Error getting eligible bundles: $e');
+      return [];
+    }
+  }
+
+  /// Get bundle discount preview for cart items
+  /// Shows what user would save if they applied the best bundle
+  Future<Map<String, dynamic>> getBundlePreview(
+      List<String> cartItemIds) async {
+    try {
+      if (cartItemIds.isEmpty) {
+        return {
+          'hasBundles': false,
+          'message': 'Add items to cart to see bundle discounts',
+        };
+      }
+
+      final bestBundleData = await _bundleService.findBestBundle(cartItemIds);
+
+      if (bestBundleData == null) {
+        return {
+          'hasBundles': false,
+          'message': 'No bundles available for these items',
+        };
+      }
+
+      final bundle = bestBundleData['bundle'] as BundleDiscount;
+      final discount = bestBundleData['discount'] as int;
+      final originalTotal = bestBundleData['originalTotal'] as int;
+      final finalTotal = bestBundleData['finalTotal'] as int;
+
+      return {
+        'hasBundles': true,
+        'bundleId': bundle.id,
+        'bundleTitle': bundle.title,
+        'bundleDescription': bundle.description,
+        'originalTotal': originalTotal,
+        'discount': discount,
+        'finalTotal': finalTotal,
+        'savingsPercent': ((discount / originalTotal) * 100).round(),
+        'isEndingSoon': bundle.isEndingSoon,
+        'endsAt': bundle.scheduledEnd?.toIso8601String(),
+        'message': 'Save $discount LP with ${bundle.title}!',
+      };
+    } catch (e) {
+      Logger.error('Error getting bundle preview: $e');
+      return {
+        'hasBundles': false,
+        'error': e.toString(),
+      };
     }
   }
 

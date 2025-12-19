@@ -22,6 +22,8 @@ import 'my_earnings_screen.dart';
 import 'my_unlocked_notes_screen.dart';
 import 'shopping_cart_screen.dart';
 import 'bundle_detail_screen.dart';
+import 'bundle_discovery_screen.dart';
+import 'bundle_management_screen.dart';
 
 /// Marketplace Home Screen
 /// Browse and search for notes in the marketplace
@@ -341,6 +343,32 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
           ),
         ),
         actions: [
+          // Bundle Deals Icon
+          IconButton(
+            icon: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Colors.orange.shade600, Colors.red.shade600],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(Icons.local_offer, size: 20, color: Colors.white),
+            ),
+            tooltip: 'Bundle Deals',
+            onPressed: () {
+              _haptics.lightImpact();
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const BundleDiscoveryScreen(),
+                ),
+              );
+            },
+          ),
+
           // Shopping Cart Icon with Badge
           _buildCartIcon(),
 
@@ -394,6 +422,15 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                     ),
                   );
                   break;
+                case 'manage_bundles':
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          BundleManagementScreen(creatorId: widget.userId),
+                    ),
+                  );
+                  break;
               }
             },
             itemBuilder: (context) => [
@@ -404,6 +441,17 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                     Icon(Icons.add_circle_outline, color: context.warningColor),
                     const SizedBox(width: 12),
                     Text(l10n?.publishNote ?? 'Publish Note',
+                        style: TextStyle(color: context.textPrimary)),
+                  ],
+                ),
+              ),
+              PopupMenuItem(
+                value: 'manage_bundles',
+                child: Row(
+                  children: [
+                    Icon(Icons.card_giftcard, color: Colors.orange),
+                    const SizedBox(width: 12),
+                    Text('Manage Bundles',
                         style: TextStyle(color: context.textPrimary)),
                   ],
                 ),

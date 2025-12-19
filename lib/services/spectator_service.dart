@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/enhanced_battle.dart';
+import '../utils/logger.dart';
 
 class SpectatorService {
   factory SpectatorService() => _instance;
@@ -20,12 +21,28 @@ class SpectatorService {
       if (user == null) return 'User not authenticated';
 
       // Check if battle exists and is active
-      final battleDoc = await _firestore.collection('battles').doc(battleId).get();
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
       if (!battleDoc.exists) return 'Battle not found';
 
       final battle = EnhancedBattle.fromMap(battleDoc.data()!);
       if (battle.status != BattleStatus.active) {
         return 'Battle is not active';
+      }
+
+      // 🔒 PRIVACY: Block spectators from private battles (unless whitelisted)
+      if (battle.access == BattleAccess.private) {
+        // Check if user is in the allowed spectators whitelist
+        final battleData = battleDoc.data()!;
+        final allowedSpectators =
+            List<String>.from(battleData['allowedSpectators'] ?? []);
+
+        if (!allowedSpectators.contains(user.uid)) {
+          return '🔒 This battle is private and does not allow spectators';
+        }
+        // User is whitelisted, allow them to spectate
+        Logger.info(
+            '✅ Whitelisted user ${user.uid} joining private battle $battleId');
       }
 
       // Check if user is already a participant
@@ -59,7 +76,9 @@ class SpectatorService {
 
       // Remove spectator
       await _firestore.collection('battles').doc(battleId).update({
-        'spectators': FieldValue.arrayRemove([{'userId': user.uid}])
+        'spectators': FieldValue.arrayRemove([
+          {'userId': user.uid}
+        ])
       });
 
       // Cancel listener if exists
@@ -79,11 +98,12 @@ class SpectatorService {
         .snapshots()
         .map((doc) {
       if (!doc.exists) return BattleSpectatorData.empty();
-      
+
       final battle = EnhancedBattle.fromMap(doc.data()!);
       final spectators = (doc.data()?['spectators'] as List<dynamic>?)
-          ?.map((s) => Spectator.fromMap(s))
-          .toList() ?? [];
+              ?.map((s) => Spectator.fromMap(s))
+              .toList() ??
+          [];
 
       return BattleSpectatorData(
         battle: battle,
@@ -185,13 +205,15 @@ class SpectatorService {
 
   Future<Map<String, dynamic>> getSpectatorStats(String battleId) async {
     try {
-      final battleDoc = await _firestore.collection('battles').doc(battleId).get();
+      final battleDoc =
+          await _firestore.collection('battles').doc(battleId).get();
       if (!battleDoc.exists) return {};
 
       final battle = EnhancedBattle.fromMap(battleDoc.data()!);
       final spectators = (battleDoc.data()?['spectators'] as List<dynamic>?)
-          ?.map((s) => Spectator.fromMap(s))
-          .toList() ?? [];
+              ?.map((s) => Spectator.fromMap(s))
+              .toList() ??
+          [];
 
       // Get chat message count
       final chatSnapshot = await _firestore
@@ -215,7 +237,8 @@ class SpectatorService {
     }
   }
 
-  Future<List<SpectatorActivity>> getSpectatorActivities(String battleId) async {
+  Future<List<SpectatorActivity>> getSpectatorActivities(
+      String battleId) async {
     try {
       final snapshot = await _firestore
           .collection('battles')
@@ -272,7 +295,6 @@ class SpectatorService {
 }
 
 class Spectator {
-
   const Spectator({
     required this.userId,
     required this.username,
@@ -308,7 +330,6 @@ class Spectator {
 }
 
 class BattleSpectatorData {
-
   const BattleSpectatorData({
     required this.battle,
     required this.spectators,
@@ -349,7 +370,6 @@ class BattleSpectatorData {
 }
 
 class SpectatorMessage {
-
   const SpectatorMessage({
     required this.id,
     required this.userId,
@@ -402,7 +422,6 @@ class SpectatorMessage {
 enum SpectatorMessageType { text, reaction, system }
 
 class SpectatorActivity {
-
   const SpectatorActivity({
     required this.id,
     required this.userId,

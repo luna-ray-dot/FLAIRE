@@ -41,6 +41,8 @@ import '../screens/battle/create_battle_wizard_screen.dart';
 import '../screens/battle/enhanced_battle_screen.dart';
 import '../screens/battle/enhanced_battle_results_screen.dart';
 import '../screens/battle/waiting_room_screen.dart';
+import '../screens/battle/live_battle_feed_screen.dart';
+import '../screens/battle/spectator_view_screen.dart';
 import '../screens/teams/team_formation_screen.dart';
 import '../screens/teams/team_lobby_screen.dart';
 import '../screens/battles/team_queue_screen.dart';
@@ -163,6 +165,7 @@ import '../screens/marketplace/bundle_detail_screen.dart';
 import '../screens/marketplace/refund_request_screen.dart';
 import '../screens/marketplace/seller_dashboard_screen.dart';
 import '../screens/marketplace/item_preview_screen.dart';
+import '../screens/analytics/creator_analytics_dashboard_screen.dart';
 import '../screens/ai_coach/ai_coach_hub_screen.dart';
 // Removed: image_analysis_screen.dart - consolidated into unified AI tutor
 // Removed: problem_solving_screen.dart - consolidated into unified AI tutor
@@ -191,6 +194,7 @@ import '../screens/settings/cache_management_screen.dart';
 
 // 👥 Social Screens (NEW - Phase 4)
 import '../screens/friends/friend_requests_screen.dart';
+import '../screens/social/friend_suggestions_screen.dart'; // 🤖 AI Friend Suggestions
 
 import '../models/journal_entry.dart';
 import '../models/marketplace/marketplace_item.dart';
@@ -286,6 +290,13 @@ class AppRouter {
   static const String offlineRoute = '/offline';
   static const String researchToolsRoute =
       '/research-tools'; // 🔬 Research Tools
+
+  // 🤖 Friend Suggestions AI (CRITICAL FEATURE)
+  static const String friendSuggestionsRoute = '/social/friend-suggestions';
+
+  // 🎮 Battle Spectator Mode (ENGAGEMENT FEATURE)
+  static const String liveBattleFeedRoute = '/battle/live-feed';
+  static const String spectatorViewRoute = '/battle/spectator';
 
   // ============================================================================
   // ROUTE GUARD CONFIGURATION
@@ -453,6 +464,7 @@ class AppRouter {
       '/marketplace/refund-history';
   static const String sellerDashboardRoute = '/marketplace/seller-dashboard';
   static const String itemPreviewRoute = '/marketplace/item-preview';
+  static const String creatorAnalyticsRoute = '/marketplace/creator-analytics';
 
   // 🤖 AI Coach & Tutor Routes
   static const String aiCoachHubRoute = '/ai-coach/hub';
@@ -1949,6 +1961,12 @@ class AppRouter {
           settings: settings,
         );
 
+      case creatorAnalyticsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const CreatorAnalyticsDashboardScreen(),
+          settings: settings,
+        );
+
       case itemPreviewRoute:
         final item = settings.arguments as MarketplaceItem;
         return MaterialPageRoute(
@@ -2366,6 +2384,35 @@ class AppRouter {
       case friendRequestsRoute:
         return MaterialPageRoute(
           builder: (_) => const FriendRequestsScreen(),
+          settings: settings,
+        );
+
+      // 🤖 Friend Suggestions AI Route
+      case friendSuggestionsRoute:
+        return MaterialPageRoute(
+          builder: (_) => const FriendSuggestionsScreen(),
+          settings: settings,
+        );
+
+      // 🎮 Battle Spectator Mode Routes
+      case liveBattleFeedRoute:
+        return MaterialPageRoute(
+          builder: (_) => const LiveBattleFeedScreen(),
+          settings: settings,
+        );
+
+      case spectatorViewRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final battleId = args?['battleId'] as String?;
+        if (battleId == null) {
+          return MaterialPageRoute(
+            builder: (_) => const Scaffold(
+              body: Center(child: Text('Battle ID required')),
+            ),
+          );
+        }
+        return MaterialPageRoute(
+          builder: (_) => SpectatorViewScreen(battleId: battleId),
           settings: settings,
         );
 
