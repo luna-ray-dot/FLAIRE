@@ -548,12 +548,12 @@ class AnalyticsInsightsService {
       dateRange: dateRange,
     );
 
-    // Revenue milestones
+    // Revenue milestones (LP - Learning Points)
     if (revenue.totalRevenue >= 1000 && revenue.totalRevenue < 5000) {
       achievements.add(AnalyticsAchievement(
         id: 'first_1k',
-        title: 'First \$1,000',
-        description: 'Earned your first \$1,000 in revenue!',
+        title: 'First 1,000 LP',
+        description: 'Earned your first 1,000 LP in revenue!',
         icon: '💰',
         unlockedAt: now,
       ));
@@ -562,7 +562,7 @@ class AnalyticsInsightsService {
       achievements.add(AnalyticsAchievement(
         id: 'first_5k',
         title: 'Revenue Champion',
-        description: 'Reached \$5,000 in revenue!',
+        description: 'Reached 5,000 LP in revenue!',
         icon: '🏆',
         unlockedAt: now,
       ));

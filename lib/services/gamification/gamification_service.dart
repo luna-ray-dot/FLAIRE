@@ -860,14 +860,14 @@ final List<Achievement> _allAchievements = [
   Achievement(
       id: 'entrepreneur',
       title: 'Entrepreneur',
-      description: 'Earn \$1,000',
+      description: 'Earn 1,000 LP',
       icon: '💼',
       rarity: AchievementRarity.uncommon,
       xpReward: 1000),
   Achievement(
       id: 'top_seller',
       title: 'Top Seller',
-      description: 'Earn \$10,000',
+      description: 'Earn 10,000 LP',
       icon: '💎',
       rarity: AchievementRarity.rare,
       xpReward: 5000),

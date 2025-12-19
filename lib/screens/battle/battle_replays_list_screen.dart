@@ -378,7 +378,7 @@ class _BattleReplaysListScreenState extends State<BattleReplaysListScreen>
           ),
           const SizedBox(height: 16),
           Text(
-            'Coming Soon!',
+            'Public Battles',
             style: ResponsiveTypography.title2(context).copyWith(
               color: Colors.white.withValues(alpha: 0.8),
               fontWeight: FontWeight.bold,
@@ -386,7 +386,7 @@ class _BattleReplaysListScreenState extends State<BattleReplaysListScreen>
           ),
           const SizedBox(height: 8),
           Text(
-            'Watch public battles from top players',
+            'Watch battles from top players (feature under development)',
             style: ResponsiveTypography.body1(context).copyWith(
               color: Colors.white.withValues(alpha: 0.6),
             ),

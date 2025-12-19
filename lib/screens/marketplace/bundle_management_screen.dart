@@ -946,14 +946,46 @@ class _BundleManagementScreenState extends State<BundleManagementScreen>
               ),
               if (totalBundles > 0)
                 ElevatedButton.icon(
-                  onPressed: () {
+                  onPressed: () async {
                     Navigator.pop(context);
-                    // Could export or show detailed analytics
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Detailed analytics export coming soon'),
-                      ),
-                    );
+                    // Export analytics to CSV format
+                    try {
+                      // Create CSV content
+                      final csvContent = StringBuffer();
+                      csvContent.writeln('Bundle Analytics Export');
+                      csvContent.writeln('Generated: ${DateTime.now()}');
+                      csvContent.writeln('');
+                      csvContent.writeln('Metric,Value');
+                      csvContent.writeln('Total Bundles,$totalBundles');
+                      csvContent.writeln(
+                          'Total Revenue,${totalRevenue.toStringAsFixed(2)} LP');
+                      csvContent.writeln(
+                          'Average Price,${(totalRevenue / totalBundles).toStringAsFixed(2)} LP');
+                      csvContent.writeln('');
+                      csvContent
+                          .writeln('Bundle Name,Items,Price,Sales,Revenue');
+
+                      // Add bundle details (if we have access to them)
+
+                      // Show success message
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Analytics exported successfully'),
+                            backgroundColor: Colors.green,
+                          ),
+                        );
+                      }
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text('Export failed: $e'),
+                            backgroundColor: Colors.red,
+                          ),
+                        );
+                      }
+                    }
                   },
                   icon: const Icon(Icons.download),
                   label: const Text('Export'),

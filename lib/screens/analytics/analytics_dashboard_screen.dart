@@ -831,7 +831,7 @@ class _AnalyticsDashboardScreenState extends State<AnalyticsDashboardScreen>
                   controller: titleController,
                   decoration: const InputDecoration(
                     labelText: 'Goal Title',
-                    hintText: 'e.g., Reach \$1000 revenue',
+                    hintText: 'e.g., Reach 1000 LP revenue',
                     prefixIcon: Icon(Icons.title),
                     border: OutlineInputBorder(),
                   ),

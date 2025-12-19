@@ -43,12 +43,16 @@ import '../screens/battle/enhanced_battle_results_screen.dart';
 import '../screens/battle/waiting_room_screen.dart';
 import '../screens/battle/live_battle_feed_screen.dart';
 import '../screens/battle/spectator_view_screen.dart';
+import '../screens/battle_statistics_screen.dart'; // Battle statistics
+import '../screens/battle_replay_screen.dart'; // Battle replay viewer
 import '../screens/teams/team_formation_screen.dart';
 import '../screens/teams/team_lobby_screen.dart';
 import '../screens/battles/team_queue_screen.dart';
 import '../screens/profile/profile_screen.dart';
 import '../screens/profile/edit_profile_screen.dart';
 import '../screens/profile/user_profile_screen.dart';
+import '../screens/messages/direct_message_screen.dart'; // Direct messaging
+import '../screens/messages/direct_messages_list_screen.dart'; // Direct messages list
 import '../screens/timetable/timetable_screen.dart';
 import '../screens/achievements/achievements_screen.dart';
 import '../screens/profile/badge_collection_screen.dart';
@@ -899,62 +903,22 @@ class AppRouter {
 
       case battleStatisticsRoute:
         return MaterialPageRoute(
-          builder: (_) => const Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.bar_chart, size: 64),
-                  SizedBox(height: 16),
-                  Text('Battle Statistics Screen'),
-                  SizedBox(height: 8),
-                  Text('Coming soon - Phase 2 implementation'),
-                ],
-              ),
-            ),
-          ),
+          builder: (_) => const BattleStatisticsScreen(),
           settings: settings,
         );
 
       case battleReplayRoute:
         final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('Battle Replay')),
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.replay, size: 64),
-                  const SizedBox(height: 16),
-                  const Text('Battle Replay Screen'),
-                  const SizedBox(height: 8),
-                  const Text('Coming soon - Phase 2 implementation'),
-                  const SizedBox(height: 16),
-                  Text('Battle ID: ${args?['battleId'] ?? 'N/A'}'),
-                ],
-              ),
-            ),
+          builder: (_) => BattleReplayScreen(
+            battleId: args?['battleId'] ?? args?['replayId'] ?? '',
           ),
           settings: settings,
         );
 
       case battleReplaysListRoute:
         return MaterialPageRoute(
-          builder: (_) => const Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.list, size: 64),
-                  SizedBox(height: 16),
-                  Text('Battle Replays List'),
-                  SizedBox(height: 8),
-                  Text('Coming soon - Phase 2 implementation'),
-                ],
-              ),
-            ),
-          ),
+          builder: (_) => const BattleReplaysListScreen(),
           settings: settings,
         );
 
@@ -1187,42 +1151,17 @@ class AppRouter {
 
       case directMessagesRoute:
         return MaterialPageRoute(
-          builder: (_) => const Scaffold(
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(Icons.message, size: 64),
-                  SizedBox(height: 16),
-                  Text('Direct Messages'),
-                  SizedBox(height: 8),
-                  Text('Coming soon - Phase 1 implementation'),
-                ],
-              ),
-            ),
-          ),
+          builder: (_) => const DirectMessagesListScreen(),
           settings: settings,
         );
 
       case directMessageChatRoute:
         final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
-          builder: (_) => Scaffold(
-            appBar: AppBar(title: const Text('Direct Message')),
-            body: Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Icon(Icons.chat, size: 64),
-                  const SizedBox(height: 16),
-                  const Text('Direct Message Chat'),
-                  const SizedBox(height: 8),
-                  const Text('Coming soon - Phase 1 implementation'),
-                  const SizedBox(height: 16),
-                  Text('User ID: ${args?['userId'] ?? 'N/A'}'),
-                ],
-              ),
-            ),
+          builder: (_) => DirectMessageScreen(
+            otherUserId: args?['userId'] ?? '',
+            otherUserName: args?['userName'] ?? 'Unknown User',
+            otherUserPhoto: args?['userPhoto'],
           ),
           settings: settings,
         );

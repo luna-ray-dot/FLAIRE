@@ -1502,7 +1502,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 ),
               ),
               subtitle: Text(
-                'Coming soon - Publish custom decks',
+                'Feature under development',
                 style: TextStyle(color: Colors.white.withValues(alpha: 0.7)),
               ),
               enabled: false,
