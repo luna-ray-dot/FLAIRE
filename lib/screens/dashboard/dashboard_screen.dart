@@ -475,13 +475,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
-        ),
-        // Glassmorphic Bottom Navigation - wrapped in RepaintBoundary to prevent scroll repaints
-        RepaintBoundary(
-          child: Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
+          bottomNavigationBar: RepaintBoundary(
             child: GlassmorphicBottomNav(
               currentRoute: AppRouter.dashboardRoute,
             ),

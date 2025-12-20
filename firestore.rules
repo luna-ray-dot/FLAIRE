@@ -2058,6 +2058,29 @@ service cloud.firestore {
     }
     
     // ============================================================================
+    // USER PROFILES (SOCIAL SYSTEM)
+    // ============================================================================
+    
+    // User profiles for social features (friends, presence, etc.)
+    match /user_profiles/{userId} {
+      // Anyone authenticated can read profiles (for leaderboards, friends, etc.)
+      allow read: if isAuthenticated();
+      
+      // Users can create and update their own profile
+      allow create: if isAuthenticated() && request.auth.uid == userId;
+      allow update: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Never allow delete (keep user records)
+      allow delete: if false;
+      
+      // Username history subcollection
+      match /username_history/{historyId} {
+        allow read: if isAuthenticated() && request.auth.uid == userId;
+        allow write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // ============================================================================
     // CATCH-ALL DENY
     // ============================================================================
     

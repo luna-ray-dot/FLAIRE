@@ -165,17 +165,16 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
                   })
               .toList();
 
-          // Auto-create default subject if none exist
-          if (_availableSubjects.isEmpty) {
-            _createDefaultSubject();
-            return;
-          }
-
           // If no initial subject and we have subjects, select the first one
           if (_selectedSubjectId == null && _availableSubjects.isNotEmpty) {
             _selectedSubjectId = _availableSubjects.first['id'] as String;
           }
         });
+
+        // Auto-create default subject if none exist (OUTSIDE setState)
+        if (_availableSubjects.isEmpty) {
+          await _createDefaultSubject();
+        }
       }
     } catch (e) {
       debugPrint('Error loading subjects: $e');
