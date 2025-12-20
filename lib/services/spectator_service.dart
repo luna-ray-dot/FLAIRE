@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../models/enhanced_battle.dart';
 import '../utils/logger.dart';
+import '../utils/input_validator.dart';
 
 class SpectatorService {
   factory SpectatorService() => _instance;
@@ -133,11 +134,25 @@ class SpectatorService {
       final user = _auth.currentUser;
       if (user == null) return 'User not authenticated';
 
+      // ✅ Sanitize message for XSS protection
+      final sanitizedMessage =
+          InputValidator.sanitizeMessage(message, maxLength: 500);
+
+      // Validate sanitized message
+      if (sanitizedMessage.isEmpty) {
+        return 'Message contains invalid content';
+      }
+
+      // Check for XSS patterns
+      if (InputValidator.containsXss(message)) {
+        return 'Message contains potentially dangerous content';
+      }
+
       final spectatorMessage = SpectatorMessage(
         id: '',
         userId: user.uid,
         username: user.displayName ?? 'Anonymous',
-        message: message,
+        message: sanitizedMessage, // ✅ Using sanitized message
         timestamp: DateTime.now(),
         type: SpectatorMessageType.text,
       );

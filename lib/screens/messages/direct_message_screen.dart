@@ -6,6 +6,7 @@ import '../../providers/auth_provider.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../utils/logger.dart';
+import '../../utils/input_validator.dart';
 import '../../navigation/app_router.dart';
 
 /// Direct Message Screen
@@ -92,9 +93,30 @@ class _DirectMessageScreenState extends State<DirectMessageScreen> {
     if (currentUser == null) return;
 
     try {
+      // ✅ Sanitize message content for XSS protection
+      final sanitizedMessage =
+          InputValidator.sanitizeMessage(text, maxLength: 2000);
+
+      // Validate sanitized message isn't empty
+      if (sanitizedMessage.isEmpty) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Message contains invalid content')),
+        );
+        return;
+      }
+
+      // Check for XSS patterns
+      if (InputValidator.containsXss(text)) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+              content: Text('Message contains potentially dangerous content')),
+        );
+        return;
+      }
+
       _messageController.clear();
 
-      // Add message
+      // Add message with sanitized content
       await FirebaseFirestore.instance
           .collection('conversations')
           .doc(_conversationId)
@@ -102,7 +124,7 @@ class _DirectMessageScreenState extends State<DirectMessageScreen> {
           .add({
         'senderId': currentUser.id,
         'senderName': currentUser.displayName,
-        'content': text,
+        'content': sanitizedMessage, // ✅ Using sanitized message
         'timestamp': FieldValue.serverTimestamp(),
         'isRead': false,
       });
@@ -113,7 +135,7 @@ class _DirectMessageScreenState extends State<DirectMessageScreen> {
           .doc(_conversationId)
           .update({
         'lastMessageAt': FieldValue.serverTimestamp(),
-        'lastMessage': text,
+        'lastMessage': sanitizedMessage, // ✅ Using sanitized message
       });
 
       // Scroll to bottom

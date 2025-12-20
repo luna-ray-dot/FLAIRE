@@ -129,8 +129,18 @@ class _PodcastPlayerScreenState extends State<PodcastPlayerScreen>
         _totalDuration.inSeconds,
       );
     }
+
+    // Dispose audio player
     _audioPlayer.dispose();
+
+    // Dispose animation controllers
     _successAnimationController.dispose();
+
+    // Dispose TTS and Speech-to-Text
+    _flutterTts.stop();
+    _speechToText.stop();
+    _speechToText.cancel();
+
     super.dispose();
   }
 

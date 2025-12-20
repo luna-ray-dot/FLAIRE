@@ -7,6 +7,7 @@ import '../../config/responsive_typography.dart';
 import '../../providers/group_chat_provider.dart';
 import '../../models/group.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../utils/input_validator.dart';
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
@@ -65,8 +66,28 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     });
 
     try {
+      // ✅ Sanitize group name and description for XSS protection
+      final name = _nameController.text.trim();
+      final description = _descriptionController.text.trim();
+
+      final sanitizedName = InputValidator.sanitizeText(name, maxLength: 100);
+      // Description sanitization ready for when provider adds description support
+      InputValidator.sanitizeText(description, maxLength: 500);
+
+      // Validate sanitized content
+      if (sanitizedName.isEmpty) {
+        throw Exception('Group name contains invalid content');
+      }
+
+      // Check for XSS patterns
+      if (InputValidator.containsXss(name) ||
+          InputValidator.containsXss(description)) {
+        throw Exception(
+            'Group information contains potentially dangerous content');
+      }
+
       await context.read<GroupChatProvider>().createGroup(
-        name: _nameController.text.trim(),
+        name: sanitizedName, // ✅ Using sanitized name
         subject: _selectedSubject,
         memberIds: [], // Creator is added automatically by createGroup
       );

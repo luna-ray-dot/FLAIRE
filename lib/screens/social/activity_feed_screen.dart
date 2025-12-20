@@ -7,6 +7,7 @@ import '../../widgets/universal/gradient_scaffold.dart';
 import '../../theme/app_theme.dart';
 import '../../navigation/app_router.dart';
 import '../../widgets/social/online_status_widgets.dart';
+import '../../utils/input_validator.dart';
 
 /// Activity Feed Screen with infinite scroll pagination
 class ActivityFeedScreen extends StatefulWidget {
@@ -401,6 +402,24 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
                 return;
               }
 
+              final content = controller.text.trim();
+
+              // ✅ Sanitize post content for XSS protection
+              final sanitizedContent =
+                  InputValidator.sanitizeText(content, maxLength: 500);
+
+              // Validate sanitized content
+              if (sanitizedContent.isEmpty) {
+                _showError('Post contains invalid content');
+                return;
+              }
+
+              // Check for XSS patterns
+              if (InputValidator.containsXss(content)) {
+                _showError('Post contains potentially dangerous content');
+                return;
+              }
+
               try {
                 final authProvider =
                     Provider.of<AuthProvider>(context, listen: false);
@@ -408,7 +427,7 @@ class _ActivityFeedScreenState extends State<ActivityFeedScreen> {
 
                 await _socialService.postUpdate(
                   userId: authProvider.user!.id,
-                  content: controller.text.trim(),
+                  content: sanitizedContent, // ✅ Using sanitized content
                 );
 
                 if (mounted) {
