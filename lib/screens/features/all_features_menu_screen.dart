@@ -47,9 +47,13 @@ class _AllFeaturesMenuScreenState extends State<AllFeaturesMenuScreen> {
       FeatureItem('AI Scheduler', Icons.calendar_month,
           AppRouter.aiSchedulerRoute, 'AI scheduling assistant'),
       // Predictive Interventions - runs as background notifications
-      // Study Suggestions - runs as background notifications
-      FeatureItem('AI Recommendations', Icons.recommend, '/dashboard',
+      FeatureItem(
+          'Study Suggestions',
+          Icons.lightbulb,
+          AppRouter.contextualStudySuggestionsRoute,
           'AI study recommendations'),
+      FeatureItem('AI Recommendations', Icons.recommend, '/dashboard',
+          'Dashboard recommendations'),
       FeatureItem('Image Analysis', Icons.image_search,
           AppRouter.imageAnalysisRoute, 'Analyze study materials'),
       FeatureItem('Problem Solving', Icons.calculate,

@@ -314,6 +314,14 @@ class _FriendsScreenState extends State<FriendsScreen>
             IconThemeData(color: Theme.of(context).colorScheme.onSurface),
         actions: [
           IconButton(
+            icon: Icon(Icons.message,
+                color: Theme.of(context).colorScheme.onSurface),
+            onPressed: () {
+              Navigator.pushNamed(context, AppRouter.directMessagesRoute);
+            },
+            tooltip: 'Direct Messages',
+          ),
+          IconButton(
             icon: Icon(Icons.person_add,
                 color: Theme.of(context).colorScheme.onSurface),
             onPressed: _addFriend,
@@ -1578,7 +1586,16 @@ class _FriendProfileDialog extends StatelessWidget {
                         child: ElevatedButton.icon(
                           onPressed: () {
                             Navigator.pop(context);
-                            // Start chat functionality would go here
+                            // Navigate to direct message chat
+                            Navigator.pushNamed(
+                              context,
+                              AppRouter.directMessageChatRoute,
+                              arguments: {
+                                'userId': friend.friendId,
+                                'userName': friend.friendDisplayName,
+                                'userPhoto': friend.friendProfilePhotoUrl,
+                              },
+                            );
                           },
                           icon: const Icon(Icons.message),
                           label: const Text('Message'),
@@ -1589,7 +1606,14 @@ class _FriendProfileDialog extends StatelessWidget {
                         child: ElevatedButton.icon(
                           onPressed: () {
                             Navigator.pop(context);
-                            // Challenge to battle functionality would go here
+                            // Navigate to battle creation with friend
+                            Navigator.pushNamed(
+                              context,
+                              AppRouter.createBattleRoute,
+                              arguments: {
+                                'invitedFriendId': friend.friendId,
+                              },
+                            );
                           },
                           icon: const Icon(Icons.sports_esports),
                           label: const Text('Battle'),

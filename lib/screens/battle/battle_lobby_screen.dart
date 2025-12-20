@@ -15,6 +15,7 @@ import 'matchmaking_queue_screen.dart'; // ⭐ P3.1: Matchmaking Queue
 import '../../services/haptic_feedback_service.dart';
 import '../../services/connection_monitor_service.dart';
 import 'widgets/connection_status_banner.dart';
+import '../../navigation/app_router.dart';
 
 class BattleLobbyScreen extends StatefulWidget {
   const BattleLobbyScreen({super.key});
@@ -77,11 +78,19 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
             IconThemeData(color: Theme.of(context).colorScheme.onSurface),
         actions: [
           IconButton(
+            icon: Icon(Icons.bar_chart,
+                color: Theme.of(context).colorScheme.onSurface),
+            tooltip: 'Battle Statistics',
+            onPressed: () {
+              Navigator.pushNamed(context, AppRouter.battleStatisticsRoute);
+            },
+          ),
+          IconButton(
             icon: Icon(Icons.history,
                 color: Theme.of(context).colorScheme.onSurface),
             tooltip: 'Battle Replays',
             onPressed: () {
-              Navigator.pushNamed(context, '/battles/replays');
+              Navigator.pushNamed(context, AppRouter.battleReplaysListRoute);
             },
           ),
           IconButton(
