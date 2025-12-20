@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
+import '../../navigation/app_router.dart';
 
 /// Direct Messages List Screen
 /// Displays all direct message conversations for the current user
@@ -15,6 +16,8 @@ class DirectMessagesListScreen extends StatefulWidget {
 
 class _DirectMessagesListScreenState extends State<DirectMessagesListScreen> {
   final _currentUserId = FirebaseAuth.instance.currentUser?.uid;
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
 
   String _formatTimestamp(DateTime? timestamp) {
     if (timestamp == null) return '';
@@ -35,6 +38,55 @@ class _DirectMessagesListScreenState extends State<DirectMessagesListScreen> {
     }
   }
 
+  void _showSearchDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Search Messages'),
+        content: TextField(
+          controller: _searchController,
+          decoration: const InputDecoration(
+            hintText: 'Search by name or message...',
+            prefixIcon: Icon(Icons.search),
+          ),
+          autofocus: true,
+          onChanged: (value) {
+            setState(() {
+              _searchQuery = value.toLowerCase();
+            });
+          },
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              setState(() {
+                _searchQuery = '';
+                _searchController.clear();
+              });
+              Navigator.pop(context);
+            },
+            child: const Text('Clear'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _startNewConversation() {
+    // Navigate to Friends screen where user can select a friend to message
+    Navigator.pushNamed(context, AppRouter.friendsRoute);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
     if (_currentUserId == null) {
@@ -50,12 +102,7 @@ class _DirectMessagesListScreenState extends State<DirectMessagesListScreen> {
         actions: [
           IconButton(
             icon: const Icon(Icons.search),
-            onPressed: () {
-              // TODO: Implement message search
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Message search coming soon')),
-              );
-            },
+            onPressed: _showSearchDialog,
           ),
         ],
       ),
@@ -146,6 +193,17 @@ class _DirectMessagesListScreenState extends State<DirectMessagesListScreen> {
                     final unreadCount =
                         data['unreadCount_$_currentUserId'] ?? 0;
 
+                    // Apply search filter
+                    if (_searchQuery.isNotEmpty) {
+                      final nameMatch =
+                          otherUserName.toLowerCase().contains(_searchQuery);
+                      final messageMatch =
+                          lastMessage.toLowerCase().contains(_searchQuery);
+                      if (!nameMatch && !messageMatch) {
+                        return const SizedBox.shrink();
+                      }
+                    }
+
                     return ListTile(
                       leading: CircleAvatar(
                         backgroundImage: otherUserPhoto != null
@@ -227,13 +285,8 @@ class _DirectMessagesListScreenState extends State<DirectMessagesListScreen> {
         ),
       ),
       floatingActionButton: FloatingActionButton(
-        onPressed: () {
-          // TODO: Implement user search/friend list to start new conversation
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-                content: Text('New conversation feature coming soon')),
-          );
-        },
+        onPressed: _startNewConversation,
+        tooltip: 'Start New Conversation',
         child: const Icon(Icons.add),
       ),
     );
