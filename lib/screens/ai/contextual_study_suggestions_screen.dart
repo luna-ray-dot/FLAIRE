@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/advanced_analytics_service.dart';
 import '../../models/learning_analytics.dart';
+import '../../widgets/common/app_background.dart';
 
 /// Contextual Study Suggestions Screen
 ///
@@ -142,41 +143,43 @@ class _ContextualStudySuggestionsScreenState
           ),
         ],
       ),
-      body: Column(
-        children: [
-          // Context Filters
-          _buildContextFilters(),
+      body: AppBackground(
+        child: Column(
+          children: [
+            // Context Filters
+            _buildContextFilters(),
 
-          // Priority Filter
-          _buildPriorityFilter(),
+            // Priority Filter
+            _buildPriorityFilter(),
 
-          // Recommendations List
-          Expanded(
-            child: _isLoading
-                ? const Center(child: CircularProgressIndicator())
-                : _recommendations.isEmpty
-                    ? _buildEmptyState()
-                    : RefreshIndicator(
-                        onRefresh: _loadRecommendations,
-                        child: ListView.builder(
-                          padding: const EdgeInsets.all(16),
-                          itemCount: _recommendations.length + 1,
-                          itemBuilder: (context, index) {
-                            // Show integration button at top
-                            if (index == 0) {
-                              return Padding(
-                                padding: const EdgeInsets.only(bottom: 16),
-                                child: _buildPerformanceMetricsButton(),
-                              );
-                            }
-                            // Show recommendations
-                            return _buildRecommendationCard(
-                                _recommendations[index - 1]);
-                          },
+            // Recommendations List
+            Expanded(
+              child: _isLoading
+                  ? const Center(child: CircularProgressIndicator())
+                  : _recommendations.isEmpty
+                      ? _buildEmptyState()
+                      : RefreshIndicator(
+                          onRefresh: _loadRecommendations,
+                          child: ListView.builder(
+                            padding: const EdgeInsets.all(16),
+                            itemCount: _recommendations.length + 1,
+                            itemBuilder: (context, index) {
+                              // Show integration button at top
+                              if (index == 0) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: _buildPerformanceMetricsButton(),
+                                );
+                              }
+                              // Show recommendations
+                              return _buildRecommendationCard(
+                                  _recommendations[index - 1]);
+                            },
+                          ),
                         ),
-                      ),
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }

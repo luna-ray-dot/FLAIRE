@@ -11,6 +11,7 @@ import '../../widgets/ui/glass_card.dart';
 import '../../widgets/documents/document_upload_dialog.dart';
 import 'create_course_screen.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/common/app_background.dart';
 
 class CourseDetailScreen extends StatefulWidget {
   const CourseDetailScreen({super.key, required this.course});
@@ -110,21 +111,24 @@ class _CourseDetailScreenState extends State<CourseDetailScreen>
           ],
         ),
       ),
-      body: Consumer<AdaptiveLearningProvider>(
-        builder: (context, provider, child) {
-          if (provider.isLoading) {
-            return const AppLoadingScreen(message: 'Loading course details...');
-          }
+      body: AppBackground(
+        child: Consumer<AdaptiveLearningProvider>(
+          builder: (context, provider, child) {
+            if (provider.isLoading) {
+              return const AppLoadingScreen(
+                  message: 'Loading course details...');
+            }
 
-          return TabBarView(
-            controller: _tabController,
-            children: [
-              _buildOverviewTab(provider),
-              _buildChaptersTab(provider),
-              _buildProgressTab(provider),
-            ],
-          );
-        },
+            return TabBarView(
+              controller: _tabController,
+              children: [
+                _buildOverviewTab(provider),
+                _buildChaptersTab(provider),
+                _buildProgressTab(provider),
+              ],
+            );
+          },
+        ),
       ),
     );
   }

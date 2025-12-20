@@ -12,6 +12,7 @@ import '../../config/responsive_typography.dart';
 import '../../services/adaptive_learning_service.dart';
 import '../../config/environment_config.dart';
 import '../../utils/logger.dart';
+import '../../widgets/common/app_background.dart';
 
 class CreateCourseScreen extends StatefulWidget {
   // For editing existing course
@@ -99,255 +100,261 @@ class _CreateCourseScreenState extends State<CreateCourseScreen> {
                 ),
             ],
           ),
-          body: Consumer<AdaptiveLearningProvider>(
-            builder: (context, provider, child) {
-              if (provider.isLoading) {
-                return const AppLoadingScreen(
-                    message: 'Preparing course editor...');
-              }
+          body: AppBackground(
+            child: Consumer<AdaptiveLearningProvider>(
+              builder: (context, provider, child) {
+                if (provider.isLoading) {
+                  return const AppLoadingScreen(
+                      message: 'Preparing course editor...');
+                }
 
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(16),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      // Course Title
-                      TextFormField(
-                        controller: _titleController,
-                        decoration: const InputDecoration(
-                          labelText: 'Course Title',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.title),
-                        ),
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Please enter a course title';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Description
-                      TextFormField(
-                        controller: _descriptionController,
-                        decoration: const InputDecoration(
-                          labelText: 'Description',
-                          border: OutlineInputBorder(),
-                          prefixIcon: Icon(Icons.description),
-                        ),
-                        maxLines: 3,
-                        validator: (value) {
-                          if (value == null || value.isEmpty) {
-                            return 'Please enter a description';
-                          }
-                          return null;
-                        },
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Difficulty and Estimated Hours
-                      Row(
-                        children: [
-                          Expanded(
-                            child: DropdownButtonFormField<String>(
-                              initialValue: _selectedDifficulty,
-                              decoration: const InputDecoration(
-                                labelText: 'Difficulty',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.trending_up),
-                              ),
-                              items: _difficulties.map((difficulty) {
-                                return DropdownMenuItem(
-                                  value: difficulty,
-                                  child: Text(difficulty.toUpperCase()),
-                                );
-                              }).toList(),
-                              onChanged: (value) {
-                                setState(() {
-                                  _selectedDifficulty = value!;
-                                });
-                              },
-                            ),
+                return SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Form(
+                    key: _formKey,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        // Course Title
+                        TextFormField(
+                          controller: _titleController,
+                          decoration: const InputDecoration(
+                            labelText: 'Course Title',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.title),
                           ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: TextFormField(
-                              controller: _estimatedHoursController,
-                              decoration: const InputDecoration(
-                                labelText: 'Estimated Hours',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.schedule),
-                              ),
-                              keyboardType: TextInputType.number,
-                              validator: (value) {
-                                if (value == null || value.isEmpty) {
-                                  return 'Required';
-                                }
-                                if (int.tryParse(value) == null ||
-                                    int.parse(value) <= 0) {
-                                  return 'Invalid hours';
-                                }
-                                return null;
-                              },
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Learning Objectives
-                      Text(
-                        'Learning Objectives',
-                        style: ResponsiveTypography.headline3(context).copyWith(
-                          fontWeight: FontWeight.bold,
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return 'Please enter a course title';
+                            }
+                            return null;
+                          },
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (_learningObjectives.isNotEmpty)
-                        ..._learningObjectives.asMap().entries.map((entry) {
-                          final index = entry.key;
-                          final objective = entry.value;
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${index + 1}. $objective',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium,
+                        const SizedBox(height: 16),
+
+                        // Description
+                        TextFormField(
+                          controller: _descriptionController,
+                          decoration: const InputDecoration(
+                            labelText: 'Description',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.description),
+                          ),
+                          maxLines: 3,
+                          validator: (value) {
+                            if (value == null || value.isEmpty) {
+                              return 'Please enter a description';
+                            }
+                            return null;
+                          },
+                        ),
+                        const SizedBox(height: 16),
+
+                        // Difficulty and Estimated Hours
+                        Row(
+                          children: [
+                            Expanded(
+                              child: DropdownButtonFormField<String>(
+                                initialValue: _selectedDifficulty,
+                                decoration: const InputDecoration(
+                                  labelText: 'Difficulty',
+                                  border: OutlineInputBorder(),
+                                  prefixIcon: Icon(Icons.trending_up),
+                                ),
+                                items: _difficulties.map((difficulty) {
+                                  return DropdownMenuItem(
+                                    value: difficulty,
+                                    child: Text(difficulty.toUpperCase()),
+                                  );
+                                }).toList(),
+                                onChanged: (value) {
+                                  setState(() {
+                                    _selectedDifficulty = value!;
+                                  });
+                                },
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: TextFormField(
+                                controller: _estimatedHoursController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Estimated Hours',
+                                  border: OutlineInputBorder(),
+                                  prefixIcon: Icon(Icons.schedule),
+                                ),
+                                keyboardType: TextInputType.number,
+                                validator: (value) {
+                                  if (value == null || value.isEmpty) {
+                                    return 'Required';
+                                  }
+                                  if (int.tryParse(value) == null ||
+                                      int.parse(value) <= 0) {
+                                    return 'Invalid hours';
+                                  }
+                                  return null;
+                                },
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Learning Objectives
+                        Text(
+                          'Learning Objectives',
+                          style:
+                              ResponsiveTypography.headline3(context).copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_learningObjectives.isNotEmpty)
+                          ..._learningObjectives.asMap().entries.map((entry) {
+                            final index = entry.key;
+                            final objective = entry.value;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${index + 1}. $objective',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium,
+                                    ),
                                   ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete,
-                                      color: Colors.red),
-                                  onPressed: () =>
-                                      _removeLearningObjective(index),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _learningObjectivesController,
-                              decoration: const InputDecoration(
-                                labelText: 'Add Learning Objective',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.add),
-                              ),
-                              onFieldSubmitted: (_) => _addLearningObjective(),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: _addLearningObjective,
-                            style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primaryColor),
-                            child: const Text('Add'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Prerequisites
-                      Text(
-                        'Prerequisites',
-                        style:
-                            Theme.of(context).textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                ),
-                      ),
-                      const SizedBox(height: 8),
-                      if (_prerequisites.isNotEmpty)
-                        ..._prerequisites.asMap().entries.map((entry) {
-                          final index = entry.key;
-                          final prerequisite = entry.value;
-                          return Container(
-                            margin: const EdgeInsets.only(bottom: 8),
-                            child: Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '• $prerequisite',
-                                    style:
-                                        Theme.of(context).textTheme.bodyMedium,
+                                  IconButton(
+                                    icon: const Icon(Icons.delete,
+                                        color: Colors.red),
+                                    onPressed: () =>
+                                        _removeLearningObjective(index),
                                   ),
-                                ),
-                                IconButton(
-                                  icon: const Icon(Icons.delete,
-                                      color: Colors.red),
-                                  onPressed: () => _removePrerequisite(index),
-                                ),
-                              ],
-                            ),
-                          );
-                        }),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: TextFormField(
-                              controller: _prerequisitesController,
-                              decoration: const InputDecoration(
-                                labelText: 'Add Prerequisite',
-                                border: OutlineInputBorder(),
-                                prefixIcon: Icon(Icons.add),
+                                ],
                               ),
-                              onFieldSubmitted: (_) => _addPrerequisite(),
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          ElevatedButton(
-                            onPressed: _addPrerequisite,
-                            style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primaryColor),
-                            child: const Text('Add'),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 32),
-
-                      // Action Buttons
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton(
-                              onPressed: () => Navigator.pop(context),
-                              style: OutlinedButton.styleFrom(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                                side: const BorderSide(
-                                    color: AppTheme.primaryColor),
+                            );
+                          }),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _learningObjectivesController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Add Learning Objective',
+                                  border: OutlineInputBorder(),
+                                  prefixIcon: Icon(Icons.add),
+                                ),
+                                onFieldSubmitted: (_) =>
+                                    _addLearningObjective(),
                               ),
-                              child: const Text('Cancel'),
                             ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: ElevatedButton(
-                              onPressed: _saveCourse,
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              onPressed: _addLearningObjective,
                               style: ElevatedButton.styleFrom(
-                                backgroundColor: AppTheme.primaryColor,
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 12),
-                              ),
-                              child: Text(widget.course != null
-                                  ? 'Update Course'
-                                  : 'Create Course'),
+                                  backgroundColor: AppTheme.primaryColor),
+                              child: const Text('Add'),
                             ),
-                          ),
-                        ],
-                      ),
-                    ],
+                          ],
+                        ),
+                        const SizedBox(height: 24),
+
+                        // Prerequisites
+                        Text(
+                          'Prerequisites',
+                          style:
+                              Theme.of(context).textTheme.titleMedium?.copyWith(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                        ),
+                        const SizedBox(height: 8),
+                        if (_prerequisites.isNotEmpty)
+                          ..._prerequisites.asMap().entries.map((entry) {
+                            final index = entry.key;
+                            final prerequisite = entry.value;
+                            return Container(
+                              margin: const EdgeInsets.only(bottom: 8),
+                              child: Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '• $prerequisite',
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .bodyMedium,
+                                    ),
+                                  ),
+                                  IconButton(
+                                    icon: const Icon(Icons.delete,
+                                        color: Colors.red),
+                                    onPressed: () => _removePrerequisite(index),
+                                  ),
+                                ],
+                              ),
+                            );
+                          }),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextFormField(
+                                controller: _prerequisitesController,
+                                decoration: const InputDecoration(
+                                  labelText: 'Add Prerequisite',
+                                  border: OutlineInputBorder(),
+                                  prefixIcon: Icon(Icons.add),
+                                ),
+                                onFieldSubmitted: (_) => _addPrerequisite(),
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            ElevatedButton(
+                              onPressed: _addPrerequisite,
+                              style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryColor),
+                              child: const Text('Add'),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 32),
+
+                        // Action Buttons
+                        Row(
+                          children: [
+                            Expanded(
+                              child: OutlinedButton(
+                                onPressed: () => Navigator.pop(context),
+                                style: OutlinedButton.styleFrom(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                  side: const BorderSide(
+                                      color: AppTheme.primaryColor),
+                                ),
+                                child: const Text('Cancel'),
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: ElevatedButton(
+                                onPressed: _saveCourse,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: AppTheme.primaryColor,
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 12),
+                                ),
+                                child: Text(widget.course != null
+                                    ? 'Update Course'
+                                    : 'Create Course'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
         // Loading overlay

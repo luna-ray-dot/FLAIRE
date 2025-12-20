@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 import 'package:fl_chart/fl_chart.dart';
 import '../../services/ai_scheduler_integration_service.dart';
 import '../../providers/user_provider.dart';
+import '../../widgets/common/app_background.dart';
 
 class AISchedulerScreen extends StatefulWidget {
   const AISchedulerScreen({Key? key}) : super(key: key);
@@ -116,36 +117,38 @@ class _AISchedulerScreenState extends State<AISchedulerScreen> {
           ),
         ],
       ),
-      body: isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // AI Info Card
-                  _buildAIInfoCard(primaryColor),
-                  const SizedBox(height: 24),
-
-                  // Learning Insights
-                  if (learningInsights != null) ...[
-                    _buildLearningInsights(primaryColor),
+      body: AppBackground(
+        child: isLoading
+            ? const Center(child: CircularProgressIndicator())
+            : SingleChildScrollView(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    // AI Info Card
+                    _buildAIInfoCard(primaryColor),
                     const SizedBox(height: 24),
+
+                    // Learning Insights
+                    if (learningInsights != null) ...[
+                      _buildLearningInsights(primaryColor),
+                      const SizedBox(height: 24),
+                    ],
+
+                    // Day Selector
+                    _buildDaySelector(primaryColor),
+                    const SizedBox(height: 24),
+
+                    // Schedule for Selected Day
+                    _buildDaySchedule(primaryColor),
+                    const SizedBox(height: 24),
+
+                    // Weekly Overview Chart
+                    _buildWeeklyOverview(primaryColor),
                   ],
-
-                  // Day Selector
-                  _buildDaySelector(primaryColor),
-                  const SizedBox(height: 24),
-
-                  // Schedule for Selected Day
-                  _buildDaySchedule(primaryColor),
-                  const SizedBox(height: 24),
-
-                  // Weekly Overview Chart
-                  _buildWeeklyOverview(primaryColor),
-                ],
+                ),
               ),
-            ),
+      ),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: isOptimizing ? null : _optimizeSchedule,
         icon: isOptimizing

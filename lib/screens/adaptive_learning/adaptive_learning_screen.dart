@@ -14,6 +14,7 @@ import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../providers/auth_provider.dart';
 import 'daily_study_screen.dart';
+import '../../widgets/common/app_background.dart';
 
 class AdaptiveLearningScreen extends StatefulWidget {
   const AdaptiveLearningScreen({super.key});
@@ -87,56 +88,58 @@ class _AdaptiveLearningScreenState extends State<AdaptiveLearningScreen>
           ],
         ),
       ),
-      body: Consumer<AdaptiveLearningProvider>(
-        builder: (context, provider, child) {
-          if (provider.isLoading) {
-            return const AppLoadingScreen(
-                message: 'Loading adaptive learning data...');
-          }
-          final banner = Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                child: Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.24),
+      body: AppBackground(
+        child: Consumer<AdaptiveLearningProvider>(
+          builder: (context, provider, child) {
+            if (provider.isLoading) {
+              return const AppLoadingScreen(
+                  message: 'Loading adaptive learning data...');
+            }
+            final banner = Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                  child: Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.24),
+                      ),
                     ),
-                  ),
-                  child: Text(
-                    'Your adaptive courses update daily. Create or edit courses anytime.',
-                    style: glassTextStyle(
-                      ResponsiveTypography.body1(context),
-                      color: Colors.white,
+                    child: Text(
+                      'Your adaptive courses update daily. Create or edit courses anytime.',
+                      style: glassTextStyle(
+                        ResponsiveTypography.body1(context),
+                        color: Colors.white,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          );
+            );
 
-          return Column(
-            children: [
-              banner,
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _buildCoursesTab(provider),
-                    _buildDailyContentTab(provider),
-                    _buildProgressTab(provider),
-                  ],
+            return Column(
+              children: [
+                banner,
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildCoursesTab(provider),
+                      _buildDailyContentTab(provider),
+                      _buildProgressTab(provider),
+                    ],
+                  ),
                 ),
-              ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
