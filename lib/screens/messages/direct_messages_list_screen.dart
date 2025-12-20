@@ -268,7 +268,7 @@ class _DirectMessagesListScreenState extends State<DirectMessagesListScreen> {
                       onTap: () {
                         Navigator.pushNamed(
                           context,
-                          '/directMessageChat',
+                          AppRouter.directMessageChatRoute,
                           arguments: {
                             'userId': otherUserId,
                             'userName': otherUserName,
