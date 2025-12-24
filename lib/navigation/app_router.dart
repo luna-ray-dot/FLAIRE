@@ -98,6 +98,7 @@ import '../screens/groups/group_events_calendar_screen.dart';
 import '../screens/groups/group_resource_organization_screen.dart';
 import '../screens/ai_tutor/ai_tutor_main_screen.dart';
 import '../screens/ai_tutor/practice_session_screen.dart';
+import '../screens/ai_tutor/unified_ai_chat_screen.dart';
 import '../screens/ai/path_review_screen.dart';
 import '../screens/ai/path_preview_screen.dart';
 import '../screens/ai/learning_path_detail_screen.dart';
@@ -474,6 +475,8 @@ class AppRouter {
   static const String aiCoachHubRoute = '/ai-coach/hub';
   static const String imageAnalysisRoute = '/ai-tutor/image-analysis';
   static const String problemSolvingRoute = '/ai-tutor/problem-solving';
+  static const String aiTutorChatRoute =
+      '/ai-tutor-chat'; // For notification navigation
 
   // 🏆 Tournament Routes
   static const String tournamentHomeRoute = '/tournament/home';
@@ -1364,6 +1367,17 @@ class AppRouter {
       case aiTutorMainRoute:
         return MaterialPageRoute(
           builder: (_) => const AITutorMainScreen(),
+          settings: settings,
+        );
+
+      case aiTutorChatRoute:
+        // Handle notification navigation with conversationId
+        final args = settings.arguments as Map<String, dynamic>? ?? {};
+        final conversationId = args['conversationId'] as String?;
+        return MaterialPageRoute(
+          builder: (_) => UnifiedAIChatScreen(
+            initialConversationId: conversationId,
+          ),
           settings: settings,
         );
 

@@ -41,6 +41,9 @@ void main() {
       final analytics = FirebaseAnalytics.instance;
       // This should not throw even without emulator
       await analytics.logEvent(name: 'unit_test_ping');
-    });
+    },
+        // FirebaseAnalytics is a Flutter plugin and requires a real platform.
+        // On the VM unit-test runner, platform channels are unavailable.
+        skip: true);
   });
 }

@@ -237,9 +237,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
           backgroundColor: Colors.transparent,
           body: RefreshIndicator(
             onRefresh: _loadDashboardData,
+            backgroundColor: Colors.white,
+            color: Theme.of(context).colorScheme.primary,
             child: CustomScrollView(
-              // Use ClampingScrollPhysics to prevent overscroll bounce that causes glitches
-              physics: const ClampingScrollPhysics(),
+              // Use AlwaysScrollableScrollPhysics for smooth pull-to-refresh
+              physics: const AlwaysScrollableScrollPhysics(),
               slivers: [
                 // App Bar
                 SliverAppBar(
@@ -475,16 +477,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ],
             ),
           ),
-          bottomNavigationBar: RepaintBoundary(
+        ),
+        // Glassmorphic Bottom Navigation
+        Positioned(
+          left: 0,
+          right: 0,
+          bottom: 0,
+          child: RepaintBoundary(
             child: GlassmorphicBottomNav(
               currentRoute: AppRouter.dashboardRoute,
             ),
           ),
         ),
         // Floating Journal Button
-        const RepaintBoundary(
-          child: FloatingJournalButton(),
-        ),
+        const FloatingJournalButton(),
       ],
     );
   }

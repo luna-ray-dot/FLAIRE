@@ -141,39 +141,42 @@ class _AppLoadingScreenState extends State<AppLoadingScreen>
                       opacity: _fadeAnimation,
                       child: ScaleTransition(
                         scale: _scaleAnimation,
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            // Glassmorphic Logo Container
-                            _buildGlassmorphicLogo(context),
+                        child: SingleChildScrollView(
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              // Glassmorphic Logo Container
+                              _buildGlassmorphicLogo(context),
 
-                            const SizedBox(height: AppTheme.spacingXXL),
-
-                            // App Name with gradient
-                            _buildAppName(context),
-
-                            const SizedBox(height: AppTheme.spacingS),
-
-                            // Tagline
-                            _buildTagline(context),
-
-                            const SizedBox(height: AppTheme.spacingXXL * 1.5),
-
-                            // Loading Indicator in glassmorphic card
-                            if (widget.showProgress) ...[
-                              _buildLoadingIndicator(context),
-                              const SizedBox(height: AppTheme.spacingXL),
-                            ],
-
-                            // Message
-                            _buildMessage(context),
-
-                            // Retry Button
-                            if (widget.onRetry != null) ...[
                               const SizedBox(height: AppTheme.spacingXXL),
-                              _buildRetryButton(context),
+
+                              // App Name with gradient
+                              _buildAppName(context),
+
+                              const SizedBox(height: AppTheme.spacingS),
+
+                              // Tagline
+                              _buildTagline(context),
+
+                              const SizedBox(height: AppTheme.spacingXXL * 1.5),
+
+                              // Loading Indicator in glassmorphic card
+                              if (widget.showProgress) ...[
+                                _buildLoadingIndicator(context),
+                                const SizedBox(height: AppTheme.spacingXL),
+                              ],
+
+                              // Message
+                              _buildMessage(context),
+
+                              // Retry Button
+                              if (widget.onRetry != null) ...[
+                                const SizedBox(height: AppTheme.spacingXXL),
+                                _buildRetryButton(context),
+                              ],
                             ],
-                          ],
+                          ),
                         ),
                       ),
                     );

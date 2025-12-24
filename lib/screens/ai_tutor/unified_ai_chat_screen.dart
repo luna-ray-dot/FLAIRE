@@ -17,10 +17,12 @@ import '../../config/environment_config.dart';
 import '../../services/gmail_service.dart';
 import '../../services/gemini_service.dart';
 import '../../services/image_generation_service.dart';
+import '../../services/background_image_generation_service.dart';
 import '../../services/web_search_service.dart';
 import '../../services/premium_ai_service.dart';
 import '../../widgets/enhanced_video_player.dart';
 import '../../widgets/groups/link_preview_widget.dart';
+import '../../widgets/ai_tutor/glassmorphic_image_generation_loader.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../providers/ai_tutor_provider.dart';
@@ -41,6 +43,7 @@ import '../../widgets/code_block_widget.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../services/ai_practice_service.dart'; // 🧠 AI Practice Backend
+import '../../services/xss_sanitizer.dart';
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
@@ -52,7 +55,9 @@ enum ChatMode {
 }
 
 class UnifiedAIChatScreen extends StatefulWidget {
-  const UnifiedAIChatScreen({super.key});
+  final String? initialConversationId;
+
+  const UnifiedAIChatScreen({super.key, this.initialConversationId});
 
   @override
   State<UnifiedAIChatScreen> createState() => _UnifiedAIChatScreenState();
@@ -70,6 +75,8 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   final GeminiService _geminiService = GeminiService();
   final WebSearchService _webSearchService = WebSearchService();
   final PremiumAIService _premiumAIService = PremiumAIService();
+  final BackgroundImageGenerationService _backgroundImageService =
+      BackgroundImageGenerationService();
 
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
@@ -81,6 +88,11 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   bool _isProcessingImage = false;
   String _currentConversationId = '';
   String _conversationTitle = 'New Chat';
+
+  // Background image generation state
+  String? _activeImageGenerationTaskId;
+  String _currentImagePrompt = '';
+  StreamSubscription<Map<String, dynamic>?>? _imageTaskSubscription;
 
   // Context selection state
   String? _selectedContextId; // Will be used for Firestore queries
@@ -180,9 +192,18 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
 
     _loadVoiceSettings();
     _initializeServices();
+    _initializeBackgroundImageService(); // Initialize background image generation
+
     // Delay provider notification until after build is complete
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      _createNewConversation();
+      // If initialConversationId is provided (from notification), load that conversation
+      if (widget.initialConversationId != null) {
+        Logger.info(
+            '📍 Loading conversation from notification: ${widget.initialConversationId}');
+        _loadSpecificConversation(widget.initialConversationId!);
+      } else {
+        _createNewConversation();
+      }
     });
     _loadConversations();
     _loadUserSubjects();
@@ -319,6 +340,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   @override
   void dispose() {
     _streamSubscription?.cancel();
+    _imageTaskSubscription?.cancel();
     _silenceTimer?.cancel();
     _messageController.dispose();
     _scrollController.dispose();
@@ -871,11 +893,13 @@ User Question: $message
                 lowerText.contains('show')))) {
       // Add user message to show what was requested
       final provider = context.read<AITutorProvider>();
+      // Sanitize the user-entered text before saving/displaying
+      final safeText = XssSanitizer.sanitize(text);
       final userMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: _currentConversationId,
         sender: MessageSender.user,
-        content: text,
+        content: safeText,
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
@@ -884,7 +908,7 @@ User Question: $message
           _currentConversationId, userMessage);
 
       // Generate the image
-      await _generateImageInBackground(text);
+      await _generateImageInBackground(safeText);
       return true;
     }
 
@@ -1583,88 +1607,182 @@ User Question: $message
 
   // ==================== IMAGE GENERATION FEATURES ====================
 
-  Future<void> _generateImageInBackground(String prompt) async {
-    setState(() => _isGeneratingMedia = true);
+  /// Initialize background image generation service
+  Future<void> _initializeBackgroundImageService() async {
+    await _backgroundImageService.initialize();
+    Logger.info('✅ Background image generation service initialized');
+  }
 
-    // Show progress message
-    final progressMsg = ChatMessage(
-      id: 'progress_${DateTime.now().millisecondsSinceEpoch}',
-      content: '🎨 Generating your image...\n\nThis may take 5-15 seconds.',
+  /// Watch for active image generation task updates
+  void _watchImageGenerationTask(String taskId) {
+    _imageTaskSubscription?.cancel();
+    _imageTaskSubscription =
+        _backgroundImageService.watchTaskStatus(taskId).listen((taskData) {
+      if (taskData == null) return;
+
+      final status = taskData['status'] as String?;
+      if (status == 'completed') {
+        final imageUrl = taskData['imageUrl'] as String?;
+        final prompt = taskData['prompt'] as String?;
+
+        if (imageUrl != null && prompt != null) {
+          _onImageGenerationComplete(taskId, imageUrl, prompt);
+        }
+      } else if (status == 'failed') {
+        final error = taskData['error'] as String?;
+        _onImageGenerationFailed(taskId, error ?? 'Unknown error');
+      }
+    });
+  }
+
+  /// Handle image generation completion
+  Future<void> _onImageGenerationComplete(
+    String taskId,
+    String imagePath,
+    String prompt,
+  ) async {
+    if (!mounted) return;
+
+    final provider = context.read<AITutorProvider>();
+
+    // Remove the glassmorphic loader if it's still showing
+    if (_activeImageGenerationTaskId == taskId) {
+      setState(() {
+        _isGeneratingMedia = false;
+        _activeImageGenerationTaskId = null;
+        _currentImagePrompt = '';
+      });
+    }
+
+    // Add success message
+    final successMsg = ChatMessage(
+      id: 'success_${DateTime.now().millisecondsSinceEpoch}',
+      content: '✅ Image generated successfully! Here\'s your image:',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+    provider.addMessage(_currentConversationId, successMsg);
+    await provider.saveMessageToFirestore(_currentConversationId, successMsg);
+
+    // Display the generated image
+    await _displayGeneratedImageFromPath(imagePath, prompt);
+    Logger.info('📸 Image display completed for task: $taskId');
+  }
+
+  /// Handle image generation failure
+  void _onImageGenerationFailed(String taskId, String error) {
+    if (!mounted) return;
+
+    final provider = context.read<AITutorProvider>();
+
+    // Remove the glassmorphic loader
+    if (_activeImageGenerationTaskId == taskId) {
+      setState(() {
+        _isGeneratingMedia = false;
+        _activeImageGenerationTaskId = null;
+        _currentImagePrompt = '';
+      });
+    }
+
+    // Show error message
+    final errorMsg = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      content:
+          '❌ **Image generation failed**\n\n**Error**: $error\n\nPlease try again.',
       sender: MessageSender.ai,
       timestamp: DateTime.now(),
     );
 
-    final provider = context.read<AITutorProvider>();
-    provider.addMessage(_currentConversationId, progressMsg);
+    provider.addMessage(_currentConversationId, errorMsg);
+    Logger.error('❌ Image generation failed for task: $taskId - $error');
+  }
+
+  /// Start background image generation with glassmorphic loader
+  Future<void> _generateImageInBackground(String prompt) async {
+    print('🟢 DEBUG: _generateImageInBackground called with prompt: $prompt');
 
     try {
-      Logger.info('🎨 Starting image generation for: $prompt');
+      Logger.info('🎨 Starting background image generation for: $prompt');
 
-      // Generate image using Imagen 4 service (Cloud Function + Direct API)
-      final imageService = ImageGenerationService();
-      final imagePath = await imageService.generateImage(
+      // Start background image generation
+      final taskId = await _backgroundImageService.startImageGeneration(
         prompt: prompt,
+        conversationId: _currentConversationId,
         width: 1024,
         height: 1024,
         enhance: true,
       );
 
-      Logger.info('📊 Image generation result: imagePath=$imagePath');
+      setState(() {
+        _isGeneratingMedia = true;
+        _activeImageGenerationTaskId = taskId;
+        _currentImagePrompt = prompt;
+      });
 
-      // Remove progress message
-      provider.removeMessage(_currentConversationId, progressMsg.id);
-      setState(() => _isGeneratingMedia = false);
+      Logger.info('📝 Background image generation task started: $taskId');
 
-      if (imagePath != null) {
-        Logger.info('✅ Image generation successful! Path: $imagePath');
-
-        // Add success message before showing image
-        final successMsg = ChatMessage(
-          id: 'success_${DateTime.now().millisecondsSinceEpoch}',
-          content: '✅ Image generated successfully! Here\'s your image:',
-          sender: MessageSender.ai,
-          timestamp: DateTime.now(),
-        );
-        provider.addMessage(_currentConversationId, successMsg);
-        await provider.saveMessageToFirestore(
-            _currentConversationId, successMsg);
-
-        // Display the generated image
-        await _displayGeneratedImageFromPath(imagePath, prompt);
-        Logger.info('📸 Image display completed');
-      } else {
-        throw Exception('Image generation returned null path');
-      }
+      // Watch for task updates
+      _watchImageGenerationTask(taskId);
     } catch (e, stackTrace) {
-      Logger.error('❌ Exception in image generation: $e');
-      Logger.error('Stack trace: $stackTrace');
+      print('🔴 DEBUG: Exception caught in _generateImageInBackground');
+      print('🔴 DEBUG: Exception type: ${e.runtimeType}');
+      print('🔴 DEBUG: Exception message: $e');
 
-      provider.removeMessage(_currentConversationId, progressMsg.id);
+      Logger.error(
+          '❌ Exception in image generation: $e', e.toString(), stackTrace);
+
       setState(() => _isGeneratingMedia = false);
 
-      // Provide detailed error message
+      // Show error message
+      final provider = context.read<AITutorProvider>();
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: '''❌ **Image generation failed**
+        content: '''❌ **Failed to start image generation**
 
 **Error**: ${e.toString()}
 
-**Possible causes**:
-• Network connectivity issues
-• Image generation service temporarily unavailable
-• Invalid prompt format
-
 **What to try**:
 1. Check your internet connection
-2. Try a simpler prompt
-3. Wait a moment and try again
+2. Make sure you're logged in
+3. Try a simpler prompt
+4. Wait a moment and try again
 
-💡 *Tip: Try describing your image more clearly*''',
+Need help? Contact support! 📧''',
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
       );
+
       provider.addMessage(_currentConversationId, errorMsg);
-      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
+    }
+  }
+
+  /// Cancel active image generation
+  Future<void> _cancelImageGeneration() async {
+    if (_activeImageGenerationTaskId == null) return;
+
+    try {
+      await _backgroundImageService.cancelTask(_activeImageGenerationTaskId!);
+
+      setState(() {
+        _isGeneratingMedia = false;
+        _activeImageGenerationTaskId = null;
+        _currentImagePrompt = '';
+      });
+
+      Logger.info('🚫 Image generation cancelled');
+
+      // Show cancellation message
+      final provider = context.read<AITutorProvider>();
+      final cancelMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        content: '🚫 Image generation cancelled.',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+      );
+
+      provider.addMessage(_currentConversationId, cancelMsg);
+    } catch (e) {
+      Logger.error('❌ Failed to cancel image generation: $e');
     }
   }
 
@@ -1701,6 +1819,167 @@ User Question: $message
     }
   }
 
+  // ==================== IMAGE EDIT (ChatGPT-like) ====================
+
+  Future<void> _showImageEditDialog(ChatMessage message) async {
+    final imagePath = message.imagePath;
+    if (imagePath == null ||
+        imagePath.isEmpty ||
+        imagePath.startsWith('http')) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Image editing is only available for locally generated images.'),
+        ),
+      );
+      return;
+    }
+
+    final controller = TextEditingController();
+    String? maskPath;
+
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          title: const Text('Edit image'),
+          content: StatefulBuilder(
+            builder: (context, setLocalState) {
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TextField(
+                    controller: controller,
+                    decoration: const InputDecoration(
+                      hintText:
+                          'e.g. make it more realistic, add labels, change colors…',
+                    ),
+                    maxLines: 2,
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          maskPath == null
+                              ? 'Mask: none'
+                              : 'Mask: ${File(maskPath!).uri.pathSegments.isNotEmpty ? File(maskPath!).uri.pathSegments.last : maskPath!}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      TextButton.icon(
+                        onPressed: () async {
+                          final picked = await FilePicker.platform.pickFiles(
+                            type: FileType.custom,
+                            allowedExtensions: const ['png'],
+                            allowMultiple: false,
+                          );
+                          if (picked?.files.isNotEmpty == true) {
+                            final p = picked!.files.single.path;
+                            if (p != null && p.isNotEmpty) {
+                              setLocalState(() => maskPath = p);
+                            }
+                          }
+                        },
+                        icon: const Icon(Icons.brush),
+                        label: const Text('Pick mask'),
+                      ),
+                      if (maskPath != null)
+                        IconButton(
+                          tooltip: 'Clear mask',
+                          onPressed: () => setLocalState(() => maskPath = null),
+                          icon: const Icon(Icons.close),
+                        ),
+                    ],
+                  ),
+                ],
+              );
+            },
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(controller.text.trim()),
+              child: const Text('Generate'),
+            ),
+          ],
+        );
+      },
+    );
+
+    final instruction = result;
+    if (instruction == null || instruction.isEmpty) return;
+    await _editImageInBackground(
+      sourceImagePath: imagePath,
+      instruction: instruction,
+      maskImagePath: maskPath,
+    );
+  }
+
+  Future<void> _editImageInBackground({
+    required String sourceImagePath,
+    required String instruction,
+    String? maskImagePath,
+  }) async {
+    setState(() => _isGeneratingMedia = true);
+
+    final provider = context.read<AITutorProvider>();
+    final progressMsg = ChatMessage(
+      id: 'edit_progress_${DateTime.now().millisecondsSinceEpoch}',
+      content: '🪄 Editing your image…\n\nThis may take 5–20 seconds.',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+    provider.addMessage(_currentConversationId, progressMsg);
+
+    try {
+      final imageService = ImageGenerationService();
+      final editedPath = await imageService.editImage(
+        sourceImagePath: sourceImagePath,
+        prompt: instruction,
+        maskImagePath: maskImagePath,
+      );
+
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+
+      if (editedPath == null) {
+        throw Exception('Image edit returned null path');
+      }
+
+      final successMsg = ChatMessage(
+        id: 'edit_success_${DateTime.now().millisecondsSinceEpoch}',
+        content: '✅ Edited image:',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+      );
+      provider.addMessage(_currentConversationId, successMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, successMsg);
+
+      await _displayGeneratedImageFromPath(editedPath, instruction);
+    } catch (e, st) {
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+
+      Logger.error('❌ Image edit failed: $e');
+      Logger.error('Stack trace: $st');
+
+      final err = ChatMessage(
+        id: 'edit_error_${DateTime.now().millisecondsSinceEpoch}',
+        content: '❌ **Image edit failed**\n\nError: $e',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+      );
+      provider.addMessage(_currentConversationId, err);
+      await provider.saveMessageToFirestore(_currentConversationId, err);
+    }
+  }
+
   void _showImageDialog(String imagePath, String prompt) {
     showDialog(
       context: context,
@@ -1714,6 +1993,31 @@ User Question: $message
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.auto_fix_high),
+                    label: const Text('Edit'),
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      final msg = ChatMessage(
+                        id: 'img_${DateTime.now().millisecondsSinceEpoch}',
+                        content: 'Image',
+                        sender: MessageSender.ai,
+                        timestamp: DateTime.now(),
+                        type: MessageType.image,
+                        imagePath: imagePath,
+                        conversationId: _currentConversationId,
+                      );
+                      _showImageEditDialog(msg);
+                    },
+                  ),
+                  ElevatedButton.icon(
+                    icon: const Icon(Icons.refresh),
+                    label: const Text('Regenerate'),
+                    onPressed: () {
+                      Navigator.of(ctx).pop();
+                      _regenerateImageInBackground(prompt: prompt);
+                    },
+                  ),
                   ElevatedButton.icon(
                     icon: const Icon(Icons.download),
                     label: const Text('Save'),
@@ -1731,6 +2035,47 @@ User Question: $message
         ),
       ),
     );
+  }
+
+  Future<void> _regenerateImageInBackground({required String prompt}) async {
+    setState(() => _isGeneratingMedia = true);
+
+    final provider = context.read<AITutorProvider>();
+    final progressMsg = ChatMessage(
+      id: 'regen_progress_${DateTime.now().millisecondsSinceEpoch}',
+      content: '🔁 Regenerating image…\n\nThis may take 5–20 seconds.',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+    provider.addMessage(_currentConversationId, progressMsg);
+
+    try {
+      final imageService = ImageGenerationService();
+      final path = await imageService.generateImage(prompt: prompt);
+
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+
+      if (path == null) {
+        throw Exception('Image regeneration returned null path');
+      }
+
+      await _displayGeneratedImageFromPath(path, prompt);
+    } catch (e, st) {
+      provider.removeMessage(_currentConversationId, progressMsg.id);
+      setState(() => _isGeneratingMedia = false);
+      Logger.error('❌ Image regenerate failed: $e');
+      Logger.error('Stack trace: $st');
+
+      final err = ChatMessage(
+        id: 'regen_error_${DateTime.now().millisecondsSinceEpoch}',
+        content: '❌ **Image regenerate failed**\n\nError: $e',
+        sender: MessageSender.ai,
+        timestamp: DateTime.now(),
+      );
+      provider.addMessage(_currentConversationId, err);
+      await provider.saveMessageToFirestore(_currentConversationId, err);
+    }
   }
 
   Future<void> _saveImageToDevice(String imagePath) async {
@@ -4010,12 +4355,16 @@ Please provide a thorough, helpful response based on the document content. If as
                             if (message.imagePath != null) {
                               final file = File(message.imagePath!);
                               if (file.existsSync()) {
-                                return Image.file(
-                                  file,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (context, error, stackTrace) {
-                                    return _imageErrorPlaceholder();
-                                  },
+                                return GestureDetector(
+                                  onLongPress: () =>
+                                      _showImageEditDialog(message),
+                                  child: Image.file(
+                                    file,
+                                    fit: BoxFit.cover,
+                                    errorBuilder: (context, error, stackTrace) {
+                                      return _imageErrorPlaceholder();
+                                    },
+                                  ),
                                 );
                               }
                             }
@@ -4805,8 +5154,19 @@ Please provide a thorough, helpful response based on the document content. If as
                   horizontal: 12,
                   vertical: 8,
                 ),
-                itemCount: messages.length,
+                itemCount: messages.length + (_isGeneratingMedia ? 1 : 0),
                 itemBuilder: (context, index) {
+                  // Show glassmorphic loader at the end if generating
+                  if (_isGeneratingMedia && index == messages.length) {
+                    return GlasmorphicImageGenerationLoader(
+                      prompt: _currentImagePrompt.isEmpty
+                          ? 'Generating image...'
+                          : _currentImagePrompt,
+                      taskId: _activeImageGenerationTaskId,
+                      onCancel: _cancelImageGeneration,
+                    );
+                  }
+
                   final message = messages[index];
                   return _buildMessageBubble(message);
                 },
@@ -6638,6 +6998,20 @@ ${_practiceQuestions.asMap().entries.map((e) {
       setState(() {
         _sidebarOpen = false;
       });
+    }
+  }
+
+  /// Load a specific conversation by ID (used for notification navigation)
+  Future<void> _loadSpecificConversation(String conversationId) async {
+    Logger.info('📖 Loading specific conversation: $conversationId');
+    try {
+      // Use the existing method to load the conversation
+      _onConversationSelected(conversationId);
+      Logger.info('✅ Successfully loaded conversation: $conversationId');
+    } catch (e) {
+      Logger.error('❌ Error loading conversation $conversationId: $e');
+      // Fallback to creating new conversation if specified one doesn't exist
+      _createNewConversation();
     }
   }
 

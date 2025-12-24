@@ -122,6 +122,31 @@ service cloud.firestore {
       match /study_sessions/{sessionId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;
       }
+
+      // Daily goals subcollection
+      match /daily_goals/{goalId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // XP history subcollection - for tracking XP gains over time
+      match /xp_history/{historyId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // Practice sessions subcollection - for user-specific practice tracking
+      match /practice_sessions/{sessionId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // Study materials subcollection - for user-specific study materials
+      match /study_materials/{materialId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+
+      // Image generation tasks subcollection - for background AI image generation
+      match /imageGenerationTasks/{taskId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
     }
     
     // Student profiles
@@ -205,6 +230,13 @@ service cloud.firestore {
     
     // Exams
     match /exams/{examId} {
+      allow read: if isOwner(resource.data.userId);
+      allow update, delete: if isOwner(resource.data.userId);
+      allow create: if isCreatingOwnResource();
+    }
+    
+    // Exam submissions
+    match /exam_submissions/{submissionId} {
       allow read: if isOwner(resource.data.userId);
       allow update, delete: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource();
@@ -1078,15 +1110,19 @@ service cloud.firestore {
     }
     
     // Daily Goals - users can only access their own
+    // Document ID format: {userId} or {userId}_{date}
     match /daily_goals/{goalId} {
       allow read: if isAuthenticated() && 
                      (goalId == request.auth.uid || 
+                      goalId.matches(request.auth.uid + '_.*') ||
                       resource.data.userId == request.auth.uid);
       allow create: if isAuthenticated() && 
                        (goalId == request.auth.uid || 
+                        goalId.matches(request.auth.uid + '_.*') ||
                         request.resource.data.userId == request.auth.uid);
       allow update, delete: if isAuthenticated() && 
                               (goalId == request.auth.uid || 
+                               goalId.matches(request.auth.uid + '_.*') ||
                                resource.data.userId == request.auth.uid);
     }
     
@@ -2078,6 +2114,28 @@ service cloud.firestore {
         allow read: if isAuthenticated() && request.auth.uid == userId;
         allow write: if isAuthenticated() && request.auth.uid == userId;
       }
+    }
+
+    // ============================================================================
+    // USER NOTIFICATIONS (SYSTEM-WIDE)
+    // ============================================================================
+    
+    // User notifications - users can only access their own notifications
+    match /user_notifications/{notificationId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // ============================================================================
+    // AI USAGE TRACKING
+    // ============================================================================
+    
+    // AI usage tracking - users can only access their own usage data
+    match /ai_usage/{usageId} {
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
     
     // ============================================================================

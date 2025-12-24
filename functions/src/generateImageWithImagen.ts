@@ -38,9 +38,14 @@ function getPredictionClient() {
 
 /**
  * Firebase Callable Function: generateImageWithImagen
- * Calls Vertex AI Imagen 3, saves result to GCS, returns signed URL
+ * Calls Vertex AI Imagen 4, saves result to GCS, returns signed URL
  */
 export const generateImageWithImagen = functions
+  .runWith({
+    enforceAppCheck: false, // Temporarily disabled for development
+    memory: "512MB",
+    timeoutSeconds: 120,
+  })
   .region("us-central1")
   .https.onCall(async (data, context) => {
     // Optional: require authentication

@@ -21,7 +21,7 @@ npm run build
 
 echo ""
 echo "🚀 Deploying marketplace functions..."
-firebase deploy --only functions:autoReleaseEscrow,functions:onItemApproved,functions:cleanRateLimits,functions:cleanOldRefundRequests,functions:manualReleaseEscrow,functions:manualPlagiarismCheck
+firebase deploy --only functions:autoReleaseEscrow,functions:onItemApproved,functions:cleanRateLimits,functions:cleanOldRefundRequests,functions:manualReleaseEscrow,functions:manualPlagiarismCheck,functions:geminiGenerateImage,functions:generateImageWithImagen
 
 echo ""
 echo "✅ Deployment complete!"

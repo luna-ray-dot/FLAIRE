@@ -41,6 +41,7 @@ class GeminiService {
   /// final result = await geminiService.generateImage(
   ///   prompt: "A futuristic classroom with holographic displays",
   ///   aspectRatio: ImageAspectRatio.landscape,
+  ///   subject: 'physics', // Optional: enables subject-aware styling
   /// );
   /// ```
   Future<Result<ImageGenerationResult>> generateImage({
@@ -48,151 +49,70 @@ class GeminiService {
     ImageAspectRatio aspectRatio = ImageAspectRatio.square,
     int numberOfImages = 1,
     ImageSafetyLevel safetyLevel = ImageSafetyLevel.medium,
+    String subject =
+        'default', // NEW: Subject-aware styling for educational content
   }) async {
     try {
-      debugPrint('🎨 Generating image with Imagen 4: $prompt');
+      debugPrint(
+          '🎨 Generating image with DALL-E 3 (via ImageGenerationService): $prompt');
+      debugPrint('� Subject context: $subject');
 
-      if (_apiKey.isEmpty || _apiKey == 'YOUR_GEMINI_API_KEY_HERE') {
-        return Result.error(
-          'Gemini API key not configured. Add GEMINI_API_KEY to .env.development',
-        );
+      // Map aspect ratio to dimensions for DALL-E 3
+      int width = 1024;
+      int height = 1024;
+
+      switch (aspectRatio) {
+        case ImageAspectRatio.landscape:
+          width = 1792;
+          height = 1024;
+          break;
+        case ImageAspectRatio.portrait:
+          width = 1024;
+          height = 1792;
+          break;
+        case ImageAspectRatio.square:
+        default:
+          width = 1024;
+          height = 1024;
+          break;
       }
 
-      // Use Google AI Studio REST API for Imagen 4
-      // Imagen 4 uses the :predict endpoint with instances/parameters format
-      final apiUrl =
-          'https://generativelanguage.googleapis.com/v1beta/models/${AIConfig.geminiImageModel}:predict';
-      debugPrint('📡 Calling Imagen 4 API: $apiUrl');
-      debugPrint('📝 Prompt: $prompt');
-
-      final response = await Retry.run(
-        () => _dio.post(
-          apiUrl,
-          queryParameters: {'key': _apiKey},
-          data: {
-            'instances': [
-              {'prompt': prompt}
-            ],
-            'parameters': {
-              'sampleCount': numberOfImages.clamp(1, 4),
-              'aspectRatio': _getAspectRatioString(aspectRatio),
-              'safetySetting': _getSafetyLevelString(safetyLevel),
-              'personGeneration': 'allow_adult', // Allow person generation
-            },
-          },
-        ),
-        shouldRetry: (error) {
-          final s = error.toString().toLowerCase();
-          return s.contains('socketexception') ||
-              s.contains('connection reset') ||
-              s.contains('timeout') ||
-              s.contains('503');
-        },
-      );
-
-      debugPrint('📥 Response status: ${response.statusCode}');
-      debugPrint('📦 Response data keys: ${response.data?.keys?.toList()}');
-
-      if (response.statusCode != 200) {
-        final errorData = response.data;
-        final error =
-            errorData?['error']?['message'] ?? 'Image generation failed';
-        final errorCode = errorData?['error']?['code'];
-        final errorStatus = errorData?['error']?['status'];
-
-        debugPrint(
-            '❌ API Error: $error (Code: $errorCode, Status: $errorStatus)');
-        debugPrint('❌ Full error response: $errorData');
-
-        return Result.error(
-            '$error ${errorCode != null ? "(Error $errorCode)" : ""}');
-      }
-
-      // Parse Imagen 4 response format
-      // Response: {"predictions": [{"bytesBase64Encoded": "...", "mimeType": "image/png"}]}
-      final images = <GeneratedImage>[];
-      final predictions = response.data['predictions'] as List? ?? [];
-
-      for (final prediction in predictions) {
-        if (prediction is Map<String, dynamic>) {
-          // Imagen 4 returns base64 encoded image data
-          final imageData = prediction['bytesBase64Encoded'] as String?;
-          final mimeType = prediction['mimeType'] as String? ?? 'image/png';
-
-          if (imageData != null) {
-            images.add(GeneratedImage(
-              base64Data: imageData,
-              mimeType: mimeType,
-              prompt: prompt,
-            ));
-          }
-        }
-      }
-
-      if (images.isEmpty) {
-        // Check for content filtering
-        if (response.data.toString().contains('SAFETY') ||
-            response.data.toString().contains('blocked')) {
-          return Result.error(
-              'Image generation blocked by safety filters. Please try a different prompt.');
-        }
-        return Result.error(
-            'No images generated. The API returned an empty response.');
-      }
-
-      debugPrint('✅ Generated ${images.length} image(s) with Imagen 4');
-
-      return Result.success(ImageGenerationResult(
-        images: images,
-        model: AIConfig.geminiImageModel,
-        prompt: prompt,
-        cost:
-            images.length * (AIConfig.costPerToken['gemini-imagen-3'] ?? 0.02),
-      ));
-    } catch (e, stackTrace) {
-      debugPrint('❌ Imagen 4 direct API error: $e\n$stackTrace');
-      debugPrint('🔄 Falling back to ImageGenerationService...');
-
-      // Fallback to ImageGenerationService which has Cloud Function (Vertex AI)
-      return _fallbackToImageGenerationService(prompt);
-    }
-  }
-
-  /// Fallback method that uses ImageGenerationService for reliable image generation
-  /// This includes Cloud Function (Vertex AI) fallback
-  Future<Result<ImageGenerationResult>> _fallbackToImageGenerationService(
-      String prompt) async {
-    try {
+      // Use ImageGenerationService which now has DALL-E 3 with subject-aware optimization and caching
       final imagePath = await _imageService.generateImage(
         prompt: prompt,
-        width: 1024,
-        height: 1024,
+        width: width,
+        height: height,
         enhance: true,
+        subject: subject, // Pass subject for educational styling
+        useCache: true, // Enable caching for faster subsequent generations
       );
 
-      if (imagePath != null) {
-        // Read the file and convert to base64
-        final file = await _readFileAsBase64(imagePath);
-        if (file != null) {
-          debugPrint('✅ Generated image via fallback service');
-          return Result.success(ImageGenerationResult(
-            images: [
-              GeneratedImage(
-                base64Data: file,
-                mimeType: 'image/png',
-                prompt: prompt,
-              )
-            ],
-            model: 'fallback-service',
-            prompt: prompt,
-            cost: 0.01,
-          ));
-        }
+      if (imagePath == null) {
+        return Result.error('Image generation failed - no path returned');
       }
 
-      return Result.error('All image generation methods failed');
-    } catch (e) {
-      debugPrint('❌ Fallback image generation also failed: $e');
+      // Read the generated file and convert to base64
+      final file = await _readFileAsBase64(imagePath);
+      if (file == null) {
+        return Result.error('Failed to read generated image file');
+      }
+
+      debugPrint('✅ Generated image with DALL-E 3 via ImageGenerationService');
+
+      return Result.success(ImageGenerationResult(
+        images: [
+          GeneratedImage(
+            base64Data: file,
+            mimeType: 'image/png',
+            prompt: prompt,
+          )
+        ],
+        model: 'dall-e-3',
+        prompt: prompt,
+        cost: 0.04, // DALL-E 3 standard quality cost
+      ));
+    } catch (e, stackTrace) {
+      debugPrint('❌ DALL-E 3 image generation error: $e\n$stackTrace');
       return Result.error('Image generation failed: ${e.toString()}');
     }
   }
@@ -809,19 +729,6 @@ Remember: Your goal is to help students learn, not just provide answers.
   // HELPER METHODS
   // =========================================================================
 
-  String _getAspectRatioString(ImageAspectRatio ratio) {
-    switch (ratio) {
-      case ImageAspectRatio.square:
-        return '1:1';
-      case ImageAspectRatio.landscape:
-        return '16:9';
-      case ImageAspectRatio.portrait:
-        return '9:16';
-      case ImageAspectRatio.widescreen:
-        return '21:9';
-    }
-  }
-
   String _getVideoAspectRatioString(VideoAspectRatio ratio) {
     switch (ratio) {
       case VideoAspectRatio.square:
@@ -833,19 +740,6 @@ Remember: Your goal is to help students learn, not just provide answers.
     }
   }
 
-  String _getSafetyLevelString(ImageSafetyLevel level) {
-    switch (level) {
-      case ImageSafetyLevel.none:
-        return 'BLOCK_NONE';
-      case ImageSafetyLevel.low:
-        return 'BLOCK_ONLY_HIGH';
-      case ImageSafetyLevel.medium:
-        return 'BLOCK_MEDIUM_AND_ABOVE';
-      case ImageSafetyLevel.high:
-        return 'BLOCK_LOW_AND_ABOVE';
-    }
-  }
-
   /// Get service capabilities
   Map<String, dynamic> getCapabilities() {
     return {
@@ -854,7 +748,8 @@ Remember: Your goal is to help students learn, not just provide answers.
       'multimodal': true,
       'vision': true,
       'models': {
-        'image': AIConfig.geminiImageModel,
+        // ignore: deprecated_member_use_from_same_package
+        'image': AIConfig.geminiImageModel, // Fallback model for metadata
         'video': AIConfig.geminiVideoModel,
         'chat': 'gemini-pro',
         'vision': 'gemini-pro-vision',

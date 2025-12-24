@@ -22,6 +22,7 @@ import 'services/user_session_service.dart';
 import 'services/background/background_service_manager.dart';
 import 'services/user_notification_listener.dart';
 import 'utils/logger.dart';
+import 'main.dart' show globalNavigatorKey; // Import global navigator key
 
 // Commented out unused imports - uncomment as needed
 // import 'providers/gradient_theme_provider.dart';
@@ -79,9 +80,6 @@ import 'screens/auth/login_screen.dart';
 import 'screens/auth/email_verification_screen.dart';
 import 'widgets/notifications/in_app_notification_overlay.dart';
 
-/// Global navigator key for notifications and deep links
-final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
-
 /// Main Flaire AI Study Platform App
 class FlaireApp extends StatelessWidget {
   const FlaireApp({super.key});
@@ -103,10 +101,10 @@ class FlaireApp extends StatelessWidget {
       child: Consumer2<ThemeProvider, LanguageProvider>(
         builder: (context, themeProvider, languageProvider, child) {
           // Set navigator key for in-app notifications
-          InAppNotificationOverlay.setNavigatorKey(navigatorKey);
+          InAppNotificationOverlay.setNavigatorKey(globalNavigatorKey);
 
           return MaterialApp(
-            navigatorKey: navigatorKey,
+            navigatorKey: globalNavigatorKey,
             title: 'Flaire - AI Study Platform',
             debugShowCheckedModeBanner: false,
             theme: AppTheme.lightTheme,

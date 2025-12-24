@@ -24,9 +24,14 @@ import 'services/notifications/notification_service.dart'
 import 'services/background_notification_scheduler.dart';
 import 'services/journal_service.dart';
 import 'services/ai/ai_usage_tracking_service.dart';
+import 'services/background_image_generation_service.dart';
 import 'utils/logger.dart';
 import 'config/feature_flags.dart';
 import 'utils/presence_manager.dart';
+
+/// Global navigator key for background image generation notifications and deep links
+final GlobalKey<NavigatorState> globalNavigatorKey =
+    GlobalKey<NavigatorState>();
 
 Future<void> main() async {
   runZonedGuarded<Future<void>>(() async {
@@ -133,6 +138,11 @@ Future<void> main() async {
 
       // Initialize advanced notification service
       await advanced_notifications.NotificationService.initialize();
+
+      // Initialize background image generation service with navigation key
+      await BackgroundImageGenerationService().initialize();
+      BackgroundImageGenerationService().setNavigatorKey(globalNavigatorKey);
+      Logger.info('✅ Background image generation service initialized');
 
       // Initialize background notification scheduler
       // Note: Workmanager doesn't support hot restart, only cold start

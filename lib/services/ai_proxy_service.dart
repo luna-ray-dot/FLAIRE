@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:cloud_functions/cloud_functions.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/logger.dart';
 import '../config/ai_config.dart';
+import 'image_generation_service.dart';
 
 /// Secure AI Proxy Service
 ///
@@ -20,6 +23,7 @@ class AIProxyService {
 
   final FirebaseFunctions _functions = FirebaseFunctions.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final ImageGenerationService _imageService = ImageGenerationService();
 
   // Cache for rate limit info
   final Map<String, _RateLimitInfo> _rateLimitCache = {};
@@ -174,47 +178,81 @@ class AIProxyService {
   }
 
   // ============================================================================
-  // IMAGE GENERATION (Gemini Imagen 3)
+  // IMAGE GENERATION (DALL-E 3 via ImageGenerationService)
   // ============================================================================
 
-  /// Generate images using Gemini Imagen 3
+  /// Generate images using DALL-E 3 with subject-aware educational optimization
   ///
   /// [prompt] - Description of the image to generate
-  /// [aspectRatio] - Image aspect ratio (default: 1:1)
-  /// [numberOfImages] - Number of images to generate (default: 1)
+  /// [aspectRatio] - Image aspect ratio (default: '1:1', options: '1:1', '16:9', '9:16')
+  /// [subject] - Educational subject context (e.g., 'biology', 'chemistry', 'physics')
+  /// [quality] - Image quality ('standard' or 'hd')
   Future<ImageGenerationResponse> generateImage({
     required String prompt,
     String aspectRatio = '1:1',
-    int numberOfImages = 1,
+    String subject = 'default',
+    String quality = 'standard',
   }) async {
     _ensureAuthenticated();
 
     try {
-      final callable = _functions.httpsCallable('geminiGenerateImage');
-      final result = await callable.call<Map<String, dynamic>>({
-        'prompt': prompt,
-        'aspectRatio': aspectRatio,
-        'numberOfImages': numberOfImages,
-      });
+      Logger.info('🎨 Generating image with DALL-E 3: $prompt');
+      Logger.info('📚 Subject: $subject, Quality: $quality');
 
-      final data = result.data;
-      final images = (data['images'] as List<dynamic>?)
-              ?.map(
-                  (img) => GeneratedImage.fromMap(img as Map<String, dynamic>))
-              .toList() ??
-          [];
+      // Map aspect ratio to dimensions
+      int width = 1024;
+      int height = 1024;
 
-      _updateRateLimitCache('imagen', data['rateLimitRemaining'] as int?);
+      if (aspectRatio == '16:9') {
+        width = 1792;
+        height = 1024;
+      } else if (aspectRatio == '9:16') {
+        width = 1024;
+        height = 1792;
+      }
+
+      // Use ImageGenerationService which has DALL-E 3 with subject-aware styling and caching
+      final imagePath = await _imageService.generateImage(
+        prompt: prompt,
+        width: width,
+        height: height,
+        enhance: true,
+        subject: subject,
+        useCache: true, // Enable caching for faster subsequent generations
+      );
+
+      if (imagePath == null) {
+        throw AIProxyException('Image generation returned null path');
+      }
+
+      // Read file and convert to base64 for response
+      final file = await _readImageAsBase64(imagePath);
+
+      final image = GeneratedImage(
+        base64Data: file,
+        mimeType: 'image/png',
+      );
+
+      Logger.info('✅ Image generated successfully with DALL-E 3');
 
       return ImageGenerationResponse(
-        images: images,
-        rateLimitRemaining: data['rateLimitRemaining'] as int?,
+        images: [image],
+        rateLimitRemaining: null, // DALL-E 3 has different rate limiting
       );
-    } on FirebaseFunctionsException catch (e) {
-      throw _handleFunctionsErrorThrow(e, 'generateImage');
     } catch (e) {
-      Logger.error('Image generation error: $e');
+      Logger.error('❌ Image generation error: $e');
       throw AIProxyException('Failed to generate image: $e');
+    }
+  }
+
+  /// Helper to read image file as base64
+  Future<String> _readImageAsBase64(String filePath) async {
+    try {
+      final file = await File(filePath).readAsBytes();
+      return base64Encode(file);
+    } catch (e) {
+      Logger.error('Failed to read image file: $e');
+      rethrow;
     }
   }
 

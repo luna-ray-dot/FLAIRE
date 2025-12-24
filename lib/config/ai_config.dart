@@ -40,38 +40,11 @@ class AIConfig {
   static const String claudeVersion = '2023-06-01'; // API version
 
   // ============================================================================
-  // MEDIA GENERATION: Gemini (Imagen 4 + Veo 3)
+  // MEDIA GENERATION: DALL-E 3 (Primary) + Gemini (Fallback)
   // ============================================================================
-  /// Get Gemini API key from environment
-  /// Note: In production, use AIProxyService.geminiChat() for secure API access
-  static String get geminiAPIKey {
-    if (!allowDirectAPICalls) return '';
-    return const String.fromEnvironment('GEMINI_API_KEY').isNotEmpty
-        ? const String.fromEnvironment('GEMINI_API_KEY')
-        : dotenv.env['GEMINI_API_KEY'] ?? '';
-  }
-
-  // Imagen 4 - Latest image generation model (2025) - Available via Google AI Studio API
-  // Imagen 4 models available:
-  // - 'imagen-4.0-generate-001' (standard - balanced quality and speed)
-  // - 'imagen-4.0-ultra-generate-001' (ultra - highest quality)
-  // - 'imagen-4.0-fast-generate-001' (fast - optimized for speed)
-  // Alternative: Use Gemini with image output for conversational image generation:
-  // - 'gemini-2.5-flash-image' (fast, 1024px)
-  // - 'gemini-3-pro-image-preview' (advanced, up to 4K)
-  static const String geminiImageModel = 'imagen-4.0-generate-001'; // Imagen 4
-  // Veo 3 - Latest video generation model (Nov 2025)
-  static const String geminiVideoModel = 'veo-3.0-generate-preview'; // Veo 3
-  // Gemini 2.5 Flash - Latest stable multimodal model (May 2025)
-  static const String geminiTextModel =
-      'gemini-2.5-flash'; // Updated to 2.5 Flash for better performance
-  // Gemini embedding model for RAG
-  static const String geminiEmbeddingModel = 'text-embedding-004';
-  static const String geminiBaseUrl =
-      'https://generativelanguage.googleapis.com';
 
   // ============================================================================
-  // FALLBACK: OpenAI (ChatGPT)
+  // PRIMARY: OpenAI DALL-E 3 - Image Generation
   // ============================================================================
   /// Get OpenAI API key from environment
   /// Note: In production, use AIProxyService.openaiChat() for secure API access
@@ -83,7 +56,40 @@ class AIConfig {
   }
 
   static const String openAIModel = 'gpt-4-turbo-2024-04-09';
+  static const String openAIImageModel = 'dall-e-3'; // Primary image generation
   static const String openAIBaseUrl = 'https://api.openai.com/v1';
+
+  // ============================================================================
+  // FALLBACK: Gemini (Text + Video)
+  // ============================================================================
+  /// Get Gemini API key from environment
+  /// Note: In production, use AIProxyService.geminiChat() for secure API access
+  static String get geminiAPIKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('GEMINI_API_KEY').isNotEmpty
+        ? const String.fromEnvironment('GEMINI_API_KEY')
+        : dotenv.env['GEMINI_API_KEY'] ?? '';
+  }
+
+  // Imagen 4 - Legacy image generation model (fallback only)
+  // Imagen 4 models available:
+  // - 'imagen-4.0-generate-001' (standard - balanced quality and speed)
+  // - 'imagen-4.0-ultra-generate-001' (ultra - highest quality)
+  // - 'imagen-4.0-fast-generate-001' (fast - optimized for speed)
+  @Deprecated(
+      'Use DALL-E 3 (openAIImageModel) as primary. Imagen 4 is fallback only.')
+  static const String geminiImageModel =
+      'imagen-4.0-generate-001'; // Imagen 4 (fallback)
+
+  // Veo 3 - Latest video generation model (Nov 2025)
+  static const String geminiVideoModel = 'veo-3.0-generate-preview'; // Veo 3
+  // Gemini 2.5 Flash - Latest stable multimodal model (May 2025)
+  static const String geminiTextModel =
+      'gemini-2.5-flash'; // Updated to 2.5 Flash for better performance
+  // Gemini embedding model for RAG
+  static const String geminiEmbeddingModel = 'text-embedding-004';
+  static const String geminiBaseUrl =
+      'https://generativelanguage.googleapis.com';
 
   // ============================================================================
   // LEGACY: HuggingFace (Gemini Veo 3 preferred for video generation)
@@ -162,7 +168,10 @@ class AIConfig {
     'text': ['claude-sonnet-4.5', 'gpt-4-turbo'], // Text generation priority
     'reasoning': ['claude-sonnet-4.5', 'gpt-4-turbo'], // Complex reasoning
     'tutoring': ['claude-sonnet-4.5', 'gpt-4-turbo'], // AI tutoring
-    'image': ['gemini-imagen-4', 'dall-e-3'], // Image generation (Imagen 4)
+    'image': [
+      'dall-e-3',
+      'gemini-imagen-4'
+    ], // Image generation (DALL-E 3 primary)
     'video': ['gemini-veo-3'], // Video generation
     'multimodal': ['gemini-2.0', 'gpt-4-vision'], // Vision + text
   };
@@ -175,8 +184,9 @@ class AIConfig {
     'claude-sonnet-4.5-output': 0.000015, // $15 per 1M output tokens
     'gpt-4-turbo-input': 0.00001, // $10 per 1M input tokens
     'gpt-4-turbo-output': 0.00003, // $30 per 1M output tokens
+    'dall-e-3': 0.04, // ~$0.04 per image generation (HD quality)
     'gemini-veo-3': 0.05, // ~$0.05 per video generation
-    'gemini-imagen-4': 0.02, // ~$0.02 per image generation (Imagen 4)
+    'gemini-imagen-4': 0.02, // ~$0.02 per image generation (fallback)
     'gemini-imagen-3': 0.02, // Legacy key for backwards compatibility
   };
 
@@ -190,7 +200,7 @@ class AIConfig {
   @Deprecated('Use geminiVideoModel (Veo 3) instead')
   static const String univideoModel = 'ByteDance/Animatediff';
 
-  @Deprecated('Use geminiImageModel (Imagen 4) instead')
+  @Deprecated('Use openAIImageModel (DALL-E 3) instead')
   static const String imageModel = 'stabilityai/stable-diffusion-xl-base-1.0';
 
   @Deprecated('Use geminiVideoModel (Veo 3) instead')

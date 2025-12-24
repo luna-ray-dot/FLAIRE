@@ -1520,6 +1520,8 @@ Return JSON array:
 export {
   claudeChat,
   openaiChat,
+  openaiGenerateImage,
+  openaiEditImage,
   geminiChat,
   geminiGenerateImage,
   geminiGenerateVideo,

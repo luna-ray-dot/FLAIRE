@@ -1,4 +1,3 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
@@ -378,59 +377,100 @@ class PremiumAIService {
     }
   }
 
-  // ==================== Imagen 3 (Google DeepMind) Image Generation ====================
-  Future<String> generateImage(String prompt) async {
+  // ==================== DALL-E 3 (OpenAI) Image Generation ====================
+  /// Generates images using OpenAI's DALL-E 3 with educational optimization
+  ///
+  /// Parameters:
+  /// - prompt: Text description of the image to generate
+  /// - subject: Educational subject context (biology, chemistry, physics, etc.)
+  /// - quality: Image quality ('standard' or 'hd')
+  ///
+  /// Returns: Path to the generated image file
+  Future<String> generateImage(
+    String prompt, {
+    String subject = 'default',
+    String quality = 'standard',
+    String size = '1024x1024',
+  }) async {
     try {
-      Logger.info('Generating image with Imagen 3 (Google DeepMind): $prompt');
+      Logger.info('Generating image with DALL-E 3: $prompt');
+      Logger.info('Subject context: $subject, Quality: $quality');
 
-      final response = await _geminiDio.post(
-        '/v1beta/models/${AIConfig.geminiImageModel}:predict',
-        queryParameters: {
-          'key': AIConfig.geminiAPIKey,
-        },
-        data: {
-          'instances': [
-            {
-              'prompt': prompt,
-            }
-          ],
-          'parameters': {
-            'sampleCount': 1,
-            'aspectRatio': '1:1', // Square images (1024x1024)
-            'safetyFilterLevel': 'block_some',
-            'personGeneration': 'allow_adult',
-          },
-        },
+      // Build subject-aware prompt (reusing style profiles from ImageGenerationService)
+      final optimizedPrompt = _buildEducationalPrompt(prompt, subject);
+
+      final response = await _dio.post(
+        'https://api.openai.com/v1/images/generations',
         options: Options(
           headers: {
+            'Authorization': 'Bearer ${AIConfig.openAIKey}',
             'Content-Type': 'application/json',
           },
-          receiveTimeout: const Duration(minutes: 3),
+          receiveTimeout: const Duration(minutes: 2),
         ),
+        data: {
+          'model': 'dall-e-3',
+          'prompt': optimizedPrompt,
+          'size': size,
+          'quality': quality,
+          'n': 1,
+        },
       );
 
       if (response.statusCode != 200) {
         throw Exception('Failed to generate image: ${response.statusCode}');
       }
 
-      // Extract base64 image from response
-      final predictions = response.data['predictions'] as List;
-      if (predictions.isEmpty) {
-        throw Exception('No image generated');
-      }
+      // Extract image URL from response
+      final data = response.data as Map<String, dynamic>;
+      final imageUrl = data['data'][0]['url'] as String;
 
-      final imageData = predictions[0]['bytesBase64Encoded'] as String;
-      final imageBytes = base64Decode(imageData);
+      Logger.info('📥 Downloading DALL-E 3 image from: $imageUrl');
 
+      // Download the image
+      final imageResponse = await _dio.get<List<int>>(
+        imageUrl,
+        options: Options(responseType: ResponseType.bytes),
+      );
+
+      final imageBytes = Uint8List.fromList(imageResponse.data!);
       final filePath = await _saveImage(
-          imageBytes, 'imagen3_${DateTime.now().millisecondsSinceEpoch}');
+        imageBytes,
+        'dalle3_${subject}_${DateTime.now().millisecondsSinceEpoch}',
+      );
 
-      Logger.info('Image generated successfully with Imagen 3: $filePath');
+      Logger.info('✅ Image generated successfully with DALL-E 3: $filePath');
       return filePath;
     } catch (e) {
-      Logger.error('Error generating image with Imagen 3: $e');
+      Logger.error('❌ Error generating image with DALL-E 3: $e');
       rethrow;
     }
+  }
+
+  /// Build educational-optimized prompt with subject-specific styling
+  String _buildEducationalPrompt(String prompt, String subject) {
+    // Subject-specific style profiles
+    const styleProfiles = {
+      'biology':
+          'Clean medical textbook illustration, vector style, accurate anatomical details',
+      'chemistry':
+          'Scientific diagram style, molecular structures, clear bonds and atoms',
+      'physics':
+          'Technical diagram with precise geometry, clear force vectors and measurements',
+      'geography': 'Clean map style, accurate terrain features, clear labels',
+      'mathematics': 'Geometric precision, clear graphs and coordinate systems',
+      'history':
+          'Historical accuracy, period-appropriate details, documentary style',
+    };
+
+    final style = styleProfiles[subject.toLowerCase()] ??
+        'Clean educational illustration, clear and professional';
+
+    return '''$prompt
+
+Style: $style
+Requirements: White or neutral background, high contrast, crisp outlines, exam-appropriate, no photorealism, optimized for mobile viewing.
+Educational context: Suitable for $subject learning materials.''';
   }
 
   // ==================== YouTube Search ====================

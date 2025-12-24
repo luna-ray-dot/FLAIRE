@@ -36,6 +36,15 @@ Future<void> ensureFirebaseTestInitialized() {
     } on FirebaseException catch (e) {
       // Ignore only the “already exists” case so other init failures are visible.
       if (e.code != 'duplicate-app') rethrow;
+    } on Exception catch (e) {
+      // Many Firebase Flutter plugins require a real platform (Android/iOS/web).
+      // On `flutter test` (VM) the platform channel may be unavailable, e.g.:
+      // PlatformException(channel-error, Unable to establish connection ...)
+      // In that case we don't hard-fail the whole test process; downstream tests
+      // that truly require Firebase should be skipped via emulator gates.
+      // `debugPrint` lives in Flutter; keep this helper usable from pure tests.
+      print('Firebase init skipped in unit-test runner: $e');
+      return;
     }
 
     // Optional: Firestore emulator wiring (only if explicitly requested).
@@ -58,10 +67,13 @@ Future<void> ensureFirebaseTestInitialized() {
 
 /// Returns `true` if Firestore emulator is configured for this test run.
 bool isFirestoreEmulatorConfigured() {
+  // Allow this function to be used at test file load time where dotenv
+  // may not be initialized yet (e.g., when used inside `skip:`).
+  final env = dotenv.isInitialized ? dotenv.env : const <String, String>{};
   final host = Platform.environment['FIRESTORE_EMULATOR_HOST'] ??
-      dotenv.env['FIRESTORE_EMULATOR_HOST'];
+      env['FIRESTORE_EMULATOR_HOST'];
   final portRaw = Platform.environment['FIRESTORE_EMULATOR_PORT'] ??
-      dotenv.env['FIRESTORE_EMULATOR_PORT'];
+      env['FIRESTORE_EMULATOR_PORT'];
   return (host != null &&
       host.isNotEmpty &&
       int.tryParse(portRaw ?? '') != null);

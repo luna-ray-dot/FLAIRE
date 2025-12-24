@@ -7,6 +7,7 @@ import 'package:firebase_crashlytics/firebase_crashlytics.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_app_check/firebase_app_check.dart';
+import 'package:flutter/foundation.dart';
 import '../firebase_options.dart';
 
 /// Firebase configuration and initialization service
@@ -57,14 +58,25 @@ class FirebaseConfig {
       _messaging = FirebaseMessaging.instance;
       _database = FirebaseDatabase.instance;
 
-      // Initialize Firebase App Check
-      // Uses Play Integrity on Android and DeviceCheck on iOS
-      // Debug provider is automatically used in debug builds
-      await FirebaseAppCheck.instance.activate(
-        androidProvider: AndroidProvider.playIntegrity,
-        appleProvider: AppleProvider.deviceCheck,
-      );
-      print('✅ Firebase App Check activated');
+      // Re-enabled App Check for security
+      // Conditionally activate App Check provider based on build mode
+      if (kDebugMode) {
+        // Use debug provider for development/testing
+        await FirebaseAppCheck.instance.activate(
+          androidProvider: AndroidProvider.debug,
+          appleProvider: AppleProvider.debug,
+        );
+        print('✅ Firebase App Check activated in DEBUG mode');
+        print(
+            '   Note: You may need to register debug token in Firebase Console');
+      } else {
+        // Use Play Integrity and Device Check for production
+        await FirebaseAppCheck.instance.activate(
+          androidProvider: AndroidProvider.playIntegrity,
+          appleProvider: AppleProvider.deviceCheck,
+        );
+        print('✅ Firebase App Check activated in RELEASE mode');
+      }
 
       // Configure Firestore settings
       _firestore?.settings = const Settings(
