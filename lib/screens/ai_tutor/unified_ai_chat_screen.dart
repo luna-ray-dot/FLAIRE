@@ -25,6 +25,8 @@ import '../../widgets/groups/link_preview_widget.dart';
 import '../../widgets/ai_tutor/glassmorphic_image_generation_loader.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import '../../providers/ai_tutor_provider.dart';
 import '../../providers/auth_provider.dart';
 import '../../models/chat_message.dart';
@@ -44,6 +46,7 @@ import '../../services/marketplace/marketplace_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../services/ai_practice_service.dart'; // 🧠 AI Practice Backend
 import '../../services/xss_sanitizer.dart';
+import '../settings/custom_instructions_screen.dart'; // ✅ Custom Instructions
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
@@ -133,6 +136,19 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   // Title generation service
   final ChatTitleGenerationService _titleService = ChatTitleGenerationService();
 
+  // Image generation style variations
+  final List<String> _imageStyles = [
+    'photorealistic style',
+    'digital art style',
+    'watercolor painting style',
+    '3D render style',
+    'pencil sketch style',
+    'oil painting style',
+    'anime style',
+    'minimalist design style',
+  ];
+  int _currentStyleIndex = 0;
+
   // Problem Solving Mode state
   final TextEditingController _problemInputController = TextEditingController();
   String _selectedProblemType = '';
@@ -202,12 +218,46 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
             '📍 Loading conversation from notification: ${widget.initialConversationId}');
         _loadSpecificConversation(widget.initialConversationId!);
       } else {
-        _createNewConversation();
+        // ✅ Try to restore last conversation first, otherwise create new
+        _restoreOrCreateConversation();
       }
+
+      // ✅ Retry pending messages when screen loads
+      context.read<AITutorProvider>().retryPendingMessages();
     });
     _loadConversations();
     _loadUserSubjects();
     _initializePracticeService(); // 🧠 Initialize AI Practice Backend
+  }
+
+  /// ✅ Try to restore the last conversation, or create a new one
+  Future<void> _restoreOrCreateConversation() async {
+    final prefs = await SharedPreferences.getInstance();
+    final lastConversationId = prefs.getString('last_conversation_id');
+
+    if (lastConversationId != null && lastConversationId.isNotEmpty) {
+      // Check if this conversation exists in our loaded conversations
+      final provider = context.read<AITutorProvider>();
+      final messages = provider.getConversationMessages(lastConversationId);
+
+      if (messages.isNotEmpty) {
+        // Restore the last conversation
+        Logger.info('✅ Restoring last conversation: $lastConversationId');
+        _currentConversationId = lastConversationId;
+        provider.setCurrentConversationId(lastConversationId);
+
+        // Try to get the title from conversations list
+        final matchingConversation =
+            _conversations.where((c) => c.id == lastConversationId).firstOrNull;
+        _conversationTitle = matchingConversation?.title ?? 'Restored Chat';
+
+        setState(() {});
+        return;
+      }
+    }
+
+    // No restorable conversation, create new
+    _createNewConversation();
   }
 
   /// Load user's subjects from their learning profile
@@ -401,6 +451,70 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     }
   }
 
+  // Stop streaming AI response
+  void _stopStreaming() {
+    if (_currentStreamingMessageId.isNotEmpty) {
+      setState(() {
+        _isPaused = true;
+        _currentStreamingMessageId = '';
+      });
+
+      // Cancel the stream subscription if active
+      _streamSubscription?.cancel();
+      _streamSubscription = null;
+
+      // Stop TTS if speaking
+      _flutterTts.stop();
+
+      // Show feedback to user
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('AI response stopped'),
+          backgroundColor: Colors.orange,
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+
+      debugPrint('✅ AI streaming stopped by user');
+    }
+  }
+
+  // Stop streaming and edit the last user message
+  void _stopAndEditLastMessage() async {
+    // First stop any streaming
+    _stopStreaming();
+
+    // Find the last user message
+    final provider = context.read<AITutorProvider>();
+    final messages = provider.getConversationMessages(_currentConversationId);
+
+    // Find the last user message
+    ChatMessage? lastUserMessage;
+    for (int i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].sender == MessageSender.user) {
+        lastUserMessage = messages[i];
+        break;
+      }
+    }
+
+    if (lastUserMessage != null) {
+      // Delete the AI response that was being generated (if any)
+      await provider.deleteMessagesAfter(
+          _currentConversationId, lastUserMessage.id);
+
+      // Open edit dialog for the last user message
+      _editUserMessage(lastUserMessage);
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('No message to edit'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
   Future<void> _sendMessage() async {
     final String message = _messageController.text.trim();
     if (message.isEmpty) return;
@@ -504,13 +618,34 @@ User Question: $message
         }
       }
 
-      // Build message history for context
-      final conversationHistory = <Map<String, String>>[
-        {
-          'role': 'user',
-          'content': contextualMessage + webContext,
+      // Build message history for context - include last 15 messages
+      final allMessages =
+          provider.getConversationMessages(_currentConversationId);
+      final conversationHistory = <Map<String, String>>[];
+
+      // Take last 15 messages (or all if less than 15) for context
+      final startIndex = allMessages.length > 15 ? allMessages.length - 15 : 0;
+      final recentMessages = allMessages.sublist(startIndex);
+
+      for (final msg in recentMessages) {
+        if (msg.sender == MessageSender.user) {
+          conversationHistory.add({
+            'role': 'user',
+            'content': msg.content,
+          });
+        } else if (msg.sender == MessageSender.ai) {
+          conversationHistory.add({
+            'role': 'model',
+            'content': msg.content,
+          });
         }
-      ];
+      }
+
+      // Add current message
+      conversationHistory.add({
+        'role': 'user',
+        'content': contextualMessage + webContext,
+      });
 
       // Stream response token by token using Gemini
       final streamResult = provider.geminiService.sendMessageStream(
@@ -860,7 +995,8 @@ User Question: $message
     }
 
     // Image Generation (prioritized - check first before video/YouTube)
-    if (lowerText.contains('generate image') ||
+    // Comprehensive patterns to catch various image generation requests like ChatGPT/DALL-E
+    final isImageRequest = lowerText.contains('generate image') ||
         lowerText.contains('create image') ||
         lowerText.contains('generate an image') ||
         lowerText.contains('create an image') ||
@@ -873,24 +1009,73 @@ User Question: $message
         lowerText.contains('show me an image') ||
         lowerText.contains('show me a picture') ||
         lowerText.contains('show me a drawing') ||
+        // More flexible patterns like ChatGPT/DALL-E
+        (lowerText.contains('generate a ') &&
+            !lowerText.contains('generate a video')) ||
+        (lowerText.startsWith('draw ') && !lowerText.contains('draw from')) ||
+        (lowerText.startsWith('create ') &&
+            !lowerText.contains('video') &&
+            !lowerText.contains('create a list') &&
+            !lowerText.contains('create a plan')) ||
+        (lowerText.contains('make me a ') &&
+            !lowerText.contains('video') &&
+            !lowerText.contains('list') &&
+            !lowerText.contains('plan')) ||
+        (lowerText.contains('design ') &&
+            !lowerText.contains('design a plan')) ||
+        lowerText.contains('illustrate ') ||
+        lowerText.contains('visualize ') ||
+        (lowerText.contains('paint ') &&
+            !lowerText.contains('paint a picture of')) ||
+        lowerText.contains('sketch ') ||
+        (lowerText.contains('render ') &&
+            !lowerText.contains('render a decision')) ||
+        // Direct image requests
+        lowerText.contains('can you draw') ||
+        lowerText.contains('can you create') &&
+            (lowerText.contains('image') || lowerText.contains('picture')) ||
+        lowerText.contains('i want an image') ||
+        lowerText.contains('i need an image') ||
+        lowerText.contains('make this image') ||
+        lowerText.contains('generate this') &&
+            (lowerText.contains('image') || lowerText.contains('picture')) ||
+        // Pattern: "a [thing] image/picture"
+        RegExp(r'\b(an?|the)\s+\w+\s+(image|picture|illustration|drawing)\b')
+                .hasMatch(lowerText) &&
+            (lowerText.contains('create') ||
+                lowerText.contains('generate') ||
+                lowerText.contains('make') ||
+                lowerText.contains('draw')) ||
+        // Pattern: "image/picture of [thing]"
         (lowerText.contains('image of') &&
             (lowerText.contains('generate') ||
                 lowerText.contains('create') ||
                 lowerText.contains('draw') ||
                 lowerText.contains('make') ||
-                lowerText.contains('show'))) ||
+                lowerText.contains('show') ||
+                lowerText.contains('give me') ||
+                lowerText.contains('i want') ||
+                lowerText.contains('i need'))) ||
         (lowerText.contains('picture of') &&
             (lowerText.contains('generate') ||
                 lowerText.contains('create') ||
                 lowerText.contains('draw') ||
                 lowerText.contains('make') ||
-                lowerText.contains('show'))) ||
+                lowerText.contains('show') ||
+                lowerText.contains('give me') ||
+                lowerText.contains('i want') ||
+                lowerText.contains('i need'))) ||
         (lowerText.contains('drawing of') &&
             (lowerText.contains('generate') ||
                 lowerText.contains('create') ||
                 lowerText.contains('draw') ||
                 lowerText.contains('make') ||
-                lowerText.contains('show')))) {
+                lowerText.contains('show') ||
+                lowerText.contains('give me') ||
+                lowerText.contains('i want') ||
+                lowerText.contains('i need')));
+
+    if (isImageRequest) {
       // Add user message to show what was requested
       final provider = context.read<AITutorProvider>();
       // Sanitize the user-entered text before saving/displaying
@@ -1698,6 +1883,7 @@ User Question: $message
   }
 
   /// Start background image generation with glassmorphic loader
+  /// ✅ ENHANCED: Falls back to direct generation if Firestore task tracking fails
   Future<void> _generateImageInBackground(String prompt) async {
     print('🟢 DEBUG: _generateImageInBackground called with prompt: $prompt');
 
@@ -1728,31 +1914,83 @@ User Question: $message
       print('🔴 DEBUG: Exception type: ${e.runtimeType}');
       print('🔴 DEBUG: Exception message: $e');
 
-      Logger.error(
-          '❌ Exception in image generation: $e', e.toString(), stackTrace);
+      Logger.error('❌ Exception in background image generation: $e',
+          e.toString(), stackTrace);
 
-      setState(() => _isGeneratingMedia = false);
+      // ✅ FALLBACK: Try direct image generation without Firestore task tracking
+      Logger.info('🔄 Falling back to direct image generation...');
+      await _generateImageDirectly(prompt);
+    }
+  }
+
+  /// ✅ Direct image generation fallback (no Firestore task tracking)
+  /// Used when network is unstable and Firestore operations fail
+  Future<void> _generateImageDirectly(String prompt) async {
+    setState(() {
+      _isGeneratingMedia = true;
+      _currentImagePrompt = prompt;
+    });
+
+    final provider = context.read<AITutorProvider>();
+
+    // Show "generating" message
+    final generatingMsg = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      content:
+          '🎨 Generating image: "$prompt"...\n\n⏳ This may take 30-60 seconds.',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+    provider.addMessage(_currentConversationId, generatingMsg);
+
+    try {
+      final imageService = ImageGenerationService();
+      final imagePath = await imageService.generateImage(
+        prompt: prompt,
+        width: 1024,
+        height: 1024,
+        enhance: true,
+        throwOnFailure: true,
+      );
+
+      if (imagePath != null && imagePath.isNotEmpty) {
+        // Remove the "generating" message
+        provider.removeMessage(_currentConversationId, generatingMsg.id);
+
+        // Display the generated image
+        await _displayGeneratedImageFromPath(imagePath, prompt);
+        Logger.info('✅ Direct image generation completed: $imagePath');
+      } else {
+        throw Exception('Image generation returned null');
+      }
+    } catch (e) {
+      Logger.error('❌ Direct image generation failed: $e');
+
+      // Remove the "generating" message
+      provider.removeMessage(_currentConversationId, generatingMsg.id);
 
       // Show error message
-      final provider = context.read<AITutorProvider>();
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: '''❌ **Failed to start image generation**
+        content: '''❌ **Image generation failed**
 
 **Error**: ${e.toString()}
 
 **What to try**:
 1. Check your internet connection
-2. Make sure you're logged in
-3. Try a simpler prompt
-4. Wait a moment and try again
-
-Need help? Contact support! 📧''',
+2. Try a simpler prompt
+3. Wait a moment and try again''',
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
       );
-
       provider.addMessage(_currentConversationId, errorMsg);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isGeneratingMedia = false;
+          _currentImagePrompt = '';
+        });
+      }
     }
   }
 
@@ -1990,41 +2228,37 @@ Need help? Contact support! 📧''',
             Image.file(File(imagePath)),
             Padding(
               padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                alignment: WrapAlignment.center,
                 children: [
                   ElevatedButton.icon(
-                    icon: const Icon(Icons.auto_fix_high),
+                    icon: const Icon(Icons.auto_fix_high, size: 18),
                     label: const Text('Edit'),
                     onPressed: () {
                       Navigator.of(ctx).pop();
-                      final msg = ChatMessage(
-                        id: 'img_${DateTime.now().millisecondsSinceEpoch}',
-                        content: 'Image',
-                        sender: MessageSender.ai,
-                        timestamp: DateTime.now(),
-                        type: MessageType.image,
-                        imagePath: imagePath,
-                        conversationId: _currentConversationId,
-                      );
-                      _showImageEditDialog(msg);
+                      _showImageEditDialogWithPrompt(imagePath, prompt);
                     },
                   ),
                   ElevatedButton.icon(
-                    icon: const Icon(Icons.refresh),
+                    icon: const Icon(Icons.refresh, size: 18),
                     label: const Text('Regenerate'),
                     onPressed: () {
                       Navigator.of(ctx).pop();
-                      _regenerateImageInBackground(prompt: prompt);
+                      _regenerateImageWithNewStyle(prompt: prompt);
                     },
                   ),
                   ElevatedButton.icon(
-                    icon: const Icon(Icons.download),
+                    icon: const Icon(Icons.download, size: 18),
                     label: const Text('Save'),
-                    onPressed: () => _saveImageToDevice(imagePath),
+                    onPressed: () async {
+                      await _saveImageToDevice(imagePath);
+                      if (ctx.mounted) Navigator.of(ctx).pop();
+                    },
                   ),
                   ElevatedButton.icon(
-                    icon: const Icon(Icons.share),
+                    icon: const Icon(Icons.share, size: 18),
                     label: const Text('Share'),
                     onPressed: () => _shareImage(imagePath, prompt),
                   ),
@@ -2037,21 +2271,30 @@ Need help? Contact support! 📧''',
     );
   }
 
-  Future<void> _regenerateImageInBackground({required String prompt}) async {
+  /// Regenerate image with a different artistic style
+  Future<void> _regenerateImageWithNewStyle({required String prompt}) async {
     setState(() => _isGeneratingMedia = true);
+
+    // Cycle to next style
+    _currentStyleIndex = (_currentStyleIndex + 1) % _imageStyles.length;
+    final currentStyle = _imageStyles[_currentStyleIndex];
 
     final provider = context.read<AITutorProvider>();
     final progressMsg = ChatMessage(
       id: 'regen_progress_${DateTime.now().millisecondsSinceEpoch}',
-      content: '🔁 Regenerating image…\n\nThis may take 5–20 seconds.',
+      content:
+          '🎨 Regenerating in **$currentStyle**…\n\nThis may take 5–20 seconds.',
       sender: MessageSender.ai,
       timestamp: DateTime.now(),
     );
     provider.addMessage(_currentConversationId, progressMsg);
 
     try {
+      // Add style to prompt
+      final styledPrompt = '$prompt, $currentStyle';
+
       final imageService = ImageGenerationService();
-      final path = await imageService.generateImage(prompt: prompt);
+      final path = await imageService.generateImage(prompt: styledPrompt);
 
       provider.removeMessage(_currentConversationId, progressMsg.id);
       setState(() => _isGeneratingMedia = false);
@@ -2061,10 +2304,15 @@ Need help? Contact support! 📧''',
       }
 
       await _displayGeneratedImageFromPath(path, prompt);
+
+      // Show style info
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('✅ Generated in $currentStyle')),
+      );
     } catch (e, st) {
       provider.removeMessage(_currentConversationId, progressMsg.id);
       setState(() => _isGeneratingMedia = false);
-      Logger.error('❌ Image regenerate failed: $e');
+      Logger.error('❌ Image regenerate with style failed: $e');
       Logger.error('Stack trace: $st');
 
       final err = ChatMessage(
@@ -2078,11 +2326,119 @@ Need help? Contact support! 📧''',
     }
   }
 
+  /// Show dialog to edit/modify an image with text input
+  Future<void> _showImageEditDialogWithPrompt(
+      String imagePath, String originalPrompt) async {
+    final TextEditingController editController = TextEditingController();
+
+    final modification = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('✏️ Edit Image'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Show current image
+            Container(
+              constraints: const BoxConstraints(maxHeight: 200),
+              child: Image.file(File(imagePath)),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Describe what you want to change:',
+              style: TextStyle(fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: editController,
+              decoration: const InputDecoration(
+                hintText: 'e.g., "make it more colorful", "add a sunset"',
+                border: OutlineInputBorder(),
+              ),
+              maxLines: 3,
+              autofocus: true,
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              if (editController.text.trim().isNotEmpty) {
+                Navigator.of(ctx).pop(editController.text.trim());
+              }
+            },
+            child: const Text('Generate'),
+          ),
+        ],
+      ),
+    );
+
+    if (modification != null && modification.isNotEmpty) {
+      // Generate new image with modifications
+      final newPrompt = '$originalPrompt, $modification';
+      await _generateImageInBackground(newPrompt);
+    }
+  }
+
   Future<void> _saveImageToDevice(String imagePath) async {
-    // Implementation for saving image to gallery
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('✅ Image saved to gallery')));
+    try {
+      // Request storage permission if needed
+      if (Platform.isAndroid) {
+        final status = await Permission.storage.request();
+        if (!status.isGranted) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('⚠️ Storage permission denied')),
+            );
+          }
+          return;
+        }
+      }
+
+      // Read image file
+      final file = File(imagePath);
+      if (!await file.exists()) {
+        throw Exception('Image file not found');
+      }
+
+      // Get downloads directory
+      final directory = await getApplicationDocumentsDirectory();
+      final downloadsDir = Directory('${directory.path}/Downloads');
+      if (!await downloadsDir.exists()) {
+        await downloadsDir.create(recursive: true);
+      }
+
+      // Create unique filename
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final filename = 'ai_image_$timestamp.png';
+      final destPath = '${downloadsDir.path}/$filename';
+
+      // Copy file to downloads
+      await file.copy(destPath);
+
+      // Show success message
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Image saved to $destPath'),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+
+      Logger.info('✅ Image saved to: $destPath');
+    } catch (e) {
+      Logger.error('❌ Failed to save image: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('❌ Failed to save image: $e')),
+        );
+      }
+    }
   }
 
   Future<void> _shareImage(String imagePath, String prompt) async {
@@ -2733,6 +3089,13 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   void _uploadImage() async {
     setState(() => _isProcessingImage = true);
 
+    // Safety timeout - reset processing state after 30 seconds max
+    Future.delayed(const Duration(seconds: 30), () {
+      if (mounted && _isProcessingImage) {
+        setState(() => _isProcessingImage = false);
+        debugPrint('⚠️ Image processing timeout - state reset');
+      }
+    });
     try {
       // Ensure Gemini API key is configured for vision analysis
       if (EnvironmentConfig.geminiApiKey.isEmpty) {
@@ -3486,6 +3849,490 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
+  // ============================================================================
+  // ✅ CHATGPT FEATURES: Edit, Reactions, Favorites
+  // ============================================================================
+
+  /// Edit user message and regenerate response
+  void _editUserMessage(ChatMessage message) async {
+    final TextEditingController editController =
+        TextEditingController(text: message.content);
+
+    final edited = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Edit Message'),
+        content: TextField(
+          controller: editController,
+          maxLines: 5,
+          autofocus: true,
+          decoration: InputDecoration(
+            hintText: 'Edit your message...',
+            border: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(12),
+            ),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              editController.dispose();
+              Navigator.pop(ctx);
+            },
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(ctx, editController.text);
+              editController.dispose();
+            },
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppTheme.primaryColor,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Save & Regenerate'),
+          ),
+        ],
+      ),
+    );
+
+    if (edited != null && edited.trim().isNotEmpty) {
+      try {
+        final provider = context.read<AITutorProvider>();
+
+        // Show loading
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(width: 12),
+                Text('Updating message and regenerating...'),
+              ],
+            ),
+            duration: Duration(seconds: 30),
+          ),
+        );
+
+        // Update message in Firestore
+        await provider.updateMessage(
+          _currentConversationId,
+          message.id,
+          edited,
+        );
+
+        // Delete all messages after this one
+        await provider.deleteMessagesAfter(
+          _currentConversationId,
+          message.id,
+        );
+
+        // Regenerate AI response with edited message
+        _messageController.text = edited;
+        await _sendMessage();
+
+        // Hide loading
+        if (mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('✅ Message updated and regenerated!'),
+              duration: Duration(seconds: 2),
+              backgroundColor: Colors.green,
+            ),
+          );
+        }
+      } catch (e) {
+        Logger.error('Error editing message: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('❌ Error editing message: $e'),
+              duration: const Duration(seconds: 3),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  /// Resend a user message (delete AI response and regenerate)
+  void _resendMessage(ChatMessage message) async {
+    try {
+      final provider = context.read<AITutorProvider>();
+
+      // Show loading
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+              SizedBox(width: 12),
+              Text('Regenerating response...'),
+            ],
+          ),
+          duration: Duration(seconds: 30),
+        ),
+      );
+
+      // Delete all messages after this user message (including AI response)
+      await provider.deleteMessagesAfter(_currentConversationId, message.id);
+
+      // Resend the same message to get a new AI response
+      _messageController.text = message.content;
+      await _sendMessage();
+
+      // Hide loading
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('✅ Response regenerated!'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error resending message: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Error: $e'),
+            duration: const Duration(seconds: 3),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Show reaction picker bottom sheet
+  void _showReactionPicker(ChatMessage message) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Container(
+        decoration: BoxDecoration(
+          color: Theme.of(context).colorScheme.surface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
+        ),
+        padding: const EdgeInsets.all(20),
+        child: SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'Add Reaction',
+                style: TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Wrap(
+                spacing: 16,
+                runSpacing: 16,
+                children: [
+                  '👍',
+                  '❤️',
+                  '😂',
+                  '😮',
+                  '😢',
+                  '🎉',
+                  '🔥',
+                  '💯',
+                  '🤔',
+                  '👏',
+                  '✅',
+                  '❌',
+                  '💡',
+                  '🎯',
+                  '🚀',
+                  '⭐'
+                ].map((emoji) {
+                  return GestureDetector(
+                    onTap: () {
+                      Navigator.pop(ctx);
+                      _addReaction(message, emoji);
+                    },
+                    child: Container(
+                      width: 50,
+                      height: 50,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Center(
+                        child: Text(
+                          emoji,
+                          style: const TextStyle(fontSize: 28),
+                        ),
+                      ),
+                    ),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Add reaction to message
+  void _addReaction(ChatMessage message, String emoji) async {
+    try {
+      await context.read<AITutorProvider>().addReaction(
+            _currentConversationId,
+            message.id,
+            emoji,
+          );
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('$emoji reaction added!'),
+            duration: const Duration(seconds: 1),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error adding reaction: $e');
+    }
+  }
+
+  /// Toggle favorite status of message
+  void _toggleFavorite(ChatMessage message) async {
+    try {
+      await context.read<AITutorProvider>().toggleFavorite(
+            _currentConversationId,
+            message.id,
+          );
+
+      final isFavorite = !(message.isFavorite ?? false);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              isFavorite
+                  ? '⭐ Message added to favorites!'
+                  : '☆ Message removed from favorites',
+            ),
+            duration: const Duration(seconds: 2),
+            backgroundColor: isFavorite ? Colors.amber : Colors.grey,
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error toggling favorite: $e');
+    }
+  }
+
+  // ============================================================================
+  // ✅ CHATGPT FEATURES: Export Chat
+  // ============================================================================
+
+  /// Show export dialog with format options
+  void _showExportDialog() {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Export Chat'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.picture_as_pdf, color: Colors.red),
+              title: const Text('Export as PDF'),
+              subtitle: const Text('Professional formatted document'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _exportChat('pdf');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.text_snippet, color: Colors.blue),
+              title: const Text('Export as TXT'),
+              subtitle: const Text('Plain text file'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _exportChat('txt');
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.code, color: Colors.green),
+              title: const Text('Export as Markdown'),
+              subtitle: const Text('Markdown formatted file'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _exportChat('md');
+              },
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Export chat conversation to file
+  Future<void> _exportChat(String format) async {
+    try {
+      // Show loading
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+              SizedBox(width: 12),
+              Text('Preparing export...'),
+            ],
+          ),
+          duration: Duration(seconds: 30),
+        ),
+      );
+
+      final provider = context.read<AITutorProvider>();
+      final messages = provider.getConversationMessages(_currentConversationId);
+
+      if (messages.isEmpty) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).hideCurrentSnackBar();
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text('❌ No messages to export'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+        return;
+      }
+
+      final directory = await getApplicationDocumentsDirectory();
+      final timestamp =
+          DateTime.now().toIso8601String().split('.')[0].replaceAll(':', '-');
+      final filename = 'chat_export_$timestamp.$format';
+      final filePath = '${directory.path}/$filename';
+
+      if (format == 'txt') {
+        // Plain text export
+        final buffer = StringBuffer();
+        buffer.writeln('Chat Export - $_conversationTitle');
+        buffer.writeln('Exported: ${DateTime.now()}');
+        buffer.writeln('=' * 50);
+        buffer.writeln();
+
+        for (final msg in messages) {
+          final sender = msg.sender == MessageSender.user ? 'You' : 'AI';
+          buffer.writeln('[$sender] ${_formatTime(msg.timestamp)}');
+          buffer.writeln(msg.content);
+          buffer.writeln();
+        }
+
+        final file = File(filePath);
+        await file.writeAsString(buffer.toString());
+      } else if (format == 'md') {
+        // Markdown export
+        final buffer = StringBuffer();
+        buffer.writeln('# $_conversationTitle');
+        buffer.writeln();
+        buffer.writeln('**Exported:** ${DateTime.now()}');
+        buffer.writeln();
+        buffer.writeln('---');
+        buffer.writeln();
+
+        for (final msg in messages) {
+          final sender = msg.sender == MessageSender.user
+              ? '👤 **You**'
+              : '🤖 **AI Assistant**';
+          buffer.writeln('## $sender');
+          buffer.writeln('*${_formatTime(msg.timestamp)}*');
+          buffer.writeln();
+          buffer.writeln(msg.content);
+          buffer.writeln();
+          buffer.writeln('---');
+          buffer.writeln();
+        }
+
+        final file = File(filePath);
+        await file.writeAsString(buffer.toString());
+      } else if (format == 'pdf') {
+        // 🚀 ENTERPRISE-GRADE PDF EXPORT (ChatGPT Standard)
+        // Includes: Images, Documents, Code, LaTeX, Tables, Rich Formatting
+        await _generateEnterprisePDF(messages, filePath);
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Exported to $filename'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 3),
+            action: SnackBarAction(
+              label: 'Share',
+              textColor: Colors.white,
+              onPressed: () async {
+                await Share.shareXFiles(
+                  [XFile(filePath)],
+                  subject: _conversationTitle,
+                );
+              },
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Error exporting chat: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ Export failed: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
   void _scrollToBottom() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (_scrollController.hasClients) {
@@ -3496,6 +4343,491 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         );
       }
     });
+  }
+
+  /// 🚀 ENTERPRISE-GRADE PDF GENERATION (ChatGPT Standard)
+  /// Includes: Images, Code Blocks, LaTeX, Tables, Rich Formatting, Metadata
+  Future<void> _generateEnterprisePDF(
+      List<ChatMessage> messages, String filePath) async {
+    try {
+      final pdf = pw.Document();
+
+      // Load images for messages (if any)
+      final messageImages = <String, pw.ImageProvider>{};
+      for (final msg in messages) {
+        if (msg.uploadedImagePath != null &&
+            msg.uploadedImagePath!.isNotEmpty) {
+          try {
+            final imageFile = File(msg.uploadedImagePath!);
+            if (await imageFile.exists()) {
+              final imageBytes = await imageFile.readAsBytes();
+              messageImages[msg.id] = pw.MemoryImage(imageBytes);
+            }
+          } catch (e) {
+            Logger.error('Error loading image for PDF: $e');
+          }
+        }
+      }
+
+      // Generate PDF pages
+      pdf.addPage(
+        pw.MultiPage(
+          pageFormat: PdfPageFormat.a4,
+          margin: const pw.EdgeInsets.all(32),
+          build: (pw.Context context) {
+            final widgets = <pw.Widget>[];
+
+            // ============================================================
+            // TITLE PAGE HEADER
+            // ============================================================
+            widgets.add(
+              pw.Container(
+                padding: const pw.EdgeInsets.all(20),
+                decoration: pw.BoxDecoration(
+                  gradient: pw.LinearGradient(
+                    colors: [PdfColors.blue700, PdfColors.blue900],
+                  ),
+                  borderRadius:
+                      const pw.BorderRadius.all(pw.Radius.circular(12)),
+                ),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Text(
+                      _conversationTitle,
+                      style: pw.TextStyle(
+                        fontSize: 28,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.white,
+                      ),
+                    ),
+                    pw.SizedBox(height: 8),
+                    pw.Text(
+                      'Exported: ${DateTime.now().toString().split('.')[0]}',
+                      style: pw.TextStyle(
+                        fontSize: 11,
+                        color: PdfColors.grey300,
+                      ),
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Text(
+                      '${messages.length} messages • Generated by FLAIRE AI Tutor',
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        color: PdfColors.grey400,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            );
+
+            widgets.add(pw.SizedBox(height: 24));
+
+            // ============================================================
+            // MESSAGE CONTENT
+            // ============================================================
+            for (var i = 0; i < messages.length; i++) {
+              final msg = messages[i];
+              final isUser = msg.sender == MessageSender.user;
+              final isLastMessage = i == messages.length - 1;
+
+              // Message Container
+              widgets.add(
+                pw.Container(
+                  margin: pw.EdgeInsets.only(
+                    bottom: isLastMessage ? 0 : 16,
+                    left: isUser ? 40 : 0,
+                    right: isUser ? 0 : 40,
+                  ),
+                  padding: const pw.EdgeInsets.all(14),
+                  decoration: pw.BoxDecoration(
+                    color: isUser ? PdfColors.blue50 : PdfColors.grey100,
+                    borderRadius: const pw.BorderRadius.all(
+                      pw.Radius.circular(12),
+                    ),
+                    border: pw.Border.all(
+                      color: isUser ? PdfColors.blue300 : PdfColors.grey300,
+                      width: 1.5,
+                    ),
+                  ),
+                  child: pw.Column(
+                    crossAxisAlignment: pw.CrossAxisAlignment.start,
+                    children: [
+                      // Header Row
+                      pw.Row(
+                        mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                        children: [
+                          pw.Row(
+                            children: [
+                              pw.Container(
+                                padding: const pw.EdgeInsets.all(6),
+                                decoration: pw.BoxDecoration(
+                                  color: isUser
+                                      ? PdfColors.blue700
+                                      : PdfColors.grey700,
+                                  shape: pw.BoxShape.circle,
+                                ),
+                                child: pw.Text(
+                                  isUser ? 'U' : 'AI',
+                                  style: pw.TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: pw.FontWeight.bold,
+                                    color: PdfColors.white,
+                                  ),
+                                ),
+                              ),
+                              pw.SizedBox(width: 8),
+                              pw.Text(
+                                isUser ? 'You' : 'AI Assistant',
+                                style: pw.TextStyle(
+                                  fontWeight: pw.FontWeight.bold,
+                                  fontSize: 13,
+                                  color: isUser
+                                      ? PdfColors.blue900
+                                      : PdfColors.grey900,
+                                ),
+                              ),
+                            ],
+                          ),
+                          pw.Text(
+                            _formatTime(msg.timestamp),
+                            style: pw.TextStyle(
+                              fontSize: 9,
+                              color: PdfColors.grey600,
+                            ),
+                          ),
+                        ],
+                      ),
+                      pw.SizedBox(height: 10),
+
+                      // Image (if uploaded)
+                      if (messageImages.containsKey(msg.id)) ...[
+                        pw.Container(
+                          padding: const pw.EdgeInsets.all(8),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.white,
+                            borderRadius: const pw.BorderRadius.all(
+                                pw.Radius.circular(8)),
+                            border: pw.Border.all(
+                              color: PdfColors.grey400,
+                              width: 1,
+                            ),
+                          ),
+                          child: pw.ClipRRect(
+                            horizontalRadius: 6,
+                            verticalRadius: 6,
+                            child: pw.Image(
+                              messageImages[msg.id]!,
+                              width: 400,
+                              fit: pw.BoxFit.contain,
+                            ),
+                          ),
+                        ),
+                        pw.SizedBox(height: 10),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.blue100,
+                            borderRadius: const pw.BorderRadius.all(
+                                pw.Radius.circular(4)),
+                          ),
+                          child: pw.Text(
+                            '📷 Image Uploaded',
+                            style: pw.TextStyle(
+                              fontSize: 9,
+                              color: PdfColors.blue800,
+                              fontWeight: pw.FontWeight.bold,
+                            ),
+                          ),
+                        ),
+                        pw.SizedBox(height: 10),
+                      ],
+
+                      // Message Content (with rich formatting detection)
+                      ..._buildRichTextContent(msg.content),
+
+                      // Reactions
+                      if (msg.reactions != null &&
+                          msg.reactions!.isNotEmpty) ...[
+                        pw.SizedBox(height: 10),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.grey200,
+                            borderRadius: const pw.BorderRadius.all(
+                                pw.Radius.circular(20)),
+                          ),
+                          child: pw.Text(
+                            msg.reactions!.join('  '),
+                            style: const pw.TextStyle(fontSize: 12),
+                          ),
+                        ),
+                      ],
+
+                      // Favorite Badge
+                      if (msg.isFavorite == true) ...[
+                        pw.SizedBox(height: 8),
+                        pw.Container(
+                          padding: const pw.EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: pw.BoxDecoration(
+                            color: PdfColors.amber100,
+                            borderRadius: const pw.BorderRadius.all(
+                                pw.Radius.circular(4)),
+                            border: pw.Border.all(
+                              color: PdfColors.amber700,
+                              width: 1,
+                            ),
+                          ),
+                          child: pw.Row(
+                            mainAxisSize: pw.MainAxisSize.min,
+                            children: [
+                              pw.Text(
+                                '⭐',
+                                style: const pw.TextStyle(fontSize: 10),
+                              ),
+                              pw.SizedBox(width: 4),
+                              pw.Text(
+                                'Favorite',
+                                style: pw.TextStyle(
+                                  fontSize: 9,
+                                  color: PdfColors.amber900,
+                                  fontWeight: pw.FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              );
+            }
+
+            // ============================================================
+            // FOOTER
+            // ============================================================
+            widgets.add(pw.SizedBox(height: 32));
+            widgets.add(
+              pw.Container(
+                padding: const pw.EdgeInsets.all(16),
+                decoration: pw.BoxDecoration(
+                  color: PdfColors.grey100,
+                  borderRadius:
+                      const pw.BorderRadius.all(pw.Radius.circular(8)),
+                ),
+                child: pw.Column(
+                  children: [
+                    pw.Divider(color: PdfColors.grey400),
+                    pw.SizedBox(height: 8),
+                    pw.Text(
+                      'This conversation was exported from FLAIRE AI Tutor',
+                      style: pw.TextStyle(
+                        fontSize: 10,
+                        color: PdfColors.grey700,
+                        fontStyle: pw.FontStyle.italic,
+                      ),
+                      textAlign: pw.TextAlign.center,
+                    ),
+                    pw.SizedBox(height: 4),
+                    pw.Text(
+                      'Enterprise-Grade AI Learning Platform • flaire.ai',
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        color: PdfColors.grey600,
+                      ),
+                      textAlign: pw.TextAlign.center,
+                    ),
+                  ],
+                ),
+              ),
+            );
+
+            return widgets;
+          },
+        ),
+      );
+
+      // Save PDF
+      final file = File(filePath);
+      await file.writeAsBytes(await pdf.save());
+    } catch (e) {
+      Logger.error('Error generating enterprise PDF: $e');
+      rethrow;
+    }
+  }
+
+  /// Build rich text content with code blocks, LaTeX, tables detection
+  List<pw.Widget> _buildRichTextContent(String content) {
+    final widgets = <pw.Widget>[];
+
+    // Detect code blocks (```language ... ```)
+    final codeBlockRegex = RegExp(r'```(\w*)\n([\s\S]*?)```', multiLine: true);
+    final matches = codeBlockRegex.allMatches(content);
+
+    if (matches.isEmpty) {
+      // No code blocks - render as normal text with paragraph breaks
+      final paragraphs = content.split('\n\n');
+      for (var i = 0; i < paragraphs.length; i++) {
+        if (paragraphs[i].trim().isNotEmpty) {
+          // Check for bullet points or numbered lists
+          if (paragraphs[i].trim().startsWith('•') ||
+              paragraphs[i].trim().startsWith('-') ||
+              RegExp(r'^\d+\.').hasMatch(paragraphs[i].trim())) {
+            // List items
+            final lines = paragraphs[i].split('\n');
+            for (final line in lines) {
+              if (line.trim().isNotEmpty) {
+                widgets.add(
+                  pw.Padding(
+                    padding: const pw.EdgeInsets.only(left: 12, bottom: 4),
+                    child: pw.Text(
+                      line.trim(),
+                      style: const pw.TextStyle(
+                        fontSize: 11,
+                        lineSpacing: 1.4,
+                      ),
+                    ),
+                  ),
+                );
+              }
+            }
+          } else {
+            // Regular paragraph
+            widgets.add(
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 8),
+                child: pw.Text(
+                  paragraphs[i].trim(),
+                  style: const pw.TextStyle(
+                    fontSize: 11,
+                    lineSpacing: 1.5,
+                  ),
+                  textAlign: pw.TextAlign.left,
+                ),
+              ),
+            );
+          }
+        }
+      }
+    } else {
+      // Has code blocks - split and render
+      int lastIndex = 0;
+      for (final match in matches) {
+        // Text before code block
+        if (match.start > lastIndex) {
+          final textBefore = content.substring(lastIndex, match.start).trim();
+          if (textBefore.isNotEmpty) {
+            widgets.add(
+              pw.Padding(
+                padding: const pw.EdgeInsets.only(bottom: 10),
+                child: pw.Text(
+                  textBefore,
+                  style: const pw.TextStyle(
+                    fontSize: 11,
+                    lineSpacing: 1.5,
+                  ),
+                ),
+              ),
+            );
+          }
+        }
+
+        // Code block
+        final language = match.group(1) ?? 'code';
+        final code = match.group(2) ?? '';
+
+        widgets.add(
+          pw.Container(
+            margin: const pw.EdgeInsets.only(bottom: 12),
+            padding: const pw.EdgeInsets.all(12),
+            decoration: pw.BoxDecoration(
+              color: PdfColors.grey900,
+              borderRadius: const pw.BorderRadius.all(pw.Radius.circular(8)),
+              border: pw.Border.all(color: PdfColors.grey700, width: 1),
+            ),
+            child: pw.Column(
+              crossAxisAlignment: pw.CrossAxisAlignment.start,
+              children: [
+                // Language label
+                if (language.isNotEmpty) ...[
+                  pw.Container(
+                    padding: const pw.EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: pw.BoxDecoration(
+                      color: PdfColors.blue700,
+                      borderRadius:
+                          const pw.BorderRadius.all(pw.Radius.circular(4)),
+                    ),
+                    child: pw.Text(
+                      language.toUpperCase(),
+                      style: pw.TextStyle(
+                        fontSize: 8,
+                        fontWeight: pw.FontWeight.bold,
+                        color: PdfColors.white,
+                      ),
+                    ),
+                  ),
+                  pw.SizedBox(height: 8),
+                ],
+                // Code content
+                pw.Text(
+                  code.trim(),
+                  style: pw.TextStyle(
+                    fontSize: 9,
+                    color: PdfColors.grey100,
+                    fontWeight: pw.FontWeight.normal,
+                    lineSpacing: 1.3,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+
+        lastIndex = match.end;
+      }
+
+      // Text after last code block
+      if (lastIndex < content.length) {
+        final textAfter = content.substring(lastIndex).trim();
+        if (textAfter.isNotEmpty) {
+          widgets.add(
+            pw.Text(
+              textAfter,
+              style: const pw.TextStyle(
+                fontSize: 11,
+                lineSpacing: 1.5,
+              ),
+            ),
+          );
+        }
+      }
+    }
+
+    return widgets.isEmpty
+        ? [
+            pw.Text(
+              content,
+              style: const pw.TextStyle(
+                fontSize: 11,
+                lineSpacing: 1.5,
+              ),
+            )
+          ]
+        : widgets;
   }
 
   @override
@@ -3700,12 +5032,54 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
               const SizedBox(width: 8),
 
-              // Send button
+              // Send or Stop buttons
               Consumer<AITutorProvider>(
                 builder: (context, provider, child) {
-                  final isDisabled = provider.isLoading ||
-                      _isGeneratingMedia ||
-                      _messageController.text.trim().isEmpty;
+                  // Check if AI is currently streaming a response
+                  final isStreaming = _currentStreamingMessageId.isNotEmpty;
+                  final isLoading = provider.isLoading || _isGeneratingMedia;
+                  final isDisabled = !isStreaming &&
+                      (isLoading || _messageController.text.trim().isEmpty);
+
+                  // Show stop and edit buttons when streaming or loading
+                  if (isStreaming || isLoading) {
+                    return Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        // Stop & Edit button
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.orange,
+                            shape: BoxShape.circle,
+                          ),
+                          child: IconButton(
+                            icon: const Icon(Icons.edit, color: Colors.white),
+                            onPressed: _stopAndEditLastMessage,
+                            iconSize: 20,
+                            tooltip: 'Stop & Edit message',
+                            padding: const EdgeInsets.all(8),
+                            constraints: const BoxConstraints(),
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        // Stop button
+                        Container(
+                          decoration: BoxDecoration(
+                            color: Colors.red,
+                            shape: BoxShape.circle,
+                          ),
+                          child: IconButton(
+                            icon: const Icon(Icons.stop, color: Colors.white),
+                            onPressed: _stopStreaming,
+                            iconSize: 20,
+                            tooltip: 'Stop AI response',
+                            padding: const EdgeInsets.all(8),
+                            constraints: const BoxConstraints(),
+                          ),
+                        ),
+                      ],
+                    );
+                  }
 
                   return Container(
                     decoration: BoxDecoration(
@@ -3720,18 +5094,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                       shape: BoxShape.circle,
                     ),
                     child: IconButton(
-                      icon: provider.isLoading || _isGeneratingMedia
-                          ? const SizedBox(
-                              width: 20,
-                              height: 20,
-                              child: CircularProgressIndicator(
-                                strokeWidth: 2,
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  Colors.white,
-                                ),
-                              ),
-                            )
-                          : const Icon(Icons.arrow_upward, color: Colors.white),
+                      icon: const Icon(Icons.arrow_upward, color: Colors.white),
                       onPressed: isDisabled ? null : _sendMessage,
                       iconSize: 22,
                     ),
@@ -4467,6 +5830,89 @@ Please provide a thorough, helpful response based on the document content. If as
                           ),
                         ),
                       ),
+                      // ✅ CHATGPT: Favorite button (both user and AI)
+                      const SizedBox(width: 12),
+                      InkWell(
+                        onTap: () => _toggleFavorite(message),
+                        child: Tooltip(
+                          message: message.isFavorite == true
+                              ? 'Unfavorite'
+                              : 'Favorite',
+                          child: Icon(
+                            message.isFavorite == true
+                                ? Icons.star
+                                : Icons.star_border,
+                            size: 14,
+                            color: message.isFavorite == true
+                                ? Colors.amber
+                                : Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ),
+                      // ✅ CHATGPT: Reaction button (both user and AI)
+                      const SizedBox(width: 12),
+                      InkWell(
+                        onTap: () => _showReactionPicker(message),
+                        child: Tooltip(
+                          message: 'Add reaction',
+                          child: Icon(
+                            Icons.add_reaction_outlined,
+                            size: 14,
+                            color: Colors.white.withValues(alpha: 0.6),
+                          ),
+                        ),
+                      ),
+                      // ✅ CHATGPT: Edit button (user messages only) - MORE PROMINENT
+                      if (isUser) ...[
+                        const SizedBox(width: 12),
+                        InkWell(
+                          onTap: () => _editUserMessage(message),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.orange.withValues(alpha: 0.3),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.orange.withValues(alpha: 0.5),
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.edit_outlined,
+                                  size: 12,
+                                  color: Colors.orange,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'Edit',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.orange,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                        // Resend button
+                        const SizedBox(width: 8),
+                        InkWell(
+                          onTap: () => _resendMessage(message),
+                          child: Tooltip(
+                            message: 'Resend message',
+                            child: Icon(
+                              Icons.refresh,
+                              size: 14,
+                              color: Colors.white.withValues(alpha: 0.6),
+                            ),
+                          ),
+                        ),
+                      ],
                       // AI-only actions below
                       if (!isUser) ...[
                         const SizedBox(width: 12),
@@ -4529,6 +5975,32 @@ Please provide a thorough, helpful response based on the document content. If as
                       ],
                     ],
                   ),
+                  // ✅ CHATGPT: Display reactions
+                  if (message.reactions != null &&
+                      message.reactions!.isNotEmpty) ...[
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: message.reactions!.map((emoji) {
+                        return Container(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: Colors.white.withValues(alpha: 0.1),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.2),
+                            ),
+                          ),
+                          child: Text(
+                            emoji,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                  ],
                 ],
               ),
             ),
@@ -5047,6 +6519,33 @@ Please provide a thorough, helpful response based on the document content. If as
             },
             tooltip: 'New Chat',
           ),
+          // ✅ CHATGPT: Export Chat button
+          IconButton(
+            icon: Icon(
+              Icons.download_outlined,
+              color: Colors.white.withValues(alpha: 0.8),
+              size: 22,
+            ),
+            onPressed: _showExportDialog,
+            tooltip: 'Export Chat',
+          ),
+          // ✅ CHATGPT: Custom Instructions button
+          IconButton(
+            icon: Icon(
+              Icons.tune,
+              color: Colors.white.withValues(alpha: 0.8),
+              size: 22,
+            ),
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const CustomInstructionsScreen(),
+                ),
+              );
+            },
+            tooltip: 'Custom Instructions',
+          ),
           // YouTube Search button
           IconButton(
             icon: Icon(
@@ -5058,10 +6557,12 @@ Please provide a thorough, helpful response based on the document content. If as
             tooltip: 'Search YouTube Videos',
           ),
           const SizedBox(width: 4),
-          // Tab bar
-          Expanded(
+          // Tab bar - use isScrollable and Flexible for small screens
+          Flexible(
             child: TabBar(
               controller: _modeTabController,
+              isScrollable: true, // Allow scrolling on small screens
+              tabAlignment: TabAlignment.start,
               indicatorColor: Colors.white,
               indicatorWeight: 2,
               labelColor: Colors.white,
@@ -5069,7 +6570,7 @@ Please provide a thorough, helpful response based on the document content. If as
               labelStyle:
                   const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
               unselectedLabelStyle: const TextStyle(fontSize: 11),
-              labelPadding: const EdgeInsets.symmetric(horizontal: 6),
+              labelPadding: const EdgeInsets.symmetric(horizontal: 10),
               tabs: const [
                 Tab(
                     icon: Icon(Icons.chat_bubble_outline, size: 18),

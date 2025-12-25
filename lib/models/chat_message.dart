@@ -27,6 +27,10 @@ class ChatMessage {
     this.youtubeChannelTitle,
     this.youtubeThumbnailUrl,
     this.youtubeVideoUrl,
+    this.uploadedImagePath, // ✅ NEW: For user-uploaded images (vision analysis)
+    this.uploadedImageUrl, // ✅ NEW: Firebase Storage URL for uploaded image
+    this.reactions, // ✅ NEW: Message reactions (emoji)
+    this.isFavorite, // ✅ NEW: Starred/favorite messages
   });
 
   factory ChatMessage.fromMap(Map<String, dynamic> map) {
@@ -59,6 +63,11 @@ class ChatMessage {
       youtubeChannelTitle: map['youtubeChannelTitle'] as String?,
       youtubeThumbnailUrl: map['youtubeThumbnailUrl'] as String?,
       youtubeVideoUrl: map['youtubeVideoUrl'] as String?,
+      uploadedImagePath: map['uploadedImagePath'] as String?,
+      uploadedImageUrl: map['uploadedImageUrl'] as String?,
+      reactions:
+          map['reactions'] != null ? List<String>.from(map['reactions']) : null,
+      isFavorite: map['isFavorite'] as bool?,
     );
   }
   final String id;
@@ -89,6 +98,14 @@ class ChatMessage {
   final String? youtubeThumbnailUrl;
   final String? youtubeVideoUrl;
 
+  // ✅ CHATGPT FEATURES: Image upload & vision analysis
+  final String? uploadedImagePath; // Local path to uploaded image
+  final String? uploadedImageUrl; // Firebase Storage URL
+
+  // ✅ CHATGPT FEATURES: Message reactions & favorites
+  final List<String>? reactions; // Array of emoji reactions
+  final bool? isFavorite; // Star/favorite flag
+
   // Getters for UI compatibility
   bool get isUser => sender == MessageSender.user;
   bool get isBranch => parentMessageId != null;
@@ -117,6 +134,10 @@ class ChatMessage {
       'youtubeChannelTitle': youtubeChannelTitle,
       'youtubeThumbnailUrl': youtubeThumbnailUrl,
       'youtubeVideoUrl': youtubeVideoUrl,
+      'uploadedImagePath': uploadedImagePath,
+      'uploadedImageUrl': uploadedImageUrl,
+      'reactions': reactions,
+      'isFavorite': isFavorite,
     };
   }
 
@@ -141,6 +162,10 @@ class ChatMessage {
     String? youtubeChannelTitle,
     String? youtubeThumbnailUrl,
     String? youtubeVideoUrl,
+    String? uploadedImagePath,
+    String? uploadedImageUrl,
+    List<String>? reactions,
+    bool? isFavorite,
   }) {
     return ChatMessage(
       id: id ?? this.id,
@@ -163,6 +188,10 @@ class ChatMessage {
       youtubeChannelTitle: youtubeChannelTitle ?? this.youtubeChannelTitle,
       youtubeThumbnailUrl: youtubeThumbnailUrl ?? this.youtubeThumbnailUrl,
       youtubeVideoUrl: youtubeVideoUrl ?? this.youtubeVideoUrl,
+      uploadedImagePath: uploadedImagePath ?? this.uploadedImagePath,
+      uploadedImageUrl: uploadedImageUrl ?? this.uploadedImageUrl,
+      reactions: reactions ?? this.reactions,
+      isFavorite: isFavorite ?? this.isFavorite,
     );
   }
 }

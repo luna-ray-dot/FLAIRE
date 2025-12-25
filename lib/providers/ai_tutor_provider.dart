@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -17,12 +18,14 @@ import '../utils/error_messages.dart';
 /// Enterprise-grade provider with proper resource management.
 /// Stream subscriptions are tracked and properly disposed.
 /// Now powered by Gemini 2.0 Flash for 50% cost savings!
+/// ✅ ENHANCED: Local message caching for offline resilience
 class AITutorProvider extends ChangeNotifier {
   AITutorProvider({GeminiService? geminiService})
       : _geminiService =
             geminiService ?? GeminiService(apiKey: AIConfig.geminiAPIKey) {
     _loadSettings();
     _initializeUser();
+    _loadCachedMessages(); // Load any cached messages on startup
   }
   final GeminiService _geminiService;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
@@ -36,6 +39,9 @@ class AITutorProvider extends ChangeNotifier {
   bool _isLoading = false;
   String? _currentUserId;
   String _currentConversationId = '';
+
+  // ✅ Pending messages queue for retry when network returns
+  final List<Map<String, dynamic>> _pendingMessages = [];
 
   // Settings
   bool _isDarkMode = false;
@@ -150,15 +156,19 @@ class AITutorProvider extends ChangeNotifier {
   }
 
   // Start new conversation
+  /// ✅ ENHANCED: Saves conversation ID for restoration
   void startNewConversation(String conversationId) {
     _currentConversationId = conversationId;
     _messages = [];
+    saveCurrentConversationId(); // ✅ Save for restoration
     notifyListeners();
   }
 
   /// Set conversation ID without clearing messages (for loading existing conversations)
+  /// ✅ ENHANCED: Saves conversation ID for restoration
   void setCurrentConversationId(String conversationId) {
     _currentConversationId = conversationId;
+    saveCurrentConversationId(); // ✅ Save for restoration
     // Don't clear messages or notify - this is just setting the ID for loading
   }
 
@@ -909,11 +919,15 @@ Be detailed and helpful for a student trying to learn from this image.''';
   }
 
   /// Save a single message to Firestore (without triggering full conversation flow)
+  /// ✅ ENHANCED: Adds local caching and retry queue for offline resilience
   Future<void> saveMessageToFirestore(
     String conversationId,
     ChatMessage message,
   ) async {
     if (_currentUserId == null || !_saveChatHistory) return;
+
+    // ✅ Always cache locally first for offline resilience
+    await _cacheMessageLocally(conversationId, message);
 
     try {
       final messageDoc = _firestore
@@ -925,13 +939,430 @@ Be detailed and helpful for a student trying to learn from this image.''';
           .doc(message.id);
 
       await messageDoc.set(message.toMap());
+      Logger.info('✅ Message saved to Firestore: ${message.id}');
+
+      // Remove from pending queue if it was there
+      _pendingMessages.removeWhere((m) => m['messageId'] == message.id);
     } catch (e) {
       Logger.error('Error saving message to Firestore: $e');
+      // ✅ Add to pending queue for retry when network returns
+      _addToPendingQueue(conversationId, message);
+    }
+  }
+
+  /// ✅ Cache message locally for offline access
+  Future<void> _cacheMessageLocally(
+      String conversationId, ChatMessage message) async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final cacheKey = 'cached_messages_$conversationId';
+
+      // Get existing cached messages
+      final existingJson = prefs.getString(cacheKey);
+      List<Map<String, dynamic>> cached = [];
+      if (existingJson != null) {
+        cached = List<Map<String, dynamic>>.from(json.decode(existingJson));
+      }
+
+      // Add new message (avoid duplicates)
+      if (!cached.any((m) => m['id'] == message.id)) {
+        cached.add(message.toMap());
+        // Keep only last 100 messages per conversation to avoid storage bloat
+        if (cached.length > 100) {
+          cached = cached.sublist(cached.length - 100);
+        }
+        await prefs.setString(cacheKey, json.encode(cached));
+        Logger.info('✅ Message cached locally: ${message.id}');
+      }
+    } catch (e) {
+      Logger.warning('⚠️ Failed to cache message locally: $e');
+    }
+  }
+
+  /// ✅ Add message to pending queue for retry
+  void _addToPendingQueue(String conversationId, ChatMessage message) {
+    if (!_pendingMessages.any((m) => m['messageId'] == message.id)) {
+      _pendingMessages.add({
+        'conversationId': conversationId,
+        'messageId': message.id,
+        'message': message.toMap(),
+        'timestamp': DateTime.now().millisecondsSinceEpoch,
+      });
+      Logger.info('📝 Message added to pending queue: ${message.id}');
+    }
+  }
+
+  /// ✅ Load cached messages on startup
+  Future<void> _loadCachedMessages() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      final lastConversationId = prefs.getString('last_conversation_id');
+
+      if (lastConversationId != null) {
+        final cacheKey = 'cached_messages_$lastConversationId';
+        final cachedJson = prefs.getString(cacheKey);
+
+        if (cachedJson != null) {
+          final cached =
+              List<Map<String, dynamic>>.from(json.decode(cachedJson));
+          for (final msgData in cached) {
+            try {
+              final msg = ChatMessage.fromMap(msgData);
+              if (!_messages.any((m) => m.id == msg.id)) {
+                _messages.add(msg);
+              }
+            } catch (e) {
+              Logger.warning('⚠️ Failed to parse cached message: $e');
+            }
+          }
+          if (_messages.isNotEmpty) {
+            _currentConversationId = lastConversationId;
+            Logger.info('✅ Loaded ${_messages.length} cached messages');
+            notifyListeners();
+          }
+        }
+      }
+    } catch (e) {
+      Logger.warning('⚠️ Failed to load cached messages: $e');
+    }
+  }
+
+  /// ✅ Retry pending messages when network returns
+  Future<void> retryPendingMessages() async {
+    if (_pendingMessages.isEmpty || _currentUserId == null) return;
+
+    Logger.info('🔄 Retrying ${_pendingMessages.length} pending messages...');
+
+    final toRetry = List<Map<String, dynamic>>.from(_pendingMessages);
+    for (final pending in toRetry) {
+      try {
+        final messageDoc = _firestore
+            .collection('users')
+            .doc(_currentUserId)
+            .collection('conversations')
+            .doc(pending['conversationId'])
+            .collection('messages')
+            .doc(pending['messageId']);
+
+        await messageDoc.set(pending['message']);
+        _pendingMessages
+            .removeWhere((m) => m['messageId'] == pending['messageId']);
+        Logger.info('✅ Pending message saved: ${pending['messageId']}');
+      } catch (e) {
+        Logger.warning('⚠️ Failed to retry message: ${pending['messageId']}');
+      }
+    }
+  }
+
+  /// ✅ Save current conversation ID for restoration
+  Future<void> saveCurrentConversationId() async {
+    if (_currentConversationId.isNotEmpty) {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setString('last_conversation_id', _currentConversationId);
     }
   }
 
   /// Get selected AI model (for streaming)
   String? get selectedModel => _aiModel;
+
+  // ============================================================================
+  // ✅ CHATGPT FEATURES: Edit Messages, Reactions, Favorites
+  // ============================================================================
+
+  /// Update an existing message's content (for Edit feature)
+  Future<void> updateMessage(
+    String conversationId,
+    String messageId,
+    String newContent,
+  ) async {
+    if (_currentUserId == null || !_saveChatHistory) return;
+
+    try {
+      // Update in Firestore
+      await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .doc(conversationId)
+          .collection('messages')
+          .doc(messageId)
+          .update({'content': newContent});
+
+      // Update in local state
+      final index = _messages.indexWhere((msg) => msg.id == messageId);
+      if (index != -1) {
+        _messages[index] = _messages[index].copyWith(content: newContent);
+        notifyListeners();
+      }
+
+      Logger.info('Message updated: $messageId');
+    } catch (e) {
+      Logger.error('Error updating message: $e');
+      throw Exception('Failed to update message: $e');
+    }
+  }
+
+  /// Delete all messages after a specific message (for Edit & Regenerate feature)
+  Future<void> deleteMessagesAfter(
+    String conversationId,
+    String messageId,
+  ) async {
+    if (_currentUserId == null || !_saveChatHistory) return;
+
+    try {
+      // Get all messages in the conversation
+      final messagesSnapshot = await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .doc(conversationId)
+          .collection('messages')
+          .orderBy('timestamp')
+          .get();
+
+      // Find the index of the target message
+      final messageDocs = messagesSnapshot.docs;
+      final targetIndex = messageDocs.indexWhere((doc) => doc.id == messageId);
+
+      if (targetIndex == -1) {
+        Logger.warning('Message not found: $messageId');
+        return;
+      }
+
+      // Delete all messages after the target message
+      final batch = _firestore.batch();
+      for (int i = targetIndex + 1; i < messageDocs.length; i++) {
+        batch.delete(messageDocs[i].reference);
+      }
+      await batch.commit();
+
+      // Update local state
+      final messages = _messages.toList();
+      final localIndex = messages.indexWhere((msg) => msg.id == messageId);
+      if (localIndex != -1) {
+        _messages = messages.sublist(0, localIndex + 1);
+        notifyListeners();
+      }
+
+      Logger.info('Deleted messages after: $messageId');
+    } catch (e) {
+      Logger.error('Error deleting messages: $e');
+      throw Exception('Failed to delete messages: $e');
+    }
+  }
+
+  /// Add reaction to a message
+  Future<void> addReaction(
+    String conversationId,
+    String messageId,
+    String emoji,
+  ) async {
+    if (_currentUserId == null || !_saveChatHistory) return;
+
+    try {
+      await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .doc(conversationId)
+          .collection('messages')
+          .doc(messageId)
+          .update({
+        'reactions': FieldValue.arrayUnion([emoji])
+      });
+
+      // Update local state
+      final index = _messages.indexWhere((msg) => msg.id == messageId);
+      if (index != -1) {
+        final reactions = List<String>.from(_messages[index].reactions ?? []);
+        reactions.add(emoji);
+        _messages[index] = _messages[index].copyWith(reactions: reactions);
+        notifyListeners();
+      }
+
+      Logger.info('Reaction added: $emoji to $messageId');
+    } catch (e) {
+      Logger.error('Error adding reaction: $e');
+    }
+  }
+
+  /// Remove reaction from a message
+  Future<void> removeReaction(
+    String conversationId,
+    String messageId,
+    String emoji,
+  ) async {
+    if (_currentUserId == null || !_saveChatHistory) return;
+
+    try {
+      await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .doc(conversationId)
+          .collection('messages')
+          .doc(messageId)
+          .update({
+        'reactions': FieldValue.arrayRemove([emoji])
+      });
+
+      // Update local state
+      final index = _messages.indexWhere((msg) => msg.id == messageId);
+      if (index != -1) {
+        final reactions = List<String>.from(_messages[index].reactions ?? []);
+        reactions.remove(emoji);
+        _messages[index] = _messages[index].copyWith(reactions: reactions);
+        notifyListeners();
+      }
+
+      Logger.info('Reaction removed: $emoji from $messageId');
+    } catch (e) {
+      Logger.error('Error removing reaction: $e');
+    }
+  }
+
+  /// Toggle favorite status of a message
+  Future<void> toggleFavorite(
+    String conversationId,
+    String messageId,
+  ) async {
+    if (_currentUserId == null || !_saveChatHistory) return;
+
+    try {
+      final index = _messages.indexWhere((msg) => msg.id == messageId);
+      if (index == -1) return;
+
+      final newFavoriteStatus = !(_messages[index].isFavorite ?? false);
+
+      await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .doc(conversationId)
+          .collection('messages')
+          .doc(messageId)
+          .update({'isFavorite': newFavoriteStatus});
+
+      // Update local state
+      _messages[index] =
+          _messages[index].copyWith(isFavorite: newFavoriteStatus);
+      notifyListeners();
+
+      Logger.info(
+          'Favorite toggled: ${newFavoriteStatus ? "added" : "removed"} for $messageId');
+    } catch (e) {
+      Logger.error('Error toggling favorite: $e');
+    }
+  }
+
+  /// Get all favorite messages across all conversations
+  Future<List<ChatMessage>> getFavoriteMessages() async {
+    if (_currentUserId == null) return [];
+
+    try {
+      final conversationsSnapshot = await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .collection('conversations')
+          .get();
+
+      final List<ChatMessage> favorites = [];
+
+      for (final convDoc in conversationsSnapshot.docs) {
+        final messagesSnapshot = await convDoc.reference
+            .collection('messages')
+            .where('isFavorite', isEqualTo: true)
+            .orderBy('timestamp', descending: true)
+            .get();
+
+        for (final msgDoc in messagesSnapshot.docs) {
+          favorites.add(ChatMessage.fromMap(msgDoc.data()));
+        }
+      }
+
+      return favorites;
+    } catch (e) {
+      Logger.error('Error fetching favorite messages: $e');
+      return [];
+    }
+  }
+
+  // ============================================================================
+  // ✅ CHATGPT FEATURES: Custom Instructions & User Preferences
+  // ============================================================================
+
+  /// Get user's custom instructions from Firestore
+  Future<Map<String, String>> getCustomInstructions() async {
+    if (_currentUserId == null) {
+      return {
+        'customInstructions': '',
+        'aboutMe': '',
+        'preferredStyle': '',
+      };
+    }
+
+    try {
+      final userDoc =
+          await _firestore.collection('users').doc(_currentUserId).get();
+
+      if (!userDoc.exists) {
+        return {
+          'customInstructions': '',
+          'aboutMe': '',
+          'preferredStyle': '',
+        };
+      }
+
+      final preferences =
+          userDoc.data()?['preferences'] as Map<String, dynamic>? ?? {};
+
+      return {
+        'customInstructions': preferences['customInstructions'] ?? '',
+        'aboutMe': preferences['aboutMe'] ?? '',
+        'preferredStyle': preferences['preferredStyle'] ?? '',
+      };
+    } catch (e) {
+      Logger.error('Error fetching custom instructions: $e');
+      return {
+        'customInstructions': '',
+        'aboutMe': '',
+        'preferredStyle': '',
+      };
+    }
+  }
+
+  /// Save user's custom instructions to Firestore
+  Future<void> saveCustomInstructions({
+    String? customInstructions,
+    String? aboutMe,
+    String? preferredStyle,
+  }) async {
+    if (_currentUserId == null) return;
+
+    try {
+      final updateData = <String, dynamic>{};
+
+      if (customInstructions != null) {
+        updateData['preferences.customInstructions'] = customInstructions;
+      }
+      if (aboutMe != null) {
+        updateData['preferences.aboutMe'] = aboutMe;
+      }
+      if (preferredStyle != null) {
+        updateData['preferences.preferredStyle'] = preferredStyle;
+      }
+
+      await _firestore
+          .collection('users')
+          .doc(_currentUserId)
+          .update(updateData);
+
+      Logger.info('Custom instructions saved successfully');
+    } catch (e) {
+      Logger.error('Error saving custom instructions: $e');
+      throw Exception('Failed to save custom instructions: $e');
+    }
+  }
 
   /// Dispose of all resources
   ///

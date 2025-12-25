@@ -1649,15 +1649,15 @@
       ]
     },
     {
-      "collectionGroup": "practice_sessions",
+      "collectionGroup": "messages",
       "queryScope": "COLLECTION_GROUP",
       "fields": [
         {
-          "fieldPath": "startTime",
-          "order": "DESCENDING"
+          "fieldPath": "isFavorite",
+          "order": "ASCENDING"
         },
         {
-          "fieldPath": "__name__",
+          "fieldPath": "timestamp",
           "order": "DESCENDING"
         }
       ]
