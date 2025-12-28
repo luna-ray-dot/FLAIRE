@@ -18,7 +18,7 @@ class BattleConnectionIndicator extends StatefulWidget {
 
 class _BattleConnectionIndicatorState extends State<BattleConnectionIndicator>
     with SingleTickerProviderStateMixin {
-  late StreamSubscription<ConnectivityResult> _connectivitySubscription;
+  late StreamSubscription<List<ConnectivityResult>> _connectivitySubscription;
   bool _isConnected = true;
   bool _wasDisconnected = false;
   late AnimationController _pulseController;
@@ -46,14 +46,17 @@ class _BattleConnectionIndicatorState extends State<BattleConnectionIndicator>
     final result = await Connectivity().checkConnectivity();
     if (mounted) {
       setState(() {
-        _isConnected = result != ConnectivityResult.none;
+        _isConnected =
+            result.isNotEmpty && !result.contains(ConnectivityResult.none);
       });
     }
   }
 
   void _listenToConnectivity() {
     _connectivitySubscription =
-        Connectivity().onConnectivityChanged.listen((result) {
+        Connectivity().onConnectivityChanged.listen((results) {
+      final result =
+          results.isNotEmpty ? results.first : ConnectivityResult.none;
       final wasConnected = _isConnected;
       final isNowConnected = result != ConnectivityResult.none;
 

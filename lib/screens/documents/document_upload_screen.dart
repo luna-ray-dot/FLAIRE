@@ -20,6 +20,8 @@ import '../../services/flashcard_to_course_synthesizer.dart';
 import '../../services/ai_timetable_service.dart';
 import '../../services/ai/claude_service.dart';
 import '../../services/chatgpt_service.dart';
+import '../../services/premium_ai_service.dart';
+import 'package:path_provider/path_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/logger.dart';
@@ -43,6 +45,7 @@ class DocumentUploadScreen extends StatefulWidget {
 enum ImportSource {
   file('📄', 'File Upload', 'PDF, DOCX, TXT, MD'),
   camera('📷', 'Camera', 'Scan documents'),
+  youtube('🎬', 'YouTube Video', 'Learn from video content'),
   quizlet('🎴', 'Quizlet', 'Import from Quizlet'),
   csv('📊', 'CSV/Anki', 'Import spreadsheet'),
   url('🔗', 'URL', 'Import from web'),
@@ -71,6 +74,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   // Text input state (for paste/URL)
   final TextEditingController _textController = TextEditingController();
   final TextEditingController _urlController = TextEditingController();
+  final TextEditingController _youtubeUrlController = TextEditingController();
 
   // Processing state
   bool _isProcessing = false;
@@ -107,9 +111,6 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   // ignore: unused_field
   List<ImportedCard>? _cachedFlashcards;
 
-  // ✅ FIX #4: File selection guard
-  bool _isSelectingFile = false;
-
   @override
   void initState() {
     super.initState();
@@ -133,6 +134,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     _fadeController.dispose();
     _textController.dispose();
     _urlController.dispose();
+    _youtubeUrlController.dispose();
     super.dispose();
   }
 
@@ -395,6 +397,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
                         _selectedFileName = '';
                         _textController.clear();
                         _urlController.clear();
+                        _youtubeUrlController.clear();
                       });
                     },
                     child: AnimatedContainer(
@@ -469,6 +472,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         return _buildFileUploadSection();
       case ImportSource.camera:
         return _buildCameraSection();
+      case ImportSource.youtube:
+        return _buildYouTubeSection();
       case ImportSource.quizlet:
         return _buildQuizletSection();
       case ImportSource.csv:
@@ -826,6 +831,138 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         ),
       ),
     );
+  }
+
+  /// YouTube video import section
+  Widget _buildYouTubeSection() {
+    return _buildGlassCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Title
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: Colors.red.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(Icons.smart_display,
+                    color: Colors.red, size: 24),
+              ),
+              const SizedBox(width: 12),
+              const Text(
+                'YouTube Video URL',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 18,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 16),
+
+          // Info text
+          Text(
+            'Generate comprehensive study materials from any YouTube educational video. '
+            'Our AI will extract the content and create detailed lessons, flashcards, and study plans.',
+            style: TextStyle(
+              color: Colors.white.withValues(alpha: 0.7),
+              fontSize: 14,
+            ),
+          ),
+          const SizedBox(height: 20),
+
+          // URL input field
+          TextField(
+            controller: _youtubeUrlController,
+            style: const TextStyle(color: Colors.white),
+            decoration: InputDecoration(
+              hintText: 'https://www.youtube.com/watch?v=...',
+              hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.3)),
+              prefixIcon: Icon(Icons.link, color: AppTheme.primaryColor),
+              filled: true,
+              fillColor: Colors.white.withValues(alpha: 0.1),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide:
+                    BorderSide(color: Colors.white.withValues(alpha: 0.3)),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: AppTheme.primaryColor, width: 2),
+              ),
+            ),
+            maxLines: 2,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.done,
+          ),
+          const SizedBox(height: 16),
+
+          // Supported formats
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: Colors.blue.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+            ),
+            child: Row(
+              children: [
+                Icon(Icons.info_outline, color: Colors.blue[300], size: 20),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Supports: Educational videos, lectures, tutorials, documentaries',
+                    style: TextStyle(
+                      color: Colors.blue[100],
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          // Preview section (if URL is valid)
+          if (_youtubeUrlController.text.trim().isNotEmpty &&
+              _isValidYouTubeUrl(_youtubeUrlController.text.trim())) ...[
+            const SizedBox(height: 16),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.green.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.green.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.check_circle, color: Colors.green[300], size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Valid YouTube URL detected',
+                      style: TextStyle(
+                        color: Colors.green[100],
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ],
+      ),
+    ).animate().fadeIn(duration: 400.ms, delay: 100.ms);
   }
 
   /// URL import section
@@ -1407,6 +1544,10 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         // When using the full unified pipeline, subject selection is optional
         return _selectedFile != null &&
             (_useUnifiedPipeline || _selectedSubjectId != null);
+      case ImportSource.youtube:
+        return _youtubeUrlController.text.trim().isNotEmpty &&
+            _isValidYouTubeUrl(_youtubeUrlController.text.trim()) &&
+            (_useUnifiedPipeline || _selectedSubjectId != null);
       case ImportSource.quizlet:
       case ImportSource.paste:
         // Allow processing without explicit subject when unified pipeline is ON
@@ -1427,9 +1568,7 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   // ============================================================================
 
   Future<void> _pickFile() async {
-    // ✅ FIX #4: Prevent race condition from multiple rapid taps
-    if (_isSelectingFile || _isProcessing) return;
-    _isSelectingFile = true;
+    if (_isProcessing) return;
 
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -1448,15 +1587,11 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       }
     } catch (e) {
       _showError('Failed to pick file: $e');
-    } finally {
-      _isSelectingFile = false;
     }
   }
 
   Future<void> _captureFromCamera() async {
-    // ✅ FIX #4: Prevent race condition from multiple rapid taps
-    if (_isSelectingFile || _isProcessing) return;
-    _isSelectingFile = true;
+    if (_isProcessing) return;
 
     try {
       final picker = ImagePicker();
@@ -1473,15 +1608,11 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       }
     } catch (e) {
       _showError('Failed to capture photo: $e');
-    } finally {
-      _isSelectingFile = false;
     }
   }
 
   Future<void> _pickCSVFile(String extension) async {
-    // ✅ FIX #4: Prevent race condition from multiple rapid taps
-    if (_isSelectingFile || _isProcessing) return;
-    _isSelectingFile = true;
+    if (_isProcessing) return;
 
     try {
       final result = await FilePicker.platform.pickFiles(
@@ -1500,8 +1631,6 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       }
     } catch (e) {
       _showError('Failed to pick file: $e');
-    } finally {
-      _isSelectingFile = false;
     }
   }
 
@@ -1649,6 +1778,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         case ImportSource.file:
         case ImportSource.camera:
           await _processFileImport(userId, subjectName);
+          break;
+        case ImportSource.youtube:
+          await _processYouTubeImport(userId, subjectName);
           break;
         case ImportSource.quizlet:
           await _processQuizletImport(userId, subjectName);
@@ -2080,6 +2212,180 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     await _processFileImport(userId, effectiveSubject);
   }
 
+  /// Process YouTube video import
+  Future<void> _processYouTubeImport(String userId, String subjectName) async {
+    final videoUrl = _youtubeUrlController.text.trim();
+
+    if (!_isValidYouTubeUrl(videoUrl)) {
+      _showError('Invalid YouTube URL');
+      setState(() => _isProcessing = false);
+      return;
+    }
+
+    try {
+      // Start the detailed progress tracking
+      _courseProgress.start();
+      _updateProgress(
+          0.05, '🎬 Extracting video transcript...', 'Analyzing YouTube video');
+
+      // Extract video ID
+      final videoId = _extractYouTubeVideoId(videoUrl) ?? 'Video';
+
+      // STEP 1: Get YouTube transcript using PremiumAIService
+      _updateProgress(0.10, '📹 Processing video...', 'Extracting transcript');
+
+      final premiumAI = PremiumAIService();
+      final videoAnalysis = await premiumAI.analyzeYouTubeVideo(videoUrl);
+
+      _updateProgress(
+          0.15, '📝 Converting to study format...', 'Preparing content');
+
+      // STEP 2: Convert transcript to "virtual document" text
+      final transcriptText = '''
+Video Title: ${videoAnalysis.title}
+Video ID: $videoId
+Difficulty: ${videoAnalysis.difficulty}
+
+SUMMARY:
+${videoAnalysis.summary}
+
+TEACHING BREAKDOWN:
+${videoAnalysis.teachingBreakdown}
+
+KEY CONCEPTS:
+${videoAnalysis.keyConcepts.map((k) => '''
+- ${k.concept}: ${k.explanation}
+  Analogy: ${k.analogy}
+  Timestamp: ${k.timestamp}
+''').join('\n')}
+
+PREREQUISITES:
+${videoAnalysis.prerequisites.join('\n')}
+
+IMPORTANT MOMENTS:
+${videoAnalysis.importantTimestamps.map((t) => '${t.time} - ${t.description} (${t.importance})').join('\n')}
+
+PRACTICE QUESTIONS:
+${videoAnalysis.practiceQuestions.join('\n')}
+''';
+
+      // STEP 3: Create temporary text file from transcript
+      final tempDir = await getTemporaryDirectory();
+      final tempFile = File(
+          '${tempDir.path}/youtube_${videoId}_${DateTime.now().millisecondsSinceEpoch}.txt');
+      await tempFile.writeAsString(transcriptText);
+      _tempFileToCleanup = tempFile; // Track for cleanup
+
+      _updateProgress(0.20, '🔄 Starting unified pipeline...',
+          'Same process as document upload');
+
+      // STEP 4: Initialize services (same as document upload)
+      final claudeService = ClaudeService();
+      final documentService = DocumentService(
+        chatGPTService: context.read<ChatGPTService>(),
+      );
+      final aiTimetableService = AITimetableService(
+        claudeService: claudeService,
+        documentService: documentService,
+      );
+
+      final pipelineService = DocumentToStudyPipelineService(
+        timetable: aiTimetableService,
+        claudeService: claudeService,
+      );
+
+      // STEP 5: Process through SAME unified pipeline as documents
+      final result = await pipelineService.processDocumentToStudy(
+        userId: userId,
+        documentFile: tempFile, // ← Virtual document from YouTube transcript
+        examDate: _examDate,
+        examSubject: subjectName,
+        studyHoursPerDay: _studyHoursPerDay,
+        onProgress: (progress, stage) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _progressStage = stage;
+              _progressDetail = _getYouTubeProgressDetail(progress);
+            });
+          }
+        },
+        // ✅ Detailed progress callback for beautiful UI
+        onDetailedProgress: (progress, stageId, subStage, detail, stats) {
+          if (mounted) {
+            _courseProgress.updateProgress(
+              progress: progress,
+              stageId: stageId,
+              subStage: subStage,
+              detail: detail,
+            );
+            if (stats != null) {
+              _courseProgress.updateFlashcardProgress(
+                totalLessons: stats['totalLessons'],
+                completedLessons: stats['completedLessons'],
+                totalFlashcards: stats['totalFlashcards'],
+                generatedFlashcards: stats['generatedFlashcards'],
+                totalDiagrams: stats['totalDiagrams'],
+                generatedDiagrams: stats['generatedDiagrams'],
+              );
+            }
+          }
+        },
+      );
+
+      // Cleanup temp file
+      await tempFile.delete();
+      _tempFileToCleanup = null;
+
+      if (!mounted) return;
+
+      if (result.success) {
+        _courseProgress.complete();
+        HapticFeedbackService().success();
+
+        // Small delay to show completion animation
+        await Future.delayed(const Duration(milliseconds: 800));
+
+        await _showSuccessDialog(
+          'YouTube Study Plan Created! 🎬',
+          'Video: ${videoAnalysis.title}\n'
+              'Course: ${result.courseName}\n'
+              'Lessons: ${result.lessonsCreated}\n'
+              'Flashcards: ${result.flashcardsGenerated}\n'
+              'Study Hours: ${result.estimatedStudyHours}',
+        );
+
+        // Clear input
+        _youtubeUrlController.clear();
+      } else {
+        _courseProgress.setError(result.error ?? 'Pipeline failed');
+        throw Exception(result.error ?? 'Pipeline failed');
+      }
+    } catch (e) {
+      Logger.error('YouTube import error: $e');
+      _courseProgress.setError(e.toString());
+      if (mounted) {
+        _showError('YouTube import failed: ${e.toString()}');
+      }
+      rethrow;
+    } finally {
+      if (mounted) {
+        setState(() => _isProcessing = false);
+      }
+    }
+  }
+
+  /// Get progress detail text for YouTube processing
+  String _getYouTubeProgressDetail(double progress) {
+    if (progress < 0.15) return 'Extracting video transcript...';
+    if (progress < 0.3) return 'Analyzing video content and structure...';
+    if (progress < 0.45) return 'Creating course outline...';
+    if (progress < 0.6) return 'Generating detailed lessons...';
+    if (progress < 0.75) return 'Creating flashcards from video...';
+    if (progress < 0.9) return 'Building study timetable...';
+    return 'Finalizing study materials...';
+  }
+
   /// Show import preview for flashcards
   Future<void> _showImportPreview(
       String userId, List<ImportedCard> cards, String sourceName) async {
@@ -2133,6 +2439,33 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         _progressDetail = detail;
       });
     }
+  }
+
+  /// Validate YouTube URL format
+  bool _isValidYouTubeUrl(String url) {
+    final youtubeRegex = RegExp(
+      r'^(https?://)?(www\.)?(youtube\.com/watch\?v=|youtu\.be/|youtube\.com/embed/|youtube\.com/v/)([a-zA-Z0-9_-]{11})',
+      caseSensitive: false,
+    );
+    return youtubeRegex.hasMatch(url);
+  }
+
+  /// Extract YouTube video ID from URL
+  String? _extractYouTubeVideoId(String url) {
+    final patterns = [
+      RegExp(r'youtube\.com/watch\?v=([a-zA-Z0-9_-]+)'),
+      RegExp(r'youtu\.be/([a-zA-Z0-9_-]+)'),
+      RegExp(r'youtube\.com/embed/([a-zA-Z0-9_-]+)'),
+      RegExp(r'youtube\.com/v/([a-zA-Z0-9_-]+)'),
+    ];
+
+    for (final pattern in patterns) {
+      final match = pattern.firstMatch(url);
+      if (match != null && match.groupCount > 0) {
+        return match.group(1);
+      }
+    }
+    return null;
   }
 
   Future<void> _showSuccessDialog(String title, String message) async {

@@ -640,6 +640,19 @@ service cloud.firestore {
       // Cloud Functions can delete expired limits
       allow delete: if false;
     }
+
+    // Rate limits - server-managed per-user buckets (used by Cloud Functions)
+    // Collection shape:
+    //   rate_limits/{userId}/endpoints/{endpointId}
+    // These docs are written by Admin SDK in Functions. Clients should never write them.
+    // We deny all client reads/writes to reduce attack surface.
+    match /rate_limits/{userId} {
+      allow read, write: if false;
+
+      match /endpoints/{endpointId} {
+        allow read, write: if false;
+      }
+    }
     
     // Refund requests archive - old refund requests moved here
     match /refund_requests_archive/{refundId} {
@@ -1332,8 +1345,99 @@ service cloud.firestore {
                        request.resource.data.userId == request.auth.uid;
       allow update, delete: if isAuthenticated() && 
                               resource.data.userId == request.auth.uid;
+      
+      // Question pool subcollection for practice questions within study materials
+      match /question_pool/{questionId} {
+        allow read: if isAuthenticated() && 
+                       get(/databases/$(database)/documents/study_materials/$(materialId)).data.userId == request.auth.uid;
+        allow create: if isAuthenticated() && 
+                         get(/databases/$(database)/documents/study_materials/$(materialId)).data.userId == request.auth.uid;
+        allow update, delete: if isAuthenticated() && 
+                                 get(/databases/$(database)/documents/study_materials/$(materialId)).data.userId == request.auth.uid;
+      }
     }
     
+    // ============================================================================
+    // AI TUTOR ADDITIONAL COLLECTIONS
+    // ============================================================================
+    
+    // AI Study Plans - AI-generated study plans for users
+    match /ai_study_plans/{planId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Question Banks - user-created or AI-generated question banks
+    match /question_banks/{bankId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+      
+      // Questions subcollection within question banks
+      match /questions/{questionId} {
+        allow read: if isAuthenticated() && 
+                       get(/databases/$(database)/documents/question_banks/$(bankId)).data.userId == request.auth.uid;
+        allow create: if isAuthenticated() && 
+                         get(/databases/$(database)/documents/question_banks/$(bankId)).data.userId == request.auth.uid;
+        allow update, delete: if isAuthenticated() && 
+                                 get(/databases/$(database)/documents/question_banks/$(bankId)).data.userId == request.auth.uid;
+      }
+    }
+    
+    // Generated Reports - AI-generated analytical reports
+    match /generated_reports/{reportId} {
+      allow read: if isAuthenticated() && 
+                     resource.data.userId == request.auth.uid;
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.userId == request.auth.uid;
+    }
+    
+    // Seasons - seasonal content and challenges
+    match /seasons/{seasonId} {
+      // All authenticated users can read season info
+      allow read: if isAuthenticated();
+      
+      // Only admins can create/update/delete seasons
+      allow create, update, delete: if isAdmin();
+      
+      // Participants subcollection - users can access their own participation
+      match /participants/{participantId} {
+        allow read: if isAuthenticated() && 
+                       (participantId == request.auth.uid ||
+                        resource.data.userId == request.auth.uid);
+        allow create: if isAuthenticated() && 
+                         (participantId == request.auth.uid ||
+                          request.resource.data.userId == request.auth.uid);
+        allow update: if isAuthenticated() && 
+                         (participantId == request.auth.uid ||
+                          resource.data.userId == request.auth.uid);
+        allow delete: if false; // Keep participation records
+      }
+    }
+    
+    // Questions collection - for battle/quiz questions
+    match /questions/{questionId} {
+      // Authenticated users can read questions
+      allow read: if isAuthenticated();
+      
+      // Users can create questions they own
+      allow create: if isAuthenticated() && 
+                       request.resource.data.creatorId == request.auth.uid;
+      
+      // Only creator can update/delete
+      allow update, delete: if isAuthenticated() && 
+                              resource.data.creatorId == request.auth.uid;
+    }
+
     // ============================================================================
     // TEAM BATTLES
     // ============================================================================
@@ -2136,6 +2240,19 @@ service cloud.firestore {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       allow update, delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+
+    // ============================================================================
+    // CONFIG / FEATURE FLAGS
+    // ============================================================================
+    
+    // Config collection - stores feature flags and app configuration
+    match /config/{configId} {
+      // All authenticated users can read config (needed for feature flags)
+      allow read: if isAuthenticated();
+      
+      // Only admins can write to config
+      allow create, update, delete: if isAdmin();
     }
     
     // ============================================================================

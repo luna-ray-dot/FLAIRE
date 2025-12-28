@@ -253,7 +253,9 @@ class BattleConnectionService {
   void _listenToConnectivity(String battleId, String userId) {
     _connectionListeners[userId]?.cancel();
     _connectionListeners[userId] =
-        _connectivity.onConnectivityChanged.listen((result) {
+        _connectivity.onConnectivityChanged.listen((results) {
+      final result =
+          results.isNotEmpty ? results.first : ConnectivityResult.none;
       if (result == ConnectivityResult.none) {
         handleDisconnect(battleId: battleId, userId: userId);
       }

@@ -199,7 +199,8 @@ class ApiService {
   Future<bool> _isConnected() async {
     try {
       final connectivityResult = await _connectivity.checkConnectivity();
-      return connectivityResult != ConnectivityResult.none;
+      return connectivityResult.isNotEmpty &&
+          !connectivityResult.contains(ConnectivityResult.none);
     } catch (e) {
       return false;
     }

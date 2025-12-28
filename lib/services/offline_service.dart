@@ -25,7 +25,7 @@ class OfflineService {
   final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
   final Connectivity _connectivity = Connectivity();
 
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   Timer? _syncTimer;
   bool _isOnline = false;
   bool _isInitialized = false;
@@ -77,11 +77,14 @@ class OfflineService {
   Future<void> _setupConnectivityMonitoring() async {
     // Check initial connectivity
     final connectivityResult = await _connectivity.checkConnectivity();
-    _isOnline = connectivityResult != ConnectivityResult.none;
+    _isOnline = connectivityResult.isNotEmpty &&
+        !connectivityResult.contains(ConnectivityResult.none);
 
     // Listen for connectivity changes
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
-      _onConnectivityChanged,
+      (results) => _onConnectivityChanged(
+        results.isNotEmpty ? results.first : ConnectivityResult.none,
+      ),
     );
   }
 

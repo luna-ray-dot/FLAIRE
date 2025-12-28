@@ -48,7 +48,8 @@ class AuthService {
   Future<bool> _hasInternetConnection() async {
     try {
       final connectivityResult = await Connectivity().checkConnectivity();
-      return connectivityResult != ConnectivityResult.none;
+      return connectivityResult.isNotEmpty &&
+          !connectivityResult.contains(ConnectivityResult.none);
     } catch (e) {
       // If connectivity check fails, assume no connection
       return false;

@@ -73,7 +73,7 @@ class BackgroundServiceManager {
   Timer? _masteryAdaptTimer;
 
   // Connectivity monitoring
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _isOnline = true;
 
   // Service status tracking
@@ -194,10 +194,13 @@ class BackgroundServiceManager {
     try {
       final connectivity = Connectivity();
       final result = await connectivity.checkConnectivity();
-      _isOnline = result != ConnectivityResult.none;
+      _isOnline =
+          result.isNotEmpty && !result.contains(ConnectivityResult.none);
 
       _connectivitySubscription =
-          connectivity.onConnectivityChanged.listen((result) {
+          connectivity.onConnectivityChanged.listen((results) {
+        final result =
+            results.isNotEmpty ? results.first : ConnectivityResult.none;
         final wasOnline = _isOnline;
         _isOnline = result != ConnectivityResult.none;
 

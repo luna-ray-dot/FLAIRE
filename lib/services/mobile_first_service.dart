@@ -23,7 +23,7 @@ class MobileFirstService extends ChangeNotifier {
   final SpeechToText _speechToText = SpeechToText();
   final FlutterTts _flutterTts = FlutterTts();
 
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _isOnline = true;
   bool _isInitialized = false;
 
@@ -192,11 +192,14 @@ class MobileFirstService extends ChangeNotifier {
     try {
       // Check initial connectivity
       final result = await _connectivity.checkConnectivity();
-      _isOnline = result != ConnectivityResult.none;
+      _isOnline =
+          result.isNotEmpty && !result.contains(ConnectivityResult.none);
 
       // Listen for connectivity changes
       _connectivitySubscription =
-          _connectivity.onConnectivityChanged.listen((result) {
+          _connectivity.onConnectivityChanged.listen((results) {
+        final result =
+            results.isNotEmpty ? results.first : ConnectivityResult.none;
         final wasOnline = _isOnline;
         _isOnline = result != ConnectivityResult.none;
 

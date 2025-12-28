@@ -6,7 +6,7 @@ class ChatTitleGenerationService {
   final AIProxyService _aiProxy = AIProxyService();
 
   /// Generate a title for a conversation based on the first few messages
-  /// Uses advanced AI prompt engineering to match Gemini/ChatGPT quality
+  /// Uses advanced AI prompt engineering to match ChatGPT/Claude quality
   Future<String> generateConversationTitle({
     required List<Map<String, String>> messages,
     int maxMessages = 3,
@@ -24,45 +24,57 @@ class ChatTitleGenerationService {
 
       Logger.info('Generating intelligent title for conversation...');
 
-      // Use AI Proxy with enhanced prompt matching Gemini/ChatGPT quality
+      // Use AI Proxy with enhanced prompt matching ChatGPT/Claude quality
       final response = await _aiProxy.openaiChat(
         messages: [
           {
             'role': 'system',
             'content':
-                '''You are an expert at creating concise, intelligent conversation titles.
+                '''You are a conversation title generator that creates titles exactly like ChatGPT and Claude do.
 
-RULES:
-1. Capture the MAIN topic or question in 3-6 words
-2. Use natural language (not robotic)
-3. NO quotes, NO punctuation at end
-4. Start with capital letter
-5. Be specific and descriptive
-6. Match the style of Gemini/ChatGPT titles
+CRITICAL RULES:
+1. Create a SHORT, SPECIFIC title (2-5 words maximum)
+2. Focus on the MAIN TOPIC or ACTION the user wants
+3. Use natural, descriptive language
+4. NO quotes, NO punctuation at end, NO emojis
+5. Start with capital letter, use title case
+6. Be SPECIFIC - avoid generic titles
 
-EXAMPLES:
-- User asks "How do I solve quadratic equations?" → "Solving Quadratic Equations"
-- User asks "What's the best way to learn Python?" → "Learning Python Effectively"
-- User asks "Explain photosynthesis" → "Understanding Photosynthesis Process"
-- User asks "Help me with calculus derivatives" → "Calculus Derivatives Help"
-- User discusses quantum physics → "Quantum Physics Discussion"
+EXAMPLES OF PERFECT TITLES:
+- "How do I solve quadratic equations?" → "Solving Quadratic Equations"
+- "What's the best way to learn Python?" → "Learning Python Tips"
+- "Explain photosynthesis to me" → "Photosynthesis Explained"
+- "Help me with my calculus homework" → "Calculus Homework Help"
+- "Can you write a poem about love?" → "Love Poem Request"
+- "What are the planets in our solar system?" → "Solar System Planets"
+- "Debug this JavaScript code" → "JavaScript Debugging"
+- "Create a meal plan for weight loss" → "Weight Loss Meal Plan"
+- "History of World War II" → "World War II History"
+- "Tips for job interview" → "Job Interview Tips"
 
-Return ONLY the title, nothing else.'''
+BAD TITLES TO AVOID:
+- "New Chat" (too generic)
+- "Question about topic" (too vague)
+- "Help with something" (not specific)
+- "User asking about..." (awkward phrasing)
+- "Conversation about..." (unnecessary prefix)
+
+Return ONLY the title, nothing else. No explanations.'''
           },
           {
             'role': 'user',
             'content':
-                'Create a title for this conversation:\n\n$conversationContext'
+                'Create a short, specific title for this conversation:\n\n$conversationContext'
           }
         ],
         model: 'gpt-4o-mini', // Use GPT-4o-mini for better quality
-        maxTokens: 30,
-        temperature: 0.3, // Lower temperature for more consistent quality
+        maxTokens: 20,
+        temperature: 0.2, // Lower temperature for more consistent quality
       );
 
       final title = response.content.trim();
 
-      if (title.isNotEmpty) {
+      if (title.isNotEmpty && title.length > 2) {
         Logger.info('Generated intelligent title: $title');
         return _cleanTitle(title);
       }
@@ -75,7 +87,7 @@ Return ONLY the title, nothing else.'''
   }
 
   /// Generate title from user's first message (fallback)
-  /// Smart extraction that mimics Gemini/ChatGPT style
+  /// Smart extraction that mimics ChatGPT/Claude style
   String _generateFallbackTitle(String firstMessage) {
     if (firstMessage.isEmpty) {
       return 'New Conversation';
@@ -85,7 +97,7 @@ Return ONLY the title, nothing else.'''
     String title = firstMessage
         .replaceFirst(
             RegExp(
-                r'^(how do i|how to|can you|could you|please|help me|explain|what is|what are|tell me about)\s+',
+                r'^(how do i|how to|can you|could you|please|help me|explain|what is|what are|tell me about|i want to|i need to|i would like to)\s+',
                 caseSensitive: false),
             '')
         .split(RegExp(r'[.!?]'))
@@ -96,7 +108,7 @@ Return ONLY the title, nothing else.'''
     title = _toTitleCase(title);
 
     // Limit length smartly
-    if (title.length > 50) {
+    if (title.length > 40) {
       // Try to cut at word boundary
       final words = title.substring(0, 50).split(' ');
       words.removeLast(); // Remove potentially cut-off word

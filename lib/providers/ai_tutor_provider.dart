@@ -9,7 +9,9 @@ import '../models/chat_message.dart';
 import '../models/chat_conversation.dart';
 import '../models/groups/group_message.dart';
 import '../services/gemini_service.dart';
+import '../services/ai_proxy_service.dart';
 import '../config/ai_config.dart';
+import '../config/ai_tutor_system_prompts.dart';
 import '../utils/logger.dart';
 import '../utils/error_messages.dart';
 
@@ -28,6 +30,7 @@ class AITutorProvider extends ChangeNotifier {
     _loadCachedMessages(); // Load any cached messages on startup
   }
   final GeminiService _geminiService;
+  final AIProxyService _aiProxy = AIProxyService();
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -53,7 +56,7 @@ class AITutorProvider extends ChangeNotifier {
   bool _ttsEnabled = true;
   String _voiceLanguage = 'English';
   double _speechRate = 0.5;
-  String _aiModel = 'GPT-4';
+  String _aiModel = 'gpt-5-mini';
   double _responseLength = 0.7;
   bool _imageAnalysisEnabled = true;
   bool _dataCollectionEnabled = false;
@@ -129,7 +132,7 @@ class AITutorProvider extends ChangeNotifier {
     _ttsEnabled = prefs.getBool('ttsEnabled') ?? true;
     _voiceLanguage = prefs.getString('voiceLanguage') ?? 'English';
     _speechRate = prefs.getDouble('speechRate') ?? 0.5;
-    _aiModel = prefs.getString('aiModel') ?? 'GPT-4';
+    _aiModel = prefs.getString('aiModel') ?? 'gpt-5-mini';
     _responseLength = prefs.getDouble('responseLength') ?? 0.7;
     _imageAnalysisEnabled = prefs.getBool('imageAnalysisEnabled') ?? true;
     _dataCollectionEnabled = prefs.getBool('dataCollectionEnabled') ?? false;
@@ -203,17 +206,19 @@ class AITutorProvider extends ChangeNotifier {
       notifyListeners();
 
       // Generate AI response using contextual message for better responses
-      final result = await _geminiService.sendMessage(
+      final ai = await _aiProxy.openaiChat(
+        model: _aiModel.isNotEmpty ? _aiModel : 'gpt-5-mini',
         messages: [
-          {'role': 'user', 'content': contextualMessage}
+          {
+            'role': 'system',
+            'content': AITutorSystemPrompts.ultraSmartTutor,
+          },
+          {'role': 'user', 'content': contextualMessage},
         ],
-        systemInstruction:
-            'You are an expert AI tutor for the FLAIRE learning platform. You have access to the student\'s learning materials including flashcards, subjects, and documents. Provide clear, helpful, and encouraging responses based on the provided context. Adapt your teaching style based on student needs.',
+        temperature: _responseLength,
       );
 
-      final aiResponseText = result.isSuccess
-          ? result.data!
-          : 'Sorry, I encountered an error: ${result.errorMessage}';
+      final aiResponseText = ai.content;
 
       // Add AI message
       final aiMessage = ChatMessage(
@@ -281,18 +286,21 @@ class AITutorProvider extends ChangeNotifier {
       _messages.add(userMessage);
       notifyListeners();
 
-      // Generate AI response using Gemini
-      final result = await _geminiService.sendMessage(
+      // Generate AI response using OpenAI via secure Functions proxy
+      // (Required: AI Tutor uses gpt-5-mini by default.)
+      final ai = await _aiProxy.openaiChat(
+        model: _aiModel.isNotEmpty ? _aiModel : 'gpt-5-mini',
         messages: [
-          {'role': 'user', 'content': content}
+          {
+            'role': 'system',
+            'content': AITutorSystemPrompts.ultraSmartTutor,
+          },
+          {'role': 'user', 'content': content},
         ],
-        systemInstruction:
-            'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.',
+        temperature: _responseLength,
       );
 
-      final aiResponseText = result.isSuccess
-          ? result.data!
-          : 'Sorry, I encountered an error: ${result.errorMessage}';
+      final aiResponseText = ai.content;
 
       // Add AI message
       final aiMessage = ChatMessage(
@@ -502,8 +510,7 @@ Be detailed and helpful for a student trying to learn from this image.''';
         messages: [
           {'role': 'user', 'content': userPrompt}
         ],
-        systemInstruction:
-            'You are an expert AI tutor for the FLAIRE learning platform. Provide clear, helpful, and encouraging responses to student questions. Adapt your teaching style based on student needs.',
+        systemInstruction: AITutorSystemPrompts.ultraSmartTutor,
       );
 
       final newResponseText = result.isSuccess
@@ -892,8 +899,16 @@ Be detailed and helpful for a student trying to learn from this image.''';
   }
 
   /// Add a message to current conversation without conversation ID check
+  /// Prevents duplicate messages by checking message ID
   void addMessageDirect(ChatMessage message) {
-    _messages.add(message);
+    // Check for duplicate message ID to prevent duplicates
+    final existingIndex = _messages.indexWhere((m) => m.id == message.id);
+    if (existingIndex != -1) {
+      // Update existing message instead of adding duplicate
+      _messages[existingIndex] = message;
+    } else {
+      _messages.add(message);
+    }
     notifyListeners();
   }
 

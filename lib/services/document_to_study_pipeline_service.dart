@@ -131,12 +131,7 @@ class DocumentToStudyPipelineService {
   /// Check if device has network connectivity
   Future<bool> _hasNetworkConnection() async {
     final result = await _connectivity.checkConnectivity();
-    // connectivity_plus returns a single ConnectivityResult or List depending on version
-    if (result is List) {
-      final results = result as List<ConnectivityResult>;
-      return results.isNotEmpty && !results.contains(ConnectivityResult.none);
-    }
-    return result != ConnectivityResult.none;
+    return result.isNotEmpty && !result.contains(ConnectivityResult.none);
   }
 
   /// Execute an operation with automatic retry on network errors

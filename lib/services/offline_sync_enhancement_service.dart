@@ -21,7 +21,7 @@ class OfflineSyncEnhancementService {
   bool _isInitialized = false;
   bool _isOnline = true;
   bool _isSyncing = false;
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   // Sync statistics
   int _totalSynced = 0;
@@ -95,11 +95,14 @@ class OfflineSyncEnhancementService {
     try {
       // Check initial connectivity
       final result = await _connectivity.checkConnectivity();
-      _isOnline = result != ConnectivityResult.none;
+      _isOnline =
+          result.isNotEmpty && !result.contains(ConnectivityResult.none);
 
       // Monitor changes
       _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
-        (ConnectivityResult result) {
+        (List<ConnectivityResult> results) {
+          final result =
+              results.isNotEmpty ? results.first : ConnectivityResult.none;
           final wasOffline = !_isOnline;
           _isOnline = result != ConnectivityResult.none;
 

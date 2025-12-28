@@ -25,7 +25,7 @@ class ProgressiveLoadingService {
   final CacheService _cacheService = CacheService();
   final GeminiService _geminiService = GeminiService();
   final Connectivity _connectivity = Connectivity();
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   // Network state tracking
   bool _isOnline = true;
@@ -287,7 +287,8 @@ class ProgressiveLoadingService {
   Future<void> _detectNetworkState() async {
     try {
       final connectivityResult = await _connectivity.checkConnectivity();
-      _isOnline = connectivityResult != ConnectivityResult.none;
+      _isOnline = connectivityResult.isNotEmpty &&
+          !connectivityResult.contains(ConnectivityResult.none);
       _networkStateController.add(
         _isOnline ? NetworkState.online : NetworkState.offline,
       );
@@ -301,7 +302,9 @@ class ProgressiveLoadingService {
 
   void _startNetworkMonitoring() {
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
-      (ConnectivityResult result) {
+      (List<ConnectivityResult> results) {
+        final result =
+            results.isNotEmpty ? results.first : ConnectivityResult.none;
         final wasOnline = _isOnline;
         _isOnline = result != ConnectivityResult.none;
 

@@ -23,7 +23,7 @@ class OfflineModeService {
   String? _offlineDataPath;
   List<OfflineStudySession> _offlineSessions = [];
   List<OfflineDocument> _offlineDocuments = [];
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   /// Initialize offline mode service
   Future<void> initialize() async {
@@ -127,8 +127,10 @@ class OfflineModeService {
   Future<void> _monitorConnectivity() async {
     try {
       _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
-        (ConnectivityResult result) {
-          _handleConnectivityChange(result);
+        (results) {
+          _handleConnectivityChange(
+            results.isNotEmpty ? results.first : ConnectivityResult.none,
+          );
         },
       );
     } catch (e) {

@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
+import 'dart:ui';
+import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
@@ -12,6 +14,7 @@ import 'package:flutter_tts/flutter_tts.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:http/http.dart' as http;
 import '../../helpers/static_maps_helper.dart';
 import '../../config/environment_config.dart';
 import '../../services/gmail_service.dart';
@@ -19,10 +22,14 @@ import '../../services/gemini_service.dart';
 import '../../services/image_generation_service.dart';
 import '../../services/background_image_generation_service.dart';
 import '../../services/web_search_service.dart';
+import '../../services/browse_backend_service.dart';
 import '../../services/premium_ai_service.dart';
+import '../../services/conversation_intelligence_service.dart';
+import '../../services/network_service.dart'; // ✅ ADD NETWORK SERVICE
 import '../../widgets/enhanced_video_player.dart';
 import '../../widgets/groups/link_preview_widget.dart';
 import '../../widgets/ai_tutor/glassmorphic_image_generation_loader.dart';
+import '../../widgets/ai_tutor/smart_suggestions_widget.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:pdf/pdf.dart';
@@ -47,6 +54,8 @@ import '../../models/marketplace/marketplace_item.dart';
 import '../../services/ai_practice_service.dart'; // 🧠 AI Practice Backend
 import '../../services/xss_sanitizer.dart';
 import '../settings/custom_instructions_screen.dart'; // ✅ Custom Instructions
+import '../../widgets/web_answer_message.dart';
+import 'source_reader_screen.dart';
 
 // import 'ai_tutor_history_screen.dart'; // Removed - duplicate screen deleted
 
@@ -69,17 +78,32 @@ class UnifiedAIChatScreen extends StatefulWidget {
 class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     with TickerProviderStateMixin {
   final TextEditingController _messageController = TextEditingController();
+  final FocusNode _messageFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final SpeechToText _speechToText = SpeechToText();
   final FlutterTts _flutterTts = FlutterTts();
+
+  // Disposal flag to prevent operations after dispose is called
+  bool _isDisposed = false;
+
+  // Override setState to prevent operations after disposal
+  @override
+  void setState(VoidCallback fn) {
+    if (!_isDisposed && mounted) {
+      super.setState(fn);
+    }
+  }
 
   // Service instances for premium features
   final GmailService _gmailService = GmailService();
   final GeminiService _geminiService = GeminiService();
   final WebSearchService _webSearchService = WebSearchService();
+  final BrowseBackendService _browseBackendService = BrowseBackendService();
   final PremiumAIService _premiumAIService = PremiumAIService();
   final BackgroundImageGenerationService _backgroundImageService =
       BackgroundImageGenerationService();
+  final ConversationIntelligenceService _intelligenceService =
+      ConversationIntelligenceService();
 
   late AnimationController _voiceAnimationController;
   late Animation<double> _voiceAnimation;
@@ -92,10 +116,20 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   String _currentConversationId = '';
   String _conversationTitle = 'New Chat';
 
+  // 🧠 Intelligence features state
+  List<String> _smartSuggestions = [];
+  List<String> _conversationTopics = [];
+  bool _showSmartSuggestions = false;
+  bool _showContextIndicator = false;
+
   // Background image generation state
   String? _activeImageGenerationTaskId;
   String _currentImagePrompt = '';
   StreamSubscription<Map<String, dynamic>?>? _imageTaskSubscription;
+  final Set<String> _activeImagePrompts =
+      {}; // prompts currently being generated
+  final Set<String> _processedImageTaskIds = {}; // taskIds already handled
+  final Set<String> _processedImagePaths = {}; // image paths already displayed
 
   // Context selection state
   String? _selectedContextId; // Will be used for Firestore queries
@@ -132,6 +166,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   StreamSubscription<String>? _streamSubscription;
   String _currentStreamingMessageId = '';
   bool _isPaused = false;
+  bool _isSendingMessage = false; // Guard against duplicate message sending
 
   // Title generation service
   final ChatTitleGenerationService _titleService = ChatTitleGenerationService();
@@ -209,6 +244,9 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     _loadVoiceSettings();
     _initializeServices();
     _initializeBackgroundImageService(); // Initialize background image generation
+
+    // 🧠 Start intelligence session for smart features
+    _intelligenceService.startSession();
 
     // Delay provider notification until after build is complete
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -389,15 +427,61 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
 
   @override
   void dispose() {
+    // Set disposal flag FIRST to prevent any widget operations
+    _isDisposed = true;
+
+    // Cancel all subscriptions first
     _streamSubscription?.cancel();
     _imageTaskSubscription?.cancel();
     _silenceTimer?.cancel();
-    _messageController.dispose();
-    _scrollController.dispose();
-    _voiceAnimationController.dispose();
-    _modeTabController.dispose();
-    _problemInputController.dispose();
-    _flutterTts.stop();
+
+    // 🧠 End intelligence session
+    try {
+      _intelligenceService.endSession();
+    } catch (e) {
+      Logger.error('Error ending intelligence session: $e');
+    }
+
+    // Stop speech services
+    try {
+      _speechToText.stop();
+      _flutterTts.stop();
+    } catch (e) {
+      Logger.error('Error stopping speech services: $e');
+    }
+
+    // Unfocus focus node before disposal
+    try {
+      if (_messageFocusNode.hasFocus) {
+        _messageFocusNode.unfocus();
+      }
+    } catch (e) {
+      Logger.error('Error unfocusing: $e');
+    }
+
+    // Dispose controllers safely with try-catch
+    try {
+      _messageController.dispose();
+    } catch (e) {
+      Logger.error('Error disposing message controller: $e');
+    }
+
+    try {
+      _problemInputController.dispose();
+    } catch (e) {
+      Logger.error('Error disposing problem input controller: $e');
+    }
+
+    // Dispose other resources
+    try {
+      _messageFocusNode.dispose();
+      _scrollController.dispose();
+      _voiceAnimationController.dispose();
+      _modeTabController.dispose();
+    } catch (e) {
+      Logger.error('Error disposing other resources: $e');
+    }
+
     super.dispose();
   }
 
@@ -480,49 +564,21 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     }
   }
 
-  // Stop streaming and edit the last user message
-  void _stopAndEditLastMessage() async {
-    // First stop any streaming
-    _stopStreaming();
-
-    // Find the last user message
-    final provider = context.read<AITutorProvider>();
-    final messages = provider.getConversationMessages(_currentConversationId);
-
-    // Find the last user message
-    ChatMessage? lastUserMessage;
-    for (int i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].sender == MessageSender.user) {
-        lastUserMessage = messages[i];
-        break;
-      }
-    }
-
-    if (lastUserMessage != null) {
-      // Delete the AI response that was being generated (if any)
-      await provider.deleteMessagesAfter(
-          _currentConversationId, lastUserMessage.id);
-
-      // Open edit dialog for the last user message
-      _editUserMessage(lastUserMessage);
-    } else {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No message to edit'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-    }
-  }
-
   Future<void> _sendMessage() async {
+    // Guard against duplicate sending
+    if (_isSendingMessage) return;
+
     final String message = _messageController.text.trim();
     if (message.isEmpty) return;
 
-    _messageController.clear();
+    _isSendingMessage = true;
+    if (mounted) {
+      _messageController.clear();
+    }
 
     // Check for special feature requests before sending to AI
     if (await _handleSpecialFeatures(message)) {
+      _isSendingMessage = false; // Reset guard
       return; // Feature handled, don't send to AI
     }
 
@@ -548,13 +604,17 @@ User Question: $message
       }
     }
 
-    // Use streaming for real-time AI responses
-    await _streamAIResponse(message, contextualMessage);
+    try {
+      // Use streaming for real-time AI responses
+      await _streamAIResponse(message, contextualMessage);
 
-    _scrollToBottom();
+      _scrollToBottom();
 
-    // Auto-generate conversation title after 6 messages
-    await _generateConversationTitle();
+      // Auto-generate conversation title after 6 messages
+      await _generateConversationTitle();
+    } finally {
+      _isSendingMessage = false; // Reset guard
+    }
   }
 
   /// Stream AI response with real-time token display (ChatGPT-like experience)
@@ -678,6 +738,9 @@ User Question: $message
         _currentStreamingMessageId = '';
       });
 
+      // 🧠 Update intelligence features after AI response
+      _updateIntelligenceFeatures();
+
       // 🆕 Check for YouTube search triggers in AI response
       await _checkForYouTubeSearchTrigger(accumulatedContent);
 
@@ -732,6 +795,33 @@ User Question: $message
       // Silent fail - recommendations are optional enhancement
       Logger.error('Error showing marketplace recommendations: $e');
     }
+  }
+
+  /// 🧠 Update intelligence features after message exchange
+  void _updateIntelligenceFeatures() {
+    final provider = context.read<AITutorProvider>();
+    final messages = provider.getConversationMessages(_currentConversationId);
+
+    if (messages.isEmpty) {
+      setState(() {
+        _showSmartSuggestions = false;
+        _showContextIndicator = false;
+      });
+      return;
+    }
+
+    // Extract topics from conversation
+    _conversationTopics = _intelligenceService.extractTopics(messages);
+
+    // Generate smart follow-up suggestions
+    _smartSuggestions = _intelligenceService.generateSmartSuggestions(messages);
+
+    setState(() {
+      _showSmartSuggestions =
+          _smartSuggestions.isNotEmpty && messages.length >= 2;
+      _showContextIndicator =
+          _conversationTopics.isNotEmpty && messages.length >= 3;
+    });
   }
 
   /// Extract educational subject from conversation
@@ -871,7 +961,7 @@ User Question: $message
   /// Build recommendation message text
   String _buildRecommendationText(List<MarketplaceItem> items, String subject) {
     final buffer = StringBuffer();
-    buffer.writeln('💡 **Marketplace Recommendations for $subject**\n');
+    buffer.writeln('💡 Marketplace Recommendations for $subject\n');
     buffer.writeln('Here are some study materials that might help:\n');
 
     for (var i = 0; i < items.length; i++) {
@@ -880,14 +970,12 @@ User Question: $message
       final rating = item.avgRating > 0
           ? '⭐ ${item.avgRating.toStringAsFixed(1)}'
           : '⭐ New';
-      buffer.writeln(
-          '${i + 1}. $typeIcon **${item.title}** - ${item.priceLP} LP');
+      buffer.writeln('${i + 1}. $typeIcon ${item.title} - ${item.priceLP} LP');
       buffer.writeln('   $rating • ${item.unlockCount} unlocks');
       if (i < items.length - 1) buffer.writeln();
     }
 
-    buffer
-        .writeln('\n_Tap to explore marketplace items and purchase with LP._');
+    buffer.writeln('\nTap to explore marketplace items and purchase with LP.');
     return buffer.toString();
   }
 
@@ -964,16 +1052,43 @@ User Question: $message
   Future<bool> _handleSpecialFeatures(String text) async {
     final lowerText = text.toLowerCase();
 
-    // Web Search
-    if (lowerText.contains('search web') ||
-        lowerText.contains('search the web') ||
-        lowerText.contains('search google') ||
-        lowerText.contains('search for') ||
-        lowerText.contains('look up') ||
-        lowerText.contains('find information about') ||
-        lowerText.contains('what is') && lowerText.contains('search')) {
-      await _performWebSearch(text);
+    // 🎓 YouTube URL Analysis - Deep content breakdown
+    if (_isYouTubeURL(text)) {
+      await _analyzeYouTubeVideo(text);
       return true;
+    }
+
+    // Web Search - comprehensive triggers for all internet search synonyms
+    final webPatterns = [
+      r'\bsearch\b',
+      r'\bsearch (the )?web\b',
+      r'\bsearch online\b',
+      r'\bsearch (the )?internet\b',
+      r'\bsearch (google|bing|duckduckgo)\b',
+      r'\bsearch for\b',
+      r'\bfind (on|in|about|online)\b',
+      r'\blook up\b',
+      r'\blook online\b',
+      r'\blookup\b',
+      r'\bbrowse (the )?(web|internet)\b',
+      r'\bweb search\b',
+      r'\binternet search\b',
+      r'\bonline search\b',
+      r'\bgoogle (it|this|that|for)?\b',
+      r'\bbing (it|this|that)?\b',
+      r'\bfind information (about|on)\b',
+      r'\bcan you search\b',
+      r'\bplease search\b',
+      r'\bdo a search\b',
+      r'\bcheck online\b',
+      r'\bcheck (the )?(web|internet)\b',
+    ];
+
+    for (final p in webPatterns) {
+      if (RegExp(p, caseSensitive: false).hasMatch(lowerText)) {
+        await _performWebSearch(text);
+        return true;
+      }
     }
 
     // Website Crawling
@@ -1151,7 +1266,9 @@ User Question: $message
     provider.addMessageDirect(userMessage);
     await provider.saveMessageToFirestore(_currentConversationId, userMessage);
 
-    // Add loading message
+    // ✅ Note: Backend web search uses Brave Search API + OpenAI GPT-5-mini
+    // The backend is deployed as a Firebase Function and handles API keys securely
+    // If backend is unavailable, it will fall back to DuckDuckGo with Gemini locally    // Add loading message
     final loadingMessage = ChatMessage(
       id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
       conversationId: _currentConversationId,
@@ -1164,38 +1281,70 @@ User Question: $message
     provider.addMessageDirect(loadingMessage);
 
     try {
-      // Use Gemini with Google Search Grounding for REAL web search with up-to-date information
-      final result = await _webSearchService.searchWithGemini(searchQuery);
+      // Primary (production): backend browse+extract+synthesize with citations.
+      // This keeps API keys safe, avoids CORS/blocks, and enables better extraction.
+      BrowseAnswerResponse? backend;
+      try {
+        backend = await _browseBackendService.answer(
+          query: searchQuery,
+          maxSources: 5,
+          maxCharsPerSource: 10000,
+        );
+      } catch (e) {
+        // Backend error occurred, will use fallback
+      }
 
       // Remove loading message
       provider.removeMessage(_currentConversationId, loadingMessage.id);
 
-      // Build response with search results and clickable sources
       final buffer = StringBuffer();
-      buffer.writeln('🌐 **Web Search Results**\n');
-      buffer.writeln(result.answer);
-      buffer.writeln();
+      buffer.writeln('🌐 Web Answer');
+      buffer.writeln('Search: ${searchQuery}\n');
 
-      // Add sources in a stylish clickable format
-      if (result.sources != null && result.sources!.isNotEmpty) {
-        buffer.writeln('\n📚 **Sources:**\n');
-        int sourceNum = 1;
-        for (final source in result.sources!) {
-          if (source.url != null && source.url!.isNotEmpty) {
-            // Create clickable source with title
-            final title = source.title ?? 'Source $sourceNum';
-            buffer.writeln('[$sourceNum. $title](${source.url})');
-            sourceNum++;
+      if (backend != null && backend.answer.trim().isNotEmpty) {
+        buffer.writeln(backend.answer.trim());
+
+        if (backend.sources.isNotEmpty) {
+          buffer.writeln('\n\n📚 Sources');
+          for (final s in backend.sources) {
+            final title = (s.title ?? '').trim().isEmpty
+                ? 'Source ${s.id}'
+                : s.title!.trim();
+            final url = s.url.trim();
+            if (url.isEmpty) continue;
+            buffer.writeln('[${s.id}. $title]($url)');
+          }
+          buffer.writeln('\n💡 Tap a source to open it');
+        }
+        buffer.writeln(
+            '\nReal-time web browsing • ${DateTime.now().toString().substring(0, 16)}');
+      } else {
+        // Safety net: use existing in-app pipeline if backend isn’t ready yet.
+        final bundle = await _webSearchService.browseAndExtract(
+          searchQuery,
+          maxSources: 8,
+          maxPagesToFetch: 4,
+        );
+
+        // Backend error occurred but we still got results from fallback
+        // Don't show error message to user since results are available
+
+        if (bundle.sources.isNotEmpty) {
+          buffer.writeln('\n\n📚 Sources');
+          for (var i = 0; i < bundle.sources.length; i++) {
+            final s = bundle.sources[i];
+            final n = i + 1;
+            final title =
+                (s.title ?? '').trim().isEmpty ? 'Source $n' : s.title!.trim();
+            final url = (s.url ?? '').trim();
+            if (url.isEmpty) continue;
+            buffer.writeln('[$n. $title]($url)');
           }
         }
-        buffer.writeln('\n💡 *Tap any link above to read more*');
-      } else if (result.url != null && result.url!.isNotEmpty) {
-        // Fallback to single source if available
-        buffer.writeln('\n📖 **Source:** [Read more](${result.url})');
-      }
 
-      buffer.writeln(
-          '\n_Real-time Web Search • ${DateTime.now().toString().substring(0, 16)}_');
+        buffer.writeln(
+            '\n_Real-time web browsing • ${DateTime.now().toString().substring(0, 16)}_');
+      }
 
       // Add result message
       final resultMessage = ChatMessage(
@@ -1215,13 +1364,93 @@ User Question: $message
       // Remove loading message
       provider.removeMessage(_currentConversationId, loadingMessage.id);
 
+      Logger.error('Web search failed: $e');
+
+      // Provide helpful error message based on error type
+      String errorContent;
+      if (e.toString().contains('unauthenticated') ||
+          e.toString().contains('Authentication required') ||
+          e.toString().contains('401')) {
+        errorContent = '''❌ Authentication required
+
+Issue: Web search requires you to be signed in.
+
+To fix:
+1. Make sure you're signed in to your account
+2. Try signing out and back in if the issue persists
+3. Then try your search again
+
+Web search uses our secure backend service (Brave Search + OpenAI).''';
+      } else if (e.toString().contains('rate_limited') ||
+          e.toString().contains('Rate limit') ||
+          e.toString().contains('429')) {
+        errorContent = '''❌ Rate limit reached
+
+Issue: Too many search requests in a short time.
+
+What to do:
+- Wait a minute before trying again
+- The limit resets automatically
+- This protects the service from overuse
+
+You can still manually search at: https://www.google.com/search?q=${Uri.encodeComponent(searchQuery)}''';
+      } else if (e.toString().contains('network') ||
+          e.toString().contains('connection') ||
+          e.toString().contains('timeout')) {
+        errorContent = '''❌ Network error
+
+Issue: Cannot reach web search service.
+
+Possible causes:
+- No internet connection
+- Firewall blocking the request
+- Service temporarily unavailable
+
+Try:
+1. Check your internet connection
+2. Try again in a moment
+3. Or search manually: https://www.google.com/search?q=${Uri.encodeComponent(searchQuery)}''';
+      } else if (e.toString().contains('search_unavailable') ||
+          e.toString().contains('Brave API key')) {
+        errorContent = '''❌ Search service unavailable
+
+Issue: Backend search service is not properly configured.
+
+What this means:
+- The backend service needs API keys configured
+- Brave Search API key is missing or invalid
+- This requires admin/developer action
+
+For developers:
+1. Check Firebase Functions configuration
+2. Add Brave API key: \`brave.api_key\`
+3. Get key from: https://brave.com/search/api/
+
+_Users can manually search at: https://www.google.com/search?q=${Uri.encodeComponent(searchQuery)}_''';
+      } else {
+        errorContent = '''❌ Web search failed
+
+Error: ${e.toString()}
+
+What to try:
+1. Check your internet connection
+2. Make sure you're signed in
+3. Try again in a moment
+4. Or search manually: https://www.google.com/search?q=${Uri.encodeComponent(searchQuery)}
+
+Technical details:
+- Backend uses: Brave Search + OpenAI GPT-5-mini
+- Fallback: DuckDuckGo + Gemini (requires GEMINI_API_KEY)
+
+_If this persists, contact support or check service status._''';
+      }
+
       // Add error message with helpful info
       final errorMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: _currentConversationId,
         sender: MessageSender.ai,
-        content:
-            '❌ **Web search failed**\n\nError: ${e.toString()}\n\n💡 *Tip: Try rephrasing your question or check your internet connection.*',
+        content: errorContent,
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
@@ -1274,7 +1503,7 @@ User Question: $message
 
       // Build response with page content
       final buffer = StringBuffer();
-      buffer.writeln('📄 **Website Content from: $url**\n');
+      buffer.writeln('📄 Website Content from: $url\n');
       buffer.writeln(content);
       buffer.writeln('\n[🔗 Visit Website]($url)');
 
@@ -1306,6 +1535,18 @@ User Question: $message
         type: MessageType.text,
       );
       provider.addMessageDirect(errorMessage);
+    }
+  }
+
+  Future<void> _openSourceReader(String url, {String? title}) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null) return;
+    if (mounted) {
+      await Navigator.of(context).push(
+        MaterialPageRoute(
+          builder: (_) => SourceReaderScreen(url: url, title: title),
+        ),
+      );
     }
   }
 
@@ -1362,18 +1603,15 @@ User Question: $message
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel'),
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () => Navigator.pop(dialogCtx),
           ),
-          ElevatedButton.icon(
-            icon: const Icon(Icons.send),
-            label: const Text('Send'),
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF6366F1),
-              foregroundColor: Colors.white,
-            ),
-            onPressed: () async {
+          _glassActionButton(
+            label: 'Send',
+            icon: Icons.send,
+            isPrimary: true,
+            onTap: () async {
               Navigator.pop(dialogCtx);
               await _sendGmailEmail(
                 to: toController.text.trim(),
@@ -1439,7 +1677,7 @@ User Question: $message
           conversationId: _currentConversationId,
           sender: MessageSender.ai,
           content:
-              '✅ Email sent successfully to $to!\n\n**Subject:** $subject\n**Body Preview:** ${body.substring(0, body.length.clamp(0, 100))}${body.length > 100 ? "..." : ""}',
+              '✅ Email sent successfully to $to!\n\nSubject: $subject\nBody Preview: ${body.substring(0, body.length.clamp(0, 100))}${body.length > 100 ? "..." : ""}',
           timestamp: DateTime.now(),
           type: MessageType.text,
         );
@@ -1467,13 +1705,13 @@ User Question: $message
 
       if (errorDetails.contains('authentication') ||
           errorDetails.contains('auth')) {
-        helpText = '\n\n**Quick Fix:**\n'
+        helpText = '\n\nQuick Fix:\n'
             '1. Go to Google Cloud Console\n'
             '2. Enable Gmail API\n'
             '3. Create OAuth 2.0 credentials\n'
             '4. Add authorized redirect URIs\n'
             '5. Download credentials JSON\n'
-            '\n**Alternative:** Use "mailto:" links to open default email app instead.';
+            '\nAlternative: Use "mailto:" links to open default email app instead.';
       }
 
       final errorMsg = ChatMessage(
@@ -1481,7 +1719,7 @@ User Question: $message
         conversationId: _currentConversationId,
         sender: MessageSender.ai,
         content:
-            '❌ **Email Failed**\n\n$errorDetails$helpText\n\n💡 **Tip:** You can still use regular email by saying "open mailto:$to"',
+            '❌ Email Failed\n\n$errorDetails$helpText\n\n💡 Tip: You can still use regular email by saying "open mailto:$to"',
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
@@ -1557,21 +1795,20 @@ User Question: $message
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () => Navigator.pop(context),
           ),
-          ElevatedButton(
-            onPressed: () {
+          _glassActionButton(
+            label: 'Search',
+            icon: Icons.search,
+            isPrimary: true,
+            onTap: () {
               final text = searchController.text.trim();
               if (text.isNotEmpty) {
                 Navigator.pop(context, text);
               }
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red[700],
-            ),
-            child: const Text('Search'),
           ),
         ],
       ),
@@ -1585,6 +1822,29 @@ User Question: $message
   /// Searches YouTube and displays results in chat
   Future<void> _searchAndDisplayYouTubeVideos(String query) async {
     final provider = context.read<AITutorProvider>();
+
+    // ✅ Guard: YouTube search requires network
+    if (!NetworkService().isOnline) {
+      NetworkService.showOfflineWarning(context, onRetry: () {
+        _searchAndDisplayYouTubeVideos(query);
+      });
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ **No Internet Connection**\n\n'
+            'YouTube search requires an active internet connection.\n\n'
+            'Please check your connection and try again.',
+        timestamp: DateTime.now(),
+        type: MessageType.system,
+      );
+      provider.addMessageDirect(errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
+      return;
+    }
+
+    String? loadingMessageId;
 
     try {
       // Show user's search request
@@ -1600,11 +1860,12 @@ User Question: $message
       await provider.saveMessageToFirestore(_currentConversationId, userMsg);
 
       // Show loading state
+      loadingMessageId = 'loading_${DateTime.now().millisecondsSinceEpoch}';
       final loadingMsg = ChatMessage(
-        id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
+        id: loadingMessageId,
         conversationId: _currentConversationId,
         sender: MessageSender.ai,
-        content: '🔍 Searching YouTube...',
+        content: '🔍 Searching YouTube for educational videos...',
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
@@ -1635,7 +1896,7 @@ User Question: $message
           conversationId: _currentConversationId,
           sender: MessageSender.ai,
           content:
-              '❌ No videos found for "$query". Try a different search term!',
+              '❌ No videos found for "$query".\n\n💡 Try:\n• Using different keywords\n• Being more specific\n• Checking your spelling',
           timestamp: DateTime.now(),
           type: MessageType.text,
         );
@@ -1707,8 +1968,9 @@ User Question: $message
 
       // Remove loading message if exists
       try {
-        provider.removeMessage(_currentConversationId,
-            'loading_${DateTime.now().millisecondsSinceEpoch}');
+        if (loadingMessageId != null) {
+          provider.removeMessage(_currentConversationId, loadingMessageId);
+        }
       } catch (removeError) {
         Logger.debug('Failed to remove loading message: $removeError');
       }
@@ -1719,18 +1981,18 @@ User Question: $message
       if (errorDetails.contains('API key') ||
           errorDetails.contains('apikey') ||
           errorDetails.contains('key')) {
-        helpText = '\n\n**Quick Fix:**\n'
+        helpText = '\n\nQuick Fix:\n'
             '1. Get YouTube API key from Google Cloud Console\n'
             '2. Enable YouTube Data API v3\n'
             '3. Add key to .env file: YOUTUBE_API_KEY=your_key\n'
-            '\n**Free Tier:** 100 searches/day at no cost!';
+            '\nFree Tier: 100 searches/day at no cost!';
       }
 
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: _currentConversationId,
         sender: MessageSender.ai,
-        content: '❌ **YouTube Search Failed**\n\n$errorDetails$helpText',
+        content: '❌ YouTube Search Failed\n\n$errorDetails$helpText',
         timestamp: DateTime.now(),
         type: MessageType.text,
       );
@@ -1790,6 +2052,358 @@ User Question: $message
     }
   }
 
+  /// Check if text contains a YouTube URL
+  bool _isYouTubeURL(String text) {
+    final youtubePatterns = [
+      RegExp(r'youtube\.com/watch\?v='),
+      RegExp(r'youtu\.be/'),
+      RegExp(r'youtube\.com/embed/'),
+      RegExp(r'youtube\.com/v/'),
+    ];
+    return youtubePatterns
+        .any((pattern) => pattern.hasMatch(text.toLowerCase()));
+  }
+
+  /// 🎓 Deep YouTube Video Analysis - Breaks down video content for learning
+  Future<void> _analyzeYouTubeVideo(String url) async {
+    final provider = context.read<AITutorProvider>();
+
+    // ✅ CHECK NETWORK CONNECTIVITY FIRST
+    if (!NetworkService().isOnline) {
+      NetworkService.showOfflineWarning(context, onRetry: () {
+        _analyzeYouTubeVideo(url);
+      });
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ **No Internet Connection**\n\n'
+            'YouTube video analysis requires an active internet connection.\n\n'
+            'Please check your connection and try again.',
+        timestamp: DateTime.now(),
+        type: MessageType.system,
+      );
+      provider.addMessageDirect(errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
+      return;
+    }
+
+    try {
+      // Show user's request
+      final userMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.user,
+        content: 'Analyze this YouTube video:\n$url',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(userMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, userMsg);
+
+      // Show loading state
+      final loadingMsg = ChatMessage(
+        id: 'loading_${DateTime.now().millisecondsSinceEpoch}',
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content:
+            '🎓 Analyzing video...\n\n📝 Fetching transcript\n🧠 Identifying key concepts\n✨ Creating teaching breakdown\n\n⏳ This may take 30-60 seconds...',
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(loadingMsg);
+
+      dynamic analysis;
+
+      // 🎯 PRIMARY: Try full analysis with transcript
+      try {
+        analysis = await _premiumAIService.analyzeYouTubeVideo(url);
+      } catch (primaryError) {
+        Logger.warning('Primary YouTube analysis failed: $primaryError');
+
+        // 🎯 FALLBACK 1: Try metadata-only analysis
+        try {
+          final videoId = _extractYouTubeVideoId(url);
+          if (videoId != null) {
+            final metadata = await _fetchYouTubeMetadata(videoId);
+            analysis = await _createAnalysisFromMetadata(metadata);
+          } else {
+            throw Exception('Could not extract video ID');
+          }
+        } catch (fallbackError) {
+          Logger.warning('Metadata fallback failed: $fallbackError');
+
+          // 🎯 FALLBACK 2: Use Gemini to analyze URL directly
+          try {
+            final geminiAnalysis = await _geminiService.generateText(
+                prompt:
+                    'Analyze this YouTube video and provide educational insights: $url\n\n'
+                    'Provide:\n'
+                    '1. What the video is likely about (based on URL)\n'
+                    '2. Potential learning value\n'
+                    '3. Suggestions for related topics to study');
+
+            analysis = {
+              'title': 'Video Analysis (Limited)',
+              'summary': geminiAnalysis,
+              'keyConcepts': <String>[],
+            };
+          } catch (geminiError) {
+            // All fallbacks failed
+            throw Exception(
+                'Unable to analyze video. Try a video with captions enabled.');
+          }
+        }
+      }
+
+      // Remove loading message
+      provider.removeMessage(_currentConversationId, loadingMsg.id);
+
+      // Create comprehensive breakdown message
+      final breakdownContent = _formatVideoAnalysis(analysis);
+
+      final analysisMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: breakdownContent,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(analysisMsg);
+      await provider.saveMessageToFirestore(
+          _currentConversationId, analysisMsg);
+
+      // Show success notification
+      if (mounted) {
+        final conceptCount =
+            (analysis is Map && analysis.containsKey('keyConcepts'))
+                ? (analysis['keyConcepts'] as List).length
+                : 0;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(conceptCount > 0
+                ? '✅ Video analysis complete! $conceptCount key concepts identified'
+                : '✅ Video analysis complete!'),
+            backgroundColor: Colors.green,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } catch (e) {
+      Logger.error('Failed to analyze YouTube video: $e');
+
+      // Remove loading message
+      try {
+        provider.removeMessage(_currentConversationId,
+            'loading_${DateTime.now().millisecondsSinceEpoch}');
+      } catch (_) {}
+
+      // Show error message with helpful guidance
+      String errorMessage = '❌ Video Analysis Failed\n\n';
+
+      if (e.toString().contains('No transcript') ||
+          e.toString().contains('captions')) {
+        errorMessage +=
+            'Issue: This video doesn\'t have captions/subtitles.\n\n'
+            'What you can do:\n'
+            '1. Try a video with captions enabled\n'
+            '2. Look for videos with the "CC" icon\n'
+            '3. Educational channels usually have captions';
+      } else if (e.toString().contains('Invalid') ||
+          e.toString().contains('video ID')) {
+        errorMessage += 'Issue: Invalid YouTube URL.\n\n'
+            'What you can do:\n'
+            '1. Make sure it\'s a valid YouTube link\n'
+            '2. Try copying the URL directly from YouTube\n'
+            '3. Supported formats: youtube.com/watch?v=..., youtu.be/...';
+      } else {
+        errorMessage += 'Error: ${e.toString()}\n\n'
+            'What to try:\n'
+            '1. Check your internet connection\n'
+            '2. Try a different video\n'
+            '3. Make sure the video is public\n'
+            '4. Try a video with captions (CC icon)';
+      }
+
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: errorMessage,
+        timestamp: DateTime.now(),
+        type: MessageType.text,
+      );
+      provider.addMessageDirect(errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('❌ ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 5),
+          ),
+        );
+      }
+    }
+  }
+
+  // 🎯 NEW: Extract YouTube video ID from URL
+  String? _extractYouTubeVideoId(String url) {
+    final patterns = [
+      RegExp(r'youtube\.com/watch\?v=([a-zA-Z0-9_-]+)'),
+      RegExp(r'youtu\.be/([a-zA-Z0-9_-]+)'),
+      RegExp(r'youtube\.com/embed/([a-zA-Z0-9_-]+)'),
+      RegExp(r'youtube\.com/v/([a-zA-Z0-9_-]+)'),
+    ];
+
+    for (final pattern in patterns) {
+      final match = pattern.firstMatch(url);
+      if (match != null && match.groupCount > 0) {
+        return match.group(1);
+      }
+    }
+
+    return null;
+  }
+
+  // 🎯 NEW: Fetch YouTube video metadata
+  Future<Map<String, dynamic>> _fetchYouTubeMetadata(String videoId) async {
+    // This would use YouTube Data API v3 if available
+    // For now, return basic structure that Gemini can analyze
+    return {
+      'videoId': videoId,
+      'url': 'https://youtube.com/watch?v=$videoId',
+    };
+  }
+
+  // 🎯 NEW: Create analysis from metadata when transcript unavailable
+  Future<Map<String, dynamic>> _createAnalysisFromMetadata(
+      Map<String, dynamic> metadata) async {
+    final videoUrl = metadata['url'];
+
+    // Use Gemini to provide helpful analysis even without transcript
+    final analysis = await _geminiService.generateText(
+        prompt:
+            'I cannot access the full transcript of this YouTube video: $videoUrl\n\n'
+            'However, I can help you with:\n'
+            '1. Finding similar videos with captions\n'
+            '2. Suggesting learning resources on the same topic\n'
+            '3. Explaining related concepts\n\n'
+            'What would you like to know about this topic?');
+
+    return {
+      'title': 'Video Analysis (Limited)',
+      'summary': analysis,
+      'keyConcepts': <String>[],
+      'hasTranscript': false,
+    };
+  }
+
+  /// Format video analysis into a comprehensive teaching breakdown
+  String _formatVideoAnalysis(dynamic analysis) {
+    final buffer = StringBuffer();
+
+    // ✅ Robustness: fallbacks may return a Map instead of a typed analysis object.
+    if (analysis is Map) {
+      final title = (analysis['title'] ?? 'Video Analysis')?.toString() ??
+          'Video Analysis';
+      final summary = (analysis['summary'] ?? '')?.toString() ?? '';
+      final hasTranscript = (analysis['hasTranscript'] as bool?) ?? false;
+      final keyConcepts = analysis['keyConcepts'];
+
+      buffer.writeln('# 🎓 $title\n');
+      if (!hasTranscript) {
+        buffer.writeln(
+            '> Note: Transcript not available. This is a limited analysis.\n');
+      }
+      buffer.writeln('## 📝 Summary');
+      buffer.writeln(summary.isNotEmpty ? summary : 'No summary available.');
+
+      if (keyConcepts is List && keyConcepts.isNotEmpty) {
+        buffer.writeln('\n## 🎯 Key Concepts\n');
+        for (var i = 0; i < keyConcepts.length; i++) {
+          buffer.writeln('${i + 1}. ${keyConcepts[i]}');
+        }
+      }
+
+      final videoId = analysis['videoId']?.toString();
+      if (videoId != null && videoId.isNotEmpty) {
+        buffer.writeln('\n---');
+        buffer.writeln(
+            '🔗 [Open Video](https://www.youtube.com/watch?v=$videoId)');
+      }
+
+      return buffer.toString();
+    }
+
+    // Title and summary
+    buffer.writeln('# 🎓 ${analysis.title}\n');
+    buffer.writeln('## 📝 Summary');
+    buffer.writeln(analysis.summary);
+    buffer
+        .writeln('\nDifficulty Level: ${analysis.difficulty.toUpperCase()}\n');
+
+    // Prerequisites
+    if (analysis.prerequisites.isNotEmpty) {
+      buffer.writeln('## 📚 Prerequisites');
+      buffer.writeln('*What you should know before watching:*\n');
+      for (final prereq in analysis.prerequisites) {
+        buffer.writeln('• $prereq');
+      }
+      buffer.writeln();
+    }
+
+    // Key Concepts with analogies
+    if (analysis.keyConcepts.isNotEmpty) {
+      buffer.writeln('## 🎯 Key Concepts\n');
+      for (var i = 0; i < analysis.keyConcepts.length; i++) {
+        final concept = analysis.keyConcepts[i];
+        buffer.writeln('${i + 1}. ${concept.concept} ⏱️ ${concept.timestamp}');
+        buffer.writeln('*${concept.explanation}*\n');
+        buffer.writeln('💡 Think of it like this: ${concept.analogy}\n');
+      }
+    }
+
+    // Important timestamps
+    if (analysis.importantTimestamps.isNotEmpty) {
+      buffer.writeln('## ⏰ Key Timestamps\n');
+      for (final ts in analysis.importantTimestamps) {
+        buffer.writeln('${ts.time} - ${ts.description}');
+        buffer.writeln('*Why it matters: ${ts.importance}*\n');
+      }
+    }
+
+    // Teaching breakdown
+    if (analysis.teachingBreakdown.isNotEmpty) {
+      buffer.writeln('## 📖 How This Video Teaches You\n');
+      buffer.writeln(analysis.teachingBreakdown);
+      buffer.writeln();
+    }
+
+    // Practice questions
+    if (analysis.practiceQuestions.isNotEmpty) {
+      buffer.writeln('## ✍️ Practice Questions');
+      buffer.writeln('*Test your understanding:*\n');
+      for (var i = 0; i < analysis.practiceQuestions.length; i++) {
+        buffer.writeln('${i + 1}. ${analysis.practiceQuestions[i]}');
+      }
+      buffer.writeln();
+    }
+
+    // Footer
+    buffer.writeln('\n---');
+    buffer.writeln(
+        '💡 Pro Tip: Watch the video alongside this breakdown for maximum learning!');
+    buffer.writeln(
+        '\n🔗 [Open Video](https://www.youtube.com/watch?v=${analysis.videoId})');
+
+    return buffer.toString();
+  }
+
   // ==================== IMAGE GENERATION FEATURES ====================
 
   /// Initialize background image generation service
@@ -1799,25 +2413,99 @@ User Question: $message
   }
 
   /// Watch for active image generation task updates
+  // 🎯 ENHANCED: Watch image generation task with 90-second timeout
   void _watchImageGenerationTask(String taskId) {
     _imageTaskSubscription?.cancel();
-    _imageTaskSubscription =
-        _backgroundImageService.watchTaskStatus(taskId).listen((taskData) {
-      if (taskData == null) return;
 
-      final status = taskData['status'] as String?;
-      if (status == 'completed') {
-        final imageUrl = taskData['imageUrl'] as String?;
-        final prompt = taskData['prompt'] as String?;
+    // Create a timeout timer (90 seconds)
+    Timer? timeoutTimer;
+    bool taskCompleted = false;
 
-        if (imageUrl != null && prompt != null) {
-          _onImageGenerationComplete(taskId, imageUrl, prompt);
-        }
-      } else if (status == 'failed') {
-        final error = taskData['error'] as String?;
-        _onImageGenerationFailed(taskId, error ?? 'Unknown error');
+    timeoutTimer = Timer(const Duration(seconds: 90), () {
+      if (!taskCompleted) {
+        Logger.warning(
+            '⏰ Image generation timeout after 90 seconds for task: $taskId');
+        _onImageGenerationTimeout(taskId);
       }
     });
+
+    _imageTaskSubscription =
+        _backgroundImageService.watchTaskStatus(taskId).listen(
+      (taskData) {
+        if (taskData == null) return;
+
+        final status = taskData['status'] as String?;
+
+        if (status == 'completed') {
+          taskCompleted = true;
+          timeoutTimer?.cancel();
+
+          final imageUrl = taskData['imageUrl'] as String?;
+          final prompt = taskData['prompt'] as String?;
+
+          if (imageUrl != null && prompt != null) {
+            _onImageGenerationComplete(taskId, imageUrl, prompt);
+          }
+        } else if (status == 'failed') {
+          taskCompleted = true;
+          timeoutTimer?.cancel();
+
+          final error = taskData['error'] as String?;
+          _onImageGenerationFailed(taskId, error ?? 'Unknown error');
+        } else if (status == 'processing') {
+          // Update progress message
+          Logger.info('🎨 Image generation in progress for task: $taskId');
+        }
+      },
+      onError: (error) {
+        taskCompleted = true;
+        timeoutTimer?.cancel();
+        Logger.error('❌ Error watching image task: $error');
+        _onImageGenerationFailed(taskId, error.toString());
+      },
+      cancelOnError: true,
+    );
+  }
+
+  // 🎯 NEW: Handle image generation timeout
+  void _onImageGenerationTimeout(String taskId) {
+    if (!mounted) return;
+
+    final provider = context.read<AITutorProvider>();
+
+    // Remove the glassmorphic loader
+    if (_activeImageGenerationTaskId == taskId) {
+      setState(() {
+        _isGeneratingMedia = false;
+        _activeImageGenerationTaskId = null;
+        _currentImagePrompt = '';
+      });
+    }
+
+    // Show timeout message with helpful info
+    final timeoutMsg = ChatMessage(
+      id: DateTime.now().millisecondsSinceEpoch.toString(),
+      content: '⏰ Image Generation Timeout\n\n'
+          'The image generation took longer than expected (90 seconds).\n\n'
+          'This might mean:\n'
+          '• The image is still being generated in the background\n'
+          '• The server is experiencing high load\n'
+          '• Network connection is slow\n\n'
+          'What to try:\n'
+          '1. Wait a moment and check if the image appears\n'
+          '2. Try a simpler prompt\n'
+          '3. Try again in a few moments',
+      sender: MessageSender.ai,
+      timestamp: DateTime.now(),
+    );
+
+    provider.addMessage(_currentConversationId, timeoutMsg);
+    Logger.warning('⏰ Image generation timeout for task: $taskId');
+
+    // Cleanup
+    _processedImageTaskIds.add(taskId);
+    _activeImagePrompts.removeWhere((p) => p == _currentImagePrompt);
+    _imageTaskSubscription?.cancel();
   }
 
   /// Handle image generation completion
@@ -1838,6 +2526,14 @@ User Question: $message
         _currentImagePrompt = '';
       });
     }
+
+    // Prevent double-handling of the same taskId
+    if (_processedImageTaskIds.contains(taskId)) {
+      Logger.info(
+          'ℹ️ Task $taskId already processed, skipping duplicate completion handler');
+      return;
+    }
+    _processedImageTaskIds.add(taskId);
 
     // Add success message
     final successMsg = ChatMessage(
@@ -1873,13 +2569,23 @@ User Question: $message
     final errorMsg = ChatMessage(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       content:
-          '❌ **Image generation failed**\n\n**Error**: $error\n\nPlease try again.',
+          '❌ Image generation failed\n\nError: $error\n\nPlease try again.',
       sender: MessageSender.ai,
       timestamp: DateTime.now(),
     );
 
     provider.addMessage(_currentConversationId, errorMsg);
     Logger.error('❌ Image generation failed for task: $taskId - $error');
+    // mark as processed and cleanup
+    _processedImageTaskIds.add(taskId);
+    // Remove any active prompts matching (best-effort)
+    _activeImagePrompts.removeWhere((p) => p == _currentImagePrompt);
+    if (_currentImagePrompt.isNotEmpty) {
+      setState(() {
+        _currentImagePrompt = '';
+        _isGeneratingMedia = false;
+      });
+    }
   }
 
   /// Start background image generation with glassmorphic loader
@@ -1887,17 +2593,72 @@ User Question: $message
   Future<void> _generateImageInBackground(String prompt) async {
     print('🟢 DEBUG: _generateImageInBackground called with prompt: $prompt');
 
+    // ✅ CHECK NETWORK CONNECTIVITY FIRST
+    if (!NetworkService().isOnline) {
+      NetworkService.showOfflineWarning(context, onRetry: () {
+        _generateImageInBackground(prompt);
+      });
+
+      final provider = context.read<AITutorProvider>();
+      final errorMsg = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: _currentConversationId,
+        sender: MessageSender.ai,
+        content: '❌ **No Internet Connection**\n\n'
+            'Image generation requires an active internet connection.\n\n'
+            'Please check your connection and try again.',
+        timestamp: DateTime.now(),
+        type: MessageType.system,
+      );
+      provider.addMessageDirect(errorMsg);
+      await provider.saveMessageToFirestore(_currentConversationId, errorMsg);
+      return;
+    }
+
+    // ✅ PREVENT DUPLICATE: If already generating this exact prompt, skip
+    if (_isGeneratingMedia && _currentImagePrompt == prompt) {
+      Logger.warning(
+          '⚠️ Already generating image with same prompt, skipping duplicate call');
+      return;
+    }
+
+    bool taskStartedSuccessfully = false;
+
+    // 🎨 ENHANCE PROMPT FOR PHOTOREALISTIC QUALITY (like ChatGPT/DALL-E)
+    String enhancedPrompt = prompt;
+    final lowerPrompt = prompt.toLowerCase();
+
+    final hasQualityModifiers = lowerPrompt.contains('photorealistic') ||
+        lowerPrompt.contains('highly detailed') ||
+        lowerPrompt.contains('4k') ||
+        lowerPrompt.contains('8k') ||
+        lowerPrompt.contains('professional') ||
+        lowerPrompt.contains('high quality') ||
+        lowerPrompt.contains('ultra detailed');
+
+    if (!hasQualityModifiers) {
+      enhancedPrompt =
+          '$prompt, highly detailed, photorealistic, 4K quality, professional photography, sharp focus, vivid colors, studio lighting';
+    }
+
     try {
       Logger.info('🎨 Starting background image generation for: $prompt');
+      Logger.info('✨ Enhanced prompt: $enhancedPrompt');
 
-      // Start background image generation
+      // Start background image generation with enhanced prompt
       final taskId = await _backgroundImageService.startImageGeneration(
-        prompt: prompt,
+        prompt: enhancedPrompt, // Use enhanced prompt
         conversationId: _currentConversationId,
         width: 1024,
         height: 1024,
         enhance: true,
       );
+
+      // ✅ Task created successfully - mark as successful BEFORE setState
+      taskStartedSuccessfully = true;
+
+      // Mark prompt as active to prevent duplicate generation
+      _activeImagePrompts.add(prompt);
 
       setState(() {
         _isGeneratingMedia = true;
@@ -1917,15 +2678,33 @@ User Question: $message
       Logger.error('❌ Exception in background image generation: $e',
           e.toString(), stackTrace);
 
-      // ✅ FALLBACK: Try direct image generation without Firestore task tracking
-      Logger.info('🔄 Falling back to direct image generation...');
-      await _generateImageDirectly(prompt);
+      // ✅ FALLBACK: Only use direct generation if background task FAILED to start
+      if (!taskStartedSuccessfully) {
+        Logger.info('🔄 Falling back to direct image generation...');
+        await _generateImageDirectly(
+            prompt); // Will use enhanced prompt in direct method
+      } else {
+        Logger.warning(
+            '⚠️ Task started but error occurred - not falling back to prevent duplicate generation');
+      }
+      // Remove from active prompts on error
+      _activeImagePrompts.remove(prompt);
     }
   }
 
   /// ✅ Direct image generation fallback (no Firestore task tracking)
   /// Used when network is unstable and Firestore operations fail
   Future<void> _generateImageDirectly(String prompt) async {
+    // ✅ PREVENT DUPLICATE: If already generating this exact prompt, skip
+    if (_isGeneratingMedia && _currentImagePrompt == prompt) {
+      Logger.warning(
+          '⚠️ Already generating image with same prompt (direct), skipping duplicate call');
+      return;
+    }
+
+    // Mark prompt active
+    _activeImagePrompts.add(prompt);
+
     setState(() {
       _isGeneratingMedia = true;
       _currentImagePrompt = prompt;
@@ -1933,11 +2712,31 @@ User Question: $message
 
     final provider = context.read<AITutorProvider>();
 
-    // Show "generating" message
+    // 🎨 ENHANCE PROMPT FOR PHOTOREALISTIC QUALITY (like ChatGPT/DALL-E)
+    // Add quality modifiers unless already specified
+    String enhancedPrompt = prompt;
+    final lowerPrompt = prompt.toLowerCase();
+
+    // Check if quality descriptors are already present
+    final hasQualityModifiers = lowerPrompt.contains('photorealistic') ||
+        lowerPrompt.contains('highly detailed') ||
+        lowerPrompt.contains('4k') ||
+        lowerPrompt.contains('8k') ||
+        lowerPrompt.contains('professional') ||
+        lowerPrompt.contains('high quality') ||
+        lowerPrompt.contains('ultra detailed');
+
+    if (!hasQualityModifiers) {
+      // Add photorealistic quality modifiers for ChatGPT-like results
+      enhancedPrompt =
+          '$prompt, highly detailed, photorealistic, 4K quality, professional photography, sharp focus, vivid colors, studio lighting';
+    }
+
+    // Show "generating" message with enhanced prompt indicator
     final generatingMsg = ChatMessage(
       id: DateTime.now().millisecondsSinceEpoch.toString(),
       content:
-          '🎨 Generating image: "$prompt"...\n\n⏳ This may take 30-60 seconds.',
+          '🎨 Generating photorealistic image: "$prompt"...\n\n⏳ Creating high-quality 4K image (30-60 seconds)',
       sender: MessageSender.ai,
       timestamp: DateTime.now(),
     );
@@ -1946,7 +2745,7 @@ User Question: $message
     try {
       final imageService = ImageGenerationService();
       final imagePath = await imageService.generateImage(
-        prompt: prompt,
+        prompt: enhancedPrompt, // Use enhanced prompt
         width: 1024,
         height: 1024,
         enhance: true,
@@ -1959,24 +2758,27 @@ User Question: $message
 
         // Display the generated image
         await _displayGeneratedImageFromPath(imagePath, prompt);
-        Logger.info('✅ Direct image generation completed: $imagePath');
+        // remove from active prompts
+        _activeImagePrompts.remove(prompt);
+        Logger.info('📸 Direct image display completed for prompt: $prompt');
       } else {
         throw Exception('Image generation returned null');
       }
-    } catch (e) {
-      Logger.error('❌ Direct image generation failed: $e');
-
+    } catch (e, stackTrace) {
+      Logger.error(
+          '❌ Direct image generation failed: $e', e.toString(), stackTrace);
+      _activeImagePrompts.remove(prompt);
       // Remove the "generating" message
       provider.removeMessage(_currentConversationId, generatingMsg.id);
 
       // Show error message
       final errorMsg = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        content: '''❌ **Image generation failed**
+        content: '''❌ Image generation failed
 
-**Error**: ${e.toString()}
+Error: ${e.toString()}
 
-**What to try**:
+What to try:
 1. Check your internet connection
 2. Try a simpler prompt
 3. Wait a moment and try again''',
@@ -2041,10 +2843,26 @@ User Question: $message
       );
 
       final provider = context.read<AITutorProvider>();
+      // Prevent duplicate display if this image path was already processed
+      if (_processedImagePaths.contains(imagePath)) {
+        Logger.info(
+            'ℹ️ Image at $imagePath already displayed, skipping duplicate');
+        return;
+      }
+      _processedImagePaths.add(imagePath);
+
       provider.addMessage(_currentConversationId, imageMsg);
 
       // Save to Firestore
       await provider.saveMessageToFirestore(_currentConversationId, imageMsg);
+
+      // Clear active prompt if it matches
+      if (_currentImagePrompt == prompt) {
+        setState(() {
+          _currentImagePrompt = '';
+          _isGeneratingMedia = false;
+        });
+      }
 
       // Show image dialog with actions
       if (mounted) {
@@ -2209,7 +3027,7 @@ User Question: $message
 
       final err = ChatMessage(
         id: 'edit_error_${DateTime.now().millisecondsSinceEpoch}',
-        content: '❌ **Image edit failed**\n\nError: $e',
+        content: '❌ Image edit failed\n\nError: $e',
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
       );
@@ -2222,45 +3040,50 @@ User Question: $message
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
+        backgroundColor: Colors.grey[900],
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Image.file(File(imagePath)),
+            ClipRRect(
+              borderRadius:
+                  const BorderRadius.vertical(top: Radius.circular(12)),
+              child: Image.file(File(imagePath)),
+            ),
             Padding(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(12),
               child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
+                spacing: 6,
+                runSpacing: 6,
                 alignment: WrapAlignment.center,
                 children: [
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.auto_fix_high, size: 18),
-                    label: const Text('Edit'),
-                    onPressed: () {
+                  _glassButton(
+                    icon: Icons.auto_fix_high,
+                    label: 'Edit',
+                    onTap: () {
                       Navigator.of(ctx).pop();
                       _showImageEditDialogWithPrompt(imagePath, prompt);
                     },
                   ),
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('Regenerate'),
-                    onPressed: () {
+                  _glassButton(
+                    icon: Icons.refresh,
+                    label: 'Redo',
+                    onTap: () {
                       Navigator.of(ctx).pop();
                       _regenerateImageWithNewStyle(prompt: prompt);
                     },
                   ),
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.download, size: 18),
-                    label: const Text('Save'),
-                    onPressed: () async {
+                  _glassButton(
+                    icon: Icons.download,
+                    label: 'Save',
+                    onTap: () async {
                       await _saveImageToDevice(imagePath);
                       if (ctx.mounted) Navigator.of(ctx).pop();
                     },
                   ),
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.share, size: 18),
-                    label: const Text('Share'),
-                    onPressed: () => _shareImage(imagePath, prompt),
+                  _glassButton(
+                    icon: Icons.share,
+                    label: 'Share',
+                    onTap: () => _shareImage(imagePath, prompt),
                   ),
                 ],
               ),
@@ -2283,7 +3106,7 @@ User Question: $message
     final progressMsg = ChatMessage(
       id: 'regen_progress_${DateTime.now().millisecondsSinceEpoch}',
       content:
-          '🎨 Regenerating in **$currentStyle**…\n\nThis may take 5–20 seconds.',
+          '🎨 Regenerating in $currentStyle…\n\nThis may take 5–20 seconds.',
       sender: MessageSender.ai,
       timestamp: DateTime.now(),
     );
@@ -2317,7 +3140,7 @@ User Question: $message
 
       final err = ChatMessage(
         id: 'regen_error_${DateTime.now().millisecondsSinceEpoch}',
-        content: '❌ **Image regenerate failed**\n\nError: $e',
+        content: '❌ Image regenerate failed\n\nError: $e',
         sender: MessageSender.ai,
         timestamp: DateTime.now(),
       );
@@ -2361,17 +3184,19 @@ User Question: $message
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Cancel'),
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () => Navigator.of(ctx).pop(),
           ),
-          ElevatedButton(
-            onPressed: () {
+          _glassActionButton(
+            label: 'Generate',
+            icon: Icons.auto_fix_high,
+            isPrimary: true,
+            onTap: () {
               if (editController.text.trim().isNotEmpty) {
                 Navigator.of(ctx).pop(editController.text.trim());
               }
             },
-            child: const Text('Generate'),
           ),
         ],
       ),
@@ -2386,13 +3211,28 @@ User Question: $message
 
   Future<void> _saveImageToDevice(String imagePath) async {
     try {
-      // Request storage permission if needed
+      // Request storage permission if needed (Android 13+ compatible)
       if (Platform.isAndroid) {
-        final status = await Permission.storage.request();
+        PermissionStatus status;
+
+        // Android 13+ (API 33+) requires photos/media permission
+        if (await Permission.photos.isRestricted == false) {
+          status = await Permission.photos.request();
+        } else {
+          // Fallback to storage permission for older Android versions
+          status = await Permission.storage.request();
+        }
+
         if (!status.isGranted) {
           if (mounted) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('⚠️ Storage permission denied')),
+              SnackBar(
+                content: const Text('⚠️ Storage permission denied'),
+                action: SnackBarAction(
+                  label: 'Settings',
+                  onPressed: () => openAppSettings(),
+                ),
+              ),
             );
           }
           return;
@@ -2438,6 +3278,123 @@ User Question: $message
           SnackBar(content: Text('❌ Failed to save image: $e')),
         );
       }
+    }
+  }
+
+  /// Download and save an image from a network URL
+  Future<void> _downloadAndSaveNetworkImage(String imageUrl) async {
+    try {
+      // Show loading indicator
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
+                SizedBox(width: 12),
+                Text('Downloading image...'),
+              ],
+            ),
+            duration: Duration(seconds: 30),
+          ),
+        );
+      }
+
+      // Request storage permission if needed
+      if (Platform.isAndroid) {
+        final status = await Permission.storage.request();
+        if (!status.isGranted) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            ScaffoldMessenger.of(context).showSnackBar(
+              const SnackBar(content: Text('⚠️ Storage permission denied')),
+            );
+          }
+          return;
+        }
+      }
+
+      // Download the image
+      final response = await http.get(Uri.parse(imageUrl));
+      if (response.statusCode != 200) {
+        throw Exception(
+            'Failed to download image: HTTP ${response.statusCode}');
+      }
+
+      // Get downloads directory
+      final directory = await getApplicationDocumentsDirectory();
+      final downloadsDir = Directory('${directory.path}/Downloads');
+      if (!await downloadsDir.exists()) {
+        await downloadsDir.create(recursive: true);
+      }
+
+      // Create unique filename
+      final timestamp = DateTime.now().millisecondsSinceEpoch;
+      final extension = imageUrl.contains('.png')
+          ? 'png'
+          : imageUrl.contains('.gif')
+              ? 'gif'
+              : imageUrl.contains('.webp')
+                  ? 'webp'
+                  : 'jpg';
+      final filename = 'ai_image_$timestamp.$extension';
+      final destPath = '${downloadsDir.path}/$filename';
+
+      // Save file
+      final file = File(destPath);
+      await file.writeAsBytes(response.bodyBytes);
+
+      // Hide loading and show success
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('✅ Image saved to Downloads'),
+            duration: const Duration(seconds: 3),
+            action: SnackBarAction(
+              label: 'Share',
+              onPressed: () => Share.shareXFiles([XFile(destPath)]),
+            ),
+          ),
+        );
+      }
+
+      Logger.info('✅ Network image saved to: $destPath');
+    } catch (e) {
+      Logger.error('❌ Failed to download image: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('❌ Failed to download image: $e')),
+        );
+      }
+    }
+  }
+
+  /// Smart download function that handles both local files and network URLs
+  Future<void> _downloadImage(String? imagePath) async {
+    if (imagePath == null || imagePath.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('❌ No image to download')),
+        );
+      }
+      return;
+    }
+
+    if (imagePath.startsWith('http')) {
+      // Network image - download and save
+      await _downloadAndSaveNetworkImage(imagePath);
+    } else {
+      // Local file - use existing save function
+      await _saveImageToDevice(imagePath);
     }
   }
 
@@ -2547,32 +3504,39 @@ User Question: $message
     showDialog(
       context: context,
       builder: (ctx) => Dialog(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SizedBox(
-              height: 300,
-              child: EnhancedVideoPlayer(videoPath: videoPath),
-            ),
-            Padding(
-              padding: const EdgeInsets.all(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.download),
-                    label: const Text('Save'),
-                    onPressed: () => _saveVideoToDevice(videoPath),
-                  ),
-                  ElevatedButton.icon(
-                    icon: const Icon(Icons.share),
-                    label: const Text('Share'),
-                    onPressed: () => _shareVideo(videoPath, prompt),
-                  ),
-                ],
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: MediaQuery.of(context).size.width * 0.9,
+            maxHeight: MediaQuery.of(context).size.height * 0.7,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                height: 300,
+                child: EnhancedVideoPlayer(videoPath: videoPath),
               ),
-            ),
-          ],
+              Padding(
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    _glassButton(
+                      icon: Icons.download,
+                      label: 'Save',
+                      onTap: () => _saveVideoToDevice(videoPath),
+                    ),
+                    const SizedBox(width: 8),
+                    _glassButton(
+                      icon: Icons.share,
+                      label: 'Share',
+                      onTap: () => _shareVideo(videoPath, prompt),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -2626,15 +3590,15 @@ User Question: $message
           ],
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogCtx),
-            child: const Text('Cancel'),
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () => Navigator.pop(dialogCtx),
           ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: const Color(0xFF6366F1),
-            ),
-            onPressed: () async {
+          _glassActionButton(
+            label: 'Show Map',
+            icon: Icons.map,
+            isPrimary: true,
+            onTap: () async {
               final query = inputController.text.trim();
               Navigator.pop(dialogCtx);
 
@@ -2710,7 +3674,6 @@ User Question: $message
                     );
               }
             },
-            child: const Text('Show'),
           ),
         ],
       ),
@@ -2854,22 +3817,25 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
       await _speechToText.listen(
         onResult: (result) {
+          if (!mounted) return;
           _currentTranscript = result.recognizedWords;
           _lastSpeechTime = DateTime.now();
 
           // Update message controller
-          _messageController.text = result.recognizedWords;
+          if (mounted) {
+            _messageController.text = result.recognizedWords;
+          }
 
           // Reset silence timer on each speech detected
           _silenceTimer?.cancel();
           _silenceTimer = Timer(const Duration(seconds: 5), () {
             // 5 seconds of silence detected - auto-send
-            if (_currentTranscript.isNotEmpty) {
+            if (_currentTranscript.isNotEmpty && mounted) {
               _autoSendVoiceMessage();
             }
           });
 
-          setState(() {});
+          if (mounted) setState(() {});
         },
         onSoundLevelChange: (level) {
           // If sound level drops below threshold, start counting silence
@@ -2907,13 +3873,17 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
       // If not a command, send as normal message
       if (!_isVoiceCommand(_currentTranscript)) {
-        _messageController.text = _currentTranscript;
+        if (mounted) {
+          _messageController.text = _currentTranscript;
+        }
         _sendMessage();
 
-        setState(() {
-          _currentTranscript = '';
-          _lastSpeechTime = null;
-        });
+        if (mounted) {
+          setState(() {
+            _currentTranscript = '';
+            _lastSpeechTime = null;
+          });
+        }
 
         // Continue listening if in live voice mode
         if (_isLiveVoiceMode) {
@@ -2972,23 +3942,27 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     // Check for "I don't understand" phrase
     if (lower.contains("don't understand") ||
         lower.contains("dont understand")) {
-      setState(() {
-        _currentTranscript = '';
-      });
+      if (mounted) {
+        setState(() {
+          _currentTranscript = '';
+        });
+      }
 
       // Send clarification request
-      _messageController.text =
-          "I don't understand. Please explain: what specifically would you like me to clarify or explain in more detail?";
-      _sendMessage();
+      if (mounted) {
+        _messageController.text =
+            "I don't understand. Please explain: what specifically would you like me to clarify or explain in more detail?";
+        _sendMessage();
 
-      // Show feedback
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('AI will ask for clarification'),
-          duration: Duration(seconds: 2),
-          backgroundColor: Colors.green,
-        ),
-      );
+        // Show feedback
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('AI will ask for clarification'),
+            duration: Duration(seconds: 2),
+            backgroundColor: Colors.green,
+          ),
+        );
+      }
       return;
     }
   }
@@ -3015,91 +3989,13 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     }
   }
 
-  void _startLiveVoiceChat() {
-    setState(() {
-      _isLiveVoiceMode = !_isLiveVoiceMode;
-    });
-
-    if (_isLiveVoiceMode) {
-      _startContinuousVoiceChat();
-      // Show live voice mode indicator
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(
-                  color: Colors.red,
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(Icons.mic, color: Colors.white, size: 16),
-              ),
-              const SizedBox(width: 12),
-              const Text('Live Voice Mode Active'),
-            ],
-          ),
-          duration: const Duration(seconds: 2),
-          backgroundColor: Colors.deepOrange,
-        ),
-      );
-    } else {
-      _stopContinuousVoiceChat();
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Live Voice Mode Stopped'),
-          duration: Duration(seconds: 1),
-        ),
-      );
-    }
-  }
-
-  void _startContinuousVoiceChat() async {
-    // Start continuous voice chat mode with auto-send
-    await _startListening();
-
-    // Set up auto-send after speech ends
-    _speechToText.listen(
-      onResult: (result) async {
-        if (result.finalResult && result.recognizedWords.isNotEmpty) {
-          _messageController.text = result.recognizedWords;
-
-          // Auto-send in live voice mode
-          if (_isLiveVoiceMode) {
-            await _sendMessage();
-
-            // Wait a bit for AI response, then start listening again
-            Future.delayed(const Duration(milliseconds: 500), () {
-              if (_isLiveVoiceMode && mounted) {
-                _startListening();
-              }
-            });
-          }
-        }
-      },
-      listenFor: const Duration(seconds: 30),
-      pauseFor: const Duration(seconds: 2), // Shorter pause for live mode
-    );
-  }
-
-  void _stopContinuousVoiceChat() async {
-    await _stopListening();
-  }
-
   void _uploadImage() async {
-    setState(() => _isProcessingImage = true);
+    // Don't show loading overlay during picker - it has its own UI
+    // Only show it after an image is picked and we're processing
 
-    // Safety timeout - reset processing state after 30 seconds max
-    Future.delayed(const Duration(seconds: 30), () {
-      if (mounted && _isProcessingImage) {
-        setState(() => _isProcessingImage = false);
-        debugPrint('⚠️ Image processing timeout - state reset');
-      }
-    });
     try {
       // Ensure Gemini API key is configured for vision analysis
       if (EnvironmentConfig.geminiApiKey.isEmpty) {
-        setState(() => _isProcessingImage = false);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
@@ -3111,10 +4007,12 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         }
         return;
       }
+
       // Show options dialog
       final ImageSource? source = await showModalBottomSheet<ImageSource>(
         context: context,
         backgroundColor: Colors.transparent,
+        isScrollControlled: true, // Better modal behavior
         builder: (context) => Container(
           decoration: BoxDecoration(
             color: Theme.of(context).colorScheme.surface,
@@ -3124,6 +4022,15 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                Container(
+                  width: 40,
+                  height: 4,
+                  margin: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.grey[400],
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
                 ListTile(
                   leading: const Icon(Icons.photo_library),
                   title: const Text('Choose from Gallery'),
@@ -3139,6 +4046,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                   title: const Text('Cancel'),
                   onTap: () => Navigator.pop(context),
                 ),
+                const SizedBox(height: 8),
               ],
             ),
           ),
@@ -3146,9 +4054,21 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       );
 
       if (source == null) {
-        setState(() => _isProcessingImage = false);
-        return;
+        return; // User cancelled
       }
+
+      // Now show processing indicator while picker opens
+      if (mounted) {
+        setState(() => _isProcessingImage = true);
+      }
+
+      // Safety timeout - reset processing state after 60 seconds max
+      Future.delayed(const Duration(seconds: 60), () {
+        if (mounted && _isProcessingImage) {
+          setState(() => _isProcessingImage = false);
+          debugPrint('⚠️ Image processing timeout - state reset');
+        }
+      });
 
       // Pick image (camera or gallery)
       final ImagePicker picker = ImagePicker();
@@ -3163,8 +4083,8 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       } on PlatformException catch (pe) {
         // Common permission or camera availability issues
         Logger.error('ImagePicker PlatformException: ${pe.message}');
-        setState(() => _isProcessingImage = false);
         if (mounted) {
+          setState(() => _isProcessingImage = false);
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
               content: Text(
@@ -3181,28 +4101,26 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       }
 
       if (image == null) {
-        setState(() => _isProcessingImage = false);
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('No image selected'),
-              duration: Duration(seconds: 2),
-            ),
-          );
+          setState(() => _isProcessingImage = false);
         }
-        return;
+        return; // User cancelled picker
       }
 
       // Show dialog with image preview and custom prompt input
       if (mounted) {
         setState(() => _isProcessingImage = false);
-        _showImageAnalysisDialog(image.path, image.name);
+        // Short delay to let the UI settle
+        await Future.delayed(const Duration(milliseconds: 100));
+        if (mounted) {
+          _showImageAnalysisDialog(image.path, image.name);
+        }
       }
     } on PlatformException catch (pe) {
       // Handle platform-specific errors distinctly
       Logger.error('PlatformException picking image: ${pe.message}');
-      setState(() => _isProcessingImage = false);
       if (mounted) {
+        setState(() => _isProcessingImage = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(
@@ -3219,8 +4137,8 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       }
     } catch (e) {
       Logger.error('Error picking image: $e');
-      setState(() => _isProcessingImage = false);
       if (mounted) {
+        setState(() => _isProcessingImage = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text('Error selecting image: ${e.toString()}'),
@@ -3309,15 +4227,18 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () {
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () {
               promptController.dispose();
               Navigator.pop(context);
             },
-            child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            onPressed: () async {
+          _glassActionButton(
+            label: 'Analyze',
+            icon: Icons.auto_fix_high,
+            isPrimary: true,
+            onTap: () async {
               final customPrompt = promptController.text.trim();
               Navigator.pop(context);
               promptController.dispose();
@@ -3356,11 +4277,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
               _scrollToBottom();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Send'),
           ),
         ],
       ),
@@ -3439,18 +4355,178 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     }
   }
 
-  void _regenerateResponse(String messageId) {
-    context.read<AITutorProvider>().regenerateResponse(
-          _currentConversationId,
-          messageId,
-        );
-
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Regenerating response...'),
-        duration: Duration(seconds: 2),
-      ),
+  Future<void> _regenerateResponse(String messageId) async {
+    // Find the message to regenerate
+    final provider = context.read<AITutorProvider>();
+    final messages = provider.getConversationMessages(_currentConversationId);
+    final message = messages.firstWhere(
+      (msg) => msg.id == messageId,
+      orElse: () => messages.last,
     );
+
+    // Find the user's message (the prompt that generated this response)
+    final messageIndex = messages.indexOf(message);
+    String? userPrompt;
+    if (messageIndex > 0) {
+      // Look for the previous user message
+      for (int i = messageIndex - 1; i >= 0; i--) {
+        if (messages[i].sender == MessageSender.user) {
+          userPrompt = messages[i].content;
+          break;
+        }
+      }
+    }
+
+    // Handle regeneration based on message type
+    if (message.type == MessageType.image) {
+      // REGENERATE IMAGE WITH STYLE VARIATION
+      Logger.info('🎨 Regenerating image with prompt: $userPrompt');
+
+      if (userPrompt != null) {
+        // Extract the original prompt (remove "generate image:" prefix if present)
+        String imagePrompt = userPrompt;
+        if (imagePrompt.toLowerCase().startsWith('generate image:')) {
+          imagePrompt = imagePrompt.substring('generate image:'.length).trim();
+        } else if (imagePrompt.toLowerCase().startsWith('create image:')) {
+          imagePrompt = imagePrompt.substring('create image:'.length).trim();
+        }
+
+        // Add random style variation to generate a different version
+        final styleModifiers = [
+          'in digital art style',
+          'in watercolor painting style',
+          'as photorealistic render',
+          'in oil painting style',
+          'in anime art style',
+          'in cartoon style',
+          'in sketch art style',
+          'in 3D render style',
+          'in pixel art style',
+          'in minimalist style',
+          'in abstract art style',
+          'in impressionist style',
+          'in cyberpunk style',
+          'in fantasy art style',
+          'in vintage photograph style',
+          'in pop art style',
+          'in art nouveau style',
+          'in concept art style',
+        ];
+
+        // Pick a random style (use current time for randomness)
+        final randomIndex =
+            DateTime.now().microsecondsSinceEpoch % styleModifiers.length;
+        final styleModifier = styleModifiers[randomIndex];
+
+        // Append style to prompt (only if not already specified)
+        if (!imagePrompt.toLowerCase().contains('style') &&
+            !imagePrompt.toLowerCase().contains('art') &&
+            !imagePrompt.toLowerCase().contains('render')) {
+          imagePrompt = '$imagePrompt $styleModifier';
+        } else {
+          // If style already specified, add "alternate version" instruction
+          imagePrompt = '$imagePrompt, different artistic interpretation';
+        }
+
+        Logger.info('🎨 Regenerating with styled prompt: $imagePrompt');
+
+        // Remove the old AI response
+        provider.removeMessage(_currentConversationId, messageId);
+
+        // Trigger new image generation
+        _generateImageDirectly(imagePrompt);
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('🎨 Regenerating image $styleModifier...'),
+            duration: const Duration(seconds: 2),
+          ),
+        );
+      }
+    } else if (message.content.contains('🔍 Searching the web') ||
+        message.content.contains('Based on my web search') ||
+        message.content.contains('🌐') ||
+        message.content.contains('Web Answer') ||
+        message.content.contains('[Sources]')) {
+      // REGENERATE WEB SEARCH
+      Logger.info('🔍 Regenerating web search with query: $userPrompt');
+
+      if (userPrompt != null) {
+        // Extract search query (remove "search web:" prefix if present)
+        String searchQuery = userPrompt;
+        if (searchQuery.toLowerCase().startsWith('search web:') ||
+            searchQuery.toLowerCase().startsWith('search the web:')) {
+          searchQuery = searchQuery
+              .replaceFirst(
+                  RegExp(r'search\s+(the\s+)?web:', caseSensitive: false), '')
+              .trim();
+        }
+
+        // Remove the old AI response
+        provider.removeMessage(_currentConversationId, messageId);
+
+        // Trigger new web search
+        await _performWebSearch(searchQuery);
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('🔍 Regenerating web search...'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } else if (message.type == MessageType.youtube ||
+        message.content.contains('🔍 Searching YouTube')) {
+      // REGENERATE YOUTUBE SEARCH
+      Logger.info('📺 Regenerating YouTube search with query: $userPrompt');
+
+      if (userPrompt != null) {
+        // Extract search query
+        String searchQuery = userPrompt;
+        if (searchQuery.toLowerCase().startsWith('search youtube:') ||
+            searchQuery.toLowerCase().startsWith('youtube search:') ||
+            searchQuery.toLowerCase().startsWith('search youtube for:')) {
+          searchQuery = searchQuery
+              .replaceFirst(
+                  RegExp(r'search youtube( for)?:', caseSensitive: false), '')
+              .replaceFirst(
+                  RegExp(r'youtube search:', caseSensitive: false), '')
+              .trim();
+        }
+        // Also remove quotes if present
+        if (searchQuery.startsWith('"') && searchQuery.endsWith('"')) {
+          searchQuery = searchQuery.substring(1, searchQuery.length - 1);
+        }
+
+        // Remove the old AI response
+        provider.removeMessage(_currentConversationId, messageId);
+
+        // Trigger new YouTube search
+        _searchAndDisplayYouTubeVideos(searchQuery);
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('📺 Regenerating YouTube search...'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+    } else {
+      // REGENERATE TEXT/CHAT RESPONSE (default behavior)
+      Logger.info('💬 Regenerating text response for message: $messageId');
+
+      provider.regenerateResponse(
+        _currentConversationId,
+        messageId,
+      );
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('💬 Regenerating response...'),
+          duration: Duration(seconds: 2),
+        ),
+      );
+    }
   }
 
   /// 🌿 Branch from a specific message in the conversation (ChatGPT parity)
@@ -3494,21 +4570,18 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
             ],
           ),
           actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext),
-              child: const Text('Cancel'),
+            _glassActionButton(
+              label: 'Cancel',
+              onTap: () => Navigator.pop(dialogContext),
             ),
-            ElevatedButton.icon(
-              onPressed: () async {
+            _glassActionButton(
+              label: 'Create',
+              icon: Icons.call_split,
+              isPrimary: true,
+              onTap: () async {
                 Navigator.pop(dialogContext);
                 await _createBranch(message, nameController.text.trim());
               },
-              icon: const Icon(Icons.call_split, size: 18),
-              label: const Text('Create Branch'),
-              style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.purple,
-                foregroundColor: Colors.white,
-              ),
             ),
           ],
         );
@@ -3566,8 +4639,10 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       }
 
       // Auto-focus the input to start typing in the new branch
-      _messageController.clear();
-      _scrollToBottom();
+      if (mounted) {
+        _messageController.clear();
+        _scrollToBottom();
+      }
     } catch (e) {
       Logger.error('Error creating branch: $e');
       if (mounted) {
@@ -3753,12 +4828,15 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           maxLength: 50,
         ),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () => Navigator.pop(dialogContext),
           ),
-          ElevatedButton(
-            onPressed: () async {
+          _glassActionButton(
+            label: 'Rename',
+            icon: Icons.edit,
+            isPrimary: true,
+            onTap: () async {
               Navigator.pop(dialogContext);
               await _conversationService.renameBranch(
                 userId: userId,
@@ -3772,7 +4850,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 );
               }
             },
-            child: const Text('Rename'),
           ),
         ],
       ),
@@ -3792,12 +4869,15 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         content: Text(
             'Are you sure you want to delete "${branch.name}"? This cannot be undone.'),
         actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Cancel'),
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () => Navigator.pop(dialogContext),
           ),
-          ElevatedButton(
-            onPressed: () async {
+          _glassActionButton(
+            label: 'Delete',
+            icon: Icons.delete,
+            isDanger: true,
+            onTap: () async {
               Navigator.pop(dialogContext);
               await _conversationService.deleteBranch(
                 userId: userId,
@@ -3810,8 +4890,6 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 );
               }
             },
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            child: const Text('Delete'),
           ),
         ],
       ),
@@ -3874,23 +4952,21 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () {
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () {
               editController.dispose();
               Navigator.pop(ctx);
             },
-            child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            onPressed: () {
+          _glassActionButton(
+            label: 'Save',
+            icon: Icons.check,
+            isPrimary: true,
+            onTap: () {
               Navigator.pop(ctx, editController.text);
               editController.dispose();
             },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Save & Regenerate'),
           ),
         ],
       ),
@@ -3935,8 +5011,10 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         );
 
         // Regenerate AI response with edited message
-        _messageController.text = edited;
-        await _sendMessage();
+        if (mounted) {
+          _messageController.text = edited;
+          await _sendMessage();
+        }
 
         // Hide loading
         if (mounted) {
@@ -3995,8 +5073,10 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       await provider.deleteMessagesAfter(_currentConversationId, message.id);
 
       // Resend the same message to get a new AI response
-      _messageController.text = message.content;
-      await _sendMessage();
+      if (mounted) {
+        _messageController.text = message.content;
+        await _sendMessage();
+      }
 
       // Hide loading
       if (mounted) {
@@ -4273,15 +5353,14 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         final buffer = StringBuffer();
         buffer.writeln('# $_conversationTitle');
         buffer.writeln();
-        buffer.writeln('**Exported:** ${DateTime.now()}');
+        buffer.writeln('Exported: ${DateTime.now()}');
         buffer.writeln();
         buffer.writeln('---');
         buffer.writeln();
 
         for (final msg in messages) {
-          final sender = msg.sender == MessageSender.user
-              ? '👤 **You**'
-              : '🤖 **AI Assistant**';
+          final sender =
+              msg.sender == MessageSender.user ? '👤 You' : '🤖 AI Assistant';
           buffer.writeln('## $sender');
           buffer.writeln('*${_formatTime(msg.timestamp)}*');
           buffer.writeln();
@@ -4920,190 +5999,343 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
     );
   }
 
-  // New compact input area like Claude AI
+  // ==================== GLASSMORPHIC BUTTON HELPERS ====================
+
+  /// Creates a compact glassmorphic button with icon
+  Widget _glassButton({
+    required IconData icon,
+    required VoidCallback onTap,
+    String? label,
+    Color iconColor = Colors.white70,
+    double iconSize = 16,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: label != null ? 10 : 8,
+          vertical: 6,
+        ),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.15),
+            width: 0.5,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: iconSize, color: iconColor),
+            if (label != null) ...[
+              const SizedBox(width: 4),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 11,
+                  color: iconColor,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Creates a glassmorphic action button for dialogs
+  Widget _glassActionButton({
+    required String label,
+    required VoidCallback onTap,
+    IconData? icon,
+    bool isPrimary = false,
+    bool isDanger = false,
+  }) {
+    final color = isDanger
+        ? Colors.red.withValues(alpha: 0.3)
+        : isPrimary
+            ? Colors.white.withValues(alpha: 0.15)
+            : Colors.white.withValues(alpha: 0.08);
+    final borderColor = isDanger
+        ? Colors.red.withValues(alpha: 0.5)
+        : isPrimary
+            ? Colors.white.withValues(alpha: 0.3)
+            : Colors.white.withValues(alpha: 0.15);
+    final textColor = isDanger
+        ? Colors.red[300]!
+        : Colors.white.withValues(alpha: isPrimary ? 1.0 : 0.8);
+
+    return GestureDetector(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: borderColor, width: 0.5),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (icon != null) ...[
+              Icon(icon, size: 16, color: textColor),
+              const SizedBox(width: 6),
+            ],
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 13,
+                color: textColor,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  // ✨ ChatGPT-Style Minimalistic Input Area - Ultra Clean & Professional
   Widget _buildCompactInputArea() {
     return Container(
       padding: EdgeInsets.only(
-        bottom: MediaQuery.of(context).viewInsets.bottom,
+        left: 20,
+        right: 20,
+        top: 16,
+        bottom: max(16, MediaQuery.of(context).viewInsets.bottom + 8),
       ),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.3),
-        border: Border(
-          top: BorderSide(color: Colors.white.withValues(alpha: 0.1), width: 1),
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.black.withValues(alpha: 0.0),
+            Colors.black.withValues(alpha: 0.05),
+          ],
         ),
       ),
-      child: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              // Plus button for context/attachments
-              IconButton(
-                icon: const Icon(
-                  Icons.add_circle_outline,
-                  color: Colors.white70,
-                ),
-                onPressed: _showAttachmentMenu,
-                iconSize: 28,
-                padding: const EdgeInsets.all(8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          // 🎨 ChatGPT-Style Text Input Field - Clean & Minimalistic
+          Expanded(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              constraints: const BoxConstraints(
+                minHeight: 52,
+                maxHeight: 320,
               ),
-
-              const SizedBox(width: 4),
-
-              // Text input field
-              Expanded(
-                child: Container(
-                  constraints: const BoxConstraints(maxHeight: 120),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.1),
-                    borderRadius: BorderRadius.circular(24),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      width: 1,
-                    ),
-                  ),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.end,
-                    children: [
-                      // Voice input icon with animation
-                      AnimatedBuilder(
-                        animation: _voiceAnimation,
-                        builder: (context, child) {
-                          return Transform.scale(
-                            scale: _isListening ? _voiceAnimation.value : 1.0,
-                            child: IconButton(
-                              icon: Icon(
+              decoration: BoxDecoration(
+                color: const Color(0xFF2F2F2F), // ChatGPT dark gray
+                borderRadius: BorderRadius.circular(26),
+                border: Border.all(
+                  color: _messageFocusNode.hasFocus
+                      ? Colors.white.withValues(alpha: 0.25)
+                      : Colors.white.withValues(alpha: 0.1),
+                  width: 1.5,
+                ),
+                boxShadow: _messageFocusNode.hasFocus
+                    ? [
+                        BoxShadow(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.15),
+                          blurRadius: 20,
+                          offset: const Offset(0, 4),
+                        ),
+                      ]
+                    : [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.3),
+                          blurRadius: 12,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  // 🎤 Voice Input Button - Left Side
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 4),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _sendVoiceMessage,
+                        borderRadius: BorderRadius.circular(20),
+                        child: AnimatedBuilder(
+                          animation: _voiceAnimation,
+                          builder: (context, child) {
+                            return Container(
+                              width: 44,
+                              height: 44,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: _isListening
+                                    ? AppTheme.primaryColor
+                                        .withValues(alpha: 0.15)
+                                    : Colors.transparent,
+                              ),
+                              child: Icon(
                                 _isListening ? Icons.mic : Icons.mic_none,
                                 color: _isListening
                                     ? AppTheme.primaryColor
-                                    : Colors.white70,
+                                    : Colors.white.withValues(alpha: 0.6),
+                                size: 20,
                               ),
-                              onPressed: _sendVoiceMessage,
-                              iconSize: 22,
-                              padding: const EdgeInsets.all(8),
-                            ),
-                          );
-                        },
-                      ),
-
-                      // Text field
-                      Expanded(
-                        child: TextField(
-                          controller: _messageController,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 15,
-                          ),
-                          decoration: InputDecoration(
-                            hintText: 'Type a message...',
-                            hintStyle: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.5),
-                              fontSize: 15,
-                            ),
-                            border: InputBorder.none,
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 10,
-                            ),
-                          ),
-                          maxLines: null,
-                          keyboardType: TextInputType.multiline,
-                          textCapitalization: TextCapitalization.sentences,
-                          onSubmitted: (_) => _sendMessage(),
-                          onChanged: (_) => setState(() {}),
+                            );
+                          },
                         ),
                       ),
+                    ),
+                  ),
 
-                      // Image upload icon
-                      IconButton(
-                        icon: const Icon(
-                          Icons.image_outlined,
-                          color: Colors.white70,
+                  // 📝 Text Input Field - ChatGPT Style
+                  Expanded(
+                    child: Scrollbar(
+                      thumbVisibility: false,
+                      child: SingleChildScrollView(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(
+                            minHeight: 52,
+                            maxHeight: 320,
+                          ),
+                          child: TextField(
+                            controller: _messageController,
+                            focusNode: _messageFocusNode,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 15.5,
+                              fontWeight: FontWeight.w400,
+                              height: 1.6,
+                              letterSpacing: 0.1,
+                            ),
+                            decoration: InputDecoration(
+                              hintText: 'Message AI Tutor...',
+                              hintStyle: TextStyle(
+                                color: Colors.white.withValues(alpha: 0.35),
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w400,
+                                letterSpacing: 0.1,
+                              ),
+                              border: InputBorder.none,
+                              contentPadding: const EdgeInsets.symmetric(
+                                horizontal: 4,
+                                vertical: 16,
+                              ),
+                              isDense: false,
+                            ),
+                            maxLines: null,
+                            keyboardType: TextInputType.multiline,
+                            textCapitalization: TextCapitalization.sentences,
+                            scrollPhysics: const NeverScrollableScrollPhysics(),
+                            onSubmitted: (_) => _sendMessage(),
+                            onChanged: (_) => setState(() {}),
+                          ),
                         ),
-                        onPressed: _uploadImage,
-                        iconSize: 22,
-                        padding: const EdgeInsets.all(8),
                       ),
-                    ],
+                    ),
+                  ),
+
+                  // 🔗 Attachment Button - Right Side
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Material(
+                      color: Colors.transparent,
+                      child: InkWell(
+                        onTap: _showAttachmentMenu,
+                        borderRadius: BorderRadius.circular(20),
+                        child: Container(
+                          width: 44,
+                          height: 44,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Colors.transparent,
+                          ),
+                          child: Icon(
+                            Icons.attach_file_rounded,
+                            color: Colors.white.withValues(alpha: 0.6),
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+
+          const SizedBox(width: 12),
+
+          // ⬆️ Send/Stop Button - ChatGPT Style (Separated)
+          Consumer<AITutorProvider>(
+            builder: (context, provider, child) {
+              final isStreaming = _currentStreamingMessageId.isNotEmpty;
+              final isLoading = provider.isLoading || _isGeneratingMedia;
+              final hasText = _messageController.text.trim().isNotEmpty;
+
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 4),
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    gradient: (isStreaming || isLoading)
+                        ? const LinearGradient(
+                            colors: [Color(0xFFEF4444), Color(0xFFDC2626)],
+                          )
+                        : hasText
+                            ? AppTheme.primaryGradient
+                            : LinearGradient(
+                                colors: [
+                                  Colors.grey.shade700,
+                                  Colors.grey.shade800,
+                                ],
+                              ),
+                    shape: BoxShape.circle,
+                    boxShadow: (hasText || isStreaming || isLoading)
+                        ? [
+                            BoxShadow(
+                              color: (isStreaming || isLoading)
+                                  ? const Color(0xFFEF4444)
+                                      .withValues(alpha: 0.4)
+                                  : AppTheme.primaryColor
+                                      .withValues(alpha: 0.4),
+                              blurRadius: 12,
+                              spreadRadius: 0,
+                            ),
+                          ]
+                        : [],
+                  ),
+                  child: Material(
+                    color: Colors.transparent,
+                    child: InkWell(
+                      onTap: (isStreaming || isLoading)
+                          ? _stopStreaming
+                          : hasText
+                              ? _sendMessage
+                              : null,
+                      borderRadius: BorderRadius.circular(22),
+                      child: Center(
+                        child: Icon(
+                          (isStreaming || isLoading)
+                              ? Icons.stop_rounded
+                              : Icons.arrow_upward_rounded,
+                          color: Colors.white,
+                          size: 20,
+                        ),
+                      ),
+                    ),
                   ),
                 ),
-              ),
-
-              const SizedBox(width: 8),
-
-              // Send or Stop buttons
-              Consumer<AITutorProvider>(
-                builder: (context, provider, child) {
-                  // Check if AI is currently streaming a response
-                  final isStreaming = _currentStreamingMessageId.isNotEmpty;
-                  final isLoading = provider.isLoading || _isGeneratingMedia;
-                  final isDisabled = !isStreaming &&
-                      (isLoading || _messageController.text.trim().isEmpty);
-
-                  // Show stop and edit buttons when streaming or loading
-                  if (isStreaming || isLoading) {
-                    return Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        // Stop & Edit button
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.orange,
-                            shape: BoxShape.circle,
-                          ),
-                          child: IconButton(
-                            icon: const Icon(Icons.edit, color: Colors.white),
-                            onPressed: _stopAndEditLastMessage,
-                            iconSize: 20,
-                            tooltip: 'Stop & Edit message',
-                            padding: const EdgeInsets.all(8),
-                            constraints: const BoxConstraints(),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        // Stop button
-                        Container(
-                          decoration: BoxDecoration(
-                            color: Colors.red,
-                            shape: BoxShape.circle,
-                          ),
-                          child: IconButton(
-                            icon: const Icon(Icons.stop, color: Colors.white),
-                            onPressed: _stopStreaming,
-                            iconSize: 20,
-                            tooltip: 'Stop AI response',
-                            padding: const EdgeInsets.all(8),
-                            constraints: const BoxConstraints(),
-                          ),
-                        ),
-                      ],
-                    );
-                  }
-
-                  return Container(
-                    decoration: BoxDecoration(
-                      gradient: isDisabled
-                          ? LinearGradient(
-                              colors: [
-                                Colors.grey.withValues(alpha: 0.4),
-                                Colors.grey.withValues(alpha: 0.3),
-                              ],
-                            )
-                          : AppTheme.primaryGradient,
-                      shape: BoxShape.circle,
-                    ),
-                    child: IconButton(
-                      icon: const Icon(Icons.arrow_upward, color: Colors.white),
-                      onPressed: isDisabled ? null : _sendMessage,
-                      iconSize: 22,
-                    ),
-                  );
-                },
-              ),
-            ],
+              );
+            },
           ),
-        ),
+        ],
       ),
     );
   }
@@ -5132,6 +6364,31 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                 ),
               ),
               const SizedBox(height: 20),
+
+              // ✨ Image Upload Option (Camera/Gallery)
+              ListTile(
+                leading: Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    gradient: const LinearGradient(
+                      colors: [Colors.purple, Colors.deepPurple],
+                    ),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: const Icon(
+                    Icons.image_outlined,
+                    color: Colors.white,
+                    size: 20,
+                  ),
+                ),
+                title: const Text('Upload Image'),
+                subtitle: const Text('Camera or Gallery'),
+                onTap: () {
+                  Navigator.pop(context);
+                  _uploadImage();
+                },
+              ),
+
               // Document Upload Option
               ListTile(
                 leading: Container(
@@ -5155,50 +6412,8 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                   _pickDocuments();
                 },
               ),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    gradient: AppTheme.primaryGradient,
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.layers,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                title: const Text('Select Context'),
-                subtitle: Text(_selectedContextName),
-                onTap: () {
-                  Navigator.pop(context);
-                  _showContextSelectionDialog();
-                },
-              ),
-              ListTile(
-                leading: Container(
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Colors.orange, Colors.deepOrange],
-                    ),
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                  child: const Icon(
-                    Icons.record_voice_over,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-                title: const Text('Live Voice Chat'),
-                subtitle: Text(
-                  _isLiveVoiceMode ? 'Active' : 'Start conversation',
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _startLiveVoiceChat();
-                },
-              ),
+              // 'Select Context' and 'Live Voice Chat' removed per user request.
+              // They were deemed unnecessary in the plus/attachment menu.
               const SizedBox(height: 12),
             ],
           ),
@@ -5376,30 +6591,28 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () {
+          _glassActionButton(
+            label: 'Cancel',
+            onTap: () {
               promptController.dispose();
               setState(() {
                 _uploadedDocuments.clear();
               });
               Navigator.pop(context);
             },
-            child: const Text('Cancel'),
           ),
-          ElevatedButton(
-            onPressed: _isProcessingDocuments
-                ? null
+          _glassActionButton(
+            label: 'Analyze',
+            icon: Icons.auto_fix_high,
+            isPrimary: true,
+            onTap: _isProcessingDocuments
+                ? () {}
                 : () async {
                     final prompt = promptController.text.trim();
                     Navigator.pop(context);
                     promptController.dispose();
                     await _processDocumentsWithAI(prompt);
                   },
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppTheme.primaryColor,
-              foregroundColor: Colors.white,
-            ),
-            child: const Text('Analyze'),
           ),
         ],
       ),
@@ -5615,10 +6828,65 @@ Please provide a thorough, helpful response based on the document content. If as
     return buffer.toString();
   }
 
+  // Animated web search indicator
+  Widget _buildWebSearchAnimation() {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0.0, end: 1.0),
+      duration: const Duration(milliseconds: 1500),
+      curve: Curves.easeInOut,
+      onEnd: () {
+        // Restart animation by updating state
+        if (mounted) setState(() {});
+      },
+      builder: (context, value, child) {
+        return Row(
+          mainAxisSize: MainAxisSize.min,
+          children: List.generate(4, (index) {
+            final delay = index * 0.2;
+            final animValue = ((value - delay).clamp(0.0, 1.0));
+            final scale = 0.4 + (animValue * 0.6);
+            final opacity = 0.3 + (animValue * 0.7);
+
+            return Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: Transform.scale(
+                scale: scale,
+                child: Container(
+                  width: 8,
+                  height: 8,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [
+                        AppTheme.primaryColor.withValues(alpha: opacity),
+                        Colors.blueAccent.withValues(alpha: opacity),
+                      ],
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                        blurRadius: 4,
+                        spreadRadius: 1,
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
+        );
+      },
+    );
+  }
+
   // Redesigned message bubble - more compact
   Widget _buildMessageBubble(ChatMessage message) {
     final bool isUser = message.sender == MessageSender.user;
     final bool isStreaming = message.id == _currentStreamingMessageId;
+
+    // Check if this is a web search loading message
+    final bool isSearching = message.content.contains('🔍 Searching the web') ||
+        message.content.contains('🔍 Searching YouTube');
 
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
@@ -5803,12 +7071,35 @@ Please provide a thorough, helpful response based on the document content. If as
                     ),
                     const SizedBox(height: 8),
                   ],
+                  // Web search animation indicator
+                  if (isSearching) ...[
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 8),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          _buildWebSearchAnimation(),
+                          const SizedBox(width: 8),
+                          Text(
+                            'Searching...',
+                            style: TextStyle(
+                              color: Colors.white.withValues(alpha: 0.6),
+                              fontSize: 13,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
                   // Message text with LaTeX support
                   _buildMessageContent(message.content),
                   const SizedBox(height: 6),
-                  // Timestamp and actions
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+                  // Timestamp and actions - use Wrap to prevent overflow
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       Text(
                         _formatTime(message.timestamp),
@@ -5818,7 +7109,6 @@ Please provide a thorough, helpful response based on the document content. If as
                         ),
                       ),
                       // Copy button - available for BOTH user and AI messages
-                      const SizedBox(width: 12),
                       InkWell(
                         onTap: () => _copyMessage(message.content),
                         child: Tooltip(
@@ -5830,8 +7120,44 @@ Please provide a thorough, helpful response based on the document content. If as
                           ),
                         ),
                       ),
+                      // 📥 Download button - for image messages
+                      if (message.type == MessageType.image &&
+                          message.imagePath != null)
+                        InkWell(
+                          onTap: () => _downloadImage(message.imagePath),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 6, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: Colors.blue.withValues(alpha: 0.3),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: Colors.blue.withValues(alpha: 0.5),
+                                width: 1,
+                              ),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(
+                                  Icons.download_rounded,
+                                  size: 12,
+                                  color: Colors.blue,
+                                ),
+                                const SizedBox(width: 3),
+                                Text(
+                                  'Save',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    color: Colors.blue,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
                       // ✅ CHATGPT: Favorite button (both user and AI)
-                      const SizedBox(width: 12),
                       InkWell(
                         onTap: () => _toggleFavorite(message),
                         child: Tooltip(
@@ -5850,7 +7176,6 @@ Please provide a thorough, helpful response based on the document content. If as
                         ),
                       ),
                       // ✅ CHATGPT: Reaction button (both user and AI)
-                      const SizedBox(width: 12),
                       InkWell(
                         onTap: () => _showReactionPicker(message),
                         child: Tooltip(
@@ -5864,7 +7189,6 @@ Please provide a thorough, helpful response based on the document content. If as
                       ),
                       // ✅ CHATGPT: Edit button (user messages only) - MORE PROMINENT
                       if (isUser) ...[
-                        const SizedBox(width: 12),
                         InkWell(
                           onTap: () => _editUserMessage(message),
                           child: Container(
@@ -5900,7 +7224,6 @@ Please provide a thorough, helpful response based on the document content. If as
                           ),
                         ),
                         // Resend button
-                        const SizedBox(width: 8),
                         InkWell(
                           onTap: () => _resendMessage(message),
                           child: Tooltip(
@@ -5915,7 +7238,6 @@ Please provide a thorough, helpful response based on the document content. If as
                       ],
                       // AI-only actions below
                       if (!isUser) ...[
-                        const SizedBox(width: 12),
                         InkWell(
                           onTap: () => _readAloud(message.content),
                           child: Icon(
@@ -5924,7 +7246,6 @@ Please provide a thorough, helpful response based on the document content. If as
                             color: Colors.white.withValues(alpha: 0.6),
                           ),
                         ),
-                        const SizedBox(width: 12),
                         InkWell(
                           onTap: () => _regenerateResponse(message.id),
                           child: Icon(
@@ -5933,7 +7254,6 @@ Please provide a thorough, helpful response based on the document content. If as
                             color: Colors.white.withValues(alpha: 0.6),
                           ),
                         ),
-                        const SizedBox(width: 12),
                         // 🌿 Branch from here - ChatGPT parity
                         InkWell(
                           onTap: () => _branchFromMessage(message),
@@ -5946,7 +7266,6 @@ Please provide a thorough, helpful response based on the document content. If as
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
                         InkWell(
                           onTap: () => _sendFeedback(message.id, true),
                           child: Icon(
@@ -5959,7 +7278,6 @@ Please provide a thorough, helpful response based on the document content. If as
                                 : Colors.white.withValues(alpha: 0.6),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         InkWell(
                           onTap: () => _sendFeedback(message.id, false),
                           child: Icon(
@@ -6026,6 +7344,24 @@ Please provide a thorough, helpful response based on the document content. If as
   /// Build message content with LaTeX and Code support
   /// Parses message text and renders LaTeX and code blocks beautifully
   Widget _buildMessageContent(String content) {
+    // Special renderer for web-search answer messages.
+    final web = WebAnswerMessageParser.tryParse(content);
+    if (web != null) {
+      return WebAnswerMessageWidget(
+        data: web,
+        onOpenSource: (source) async {
+          final uri = Uri.tryParse(source.url);
+          if (uri == null) return;
+          if (await canLaunchUrl(uri)) {
+            await launchUrl(uri, mode: LaunchMode.externalApplication);
+          }
+        },
+        onOpenSourceInApp: (source) async {
+          await _openSourceReader(source.url, title: source.title);
+        },
+      );
+    }
+
     // First check for code blocks (higher priority)
     final parsedCode = _codeService.parseMessage(content);
 
@@ -6182,296 +7518,6 @@ Please provide a thorough, helpful response based on the document content. If as
     );
   }
 
-  void _showContextSelectionDialog() {
-    try {
-      final aiTutorProvider = Provider.of<AITutorProvider>(
-        context,
-        listen: false,
-      );
-      final authProvider = Provider.of<AuthProvider>(context, listen: false);
-      final messages = aiTutorProvider.messages;
-
-      if (messages.isEmpty) {
-        if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('No messages to export')),
-          );
-        }
-        return;
-      }
-
-      // Show export options dialog
-      showDialog(
-        context: context,
-        builder: (context) => AlertDialog(
-          title: const Text('Export Chat'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ListTile(
-                leading: const Icon(Icons.file_download),
-                title: const Text('Export to Local File'),
-                subtitle: const Text('Save as JSON file'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _exportToLocalFile(messages);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.cloud_upload),
-                title: const Text('Save to Cloud'),
-                subtitle: const Text('Backup to Firestore'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _exportToCloud(messages, authProvider.user?.id);
-                },
-              ),
-              ListTile(
-                leading: const Icon(Icons.share),
-                title: const Text('Export & Share'),
-                subtitle: const Text('Save and share link'),
-                onTap: () {
-                  Navigator.pop(context);
-                  _exportAndShare(messages, authProvider.user?.id);
-                },
-              ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('Cancel'),
-            ),
-          ],
-        ),
-      );
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error exporting chat: ${e.toString()}')),
-        );
-      }
-    }
-  }
-
-  Future<void> _exportToLocalFile(List<ChatMessage> messages) async {
-    try {
-      // Create export data
-      final exportData = {
-        'conversationTitle': _conversationTitle,
-        'conversationId': _currentConversationId,
-        'exportDate': DateTime.now().toIso8601String(),
-        'totalMessages': messages.length,
-        'messages': messages
-            .map(
-              (message) => {
-                'id': message.id,
-                'content': message.content,
-                'isUser': message.isUser,
-                'timestamp': message.timestamp.toIso8601String(),
-                'messageType': message.messageType.toString(),
-                'attachments': message.attachments
-                    .map(
-                      (att) => {
-                        'type': 'file',
-                        'url': att,
-                        'name': att.split('/').last,
-                      },
-                    )
-                    .toList(),
-              },
-            )
-            .toList(),
-      };
-
-      // Get downloads directory
-      final directory = await getApplicationDocumentsDirectory();
-      final downloadsDir = Directory('${directory.path}/Downloads');
-      if (!await downloadsDir.exists()) {
-        await downloadsDir.create(recursive: true);
-      }
-
-      // Create filename with timestamp
-      final timestamp = DateTime.now().millisecondsSinceEpoch;
-      final filename =
-          'ai_tutor_chat_${_conversationTitle.replaceAll(' ', '_')}_$timestamp.json';
-      final file = File('${downloadsDir.path}/$filename');
-
-      // Write to file
-      await file.writeAsString(jsonEncode(exportData));
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Chat exported to: $filename'),
-            action: SnackBarAction(label: 'OK', onPressed: () {}),
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Error exporting to file: ${e.toString()}')),
-        );
-      }
-    }
-  }
-
-  Future<void> _exportToCloud(
-    List<ChatMessage> messages,
-    String? userId,
-  ) async {
-    if (userId == null) return;
-
-    try {
-      final firestore = FirebaseFirestore.instance;
-
-      // Create export document in Firestore
-      final exportDoc = await firestore.collection('chat_exports').add({
-        'userId': userId,
-        'conversationId': _currentConversationId,
-        'conversationTitle': _conversationTitle,
-        'exportedAt': FieldValue.serverTimestamp(),
-        'messageCount': messages.length,
-        'messages': messages
-            .map(
-              (msg) => {
-                'id': msg.id,
-                'content': msg.content,
-                'isUser': msg.isUser,
-                'timestamp': Timestamp.fromDate(msg.timestamp),
-                'type': msg.type.toString(),
-              },
-            )
-            .toList(),
-      });
-
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: const Text('Chat backed up to cloud successfully!'),
-            backgroundColor: Colors.green,
-            action: SnackBarAction(
-              label: 'View',
-              textColor: Colors.white,
-              onPressed: () {
-                Logger.info('Export ID: ${exportDoc.id}');
-              },
-            ),
-            duration: const Duration(seconds: 4),
-          ),
-        );
-      }
-    } catch (e) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error backing up to cloud: ${e.toString()}'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
-  Future<void> _exportAndShare(
-    List<ChatMessage> messages,
-    String? userId,
-  ) async {
-    if (userId == null) return;
-
-    try {
-      // Create formatted text export
-      String chatText = '🤖 FLAIRE AI Tutor Chat Export\n';
-      chatText += '═══════════════════════════════\n\n';
-      chatText += '📝 Title: $_conversationTitle\n';
-      chatText += '📅 Date: ${DateTime.now().toString().split('.')[0]}\n';
-      chatText += '💬 Messages: ${messages.length}\n';
-      chatText += '\n═══════════════════════════════\n\n';
-
-      for (var i = 0; i < messages.length; i++) {
-        final msg = messages[i];
-        chatText +=
-            '${msg.isUser ? "👤 YOU" : "🤖 AI"} [${_formatTime(msg.timestamp)}]:\n';
-        chatText += '${msg.content}\n\n';
-        if (i < messages.length - 1) {
-          chatText += '───────────────────────────────\n\n';
-        }
-      }
-
-      chatText += '\n═══════════════════════════════\n';
-      chatText += '🎓 Powered by FLAIRE - AI Learning Platform\n';
-      chatText += 'https://flaire.app\n';
-
-      // Save to temporary file
-      final tempDir = await getTemporaryDirectory();
-      final file = File(
-        '${tempDir.path}/FLAIRE_Chat_${_conversationTitle.replaceAll(' ', '_')}_${DateTime.now().millisecondsSinceEpoch}.txt',
-      );
-      await file.writeAsString(chatText);
-
-      // Share using share_plus
-      final result = await Share.shareXFiles(
-        [XFile(file.path)],
-        subject: 'FLAIRE AI Tutor Chat: $_conversationTitle',
-        text: 'Check out my AI Tutor conversation from FLAIRE! 🎓',
-      );
-
-      if (mounted) {
-        if (result.status == ShareResultStatus.success) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Row(
-                children: [
-                  Icon(Icons.check_circle, color: Colors.white),
-                  SizedBox(width: 12),
-                  Text('Chat shared successfully! ✅'),
-                ],
-              ),
-              backgroundColor: Colors.green,
-              duration: Duration(seconds: 2),
-            ),
-          );
-        } else if (result.status == ShareResultStatus.dismissed) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('Share cancelled'),
-              duration: Duration(seconds: 1),
-            ),
-          );
-        }
-      }
-
-      // Clean up temp file after a delay
-      Future.delayed(const Duration(seconds: 5), () {
-        try {
-          if (file.existsSync()) {
-            file.delete();
-          }
-        } catch (e) {
-          Logger.error('Error deleting temp file: $e');
-        }
-      });
-    } catch (e) {
-      Logger.error('Error sharing chat: $e');
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Row(
-              children: [
-                const Icon(Icons.error, color: Colors.white),
-                const SizedBox(width: 12),
-                Expanded(child: Text('Error sharing chat: ${e.toString()}')),
-              ],
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
-    }
-  }
-
   // ============================================================================
   // MODE SELECTOR & CONTENT SWITCHING
   // ============================================================================
@@ -6490,78 +7536,92 @@ Please provide a thorough, helpful response based on the document content. If as
       ),
       child: Row(
         children: [
-          // History toggle button
-          IconButton(
-            icon: Icon(
-              _sidebarOpen ? Icons.menu_open : Icons.history,
-              color: Colors.white.withValues(alpha: 0.8),
-              size: 22,
-            ),
-            onPressed: _toggleSidebar,
-            tooltip: _sidebarOpen ? 'Close History' : 'Chat History',
-          ),
-          // New Chat button
-          IconButton(
-            icon: Icon(
-              Icons.add_comment_outlined,
-              color: Colors.white.withValues(alpha: 0.8),
-              size: 22,
-            ),
-            onPressed: () {
-              _onNewConversation();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('New conversation started'),
-                  duration: Duration(seconds: 1),
-                  backgroundColor: Colors.green,
-                ),
-              );
-            },
-            tooltip: 'New Chat',
-          ),
-          // ✅ CHATGPT: Export Chat button
-          IconButton(
-            icon: Icon(
-              Icons.download_outlined,
-              color: Colors.white.withValues(alpha: 0.8),
-              size: 22,
-            ),
-            onPressed: _showExportDialog,
-            tooltip: 'Export Chat',
-          ),
-          // ✅ CHATGPT: Custom Instructions button
-          IconButton(
-            icon: Icon(
-              Icons.tune,
-              color: Colors.white.withValues(alpha: 0.8),
-              size: 22,
-            ),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const CustomInstructionsScreen(),
-                ),
-              );
-            },
-            tooltip: 'Custom Instructions',
-          ),
-          // YouTube Search button
-          IconButton(
-            icon: Icon(
-              Icons.video_library,
-              color: Colors.red.withValues(alpha: 0.9),
-              size: 22,
-            ),
-            onPressed: _showYouTubeSearchDialog,
-            tooltip: 'Search YouTube Videos',
-          ),
-          const SizedBox(width: 4),
-          // Tab bar - use isScrollable and Flexible for small screens
+          // Actions row: make horizontally scrollable to avoid 1px overflow on narrow widths
           Flexible(
+            flex: 0,
+            child: SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // History toggle button
+                  IconButton(
+                    icon: Icon(
+                      _sidebarOpen ? Icons.menu_open : Icons.history,
+                      color: Colors.white.withValues(alpha: 0.8),
+                      size: 22,
+                    ),
+                    onPressed: _toggleSidebar,
+                    tooltip: _sidebarOpen ? 'Close History' : 'Chat History',
+                  ),
+                  // New Chat button
+                  IconButton(
+                    icon: Icon(
+                      Icons.add_comment_outlined,
+                      color: Colors.white.withValues(alpha: 0.8),
+                      size: 22,
+                    ),
+                    onPressed: () {
+                      _onNewConversation();
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('New conversation started'),
+                          duration: Duration(seconds: 1),
+                          backgroundColor: Colors.green,
+                        ),
+                      );
+                    },
+                    tooltip: 'New Chat',
+                  ),
+                  // ✅ CHATGPT: Export Chat button
+                  IconButton(
+                    icon: Icon(
+                      Icons.download_outlined,
+                      color: Colors.white.withValues(alpha: 0.8),
+                      size: 22,
+                    ),
+                    onPressed: _showExportDialog,
+                    tooltip: 'Export Chat',
+                  ),
+                  // ✅ CHATGPT: Custom Instructions button
+                  IconButton(
+                    icon: Icon(
+                      Icons.tune,
+                      color: Colors.white.withValues(alpha: 0.8),
+                      size: 22,
+                    ),
+                    onPressed: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) =>
+                              const CustomInstructionsScreen(),
+                        ),
+                      );
+                    },
+                    tooltip: 'Custom Instructions',
+                  ),
+                  // YouTube Search button
+                  IconButton(
+                    icon: Icon(
+                      Icons.video_library,
+                      color: Colors.red.withValues(alpha: 0.9),
+                      size: 22,
+                    ),
+                    onPressed: _showYouTubeSearchDialog,
+                    tooltip: 'Search YouTube Videos',
+                  ),
+                  const SizedBox(width: 4),
+                ],
+              ),
+            ),
+          ),
+          // Tab bar - scrollable already
+          Expanded(
             child: TabBar(
               controller: _modeTabController,
-              isScrollable: true, // Allow scrolling on small screens
+              isScrollable: true,
               tabAlignment: TabAlignment.start,
               indicatorColor: Colors.white,
               indicatorWeight: 2,
@@ -6614,37 +7674,41 @@ Please provide a thorough, helpful response based on the document content. If as
 
               if (messages.isEmpty) {
                 return Center(
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.all(20),
-                        decoration: BoxDecoration(
-                          gradient: AppTheme.primaryGradient,
-                          shape: BoxShape.circle,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            gradient: AppTheme.primaryGradient,
+                            shape: BoxShape.circle,
+                          ),
+                          child: const Icon(
+                            Icons.auto_awesome,
+                            size: 48,
+                            color: Colors.white,
+                          ),
                         ),
-                        child: const Icon(
-                          Icons.auto_awesome,
-                          size: 48,
-                          color: Colors.white,
+                        const SizedBox(height: 20),
+                        Text(
+                          'Hi! I\'m your AI Tutor ✨',
+                          style: ResponsiveTypography.title2(context).copyWith(
+                            color: Colors.white,
+                            fontWeight: FontWeight.bold,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 20),
-                      Text(
-                        'Hi! I\'m your AI Tutor ✨',
-                        style: ResponsiveTypography.title2(context).copyWith(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
+                        const SizedBox(height: 8),
+                        Text(
+                          'Ask me anything about your studies',
+                          style: ResponsiveTypography.body1(
+                            context,
+                          ).copyWith(
+                              color: Colors.white.withValues(alpha: 0.8)),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Ask me anything about your studies',
-                        style: ResponsiveTypography.body1(
-                          context,
-                        ).copyWith(color: Colors.white.withValues(alpha: 0.8)),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 );
               }
@@ -6674,6 +7738,30 @@ Please provide a thorough, helpful response based on the document content. If as
               );
             },
           ),
+        ),
+
+        // 🧠 Context Indicator Widget
+        Consumer<AITutorProvider>(
+          builder: (context, provider, _) {
+            final messages =
+                provider.getConversationMessages(_currentConversationId);
+            return ContextIndicatorWidget(
+              topics: _conversationTopics,
+              messageCount: messages.length,
+              isVisible: _showContextIndicator && messages.length >= 3,
+            );
+          },
+        ),
+
+        // 🧠 Smart Suggestions Widget
+        SmartSuggestionsWidget(
+          suggestions: _smartSuggestions,
+          onSuggestionTap: (suggestion) {
+            // Auto-fill and send the suggestion
+            _messageController.text = suggestion;
+            _sendMessage();
+          },
+          isVisible: _showSmartSuggestions && _smartSuggestions.isNotEmpty,
         ),
 
         // Compact input area
@@ -6853,16 +7941,37 @@ Please provide a thorough, helpful response based on the document content. If as
                   if (_problemSolvingSteps.isNotEmpty) ...[
                     const SizedBox(height: 16),
                     Center(
-                      child: OutlinedButton.icon(
-                        onPressed: () => _copyEntireSolution(),
-                        icon: const Icon(Icons.copy_all, size: 18),
-                        label: const Text('Copy Entire Solution'),
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: BorderSide(
-                              color: Colors.white.withValues(alpha: 0.5)),
-                          padding: const EdgeInsets.symmetric(
-                              horizontal: 20, vertical: 12),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(10),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 16, vertical: 10),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(10),
+                              border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.25)),
+                            ),
+                            child: InkWell(
+                              onTap: () => _copyEntireSolution(),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.copy_all,
+                                      size: 18, color: Colors.white70),
+                                  const SizedBox(width: 8),
+                                  const Text(
+                                    'Copy Entire Solution',
+                                    style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w500),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
                         ),
                       ),
                     ),
@@ -7281,13 +8390,13 @@ ANSWER: [final answer]
 
       // Add AI response with steps and answer
       final solutionContent = '''
-**Solution Steps:**
+Solution Steps:
 
-${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n\n')}
+${steps.asMap().entries.map((e) => 'Step ${e.key + 1}: ${e.value}').join('\n\n')}
 
 ---
 
-**Final Answer:** $answer
+Final Answer: $answer
 ''';
 
       final aiMessage = ChatMessage(
@@ -7594,53 +8703,75 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
                   ),
                   const SizedBox(height: 24),
 
-                  // Start Practice Button
+                  // Start Practice Button - Glassmorphic
                   SizedBox(
                     width: double.infinity,
-                    child: ElevatedButton(
-                      onPressed: _selectedPracticeSubject.isEmpty ||
+                    child: GestureDetector(
+                      onTap: _selectedPracticeSubject.isEmpty ||
                               _isGeneratingPractice
                           ? null
                           : _startPracticeSession,
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        backgroundColor: AppTheme.primaryColor,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(16),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: _selectedPracticeSubject.isEmpty ||
+                                  _isGeneratingPractice
+                              ? Colors.white.withValues(alpha: 0.05)
+                              : Colors.white.withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: _selectedPracticeSubject.isEmpty ||
+                                    _isGeneratingPractice
+                                ? Colors.white.withValues(alpha: 0.1)
+                                : Colors.white.withValues(alpha: 0.25),
+                            width: 1,
+                          ),
                         ),
-                      ),
-                      child: _isGeneratingPractice
-                          ? const Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                SizedBox(
-                                  width: 20,
-                                  height: 20,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                    valueColor: AlwaysStoppedAnimation<Color>(
-                                        Colors.white),
+                        child: _isGeneratingPractice
+                            ? Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  SizedBox(
+                                    width: 18,
+                                    height: 18,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2,
+                                      valueColor: AlwaysStoppedAnimation<Color>(
+                                          Colors.white.withValues(alpha: 0.7)),
+                                    ),
                                   ),
-                                ),
-                                SizedBox(width: 12),
-                                Text(
-                                  'Generating Questions...',
-                                  style: TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 16,
-                                    fontWeight: FontWeight.w600,
+                                  const SizedBox(width: 10),
+                                  Text(
+                                    'Generating...',
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.7),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w500,
+                                    ),
                                   ),
-                                ),
-                              ],
-                            )
-                          : const Text(
-                              'Start Practice',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontSize: 16,
-                                fontWeight: FontWeight.w600,
+                                ],
+                              )
+                            : Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Icon(Icons.play_arrow,
+                                      color:
+                                          Colors.white.withValues(alpha: 0.9),
+                                      size: 20),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Start Practice',
+                                    style: TextStyle(
+                                      color:
+                                          Colors.white.withValues(alpha: 0.9),
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                               ),
-                            ),
+                      ),
                     ),
                   ),
                 ],
@@ -7923,25 +9054,47 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
 
           const SizedBox(height: 16),
 
-          // Submit/Next button
+          // Submit/Next button - Glassmorphic
           if (!hasAnswered)
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _practiceUserAnswer.isEmpty
+              child: GestureDetector(
+                onTap: _practiceUserAnswer.isEmpty
                     ? null
                     : () => _checkPracticeAnswer(correctAnswer),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryColor,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: _practiceUserAnswer.isEmpty
+                        ? Colors.white.withValues(alpha: 0.05)
+                        : Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: _practiceUserAnswer.isEmpty
+                          ? Colors.white.withValues(alpha: 0.1)
+                          : Colors.white.withValues(alpha: 0.25),
+                      width: 1,
+                    ),
                   ),
-                ),
-                child: const Text(
-                  'Submit Answer',
-                  style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.w600),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(Icons.check,
+                          color: Colors.white.withValues(
+                              alpha: _practiceUserAnswer.isEmpty ? 0.4 : 0.9),
+                          size: 18),
+                      const SizedBox(width: 6),
+                      Text(
+                        'Submit',
+                        style: TextStyle(
+                          color: Colors.white.withValues(
+                              alpha: _practiceUserAnswer.isEmpty ? 0.4 : 0.9),
+                          fontWeight: FontWeight.w500,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             )
@@ -7983,22 +9136,40 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
             ],
             SizedBox(
               width: double.infinity,
-              child: ElevatedButton(
-                onPressed: _nextPracticeQuestion,
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: AppTheme.primaryColor,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: GestureDetector(
+                onTap: _nextPracticeQuestion,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      width: 1,
+                    ),
                   ),
-                ),
-                child: Text(
-                  _currentPracticeIndex < _practiceQuestions.length - 1
-                      ? 'Next Question'
-                      : 'See Results',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.w600,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        _currentPracticeIndex < _practiceQuestions.length - 1
+                            ? Icons.arrow_forward
+                            : Icons.done_all,
+                        color: Colors.white.withValues(alpha: 0.9),
+                        size: 18,
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        _currentPracticeIndex < _practiceQuestions.length - 1
+                            ? 'Next'
+                            : 'Results',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.9),
+                          fontWeight: FontWeight.w500,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ),
@@ -8143,35 +9314,57 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
           Row(
             children: [
               Expanded(
-                child: OutlinedButton(
-                  onPressed: _resetPractice,
-                  style: OutlinedButton.styleFrom(
-                    side: const BorderSide(color: Colors.white),
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      height: 48,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.3)),
+                      ),
+                      child: TextButton(
+                        onPressed: _resetPractice,
+                        child: const Text(
+                          'New Practice',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: const Text(
-                    'New Practice',
-                    style: TextStyle(color: Colors.white),
                   ),
                 ),
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: ElevatedButton(
-                  onPressed: () => _startPracticeSession(),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: AppTheme.primaryColor,
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                    child: Container(
+                      height: 48,
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          colors: [
+                            AppTheme.primaryColor.withValues(alpha: 0.8),
+                            AppTheme.primaryColor.withValues(alpha: 0.6),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2)),
+                      ),
+                      child: TextButton(
+                        onPressed: () => _startPracticeSession(),
+                        child: const Text(
+                          'Try Again',
+                          style: TextStyle(
+                              color: Colors.white, fontWeight: FontWeight.w600),
+                        ),
+                      ),
                     ),
-                  ),
-                  child: const Text(
-                    'Try Again',
-                    style: TextStyle(color: Colors.white),
                   ),
                 ),
               ),
@@ -8371,24 +9564,24 @@ ${steps.asMap().entries.map((e) => '**Step ${e.key + 1}:** ${e.value}').join('\n
 
       // Create summary content
       final summaryContent = '''
-**Practice Session Summary**
+Practice Session Summary
 
-📚 **Subject:** $_selectedPracticeSubject
-📊 **Difficulty:** $_selectedPracticeDifficulty
-❓ **Questions:** ${_practiceQuestions.length}
-✅ **Correct:** $_practiceCorrectCount
-📈 **Score:** $score%
-${passed ? '🎉 **Status:** Passed!' : '📝 **Status:** Keep practicing!'}
+📚 Subject: $_selectedPracticeSubject
+📊 Difficulty: $_selectedPracticeDifficulty
+❓ Questions: ${_practiceQuestions.length}
+✅ Correct: $_practiceCorrectCount
+📈 Score: $score%
+${passed ? '🎉 Status: Passed!' : '📝 Status: Keep practicing!'}
 
 ---
 
-**Questions & Answers:**
+Questions & Answers:
 
 ${_practiceQuestions.asMap().entries.map((e) {
         final q = e.value;
         final idx = e.key + 1;
         return '''
-**Q$idx:** ${q['question']}
+Q$idx: ${q['question']}
 - Your Answer: ${q['userAnswer'] ?? 'Not answered'}
 - Correct Answer: ${q['correctAnswer']}
 - ${q['isCorrect'] == true ? '✅ Correct' : '❌ Incorrect'}

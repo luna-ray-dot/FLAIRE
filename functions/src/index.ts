@@ -9,6 +9,8 @@ import { OpenAI } from 'openai';
 import * as cors from 'cors';
 import * as express from 'express';
 
+import { createBrowseRouter } from './browse/browseRouter';
+
 // Initialize Firebase Admin
 admin.initializeApp();
 
@@ -17,6 +19,10 @@ const openai = new OpenAI({
   apiKey: functions.config().openai?.api_key || process.env.OPENAI_API_KEY,
 });
 
+// Centralized default model for AI tutor features.
+// (User requested GPT-5 mini.)
+const AI_TUTOR_MODEL = 'gpt-5-mini';
+
 // CORS middleware
 const corsHandler = cors({ origin: true });
 
@@ -24,6 +30,9 @@ const corsHandler = cors({ origin: true });
 const app = express();
 app.use(corsHandler);
 app.use(express.json());
+
+// Browse / Web search endpoints (authenticated via Firebase ID token)
+app.use('/browse', createBrowseRouter(openai));
 
 // ============================================================================
 // AI TUTOR FUNCTIONS
@@ -47,7 +56,7 @@ export const generateStudyContent = functions.https.onCall(async (data: any, con
 
     // Generate content using OpenAI
     const completion = await openai.chat.completions.create({
-      model: 'gpt-4',
+      model: AI_TUTOR_MODEL,
       messages: [
         {
           role: 'system',
@@ -104,7 +113,7 @@ export const generateExamQuestions = functions.https.onCall(async (data: any, co
     Format each question as JSON with: question, options (array of 4), correctAnswer (index), explanation.`;
 
     const completion = await openai.chat.completions.create({
-      model: 'gpt-4',
+      model: AI_TUTOR_MODEL,
       messages: [
         {
           role: 'system',
@@ -380,7 +389,7 @@ app.post('/chat', async (req, res) => {
     }
 
     const completion = await openai.chat.completions.create({
-      model: 'gpt-4',
+      model: AI_TUTOR_MODEL,
       messages: [
         {
           role: 'system',
@@ -1192,7 +1201,7 @@ export const processUploadedDocument = functions
         totalChunks: chunks.length,
       });
       
-      // 4. Process each chunk with AI (using GPT-4o-mini for cost efficiency)
+  // 4. Process each chunk with AI
       const chunkSummaries: any[] = [];
       const allTopics: string[] = [];
       const allConcepts: string[] = [];
@@ -1202,7 +1211,7 @@ export const processUploadedDocument = functions
         
         try {
           const completion = await openai.chat.completions.create({
-            model: 'gpt-4o-mini', // 66x cheaper than GPT-4!
+            model: AI_TUTOR_MODEL,
             messages: [
               {
                 role: 'system',
@@ -1432,7 +1441,7 @@ export const generateFlashcardsForDocument = functions
           
           try {
             const completion = await openai.chat.completions.create({
-              model: 'gpt-4o-mini',
+              model: AI_TUTOR_MODEL,
               messages: [
                 {
                   role: 'system',

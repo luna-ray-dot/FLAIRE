@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:convert';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
@@ -731,6 +732,293 @@ Your ranking:''';
     }
   }
 
+  /// 🎓 DEEP YouTube Video Analysis - Analyzes video content and breaks it down for teaching
+  /// Extracts transcript, identifies key concepts, creates analogies, and provides step-by-step breakdown
+  Future<VideoAnalysis> analyzeYouTubeVideo(String videoUrl) async {
+    try {
+      Logger.info('🎓 Starting deep analysis of YouTube video: $videoUrl');
+
+      // Extract video ID from URL
+      final videoId = _extractVideoId(videoUrl);
+      if (videoId == null) {
+        throw Exception('Invalid YouTube URL');
+      }
+
+      // Step 1: Get video metadata
+      final videoInfo = await _getVideoInfo(videoId);
+
+      // Step 2: Get video transcript (captions)
+      final transcript = await _getVideoTranscript(videoId);
+
+      if (transcript.isEmpty) {
+        throw Exception(
+            'No transcript available for this video. The video may not have captions.');
+      }
+
+      // Step 3: Use advanced AI to analyze and break down content
+      final analysis = await _analyzeVideoContent(
+        videoId: videoId,
+        title: videoInfo['title'] ?? 'Unknown',
+        transcript: transcript,
+        description: videoInfo['description'] ?? '',
+      );
+
+      Logger.info('✅ Video analysis complete!');
+      return analysis;
+    } catch (e) {
+      Logger.error('Error analyzing YouTube video: $e');
+      rethrow;
+    }
+  }
+
+  /// Extract video ID from YouTube URL
+  String? _extractVideoId(String url) {
+    // Patterns: youtube.com/watch?v=ID, youtu.be/ID, youtube.com/embed/ID
+    final patterns = [
+      RegExp(r'youtube\.com/watch\?v=([^&]+)'),
+      RegExp(r'youtu\.be/([^?]+)'),
+      RegExp(r'youtube\.com/embed/([^?]+)'),
+      RegExp(r'youtube\.com/v/([^?]+)'),
+    ];
+
+    for (final pattern in patterns) {
+      final match = pattern.firstMatch(url);
+      if (match != null) {
+        return match.group(1);
+      }
+    }
+    return null;
+  }
+
+  /// Get video metadata from YouTube API
+  Future<Map<String, dynamic>> _getVideoInfo(String videoId) async {
+    try {
+      final response = await _youtubeDio.get(
+        '/videos',
+        queryParameters: {
+          'part': 'snippet,contentDetails,statistics',
+          'id': videoId,
+          'key': AIConfig.youtubeAPIKey,
+        },
+      );
+
+      if (response.statusCode == 200 && response.data['items'].isNotEmpty) {
+        final item = response.data['items'][0];
+        return {
+          'title': item['snippet']['title'],
+          'description': item['snippet']['description'],
+          'duration': item['contentDetails']['duration'],
+          'views': item['statistics']['viewCount'],
+        };
+      }
+      return {};
+    } catch (e) {
+      Logger.error('Error getting video info: $e');
+      return {};
+    }
+  }
+
+  /// Get video transcript using YouTube Transcript API (via third-party service or manual parsing)
+  /// Note: This is a simplified implementation. For production, use youtube_transcript_api package
+  Future<String> _getVideoTranscript(String videoId) async {
+    try {
+      // Option 1: Use YouTube's timedtext API (may require additional auth)
+      // Option 2: Use third-party transcript API
+      // Option 3: Parse caption tracks from video page
+
+      // For now, we'll use a workaround: fetch captions via YouTube's timedtext endpoint
+      final captionResponse = await Dio().get(
+        'https://www.youtube.com/api/timedtext',
+        queryParameters: {
+          'v': videoId,
+          'lang': 'en',
+          'fmt': 'srv3',
+        },
+        options: Options(
+          validateStatus: (status) => status! < 500,
+        ),
+      );
+
+      if (captionResponse.statusCode == 200) {
+        // Parse XML captions
+        final captionText = _parseXMLCaptions(captionResponse.data.toString());
+        return captionText;
+      }
+
+      // Fallback: Try to get auto-generated captions
+      final autoResponse = await Dio().get(
+        'https://www.youtube.com/api/timedtext',
+        queryParameters: {
+          'v': videoId,
+          'lang': 'en',
+          'kind': 'asr', // Auto-generated
+          'fmt': 'srv3',
+        },
+        options: Options(
+          validateStatus: (status) => status! < 500,
+        ),
+      );
+
+      if (autoResponse.statusCode == 200) {
+        return _parseXMLCaptions(autoResponse.data.toString());
+      }
+
+      return '';
+    } catch (e) {
+      Logger.error('Error getting transcript: $e');
+      return '';
+    }
+  }
+
+  /// Parse XML captions to plain text
+  String _parseXMLCaptions(String xml) {
+    try {
+      // Simple regex-based parsing (for production, use xml package)
+      final textPattern = RegExp(r'<text[^>]*>([^<]+)</text>');
+      final matches = textPattern.allMatches(xml);
+      final transcript = matches.map((m) => m.group(1)?.trim() ?? '').join(' ');
+
+      // Decode HTML entities
+      return transcript
+          .replaceAll('&amp;', '&')
+          .replaceAll('&lt;', '<')
+          .replaceAll('&gt;', '>')
+          .replaceAll('&quot;', '"')
+          .replaceAll('&#39;', "'")
+          .replaceAll('&nbsp;', ' ');
+    } catch (e) {
+      Logger.error('Error parsing XML captions: $e');
+      return '';
+    }
+  }
+
+  /// 🧠 Advanced AI analysis of video content
+  Future<VideoAnalysis> _analyzeVideoContent({
+    required String videoId,
+    required String title,
+    required String transcript,
+    required String description,
+  }) async {
+    try {
+      // Use Gemini 2.0 Pro for deep analysis
+      final prompt = '''
+You are an expert educator analyzing a YouTube video to help students learn. Break down the content in a comprehensive, teaching-focused way.
+
+VIDEO TITLE: $title
+
+VIDEO DESCRIPTION:
+$description
+
+FULL TRANSCRIPT:
+${transcript.substring(0, transcript.length > 8000 ? 8000 : transcript.length)}...
+
+YOUR TASK: Provide a comprehensive educational breakdown in the following JSON format:
+
+{
+  "summary": "2-3 sentence overview of what the video teaches",
+  "keyConcepts": [
+    {
+      "concept": "Main concept name",
+      "explanation": "Clear explanation in simple terms",
+      "analogy": "Relatable real-world analogy to help understand",
+      "timestamp": "Approximate time this is covered (e.g., 2:30)"
+    }
+  ],
+  "importantTimestamps": [
+    {
+      "time": "0:45",
+      "description": "What happens at this moment",
+      "importance": "Why this moment matters for learning"
+    }
+  ],
+  "teachingBreakdown": "Step-by-step breakdown of how the video teaches the topic. Explain like you're a tutor walking through it.",
+  "prerequisites": ["Knowledge students should have before watching"],
+  "practiceQuestions": ["Questions to test understanding after watching"],
+  "difficulty": "beginner/intermediate/advanced"
+}
+
+Respond ONLY with valid JSON. Be thorough and educational.''';
+
+      final response = await _geminiDio.post(
+        '/models/gemini-2.0-flash:generateContent',
+        queryParameters: {'key': AIConfig.geminiAPIKey},
+        data: {
+          'contents': [
+            {
+              'parts': [
+                {'text': prompt}
+              ]
+            }
+          ],
+          'generationConfig': {
+            'temperature': 0.3,
+            'maxOutputTokens': 4096,
+          }
+        },
+      );
+
+      if (response.statusCode == 200) {
+        final candidates = response.data['candidates'] as List?;
+        if (candidates != null && candidates.isNotEmpty) {
+          final text = candidates[0]['content']['parts'][0]['text'] as String;
+
+          // Extract JSON from response (remove markdown code blocks if present)
+          String jsonText = text.trim();
+          if (jsonText.startsWith('```json')) {
+            jsonText = jsonText.substring(7);
+          }
+          if (jsonText.startsWith('```')) {
+            jsonText = jsonText.substring(3);
+          }
+          if (jsonText.endsWith('```')) {
+            jsonText = jsonText.substring(0, jsonText.length - 3);
+          }
+          jsonText = jsonText.trim();
+
+          final analysisData = json.decode(jsonText);
+
+          return VideoAnalysis(
+            videoId: videoId,
+            title: title,
+            summary: analysisData['summary'] ?? '',
+            keyConcepts: (analysisData['keyConcepts'] as List?)
+                    ?.map((k) => KeyConcept(
+                          concept: k['concept'] ?? '',
+                          explanation: k['explanation'] ?? '',
+                          analogy: k['analogy'] ?? '',
+                          timestamp: k['timestamp'] ?? '',
+                        ))
+                    .toList() ??
+                [],
+            importantTimestamps: (analysisData['importantTimestamps'] as List?)
+                    ?.map((t) => Timestamp(
+                          time: t['time'] ?? '',
+                          description: t['description'] ?? '',
+                          importance: t['importance'] ?? '',
+                        ))
+                    .toList() ??
+                [],
+            teachingBreakdown: analysisData['teachingBreakdown'] ?? '',
+            prerequisites: (analysisData['prerequisites'] as List?)
+                    ?.map((p) => p.toString())
+                    .toList() ??
+                [],
+            practiceQuestions: (analysisData['practiceQuestions'] as List?)
+                    ?.map((q) => q.toString())
+                    .toList() ??
+                [],
+            difficulty: analysisData['difficulty'] ?? 'intermediate',
+          );
+        }
+      }
+
+      throw Exception('Failed to analyze video content');
+    } catch (e) {
+      Logger.error('Error in AI content analysis: $e');
+      rethrow;
+    }
+  }
+
   // ==================== ChatGPT Voice Chat (Speech-to-Text + Text-to-Speech) ====================
 
   /// Converts audio to text using OpenAI Whisper API
@@ -895,4 +1183,55 @@ class YouTubeVideo {
   }
 
   String get youtubeUrl => 'https://www.youtube.com/watch?v=$id';
+}
+
+/// Deep video analysis result with AI-powered breakdown
+class VideoAnalysis {
+  final String videoId;
+  final String title;
+  final String summary;
+  final List<KeyConcept> keyConcepts;
+  final List<Timestamp> importantTimestamps;
+  final String teachingBreakdown;
+  final List<String> prerequisites;
+  final List<String> practiceQuestions;
+  final String difficulty;
+
+  VideoAnalysis({
+    required this.videoId,
+    required this.title,
+    required this.summary,
+    required this.keyConcepts,
+    required this.importantTimestamps,
+    required this.teachingBreakdown,
+    required this.prerequisites,
+    required this.practiceQuestions,
+    required this.difficulty,
+  });
+}
+
+class KeyConcept {
+  final String concept;
+  final String explanation;
+  final String analogy;
+  final String timestamp;
+
+  KeyConcept({
+    required this.concept,
+    required this.explanation,
+    required this.analogy,
+    required this.timestamp,
+  });
+}
+
+class Timestamp {
+  final String time;
+  final String description;
+  final String importance;
+
+  Timestamp({
+    required this.time,
+    required this.description,
+    required this.importance,
+  });
 }

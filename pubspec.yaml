@@ -67,7 +67,7 @@ dependencies:
   audio_service: ^0.18.12  # Background audio playback with system controls
 
   # Connectivity & Notifications
-  connectivity_plus: ^5.0.2
+  connectivity_plus: ^6.0.5  # Updated for better network detection
   flutter_local_notifications: ^19.4.2
   permission_handler: ^11.0.1
   timezone: ^0.10.1

@@ -28,7 +28,7 @@ class OfflineStorageService {
   OfflineStorageService._internal();
 
   Database? _database;
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   final _syncController = StreamController<SyncStatus>.broadcast();
 
   /// Stream of sync status updates
@@ -140,11 +140,13 @@ class OfflineStorageService {
 
     // Check initial status
     final result = await connectivity.checkConnectivity();
-    _isOnline = result != ConnectivityResult.none;
+    _isOnline = result.isNotEmpty && !result.contains(ConnectivityResult.none);
 
     // Listen for changes
     _connectivitySubscription =
-        connectivity.onConnectivityChanged.listen((result) {
+        connectivity.onConnectivityChanged.listen((results) {
+      final result =
+          results.isNotEmpty ? results.first : ConnectivityResult.none;
       final wasOnline = _isOnline;
       _isOnline = result != ConnectivityResult.none;
 

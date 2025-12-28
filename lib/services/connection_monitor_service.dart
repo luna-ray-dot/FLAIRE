@@ -20,8 +20,8 @@ class ConnectionMonitorService implements Disposable {
   // Current connection status
   ConnectionStatus _currentStatus = ConnectionStatus.connected;
 
-  // Subscription to connectivity changes
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  // Subscription to connectivity changes (connectivity_plus 6.x emits List<ConnectivityResult>)
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   // Timer for reconnection attempts
   Timer? _reconnectionTimer;
@@ -45,10 +45,10 @@ class ConnectionMonitorService implements Disposable {
     // Check initial connectivity
     await _checkConnectivity();
 
-    // Listen for connectivity changes (connectivity_plus 5.x returns single result)
+    // Listen for connectivity changes (connectivity_plus 6.x returns List<ConnectivityResult>)
     _connectivitySubscription = _connectivity.onConnectivityChanged.listen(
-      (ConnectivityResult result) {
-        _handleConnectivityChange(result);
+      (List<ConnectivityResult> results) {
+        _handleConnectivityChange(_pickPrimaryResult(results));
       },
       onError: (error) {
         debugPrint(
@@ -60,12 +60,29 @@ class ConnectionMonitorService implements Disposable {
   /// Check current connectivity status
   Future<void> _checkConnectivity() async {
     try {
-      final result = await _connectivity.checkConnectivity();
-      _handleConnectivityChange(result);
+      final results = await _connectivity.checkConnectivity();
+      _handleConnectivityChange(_pickPrimaryResult(results));
     } catch (e) {
       debugPrint('ConnectionMonitorService: Error checking connectivity: $e');
       _updateStatus(ConnectionStatus.disconnected);
     }
+  }
+
+  /// Pick a primary result from the list emitted by connectivity_plus.
+  /// Preference order: wifi > ethernet > mobile > others/none.
+  ConnectivityResult _pickPrimaryResult(List<ConnectivityResult> results) {
+    if (results.isEmpty) return ConnectivityResult.none;
+    if (results.contains(ConnectivityResult.wifi)) {
+      return ConnectivityResult.wifi;
+    }
+    if (results.contains(ConnectivityResult.ethernet)) {
+      return ConnectivityResult.ethernet;
+    }
+    if (results.contains(ConnectivityResult.mobile)) {
+      return ConnectivityResult.mobile;
+    }
+    // Fallback: first result
+    return results.first;
   }
 
   /// Handle connectivity changes

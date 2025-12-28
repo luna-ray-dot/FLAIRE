@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/ceat/emotional_state.dart';
-import '../premium_ai_service.dart';
+import '../premium_ai_service.dart' hide Timestamp;
 
 /// Service for detecting learner's emotional state through multiple channels
 class EmotionDetectionService {

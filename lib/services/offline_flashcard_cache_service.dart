@@ -106,7 +106,7 @@ class OfflineFlashcardCacheService {
 
   // State
   SyncStatus _syncStatus = SyncStatus.offline;
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   bool _isInitialized = false;
   bool _isSyncing = false;
   DateTime? _lastSyncTime;
@@ -161,7 +161,7 @@ class OfflineFlashcardCacheService {
   /// Start monitoring connectivity changes
   void _startConnectivityMonitoring() {
     _connectivitySubscription = _connectivity.onConnectivityChanged
-        .listen((ConnectivityResult result) async {
+        .listen((List<ConnectivityResult> results) async {
       await _updateConnectivityStatus();
     });
   }
@@ -170,7 +170,8 @@ class OfflineFlashcardCacheService {
   Future<void> _updateConnectivityStatus() async {
     try {
       final result = await _connectivity.checkConnectivity();
-      final isConnected = result != ConnectivityResult.none;
+      final isConnected =
+          result.isNotEmpty && !result.contains(ConnectivityResult.none);
 
       final previousStatus = _syncStatus;
 

@@ -89,7 +89,7 @@ class OfflineStorageService extends ChangeNotifier {
 
   bool _isOnline = true;
   bool _isSyncing = false;
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   final List<SyncOperation> _pendingOperations = [];
 
@@ -130,7 +130,9 @@ class OfflineStorageService extends ChangeNotifier {
   void _monitorConnectivity() {
     _connectivitySubscription = Connectivity()
         .onConnectivityChanged
-        .listen((ConnectivityResult result) async {
+        .listen((List<ConnectivityResult> results) async {
+      final result =
+          results.isNotEmpty ? results.first : ConnectivityResult.none;
       final wasOffline = !_isOnline;
       _isOnline = result != ConnectivityResult.none;
       notifyListeners();
@@ -145,7 +147,8 @@ class OfflineStorageService extends ChangeNotifier {
 
     // Check initial connectivity
     Connectivity().checkConnectivity().then((result) {
-      _isOnline = result != ConnectivityResult.none;
+      _isOnline =
+          result.isNotEmpty && !result.contains(ConnectivityResult.none);
       notifyListeners();
     });
   }

@@ -19,6 +19,7 @@ import 'services/error_tracking_service.dart';
 import 'services/error_monitoring_service.dart';
 import 'services/streaming_integration_service.dart';
 import 'services/sound_service.dart';
+import 'services/network_service.dart'; // ✅ ADD THIS
 import 'services/notifications/notification_service.dart'
     as advanced_notifications;
 import 'services/background_notification_scheduler.dart';
@@ -88,6 +89,10 @@ Future<void> main() async {
 
       // Initialize Hive for local storage
       await Hive.initFlutter();
+
+      // ✅ Initialize Network Service (CRITICAL - before Firebase services)
+      await NetworkService().initialize();
+      Logger.info('✅ Network service initialized');
 
       // Initialize Journal Service
       await JournalService().initialize();

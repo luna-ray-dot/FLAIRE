@@ -101,7 +101,7 @@ class OfflineQueueService extends ChangeNotifier {
   bool _isSyncing = false;
 
   final Connectivity _connectivity = Connectivity();
-  StreamSubscription<ConnectivityResult>? _connectivitySubscription;
+  StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
 
   final StreamController<SyncEvent> _syncEventController =
       StreamController.broadcast();
@@ -135,7 +135,7 @@ class OfflineQueueService extends ChangeNotifier {
   /// Check if device is online
   Future<void> _checkConnectivity() async {
     final result = await _connectivity.checkConnectivity();
-    _isOnline = result != ConnectivityResult.none;
+    _isOnline = result.isNotEmpty && !result.contains(ConnectivityResult.none);
 
     if (_isOnline && _pendingOperations.isNotEmpty) {
       debugPrint('OfflineQueueService: Online - Starting auto-sync');
@@ -146,7 +146,9 @@ class OfflineQueueService extends ChangeNotifier {
   /// Monitor connectivity changes
   void _startConnectivityMonitoring() {
     _connectivitySubscription =
-        _connectivity.onConnectivityChanged.listen((result) {
+        _connectivity.onConnectivityChanged.listen((results) {
+      final result =
+          results.isNotEmpty ? results.first : ConnectivityResult.none;
       final wasOnline = _isOnline;
       _isOnline = result != ConnectivityResult.none;
 

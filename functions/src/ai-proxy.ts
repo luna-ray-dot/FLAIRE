@@ -212,7 +212,7 @@ export const openaiChat = functions.https.onCall(async (data: any, context: func
 
   try {
     const completion = await openai.chat.completions.create({
-      model: model || 'gpt-4-turbo-preview',
+      model: model || 'gpt-5-mini',
       messages: messages,
       max_tokens: maxTokens || 4096,
       temperature: temperature || 0.7,
@@ -221,8 +221,8 @@ export const openaiChat = functions.https.onCall(async (data: any, context: func
 
     const inputTokens = completion.usage?.prompt_tokens || 0;
     const outputTokens = completion.usage?.completion_tokens || 0;
-    const cost = (inputTokens * 0.00001) + (outputTokens * 0.00003); // GPT-4 Turbo pricing
-    await logAIUsage(context.auth.uid, 'openai', model || 'gpt-4-turbo', inputTokens, outputTokens, cost);
+  const cost = (inputTokens * 0.00001) + (outputTokens * 0.00003); // pricing placeholder
+  await logAIUsage(context.auth.uid, 'openai', model || 'gpt-5-mini', inputTokens, outputTokens, cost);
 
     return {
       content: completion.choices[0]?.message?.content || '',

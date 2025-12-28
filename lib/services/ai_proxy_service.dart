@@ -113,7 +113,7 @@ class AIProxyService {
       final callable = _functions.httpsCallable('openaiChat');
       final result = await callable.call<Map<String, dynamic>>({
         'messages': messages,
-        'model': model ?? 'gpt-4-turbo-preview',
+        'model': model ?? 'gpt-5-mini',
         'maxTokens': maxTokens,
         'temperature': temperature,
         if (functions != null) 'functions': functions,
@@ -125,7 +125,7 @@ class AIProxyService {
       return AIResponse(
         content: data['content'] as String? ?? '',
         provider: providerOpenAI,
-        model: data['model'] as String? ?? model ?? 'gpt-4-turbo',
+        model: data['model'] as String? ?? model ?? 'gpt-5-mini',
         usage: AIUsage.fromMap(data['usage'] as Map<String, dynamic>?),
         functionCall: data['functionCall'] as Map<String, dynamic>?,
         rateLimitRemaining: data['rateLimitRemaining'] as int?,
