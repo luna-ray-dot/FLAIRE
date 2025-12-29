@@ -192,6 +192,7 @@ dependencies:
   google_maps_flutter: ^2.13.1
   googleapis: ^15.0.0
   selectable: ^0.5.2
+  youtube_player_flutter: ^9.1.3
 
   # Removed problematic dependencies
 dev_dependencies:
