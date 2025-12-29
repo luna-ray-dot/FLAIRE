@@ -18,12 +18,28 @@ import 'show_notes_service.dart';
 import 'audio_mixing_service.dart';
 import 'chapter_generation_service.dart';
 import 'voice_library.dart';
-// NEW: Import NotebookLM-style services
+
+// OLD services (will be replaced)
 import 'rag_service.dart';
 import 'content_analysis_service.dart';
 import 'document_synthesis_service.dart';
+
+// NEW: Phase 1-10 NotebookLM Services
+import 'vector_store_service.dart';
+import 'enhanced_chunking_service.dart';
+import 'knowledge_extraction_service.dart';
+import 'reranking_service.dart';
+import 'rag_script_generation_service.dart';
+import 'enhanced_tts_service.dart';
+import 'ocr_service.dart';
+import 'transcription_service.dart';
+import 'web_scraping_service.dart';
+import 'embedding_cache_service.dart';
 import 'script_humanization_service.dart';
+
+// Google TTS Service
 import 'google_tts_service.dart';
+
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../config/ai_config.dart';
@@ -52,10 +68,24 @@ class PodcastGenerationService {
   final AudioMixingService _audioMixingService = AudioMixingService();
   final ChapterGenerationService _chapterService = ChapterGenerationService();
 
-  // NEW: NotebookLM-style intelligence services
+  // OLD: NotebookLM-style intelligence services (to be replaced)
   late final RAGService _ragService;
   late final ContentAnalysisService _analysisService;
   late final DocumentSynthesisService _synthesisService;
+
+  // NEW: Phase 1-10 NotebookLM Services
+  late final VectorStoreService _vectorStore;
+  late final EnhancedChunkingService _chunking;
+  late final KnowledgeExtractionService _knowledgeExtraction;
+  late final RerankingService _reranking;
+  late final RAGScriptGenerationService _ragScriptGen;
+  late final EnhancedTTSService _enhancedTTS;
+  late final OCRService _ocr;
+  late final TranscriptionService _transcription;
+  late final WebScrapingService _webScraping;
+  late final EmbeddingCacheService _embeddingCache;
+
+  // Humanization (enhanced with NotebookLM patterns)
   final ScriptHumanizationService _humanizationService =
       ScriptHumanizationService();
 
@@ -73,11 +103,31 @@ class PodcastGenerationService {
   static const String _elevenLabsBaseUrl = 'https://api.elevenlabs.io/v1';
 
   PodcastGenerationService(this._notificationService) {
-    // Initialize services regardless of API key status
-    // Services will handle missing API key gracefully
+    // Initialize OLD services (backward compatibility)
     _ragService = RAGService();
     _analysisService = ContentAnalysisService();
     _synthesisService = DocumentSynthesisService();
+
+    // Initialize NEW Phase 1-10 Services
+    _vectorStore = VectorStoreService();
+    _chunking = EnhancedChunkingService();
+    _knowledgeExtraction = KnowledgeExtractionService();
+    _reranking = RerankingService();
+    _ocr = OCRService();
+    _transcription = TranscriptionService();
+    _webScraping = WebScrapingService();
+
+    // Services with dependencies
+    _embeddingCache = EmbeddingCacheService(
+      apiKey: _geminiApiKey,
+    );
+    _ragScriptGen = RAGScriptGenerationService(
+      vectorStore: _vectorStore,
+      rerankingService: _reranking,
+      knowledgeService: _knowledgeExtraction,
+      apiKey: _geminiApiKey,
+    );
+    _enhancedTTS = EnhancedTTSService();
 
     // Initialize Google TTS (cost-effective, high-quality alternative)
     _googleTTS = GoogleCloudTTSService();
@@ -2029,6 +2079,204 @@ Match dialogue style to these voice characteristics.''';
     } catch (error) {
       print('Error updating podcast status: $error');
     }
+  }
+
+  /// Detect input type from URL/file path (NEW: Phase 13)
+  String _detectInputType(String url) {
+    final lowerUrl = url.toLowerCase();
+
+    if (lowerUrl.contains('youtube.com') || lowerUrl.contains('youtu.be')) {
+      return 'youtube';
+    } else if (lowerUrl.endsWith('.mp3') ||
+        lowerUrl.endsWith('.wav') ||
+        lowerUrl.endsWith('.m4a') ||
+        lowerUrl.endsWith('.flac')) {
+      return 'audio';
+    } else if (lowerUrl.endsWith('.srt') || lowerUrl.endsWith('.vtt')) {
+      return 'subtitle';
+    } else if (lowerUrl.endsWith('.jpg') ||
+        lowerUrl.endsWith('.jpeg') ||
+        lowerUrl.endsWith('.png') ||
+        lowerUrl.endsWith('.gif') ||
+        lowerUrl.endsWith('.bmp') ||
+        lowerUrl.endsWith('.webp')) {
+      return 'image';
+    } else if (lowerUrl.startsWith('http://') ||
+        lowerUrl.startsWith('https://')) {
+      // Check if it's a web page (not a direct file link)
+      if (!lowerUrl.endsWith('.pdf') && !lowerUrl.endsWith('.docx')) {
+        return 'web';
+      }
+      return 'pdf'; // Assume PDF for http links ending in .pdf
+    } else if (lowerUrl.endsWith('.pdf')) {
+      return 'pdf'; // Will auto-detect if scanned and use OCR
+    } else {
+      return 'pdf'; // Default to PDF for unknown types
+    }
+  }
+
+  /// Extract text from all documents based on input type (NEW: Phase 13)
+  Future<List<String>> _extractAllDocuments({
+    required List<String> documentUrls,
+    required List<String> documentNames,
+    required String podcastId,
+  }) async {
+    final extractedTexts = <String>[];
+
+    for (int i = 0; i < documentUrls.length; i++) {
+      final url = documentUrls[i];
+      final name = documentNames[i];
+      final inputType = _detectInputType(url);
+
+      String extractedText = '';
+
+      try {
+        switch (inputType) {
+          case 'youtube':
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription: '🎥 Transcribing YouTube video: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'Transcribing YouTube video...',
+            );
+            final result = await _transcription.transcribeYouTubeVideo(
+              videoUrl: url,
+            );
+            extractedText = result.fullText;
+            break;
+
+          case 'audio':
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription: '🎵 Transcribing audio file: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'Transcribing audio file...',
+            );
+            final audioFile = File(url); // Assume local file for audio
+            final result = await _transcription.transcribeAudioFile(
+              audioFile: audioFile,
+            );
+            extractedText = result.fullText;
+            break;
+
+          case 'subtitle':
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription: '📝 Parsing subtitle file: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'Parsing subtitle file...',
+            );
+            final subtitleFile = File(url);
+            // Detect SRT vs VTT
+            final result = url.toLowerCase().endsWith('.vtt')
+                ? await _transcription.parseVTTFile(
+                    vttFile: subtitleFile,
+                  )
+                : await _transcription.parseSRTFile(
+                    srtFile: subtitleFile,
+                  );
+            extractedText = result.fullText;
+            break;
+
+          case 'web':
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription: '🌐 Scraping web page: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'Scraping web page...',
+            );
+            final result = await _webScraping.scrapeArticle(
+              url: url,
+            );
+            extractedText = result.content;
+            break;
+
+          case 'image':
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription:
+                    '📸 Extracting text from image with OCR: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'OCR processing image...',
+            );
+            final imageFile = File(url);
+            final result = await _ocr.extractTextFromImage(
+              imageFile: imageFile,
+            );
+            extractedText = result.text; // OCRPage has text field
+            break;
+
+          case 'pdf':
+          default:
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription: '📄 Extracting text from PDF: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'Processing PDF...',
+            );
+
+            // Try OCR (handles both scanned and regular PDFs)
+            final pdfFile = File(url);
+            final ocrResult = await _ocr.extractTextFromPDF(
+              pdfFile: pdfFile,
+            );
+            extractedText = ocrResult.totalText;
+
+            // If OCR returns nothing, try regular PDF extraction as fallback
+            if (extractedText.trim().isEmpty) {
+              final bytes = await pdfFile.readAsBytes();
+              extractedText = await _extractPdfText(bytes);
+            }
+            break;
+        }
+
+        if (extractedText.trim().isEmpty) {
+          throw Exception('No text extracted from $name');
+        }
+
+        extractedTexts.add(extractedText);
+      } catch (error) {
+        print('Error extracting text from $name ($inputType): $error');
+        // Add error placeholder to maintain document count
+        extractedTexts.add('Error extracting text from $name: $error');
+      }
+    }
+
+    return extractedTexts;
+  }
+
+  /// Helper method for detailed progress updates (NEW: Phase 13)
+  Future<void> _updateProgressDetailed(
+    String podcastId,
+    int progress,
+    String description, {
+    String? stage,
+  }) async {
+    await _updatePodcastStatus(
+      podcastId,
+      'processing',
+      progress,
+      stage: stage,
+      stageDescription: description,
+    );
+    await _notificationService.showPodcastProgressNotification(
+      podcastId: podcastId,
+      title: 'Processing',
+      progress: progress,
+      status: description,
+    );
   }
 
   /// Clean up temporary files

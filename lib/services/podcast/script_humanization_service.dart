@@ -1,21 +1,29 @@
 import 'dart:math';
 
-/// Script Humanization Service - Add natural speech patterns
+/// Script Humanization Service - NotebookLM-Style Natural Speech Patterns
 ///
-/// Transforms robotic AI scripts into natural, conversational dialogue by adding:
-/// 1. Disfluencies ("um", "uh", "like")
-/// 2. Reactions ("Oh wow!", "That's fascinating!")
-/// 3. Thoughtful pauses
-/// 4. Back-channel responses ("Right", "Yeah", "Mm-hmm")
-/// 5. Natural interruptions
-/// 6. Laughter cues
+/// Transforms robotic AI scripts into ultra-natural, conversational dialogue by adding:
+/// 1. Disfluencies ("um", "uh", "like", "uhh", "mmm")
+/// 2. Reactions ("Oh wow!", "That's fascinating!", "Are you sure?")
+/// 3. Thoughtful pauses and processing sounds
+/// 4. Back-channel responses ("Right", "Yeah", "Mm-hmm", "I see")
+/// 5. Natural interruptions and overlaps
+/// 6. Laughter cues ([laughs], [chuckles], [giggles])
+/// 7. Questioning phrases ("Are you sure?", "Really?", "Wait, what?")
+/// 8. Thinking out loud ("Let me think...", "So what you're saying is...")
+/// 9. Self-corrections ("Well, actually...", "Or rather...")
+/// 10. Vocal variety (pitch changes, emphasis, speed variations)
+///
+/// Matches NotebookLM's authentic podcast feel with natural human imperfections
 class ScriptHumanizationService {
   final Random _random = Random();
 
-  // Disfluencies and filler words
+  // Disfluencies and filler words (NotebookLM style)
   static const _fillerWords = [
     'um',
     'uh',
+    'uhh',
+    'mmm',
     'like',
     'you know',
     'I mean',
@@ -24,10 +32,16 @@ class ScriptHumanizationService {
     'basically',
     'actually',
     'honestly',
-    'literally'
+    'literally',
+    'essentially',
+    'pretty much',
+    'I guess',
+    'I think',
+    'in a way',
+    'to be honest',
   ];
 
-  // Reactions
+  // Reactions (NotebookLM authentic style)
   static const _excitedReactions = [
     'Oh wow!',
     'That\'s fascinating!',
@@ -36,7 +50,12 @@ class ScriptHumanizationService {
     'That\'s incredible!',
     'Amazing!',
     'Whoa!',
-    'Get out!'
+    'Get out!',
+    'Are you serious?',
+    'That\'s wild!',
+    'I had no idea!',
+    'That\'s so cool!',
+    'Mind-blowing!',
   ];
 
   static const _thoughtfulReactions = [
@@ -45,7 +64,25 @@ class ScriptHumanizationService {
     'Let me think...',
     'Well...',
     'That\'s a good point...',
-    'I see what you mean...'
+    'I see what you mean...',
+    'Hmm, okay...',
+    'Let\'s see...',
+    'So...',
+    'Right, so...',
+  ];
+
+  static const _questioningPhrases = [
+    'Are you sure?',
+    'Really?',
+    'Wait, what?',
+    'Hold on...',
+    'Can you explain that?',
+    'What do you mean?',
+    'I\'m not following...',
+    'Could you clarify?',
+    'Wait, seriously?',
+    'Is that right?',
+    'Are you certain?',
   ];
 
   static const _agreementResponses = [
@@ -57,27 +94,66 @@ class ScriptHumanizationService {
     'Mm-hmm',
     'Totally',
     'I agree',
-    'That makes sense'
+    'That makes sense',
+    'Oh yeah',
+    'Definitely',
+    'True',
+    'Fair enough',
+    'I see',
+    'Got it',
+    'Yep',
+    'Uh-huh',
   ];
 
-  // ignore: unused_field
   static const _disagreementResponses = [
     'Hmm, I\'m not sure about that...',
     'Well, actually...',
     'But wait...',
     'Hold on...',
-    'I see it differently...'
+    'I see it differently...',
+    'Wait, though...',
+    'Hmm, but...',
+    'I don\'t know about that...',
+    'Are you sure about that?',
+    'That doesn\'t sound right...',
   ];
 
-  // Laughter cues
+  // Thinking out loud phrases (NotebookLM style)
+  static const _thinkingPhrases = [
+    'So what you\'re saying is...',
+    'In other words...',
+    'If I understand correctly...',
+    'Let me get this straight...',
+    'So basically...',
+    'What I\'m hearing is...',
+    'To put it another way...',
+    'From what I gather...',
+  ];
+
+  // Self-correction phrases
+  static const _correctionPhrases = [
+    'Well, actually...',
+    'Or rather...',
+    'I mean...',
+    'What I meant to say is...',
+    'Let me rephrase that...',
+    'Sorry, I meant...',
+    'To clarify...',
+    'What I should say is...',
+  ];
+
+  // Laughter cues (NotebookLM authentic)
   static const _laughterCues = [
     '[laughs]',
     '[chuckles]',
     '[giggles]',
-    '[soft laugh]'
+    '[soft laugh]',
+    '[nervous laugh]',
+    '[both laugh]',
+    '[light chuckle]',
   ];
 
-  /// Humanize entire script with all enhancements
+  /// Humanize entire script with all enhancements (NotebookLM style)
   Map<String, dynamic> humanizeScript(Map<String, dynamic> script) {
     final segments = List<Map<String, dynamic>>.from(script['segments'] ?? []);
     final humanizedSegments = <Map<String, dynamic>>[];
@@ -92,41 +168,59 @@ class ScriptHumanizationService {
       // Apply humanization based on context
       String humanizedText = text;
 
-      // 1. Add filler words (5% of sentences)
-      if (_shouldAddEnhancement(0.05)) {
+      // 1. Add contractions first (sounds more natural)
+      humanizedText = addContractions(humanizedText);
+
+      // 2. Add filler words (10% of sentences - NotebookLM frequency)
+      if (_shouldAddEnhancement(0.10)) {
         humanizedText = _addFillerWords(humanizedText);
       }
 
-      // 2. Add reactions based on emotion
-      if (_shouldAddEnhancement(0.15)) {
+      // 3. Add reactions based on emotion (20% - more frequent)
+      if (_shouldAddEnhancement(0.20)) {
         humanizedText = _addReactions(humanizedText, emotion);
       }
 
-      // 3. Add thoughtful pauses
-      if (_shouldAddEnhancement(0.10) && type != 'intro') {
+      // 4. Add questioning phrases (15% - NotebookLM does this a lot)
+      if (_shouldAddEnhancement(0.15) && speaker != segments[0]['speaker']) {
+        humanizedText = _addQuestioningPhrases(humanizedText);
+      }
+
+      // 5. Add thoughtful pauses
+      if (_shouldAddEnhancement(0.12) && type != 'intro') {
         humanizedText = _addThoughtfulPauses(humanizedText);
       }
 
-      // 4. Add back-channel responses (for second speaker)
-      if (speaker == 'host2' && _shouldAddEnhancement(0.12)) {
+      // 6. Add thinking out loud phrases (8%)
+      if (_shouldAddEnhancement(0.08)) {
+        humanizedText = _addThinkingOutLoud(humanizedText);
+      }
+
+      // 7. Add self-corrections (5% - very natural)
+      if (_shouldAddEnhancement(0.05)) {
+        humanizedText = _addSelfCorrections(humanizedText);
+      }
+
+      // 8. Add back-channel responses (for second speaker)
+      if (speaker != segments[0]['speaker'] && _shouldAddEnhancement(0.15)) {
         humanizedText = _addBackChannelResponses(humanizedText);
       }
 
-      // 5. Add laughter cues for humorous content
-      if (_shouldAddEnhancement(0.03)) {
+      // 9. Add laughter cues for humorous content (5%)
+      if (_shouldAddEnhancement(0.05)) {
         humanizedText = _addLaughterCues(humanizedText);
       }
 
-      // 6. Add natural sentence breaks
+      // 10. Add natural sentence breaks
       humanizedText = _addNaturalBreaks(humanizedText);
 
       segment['text'] = humanizedText;
       humanizedSegments.add(segment);
 
-      // 7. Occasionally add interruption/quick response
+      // 11. Occasionally add interruption/quick response (12% - NotebookLM style)
       if (i < segments.length - 1 &&
           speaker != segments[i + 1]['speaker'] &&
-          _shouldAddEnhancement(0.08)) {
+          _shouldAddEnhancement(0.12)) {
         humanizedSegments.add(_createQuickResponse(
           segments[i + 1]['speaker'] as String,
           emotion,
@@ -244,8 +338,13 @@ class ScriptHumanizationService {
   Map<String, dynamic> _createQuickResponse(String speaker, String emotion) {
     String response;
 
+    // Choose response type based on emotion and random chance
     if (emotion == 'excited' || emotion == 'enthusiastic') {
       response = _excitedReactions[_random.nextInt(_excitedReactions.length)];
+    } else if (_random.nextDouble() < 0.2) {
+      // 20% chance of disagreement for natural debate
+      response = _disagreementResponses[
+          _random.nextInt(_disagreementResponses.length)];
     } else {
       response =
           _agreementResponses[_random.nextInt(_agreementResponses.length)];
@@ -261,6 +360,44 @@ class ScriptHumanizationService {
       'startTime': 0,
       'endTime': 2,
     };
+  }
+
+  /// Add questioning phrases (NotebookLM style - "Are you sure?", "Really?")
+  String _addQuestioningPhrases(String text) {
+    final question =
+        _questioningPhrases[_random.nextInt(_questioningPhrases.length)];
+
+    // 60% chance at end, 40% at start
+    if (_random.nextDouble() < 0.6) {
+      return '$text $question';
+    } else {
+      return '$question $text';
+    }
+  }
+
+  /// Add thinking out loud phrases (NotebookLM style - "So what you're saying is...")
+  String _addThinkingOutLoud(String text) {
+    final thinking = _thinkingPhrases[_random.nextInt(_thinkingPhrases.length)];
+    // Always prepend thinking phrases for natural flow
+    return '$thinking $text';
+  }
+
+  /// Add self-corrections mid-sentence (NotebookLM style - "Well, actually...")
+  String _addSelfCorrections(String text) {
+    // Only correct if text has multiple sentences
+    if (!text.contains('. ')) return text;
+
+    final sentences = text.split('. ');
+    if (sentences.length < 2) return text;
+
+    final correction =
+        _correctionPhrases[_random.nextInt(_correctionPhrases.length)];
+
+    // Insert correction between first and second sentence
+    final firstSentence = sentences[0];
+    final rest = sentences.sublist(1).join('. ');
+
+    return '$firstSentence. $correction $rest';
   }
 
   /// Decide if enhancement should be applied based on probability
