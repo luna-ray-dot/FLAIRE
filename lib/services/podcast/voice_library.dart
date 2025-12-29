@@ -291,17 +291,21 @@ class VoiceLibrary {
   }
 
   /// Get default ElevenLabs voice pair for conversational podcasts
+  /// BEST REALISTIC VOICES: Rachel (Professional Female) + Adam (Deep Male)
+  /// These are ElevenLabs' most natural and human-like voices
   static (VoiceProfile, VoiceProfile) getDefaultElevenLabsConversationPair() {
     final voices = getElevenLabsVoices();
 
-    // Default: Rachel (female professional) + Adam (male deep)
+    // MOST REALISTIC: Rachel (female professional) + Adam (male deep)
+    // Rachel: Ultra-natural, professional, authoritative (Best female voice)
+    // Adam: Deep, warm, professional (Best male voice)
     final host1 = voices.firstWhere(
-      (v) => v.id == '21m00Tcm4TlvDq8ikWAM', // Rachel
+      (v) => v.id == '21m00Tcm4TlvDq8ikWAM', // Rachel ⭐ BEST
       orElse: () => voices.first,
     );
 
     final host2 = voices.firstWhere(
-      (v) => v.id == 'pNInz6obpgDQGcFmaJgB', // Adam
+      (v) => v.id == 'pNInz6obpgDQGcFmaJgB', // Adam ⭐ BEST
       orElse: () => voices.where((v) => v.gender == VoiceGender.male).first,
     );
 

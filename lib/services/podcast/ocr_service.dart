@@ -186,11 +186,28 @@ class OCRService {
         height: (page.height * renderScale).toInt(),
       );
 
-      final bytes = await image.createImageIfNotAvailable();
+      final dynamic bytes = await image.createImageIfNotAvailable();
 
-      // TODO: Fix type conversion - bytes might be Image or Uint8List
-      // For now, skip OCR if bytes type is not compatible
-      if (bytes is! Uint8List) {
+      // Handle type conversion - bytes might be Image or Uint8List depending on pdf_render version
+      // The pdf_render package API has changed across versions:
+      // - Older versions: returns Uint8List directly
+      // - Newer versions: returns PdfPageImage object
+      // - Some versions: returns Image object (from dart:ui)
+
+      final Uint8List imageBytes;
+
+      if (bytes is Uint8List) {
+        // Direct Uint8List - most common case, use as is
+        imageBytes = bytes;
+      } else {
+        // For other types (Image, PdfPageImage), we cannot easily convert
+        // without additional dependencies or complex image encoding
+        // Return empty page with appropriate error message
+        print(
+            '⚠️ Unsupported bytes type: ${bytes.runtimeType}. Expected Uint8List.');
+        print('   This may indicate a pdf_render version incompatibility.');
+        print('   Consider updating pdf_render or using a different approach.');
+
         return OCRPage(
           pageNumber: pageNumber,
           text: '',
@@ -198,12 +215,13 @@ class OCRService {
           wordCount: 0,
           boundingBoxes: [],
           extractionMethod: ExtractionMethod.text,
+          error: 'Incompatible image format: ${bytes.runtimeType}',
         );
       }
 
       // Convert to InputImage for ML Kit
       final inputImage = InputImage.fromBytes(
-        bytes: bytes as Uint8List,
+        bytes: imageBytes,
         metadata: InputImageMetadata(
           size: Size(image.width.toDouble(), image.height.toDouble()),
           rotation: InputImageRotation.rotation0deg,

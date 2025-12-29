@@ -20,9 +20,22 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
     with SingleTickerProviderStateMixin {
   final PodcastService _podcastService = PodcastService();
 
+  // Input type selection (0=File, 1=YouTube, 2=Web)
+  int _selectedInputType = 0;
+
+  // File upload state
   File? _selectedFile;
   String? _fileName;
   int? _fileSize;
+
+  // YouTube URL state
+  final TextEditingController _youtubeController = TextEditingController();
+  String? _youtubeUrl;
+
+  // Web URL state
+  final TextEditingController _webController = TextEditingController();
+  String? _webUrl;
+
   PodcastQuality _selectedQuality = PodcastQuality.standard;
   PodcastLength _selectedLength = PodcastLength.average;
   bool _isUploading = false;
@@ -46,6 +59,8 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
   @override
   void dispose() {
     _pulseController.dispose();
+    _youtubeController.dispose();
+    _webController.dispose();
     super.dispose();
   }
 
@@ -53,7 +68,16 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
     try {
       final result = await FilePicker.platform.pickFiles(
         type: FileType.custom,
-        allowedExtensions: ['pdf', 'doc', 'docx', 'txt'],
+        allowedExtensions: [
+          // Documents
+          'pdf', 'txt',
+          // Audio files
+          'mp3', 'wav', 'm4a', 'flac',
+          // Subtitle files
+          'srt', 'vtt',
+          // Image files
+          'jpg', 'jpeg', 'png',
+        ],
         withData: false,
         withReadStream: false,
       );
@@ -81,22 +105,69 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
   }
 
   Future<void> _generatePodcast() async {
-    if (_selectedFile == null || _fileName == null) return;
-
-    setState(() => _isUploading = true);
+    // Validate input based on selected type
+    String? documentUrl;
+    String? documentName;
 
     try {
-      // Upload document
-      final documentUrl = await _podcastService.uploadDocument(
-        _selectedFile!,
-        _fileName!,
-      );
+      switch (_selectedInputType) {
+        case 0: // File Upload
+          if (_selectedFile == null || _fileName == null) {
+            _showError('Please select a file first');
+            return;
+          }
+
+          setState(() => _isUploading = true);
+
+          // Upload document
+          documentUrl = await _podcastService.uploadDocument(
+            _selectedFile!,
+            _fileName!,
+          );
+          documentName = _fileName!;
+          break;
+
+        case 1: // YouTube URL
+          if (_youtubeUrl == null || _youtubeUrl!.trim().isEmpty) {
+            _showError('Please enter a YouTube URL');
+            return;
+          }
+
+          if (!_youtubeUrl!.contains('youtube.com') &&
+              !_youtubeUrl!.contains('youtu.be')) {
+            _showError('Please enter a valid YouTube URL');
+            return;
+          }
+
+          setState(() => _isUploading = true);
+          documentUrl = _youtubeUrl!.trim();
+          documentName = 'YouTube: ${_extractVideoTitle(_youtubeUrl!)}';
+          break;
+
+        case 2: // Web URL
+          if (_webUrl == null || _webUrl!.trim().isEmpty) {
+            _showError('Please enter a web URL');
+            return;
+          }
+
+          if (!_webUrl!.startsWith('http://') &&
+              !_webUrl!.startsWith('https://')) {
+            _showError(
+                'Please enter a valid URL starting with http:// or https://');
+            return;
+          }
+
+          setState(() => _isUploading = true);
+          documentUrl = _webUrl!.trim();
+          documentName = 'Web: ${_extractDomain(_webUrl!)}';
+          break;
+      }
 
       // Create podcast
       final podcastId = await _podcastService.createPodcast(
-        documentUrl: documentUrl,
-        documentName: _fileName!,
-        title: _fileName!.replaceAll(RegExp(r'\.[^.]+$'), ''),
+        documentUrl: documentUrl!,
+        documentName: documentName!,
+        title: documentName.replaceAll(RegExp(r'\.[^.]+$'), ''),
         quality: _selectedQuality,
         length: _selectedLength,
       );
@@ -112,17 +183,41 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
     } catch (e) {
       Logger.error('Error generating podcast', null, e);
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error generating podcast: ${e.toString()}'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        _showError('Error generating podcast: ${e.toString()}');
       }
     } finally {
       if (mounted) {
         setState(() => _isUploading = false);
       }
+    }
+  }
+
+  void _showError(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: Colors.red,
+      ),
+    );
+  }
+
+  String _extractVideoTitle(String url) {
+    // Extract video ID from YouTube URL
+    final uri = Uri.parse(url);
+    if (uri.host.contains('youtube.com')) {
+      return uri.queryParameters['v'] ?? 'Video';
+    } else if (uri.host.contains('youtu.be')) {
+      return uri.pathSegments.isNotEmpty ? uri.pathSegments.last : 'Video';
+    }
+    return 'Video';
+  }
+
+  String _extractDomain(String url) {
+    try {
+      final uri = Uri.parse(url);
+      return uri.host.replaceFirst('www.', '');
+    } catch (e) {
+      return 'Article';
     }
   }
 
@@ -279,132 +374,309 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const Text(
-            'Upload Document',
+            'Add Content',
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
               color: Colors.white,
             ),
           ),
+          const SizedBox(height: 8),
+          Text(
+            'Supports: YouTube, Audio, PDFs, Images, Web articles, Subtitles',
+            style: TextStyle(
+              fontSize: 12,
+              color: Colors.white.withValues(alpha: 0.7),
+            ),
+          ),
           const SizedBox(height: 16),
-          if (_selectedFile == null) ...[
-            InkWell(
-              onTap: _pickDocument,
-              borderRadius: BorderRadius.circular(16),
-              child: Container(
-                height: 150,
-                decoration: BoxDecoration(
-                  border: Border.all(
-                    color: Colors.white.withValues(alpha: 0.3),
-                    width: 2,
-                    strokeAlign: BorderSide.strokeAlignInside,
+
+          // Input type selector tabs
+          Container(
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: _buildTabButton(
+                    icon: Icons.upload_file,
+                    label: 'File',
+                    index: 0,
                   ),
-                  borderRadius: BorderRadius.circular(16),
                 ),
+                Expanded(
+                  child: _buildTabButton(
+                    icon: Icons.video_library,
+                    label: 'YouTube',
+                    index: 1,
+                  ),
+                ),
+                Expanded(
+                  child: _buildTabButton(
+                    icon: Icons.language,
+                    label: 'Web',
+                    index: 2,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+
+          // Content based on selected tab
+          if (_selectedInputType == 0) ..._buildFileUploadSection(),
+          if (_selectedInputType == 1) ..._buildYouTubeSection(),
+          if (_selectedInputType == 2) ..._buildWebUrlSection(),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildTabButton({
+    required IconData icon,
+    required String label,
+    required int index,
+  }) {
+    final isSelected = _selectedInputType == index;
+    return InkWell(
+      onTap: () {
+        setState(() => _selectedInputType = index);
+      },
+      borderRadius: BorderRadius.circular(10),
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? Colors.white.withValues(alpha: 0.2)
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          children: [
+            Icon(
+              icon,
+              color: Colors.white,
+              size: 20,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              style: TextStyle(
+                color: Colors.white,
+                fontSize: 12,
+                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  List<Widget> _buildFileUploadSection() {
+    if (_selectedFile == null) {
+      return [
+        InkWell(
+          onTap: _pickDocument,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            height: 150,
+            decoration: BoxDecoration(
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.3),
+                width: 2,
+                strokeAlign: BorderSide.strokeAlignInside,
+              ),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(
+                  Icons.cloud_upload_rounded,
+                  size: 48,
+                  color: Colors.white.withValues(alpha: 0.7),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'Tap to upload your file',
+                  style: TextStyle(
+                    fontSize: 16,
+                    color: Colors.white.withValues(alpha: 0.9),
+                    fontWeight: FontWeight.w500,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  'PDF, Audio, Images, or Subtitles',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: Colors.white.withValues(alpha: 0.6),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ];
+    } else {
+      return [
+        Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: const Icon(
+                  Icons.description_rounded,
+                  color: Colors.white,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
                 child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(
-                      Icons.cloud_upload_rounded,
-                      size: 48,
-                      color: Colors.white.withValues(alpha: 0.7),
-                    ),
-                    const SizedBox(height: 12),
                     Text(
-                      'Tap to upload your document',
-                      style: TextStyle(
-                        fontSize: 16,
-                        color: Colors.white.withValues(alpha: 0.9),
+                      _fileName!,
+                      style: const TextStyle(
+                        color: Colors.white,
                         fontWeight: FontWeight.w500,
                       ),
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 8),
+                    const SizedBox(height: 4),
                     Text(
-                      'PDF, Word, or Text files',
+                      '${(_fileSize! / 1024).toStringAsFixed(1)} KB',
                       style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.7),
                         fontSize: 12,
-                        color: Colors.white.withValues(alpha: 0.6),
                       ),
                     ),
                   ],
                 ),
               ),
-            ),
-          ] else ...[
-            Container(
-              padding: const EdgeInsets.all(16),
-              decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.1),
-                borderRadius: BorderRadius.circular(12),
+              IconButton(
+                onPressed: () {
+                  setState(() {
+                    _selectedFile = null;
+                    _fileName = null;
+                    _fileSize = null;
+                  });
+                },
+                icon: Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: LinearGradient(
+                      colors: [Colors.red[400]!, Colors.red[700]!],
+                    ),
+                  ),
+                  child: const Icon(
+                    Icons.close,
+                    color: Colors.white,
+                    size: 16,
+                  ),
+                ),
               ),
-              child: Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.2),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Icon(
-                      Icons.description_rounded,
-                      color: Colors.white,
-                      size: 24,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          _fileName!,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w500,
-                          ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${(_fileSize! / 1024).toStringAsFixed(1)} KB',
-                          style: TextStyle(
-                            color: Colors.white.withValues(alpha: 0.7),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: () {
-                      setState(() {
-                        _selectedFile = null;
-                        _fileName = null;
-                        _fileSize = null;
-                      });
-                    },
-                    icon: Container(
-                      padding: const EdgeInsets.all(4),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        gradient: LinearGradient(
-                          colors: [Colors.red[400]!, Colors.red[700]!],
-                        ),
-                      ),
-                      child: const Icon(
-                        Icons.close,
-                        color: Colors.white,
-                        size: 16,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+            ],
+          ),
+        ),
+      ];
+    }
+  }
+
+  List<Widget> _buildYouTubeSection() {
+    return [
+      Container(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+        child: TextField(
+          controller: _youtubeController,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: 'https://www.youtube.com/watch?v=...',
+            hintStyle: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
             ),
-          ],
-        ],
+            prefixIcon: Icon(
+              Icons.video_library,
+              color: Colors.white.withValues(alpha: 0.7),
+            ),
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.all(16),
+          ),
+          onChanged: (value) {
+            setState(() => _youtubeUrl = value);
+          },
+        ),
       ),
-    );
+      const SizedBox(height: 8),
+      Text(
+        '💡 Enter any YouTube video URL to generate a podcast',
+        style: TextStyle(
+          fontSize: 12,
+          color: Colors.white.withValues(alpha: 0.6),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildWebUrlSection() {
+    return [
+      Container(
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.3),
+          ),
+        ),
+        child: TextField(
+          controller: _webController,
+          style: const TextStyle(color: Colors.white),
+          decoration: InputDecoration(
+            hintText: 'https://example.com/article',
+            hintStyle: TextStyle(
+              color: Colors.white.withValues(alpha: 0.5),
+            ),
+            prefixIcon: Icon(
+              Icons.language,
+              color: Colors.white.withValues(alpha: 0.7),
+            ),
+            border: InputBorder.none,
+            contentPadding: const EdgeInsets.all(16),
+          ),
+          onChanged: (value) {
+            setState(() => _webUrl = value);
+          },
+        ),
+      ),
+      const SizedBox(height: 8),
+      Text(
+        '💡 Enter any web article URL to generate a podcast',
+        style: TextStyle(
+          fontSize: 12,
+          color: Colors.white.withValues(alpha: 0.6),
+        ),
+      ),
+    ];
   }
 
   Widget _buildQualitySelectionCard() {
@@ -673,7 +945,24 @@ class _PodcastGeneratorScreenState extends State<PodcastGeneratorScreen>
   }
 
   Widget _buildGenerateButton() {
-    final canGenerate = _selectedFile != null && !_isUploading;
+    // Check if input is available based on selected type
+    bool canGenerate = !_isUploading;
+
+    switch (_selectedInputType) {
+      case 0: // File
+        canGenerate = canGenerate && _selectedFile != null;
+        break;
+      case 1: // YouTube
+        canGenerate = canGenerate &&
+            _youtubeUrl != null &&
+            _youtubeUrl!.trim().isNotEmpty;
+        break;
+      case 2: // Web
+        canGenerate =
+            canGenerate && _webUrl != null && _webUrl!.trim().isNotEmpty;
+        break;
+    }
+
     // Use consistent gradient colors
     const gradientColors = [Color(0xFF7B1FA2), Color(0xFFE91E63)];
 

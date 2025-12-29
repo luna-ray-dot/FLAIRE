@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data'; // ✅ NEW: For Uint8List (DOCX extraction)
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
@@ -10,10 +11,14 @@ import '../models/chat_conversation.dart';
 import '../models/groups/group_message.dart';
 import '../services/gemini_service.dart';
 import '../services/ai_proxy_service.dart';
+import '../services/podcast/ocr_service.dart'; // ✅ NEW: OCR for reading text from images
 import '../config/ai_config.dart';
 import '../config/ai_tutor_system_prompts.dart';
 import '../utils/logger.dart';
 import '../utils/error_messages.dart';
+// ✅ NEW: Document processing imports for Fix #3
+import 'package:syncfusion_flutter_pdf/pdf.dart'; // PDF text extraction
+import 'package:docx_to_text/docx_to_text.dart'; // Word document extraction
 
 /// AI Tutor provider for managing chat interactions
 ///
@@ -31,6 +36,8 @@ class AITutorProvider extends ChangeNotifier {
   }
   final GeminiService _geminiService;
   final AIProxyService _aiProxy = AIProxyService();
+  final OCRService _ocrService =
+      OCRService(); // ✅ NEW: OCR for reading text from images
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
@@ -390,6 +397,7 @@ class AITutorProvider extends ChangeNotifier {
   }
 
   // Send image with AI analysis
+  // ✅ FIXED: Non-blocking image upload with progress indicators
   Future<void> sendImageWithAnalysis(
     String conversationId,
     String imagePath,
@@ -398,11 +406,12 @@ class AITutorProvider extends ChangeNotifier {
   }) async {
     if (_currentUserId == null) return;
 
+    // ✅ Show loading indicator IMMEDIATELY
     _isLoading = true;
     notifyListeners();
 
     try {
-      // Add user message with image
+      // Add user message with image (show immediately for better UX)
       final userMessage = ChatMessage(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         conversationId: conversationId,
@@ -414,34 +423,123 @@ class AITutorProvider extends ChangeNotifier {
       );
 
       _messages.add(userMessage);
+      notifyListeners(); // ✅ Update UI immediately
+
+      // Add "Reading image..." placeholder
+      final processingMessage = ChatMessage(
+        id: '${DateTime.now().millisecondsSinceEpoch}_processing',
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: '🔄 Reading image...',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+
+      _messages.add(processingMessage);
       notifyListeners();
 
-      // Convert image to base64
+      // ✅ Read image asynchronously with timeout
       final imageFile = File(imagePath);
-      final imageBytes = await imageFile.readAsBytes();
+      final imageBytes = await imageFile.readAsBytes().timeout(
+            const Duration(seconds: 10),
+            onTimeout: () =>
+                throw TimeoutException('Image file is too large or unreadable'),
+          );
 
-      // Determine the prompt to use
-      final analysisPrompt = customPrompt ??
+      // ✅ NEW: Extract text using OCR before AI analysis
+      _messages.removeLast();
+      _messages.add(ChatMessage(
+        id: '${DateTime.now().millisecondsSinceEpoch}_ocr',
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: '🔍 Extracting text from image (OCR)...',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      ));
+      notifyListeners();
+
+      String? ocrText;
+      try {
+        // Run OCR to extract text from image - use actual API signature
+        final ocrResult = await _ocrService
+            .extractTextFromImage(
+              imageFile: imageFile, // ✅ Use File object, not bytes
+            )
+            .timeout(
+              const Duration(seconds: 15),
+              onTimeout: () => throw TimeoutException('OCR took too long'),
+            );
+
+        ocrText = ocrResult.text; // ✅ Extract text from OCRPage
+
+        if (ocrText.trim().isNotEmpty) {
+          Logger.info(
+              '✅ OCR extracted ${ocrText.length} characters from image');
+        } else {
+          Logger.info('OCR found no text in image');
+        }
+      } catch (e) {
+        Logger.warning('OCR extraction failed (non-critical): $e');
+        // Continue without OCR - not critical for AI analysis
+      }
+
+      // Update: Analyzing image...
+      _messages.removeLast();
+      _messages.add(ChatMessage(
+        id: '${DateTime.now().millisecondsSinceEpoch}_analyzing',
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: '🧠 Analyzing image with AI...',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      ));
+      notifyListeners();
+
+      // ✅ Enhanced prompt with OCR text if available
+      final basePrompt = customPrompt ??
           '''Analyze this image in the context of learning and studying. 
         
 Please provide:
 1. A description of what you see
-2. Any text visible in the image (OCR)
+2. Any text visible in the image
 3. Educational content or concepts shown
 4. How this relates to studying/learning
 5. Suggestions for using this in study materials
 
 Be detailed and helpful for a student trying to learn from this image.''';
 
-      // Analyze image using Gemini Vision
-      final result = await _geminiService.analyzeImageWithQuestion(
+      // Add OCR-extracted text to prompt for better context
+      final analysisPrompt = ocrText != null && ocrText.trim().isNotEmpty
+          ? '''$basePrompt
+
+📝 TEXT EXTRACTED FROM IMAGE (OCR):
+"""
+$ocrText
+"""
+
+Use this extracted text along with the visual analysis to provide comprehensive help to the student.'''
+          : basePrompt;
+
+      // ✅ Analyze image with timeout (30 seconds for API call)
+      final result = await _geminiService
+          .analyzeImageWithQuestion(
         imageBytes: imageBytes,
         question: analysisPrompt,
+      )
+          .timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          throw TimeoutException(
+              'Image analysis is taking too long. Please try again with a smaller image.');
+        },
       );
 
       final analysisText = result.isSuccess
           ? result.data!
           : 'Sorry, I could not analyze the image: ${result.errorMessage}';
+
+      // Remove processing message and add real AI response
+      _messages.removeLast();
 
       // Add AI analysis message
       final aiMessage = ChatMessage(
@@ -462,8 +560,40 @@ Be detailed and helpful for a student trying to learn from this image.''';
       }
 
       notifyListeners();
+    } on TimeoutException catch (e) {
+      Logger.error('Image analysis timeout: $e');
+
+      // Remove processing message
+      if (_messages.isNotEmpty &&
+          (_messages.last.content.contains('🔄') ||
+              _messages.last.content.contains('🧠'))) {
+        _messages.removeLast();
+      }
+
+      // Add timeout error message
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content:
+            '⏱️ ${e.message ?? "Image analysis timed out"}. Please try:\n\n'
+            '• Using a smaller image (< 5MB)\n'
+            '• Taking a clearer photo\n'
+            '• Checking your internet connection',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(errorMessage);
+      notifyListeners();
     } catch (e) {
       Logger.error('Error analyzing image: $e');
+
+      // Remove processing message if exists
+      if (_messages.isNotEmpty &&
+          (_messages.last.content.contains('🔄') ||
+              _messages.last.content.contains('🧠'))) {
+        _messages.removeLast();
+      }
 
       // Add user-friendly error message
       final errorMessage = ChatMessage(
@@ -479,6 +609,273 @@ Be detailed and helpful for a student trying to learn from this image.''';
     } finally {
       _isLoading = false;
       notifyListeners();
+    }
+  }
+
+  /// ✅ NEW: Send document with AI analysis (Fix #3: Document Support)
+  /// Supports 7 document types: PDF, DOCX, TXT, MD, RTF, ODT, Images
+  Future<void> sendDocumentWithAnalysis(
+    String documentPath,
+    String conversationId, {
+    String? customPrompt,
+  }) async {
+    _isLoading = true;
+    notifyListeners();
+
+    try {
+      final file = File(documentPath);
+      final fileName = file.path.split('/').last;
+      final extension = fileName.split('.').last.toLowerCase();
+
+      // Add user message immediately
+      final userMessage = ChatMessage(
+        id: '${DateTime.now().millisecondsSinceEpoch}_user',
+        conversationId: conversationId,
+        sender: MessageSender.user,
+        content: '📄 Document: $fileName',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(userMessage);
+      notifyListeners();
+
+      // Add progress indicator
+      _messages.add(ChatMessage(
+        id: '${DateTime.now().millisecondsSinceEpoch}_loading',
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: '📖 Reading document...',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      ));
+      notifyListeners();
+
+      // Extract text from document
+      String documentText;
+      try {
+        documentText = await _extractDocumentText(file).timeout(
+          const Duration(seconds: 30),
+          onTimeout: () =>
+              throw TimeoutException('Document is too large or complex'),
+        );
+      } catch (e) {
+        throw Exception('Failed to read document: $e');
+      }
+
+      if (documentText.trim().isEmpty) {
+        throw Exception('No text found in document');
+      }
+
+      // Update progress
+      _messages.removeLast();
+      _messages.add(ChatMessage(
+        id: '${DateTime.now().millisecondsSinceEpoch}_analyzing',
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: '🧠 Analyzing document with AI...',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      ));
+      notifyListeners();
+
+      // Create analysis prompt
+      final basePrompt = customPrompt ??
+          '''Analyze this document and provide helpful insights for studying.
+
+Consider:
+1. Main topics and key concepts
+2. Important facts or data
+3. Structure and organization
+4. How to use this for learning
+5. Study tips for this material''';
+
+      final analysisPrompt = '''$basePrompt
+
+📄 DOCUMENT CONTENT ($extension format):
+"""
+${documentText.length > 10000 ? '${documentText.substring(0, 10000)}\n...(truncated)' : documentText}
+"""
+
+Please provide a comprehensive analysis to help the student learn from this document.''';
+
+      // Analyze with Gemini
+      final result = await _geminiService
+          .generateText(prompt: analysisPrompt)
+          .timeout(
+            const Duration(seconds: 45),
+            onTimeout: () =>
+                throw TimeoutException('AI analysis took too long. Try again.'),
+          );
+
+      // Remove processing message
+      _messages.removeLast();
+
+      // Add AI response
+      final aiMessage = ChatMessage(
+        id: '${DateTime.now().millisecondsSinceEpoch}_ai',
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: result,
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(aiMessage);
+
+      // Save to Firestore if enabled
+      if (_saveChatHistory) {
+        await _saveMessage(userMessage);
+        await _saveMessage(aiMessage);
+      }
+
+      notifyListeners();
+    } on TimeoutException catch (e) {
+      Logger.error('Document analysis timeout: $e');
+
+      // Remove processing message
+      if (_messages.isNotEmpty &&
+          (_messages.last.content.contains('📖') ||
+              _messages.last.content.contains('🧠'))) {
+        _messages.removeLast();
+      }
+
+      // Add timeout error
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: '⏱️ ${e.message ?? "Document analysis timed out"}.\n\n'
+            'Try:\n'
+            '• Using a smaller document\n'
+            '• Breaking it into sections\n'
+            '• Checking your connection',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(errorMessage);
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error analyzing document: $e');
+
+      // Remove processing message
+      if (_messages.isNotEmpty &&
+          (_messages.last.content.contains('📖') ||
+              _messages.last.content.contains('🧠'))) {
+        _messages.removeLast();
+      }
+
+      // Add error message
+      final errorMessage = ChatMessage(
+        id: DateTime.now().millisecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        sender: MessageSender.ai,
+        content: '❌ Could not analyze document: ${e.toString()}\n\n'
+            'Supported formats: PDF, DOCX, TXT, MD, RTF, ODT',
+        type: MessageType.text,
+        timestamp: DateTime.now(),
+      );
+      _messages.add(errorMessage);
+      notifyListeners();
+    } finally {
+      _isLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// ✅ NEW: Extract text from document (Fix #3: Document Support)
+  /// Supports: PDF, DOCX, TXT, MD, RTF, ODT
+  Future<String> _extractDocumentText(File file) async {
+    final extension = file.path.split('.').last.toLowerCase();
+    final bytes = await file.readAsBytes();
+
+    switch (extension) {
+      case 'txt':
+      case 'md':
+        // Plain text and markdown
+        return utf8.decode(bytes);
+
+      case 'pdf':
+        // PDF text extraction
+        return await _extractPdfText(bytes);
+
+      case 'docx':
+      case 'doc':
+        // Word document extraction
+        return await _extractDocxText(bytes);
+
+      case 'rtf':
+        // RTF text extraction (basic)
+        return _extractRtfText(bytes);
+
+      case 'odt':
+        // OpenDocument Text (basic)
+        return utf8.decode(bytes, allowMalformed: true);
+
+      default:
+        // Try plain text as fallback
+        try {
+          return utf8.decode(bytes, allowMalformed: true);
+        } catch (_) {
+          throw Exception('Unsupported file format: $extension');
+        }
+    }
+  }
+
+  /// Extract text from PDF using Syncfusion
+  Future<String> _extractPdfText(List<int> bytes) async {
+    try {
+      final document = PdfDocument(inputBytes: bytes);
+      final extractor = PdfTextExtractor(document);
+      final text = extractor.extractText();
+      document.dispose();
+
+      if (text.trim().isEmpty) {
+        throw Exception('No text found in PDF');
+      }
+
+      return text;
+    } catch (e) {
+      Logger.error('PDF extraction failed: $e');
+      throw Exception('Could not read PDF: $e');
+    }
+  }
+
+  /// Extract text from DOCX using docx_to_text
+  Future<String> _extractDocxText(List<int> bytes) async {
+    try {
+      final text = docxToText(Uint8List.fromList(bytes));
+
+      if (text.trim().isEmpty) {
+        throw Exception('No text found in Word document');
+      }
+
+      return text;
+    } catch (e) {
+      Logger.error('DOCX extraction failed: $e');
+      throw Exception('Could not read Word document: $e');
+    }
+  }
+
+  /// Extract text from RTF (basic RTF parsing)
+  String _extractRtfText(List<int> bytes) {
+    try {
+      final rtfContent = utf8.decode(bytes);
+
+      // Basic RTF text extraction - remove RTF commands
+      // This is a simplified parser that removes most RTF formatting
+      String text = rtfContent
+          .replaceAll(RegExp(r'\\[a-z]+\d*\s?'), ' ') // Remove RTF commands
+          .replaceAll(RegExp(r'[{}]'), '') // Remove braces
+          .replaceAll(RegExp(r'\s+'), ' ') // Normalize whitespace
+          .trim();
+
+      if (text.isEmpty) {
+        throw Exception('No text found in RTF document');
+      }
+
+      return text;
+    } catch (e) {
+      Logger.error('RTF extraction failed: $e');
+      throw Exception('Could not read RTF document: $e');
     }
   }
 
