@@ -8,6 +8,12 @@
 .build/
 .buildlog/
 .history
+
+# Local prompt backups / scratch notes
+lib/config/*.backup
+✅_*.md
+🚀_*.md
+🚨_*.md
 .svn/
 .swiftpm/
 migrate_working_dir/
