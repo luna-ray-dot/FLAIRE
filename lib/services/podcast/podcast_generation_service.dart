@@ -397,23 +397,29 @@ class PodcastGenerationService {
         status: 'Starting enhanced podcast generation...',
       );
 
-      // Step 1: Extract text from all documents (0-15%)
+      // ═══════════════════════════════════════════════════════════════════
+      // Step 1: Smart Text Extraction - 7 Input Types Supported (0-15%)
+      // YouTube, Audio, Subtitle, Image, Web, PDF (regular + scanned)
+      // ═══════════════════════════════════════════════════════════════════
       await _updatePodcastStatus(podcastId, 'processing', 5,
-          stageDescription: '📄 Extracting document content...');
-      final allDocumentTexts = <String>[];
-      for (var i = 0; i < documentUrls.length; i++) {
-        await _notificationService.showPodcastProgressNotification(
-          podcastId: podcastId,
-          title: mainDocName,
-          progress: 5 + (i * 10 ~/ documentUrls.length),
-          status: 'Extracting text from ${documentNames[i]}...',
-        );
-        final text =
-            await _extractDocumentText(documentUrls[i], documentNames[i]);
-        allDocumentTexts.add(text);
-      }
+          stageDescription: '📄 Extracting content with smart detection...');
+      await _notificationService.showPodcastProgressNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        progress: 5,
+        status: 'Detecting input types and extracting content...',
+      );
 
-      // NEW: Step 1.5: RAG Processing (15-20%)
+      // NEW: Use smart extraction for 7 input types
+      final allDocumentTexts = await _extractAllDocuments(
+        documentUrls: documentUrls,
+        documentNames: documentNames,
+        podcastId: podcastId,
+      );
+
+      // ═══════════════════════════════════════════════════════════════════
+      // Step 1.5: RAG Processing with Smart Extraction (15-20%)
+      // ═══════════════════════════════════════════════════════════════════
       await _updatePodcastStatus(podcastId, 'processing', 15,
           stageDescription: '🧠 Building semantic understanding with RAG...');
       await _notificationService.showPodcastProgressNotification(
