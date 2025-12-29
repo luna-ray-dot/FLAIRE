@@ -119,6 +119,15 @@ dependencies:
   flutter_math_fork: ^0.7.2  # Beautiful LaTeX rendering for mathematical equations
   math_expressions: ^2.4.0  # Parse and evaluate mathematical expressions
   
+  # Vector Database & Advanced ML
+  pinecone: ^0.7.2  # Enterprise vector database for semantic search
+  youtube_explode_dart: ^2.2.1  # YouTube video/transcript extraction
+  google_ml_kit: ^0.18.0  # OCR and advanced ML features
+  html: ^0.15.4  # Web scraping and HTML parsing
+  beautiful_soup_dart: ^0.3.0  # Advanced HTML parsing for web content
+  langchain: ^0.7.3  # LangChain for advanced RAG patterns
+  langchain_google: ^0.7.0  # Google AI integrations for LangChain
+  
   # Code Syntax Highlighting
   flutter_highlight: ^0.7.0  # Syntax highlighting widget
   highlight: ^0.7.0  # Core highlighting engine (50+ languages)
