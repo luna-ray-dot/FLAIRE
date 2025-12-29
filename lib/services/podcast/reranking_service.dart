@@ -362,7 +362,7 @@ Explanation:''';
         results[query] = reranked;
         processed++;
 
-        print('   Query ${processed}/${queryCandidates.length} complete');
+        print('   Query $processed/${queryCandidates.length} complete');
 
         // Small delay between queries
         if (processed < queryCandidates.length) {

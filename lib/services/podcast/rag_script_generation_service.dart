@@ -207,7 +207,7 @@ class RAGScriptGenerationService {
       final chunk = chunks[i];
 
       buffer.writeln('CHUNK ${i + 1}:');
-      buffer.writeln('${chunk.citation}');
+      buffer.writeln(chunk.citation);
       buffer.writeln('Relevance Score: ${chunk.finalScore.toStringAsFixed(3)}');
       buffer.writeln('---');
       buffer.writeln(chunk.chunk.text);

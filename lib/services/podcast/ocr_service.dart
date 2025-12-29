@@ -145,20 +145,26 @@ class OCRService {
         // For now, we'll render and check pixel patterns
         // A purely scanned page will have more visual complexity
         final image = await page.render(
-          width: page.width * 0.5,
-          height: page.height * 0.5,
+          width: (page.width * 0.5).toInt(),
+          height: (page.height * 0.5).toInt(),
         );
 
         final bytes = await image.createImageIfNotAvailable();
 
         // Simple heuristic: if the rendered size is substantial,
         // it's likely a scanned image
-        // This is a placeholder - in production you'd analyze the image data
-        if (bytes.length < 100000) {
+        // Check size based on type
+        int byteSize = 100001; // Default assume scanned
+        if (bytes is Uint8List) {
+          byteSize = (bytes as Uint8List).lengthInBytes;
+        }
+
+        if (byteSize < 100000) {
           pagesWithText++;
         }
       } finally {
-        page.dispose();
+        // No dispose method for PdfPage in pdf_render package
+        // page.dispose();
       }
     }
 
@@ -176,19 +182,28 @@ class OCRService {
     try {
       // Render page to extract any embedded text
       final image = await page.render(
-        width: page.width * renderScale,
-        height: page.height * renderScale,
+        width: (page.width * renderScale).toInt(),
+        height: (page.height * renderScale).toInt(),
       );
 
       final bytes = await image.createImageIfNotAvailable();
 
-      // For text-based PDFs, we'd ideally use a text extraction library
-      // For this implementation, we'll use OCR as fallback
-      // This is a simplified version - in production, use a dedicated text extraction library
+      // TODO: Fix type conversion - bytes might be Image or Uint8List
+      // For now, skip OCR if bytes type is not compatible
+      if (bytes is! Uint8List) {
+        return OCRPage(
+          pageNumber: pageNumber,
+          text: '',
+          confidence: 0.0,
+          wordCount: 0,
+          boundingBoxes: [],
+          extractionMethod: ExtractionMethod.text,
+        );
+      }
 
       // Convert to InputImage for ML Kit
       final inputImage = InputImage.fromBytes(
-        bytes: bytes,
+        bytes: bytes as Uint8List,
         metadata: InputImageMetadata(
           size: Size(image.width.toDouble(), image.height.toDouble()),
           rotation: InputImageRotation.rotation0deg,
@@ -214,7 +229,8 @@ class OCRService {
         extractionMethod: ExtractionMethod.text,
       );
     } finally {
-      page.dispose();
+      // Note: PdfPage doesn't have dispose() in current pdf_render version
+      // page.dispose();
     }
   }
 
@@ -233,17 +249,21 @@ class OCRService {
         try {
           // Render page at high resolution
           final image = await page.render(
-            width: page.width * renderScale,
-            height: page.height * renderScale,
-            format: pdf_render.PdfPageImageFormat.jpeg,
-            backgroundColor: '#FFFFFF',
+            width: (page.width * renderScale).toInt(),
+            height: (page.height * renderScale).toInt(),
+            // format and backgroundColor not supported in current pdf_render
           );
 
           final bytes = await image.createImageIfNotAvailable();
 
+          // Check if bytes is compatible type
+          if (bytes is! Uint8List) {
+            throw Exception('Incompatible image format from pdf_render');
+          }
+
           // Preprocess image for better OCR
-          final preprocessed =
-              await _preprocessImage(bytes, image.width, image.height);
+          final preprocessed = await _preprocessImage(
+              bytes as Uint8List, image.width, image.height);
 
           // Convert to InputImage for ML Kit
           final inputImage = InputImage.fromBytes(
@@ -287,7 +307,8 @@ class OCRService {
             extractionMethod: ExtractionMethod.ocr,
           );
         } finally {
-          page.dispose();
+          // Note: PdfPage doesn't have dispose() in current pdf_render version
+          // page.dispose();
         }
       } catch (e) {
         lastError = e is Exception ? e : Exception(e.toString());

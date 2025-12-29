@@ -607,7 +607,7 @@ class WebScrapingService {
         if (src.startsWith('/')) {
           src = '${uri.scheme}://${uri.host}$src';
         } else if (!src.startsWith('http')) {
-          src = '${uri.scheme}://${uri.host}/${src}';
+          src = '${uri.scheme}://${uri.host}/$src';
         }
 
         // Skip small images (likely icons/avatars)
@@ -658,7 +658,7 @@ Return as JSON:
 }
 
 HTML:
-${html.length > 50000 ? html.substring(0, 50000) + '...[truncated]' : html}
+${html.length > 50000 ? '${html.substring(0, 50000)}...[truncated]' : html}
 
 Return ONLY the JSON, no explanations.
 ''';

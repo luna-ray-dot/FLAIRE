@@ -126,7 +126,7 @@ dependencies:
   google_ml_kit: ^0.18.0  # OCR and advanced ML features
   html: ^0.15.4  # Web scraping and HTML parsing
   beautiful_soup_dart: ^0.3.0  # Advanced HTML parsing for web content
-  langchain: ^0.7.3  # LangChain for advanced RAG patterns
+  langchain: ^0.8.1  # LangChain for advanced RAG patterns (upgraded to fix dependency conflict)
   langchain_google: ^0.7.0  # Google AI integrations for LangChain
   
   # Code Syntax Highlighting

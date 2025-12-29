@@ -73,16 +73,21 @@ class PodcastGenerationService {
   late final ContentAnalysisService _analysisService;
   late final DocumentSynthesisService _synthesisService;
 
-  // NEW: Phase 1-10 NotebookLM Services
+  // NEW: Phase 1-10 NotebookLM Services (Phase 3B - Future Use)
+  // ignore: unused_field
   late final VectorStoreService _vectorStore;
+  // ignore: unused_field
   late final EnhancedChunkingService _chunking;
   late final KnowledgeExtractionService _knowledgeExtraction;
   late final RerankingService _reranking;
+  // ignore: unused_field
   late final RAGScriptGenerationService _ragScriptGen;
+  // ignore: unused_field
   late final EnhancedTTSService _enhancedTTS;
   late final OCRService _ocr;
   late final TranscriptionService _transcription;
   late final WebScrapingService _webScraping;
+  // ignore: unused_field
   late final EmbeddingCacheService _embeddingCache;
 
   // Humanization (enhanced with NotebookLM patterns)
@@ -2264,6 +2269,8 @@ Match dialogue style to these voice characteristics.''';
   }
 
   /// Helper method for detailed progress updates (NEW: Phase 13)
+  /// Reserved for Phase 3B (Full RAG Pipeline)
+  // ignore: unused_element
   Future<void> _updateProgressDetailed(
     String podcastId,
     int progress,
