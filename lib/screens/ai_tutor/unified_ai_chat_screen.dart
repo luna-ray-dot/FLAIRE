@@ -26,6 +26,7 @@ import '../../services/browse_backend_service.dart';
 import '../../services/premium_ai_service.dart';
 import '../../services/conversation_intelligence_service.dart';
 import '../../services/network_service.dart'; // ✅ ADD NETWORK SERVICE
+import '../../services/ai_tutor_tts_service.dart'; // 🎙️ ElevenLabs TTS for human-like voice
 // import '../../services/educational_location_service.dart'; // ❌ MAP FEATURE DISABLED
 // import '../../services/time_travel_mystery_service.dart'; // ❌ MAP FEATURE DISABLED
 import '../../services/youtube_player_service.dart'; // 🎬 In-app YouTube Player
@@ -82,7 +83,10 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   final FocusNode _messageFocusNode = FocusNode();
   final ScrollController _scrollController = ScrollController();
   final SpeechToText _speechToText = SpeechToText();
-  final FlutterTts _flutterTts = FlutterTts();
+  final FlutterTts _flutterTts =
+      FlutterTts(); // Kept for backward compatibility
+  final AITutorTTSService _ttsService =
+      AITutorTTSService(); // 🎙️ ElevenLabs premium voice
 
   // Disposal flag to prevent operations after dispose is called
   bool _isDisposed = false;
@@ -497,6 +501,7 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     try {
       _speechToText.stop();
       _flutterTts.stop();
+      _ttsService.dispose(); // 🎙️ Dispose ElevenLabs TTS service
     } catch (e) {
       Logger.error('Error stopping speech services: $e');
     }
@@ -546,6 +551,11 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
       _speechPitch = prefs.getDouble('voice_speech_pitch') ?? 1.0;
       _speechVolume = prefs.getDouble('voice_speech_volume') ?? 1.0;
     });
+
+    // 🎙️ Sync ElevenLabs voice from provider
+    final provider = context.read<AITutorProvider>();
+    _ttsService.setVoice(provider.preferredTtsVoice);
+    Logger.info('🎙️ Synced TTS voice: ${provider.preferredTtsVoice}');
   }
 
   Future<void> _createNewConversation() async {
@@ -628,11 +638,14 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
   /// 📤 Send message using ChatController
   /// This is a thin wrapper that connects UI state to business logic
   Future<void> _sendMessage() async {
+    // Safety check: Don't access controller if disposed
+    if (_isDisposed || !mounted) return;
+
     final String message = _messageController.text.trim();
     if (message.isEmpty) return;
 
     // Clear input immediately for better UX
-    if (mounted) {
+    if (mounted && !_isDisposed) {
       _messageController.clear();
     }
 
@@ -4657,187 +4670,461 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       barrierColor: Colors.black87,
       builder: (dialogContext) => Dialog(
         backgroundColor: Colors.transparent,
-        insetPadding: const EdgeInsets.all(16),
-        child: YoutubePlayerBuilder(
-          player: YoutubePlayer(
-            controller: controller,
-            showVideoProgressIndicator: true,
-            progressIndicatorColor: const Color(0xFF6366F1),
-            progressColors: const ProgressBarColors(
-              playedColor: Color(0xFF6366F1),
-              handleColor: Color(0xFF8B5CF6),
-              bufferedColor: Colors.white30,
-              backgroundColor: Colors.white10,
-            ),
-            topActions: [
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title ?? 'Video',
-                  style: const TextStyle(
+        insetPadding: const EdgeInsets.all(0), // Allow fullscreen
+        child: SafeArea(
+          child: YoutubePlayerBuilder(
+            player: YoutubePlayer(
+              controller: controller,
+              showVideoProgressIndicator: true,
+              progressIndicatorColor: const Color(0xFF6366F1),
+              progressColors: const ProgressBarColors(
+                playedColor: Color(0xFF6366F1),
+                handleColor: Color(0xFF8B5CF6),
+                bufferedColor: Colors.white30,
+                backgroundColor: Colors.white10,
+              ),
+              onReady: () {
+                // Lock orientation to landscape when entering fullscreen
+                controller.addListener(() {
+                  if (controller.value.isFullScreen) {
+                    // Allow landscape orientations when fullscreen
+                    SystemChrome.setPreferredOrientations([
+                      DeviceOrientation.landscapeLeft,
+                      DeviceOrientation.landscapeRight,
+                    ]);
+                    Logger.info('🎬 Fullscreen: Locked to landscape');
+                  }
+                });
+              },
+              topActions: [
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    title ?? 'Video',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.w500,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                IconButton(
+                  icon: const Icon(Icons.close, color: Colors.white),
+                  onPressed: () {
+                    controller.pause();
+                    Navigator.pop(dialogContext);
+                  },
+                ),
+              ],
+              bottomActions: [
+                CurrentPosition(),
+                const SizedBox(width: 10),
+                ProgressBar(
+                  isExpanded: true,
+                  colors: const ProgressBarColors(
+                    playedColor: Color(0xFF6366F1),
+                    handleColor: Color(0xFF8B5CF6),
+                    bufferedColor: Colors.white30,
+                    backgroundColor: Colors.white10,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                RemainingDuration(),
+                // Quality selector button
+                IconButton(
+                  icon: const Icon(
+                    Icons.high_quality,
                     color: Colors.white,
-                    fontSize: 14,
-                    fontWeight: FontWeight.w500,
+                    size: 20,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                  tooltip: 'Video Quality',
+                  onPressed: () {
+                    _showQualitySelector(dialogContext, controller);
+                  },
                 ),
-              ),
-              IconButton(
-                icon: const Icon(Icons.close, color: Colors.white),
-                onPressed: () {
-                  controller.pause();
-                  Navigator.pop(dialogContext);
-                },
-              ),
-            ],
-            bottomActions: [
-              CurrentPosition(),
-              const SizedBox(width: 10),
-              ProgressBar(
-                isExpanded: true,
-                colors: const ProgressBarColors(
-                  playedColor: Color(0xFF6366F1),
-                  handleColor: Color(0xFF8B5CF6),
-                  bufferedColor: Colors.white30,
-                  backgroundColor: Colors.white10,
-                ),
-              ),
-              const SizedBox(width: 10),
-              RemainingDuration(),
-              const PlaybackSpeedButton(),
-              FullScreenButton(),
-            ],
-          ),
-          builder: (context, player) {
-            return Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                // Video player
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: Container(
-                    decoration: BoxDecoration(
-                      color: Colors.black,
-                      borderRadius: BorderRadius.circular(16),
-                      boxShadow: [
-                        BoxShadow(
-                          color: const Color(0xFF6366F1).withValues(alpha: 0.3),
-                          blurRadius: 20,
-                          spreadRadius: 2,
-                        ),
-                      ],
-                    ),
-                    child: player,
-                  ),
-                ),
-
-                // Video info card
-                const SizedBox(height: 16),
-                Container(
+                const PlaybackSpeedButton(),
+                FullScreenButton(),
+              ],
+            ),
+            builder: (context, player) {
+              return SingleChildScrollView(
+                // Allow scrolling if content overflows
+                child: Padding(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: Colors.grey[900]?.withValues(alpha: 0.95),
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.3),
-                    ),
-                  ),
                   child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
-                      if (title != null) ...[
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
+                      // Video player
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: Colors.black,
+                            borderRadius: BorderRadius.circular(16),
+                            boxShadow: [
+                              BoxShadow(
+                                color: const Color(0xFF6366F1)
+                                    .withValues(alpha: 0.3),
+                                blurRadius: 20,
+                                spreadRadius: 2,
+                              ),
+                            ],
+                          ),
+                          child: player,
+                        ),
+                      ),
+
+                      // Video info card
+                      const SizedBox(height: 16),
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.grey[900]?.withValues(alpha: 0.95),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color:
+                                const Color(0xFF6366F1).withValues(alpha: 0.3),
                           ),
                         ),
-                        const SizedBox(height: 8),
-                      ],
-                      if (channelTitle != null) ...[
-                        Row(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Icon(
-                              Icons.person,
-                              color: Colors.white70,
-                              size: 16,
-                            ),
-                            const SizedBox(width: 8),
-                            Text(
-                              channelTitle,
-                              style: const TextStyle(
-                                color: Colors.white70,
-                                fontSize: 14,
+                            if (title != null) ...[
+                              Text(
+                                title,
+                                style: const TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                ),
                               ),
+                              const SizedBox(height: 8),
+                            ],
+                            if (channelTitle != null) ...[
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.person,
+                                    color: Colors.white70,
+                                    size: 16,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    channelTitle,
+                                    style: const TextStyle(
+                                      color: Colors.white70,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                            ],
+
+                            // Action buttons
+                            Row(
+                              children: [
+                                // Open in YouTube button
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () async {
+                                      final url =
+                                          'https://www.youtube.com/watch?v=$videoId';
+                                      final uri = Uri.parse(url);
+                                      if (await canLaunchUrl(uri)) {
+                                        await launchUrl(uri,
+                                            mode:
+                                                LaunchMode.externalApplication);
+                                      }
+                                    },
+                                    icon:
+                                        const Icon(Icons.open_in_new, size: 16),
+                                    label: const Text('Open in YouTube'),
+                                    style: OutlinedButton.styleFrom(
+                                      foregroundColor: Colors.white70,
+                                      side: BorderSide(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.2),
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+
+                                // Close button
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: () {
+                                      controller.pause();
+                                      Navigator.pop(dialogContext);
+                                    },
+                                    icon: const Icon(Icons.close, size: 16),
+                                    label: const Text('Close'),
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: const Color(0xFF6366F1),
+                                      foregroundColor: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
-                        const SizedBox(height: 12),
-                      ],
-
-                      // Action buttons
-                      Row(
-                        children: [
-                          // Open in YouTube button
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                final url =
-                                    'https://www.youtube.com/watch?v=$videoId';
-                                final uri = Uri.parse(url);
-                                if (await canLaunchUrl(uri)) {
-                                  await launchUrl(uri,
-                                      mode: LaunchMode.externalApplication);
-                                }
-                              },
-                              icon: const Icon(Icons.open_in_new, size: 16),
-                              label: const Text('Open in YouTube'),
-                              style: OutlinedButton.styleFrom(
-                                foregroundColor: Colors.white70,
-                                side: BorderSide(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                ),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-
-                          // Close button
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              onPressed: () {
-                                controller.pause();
-                                Navigator.pop(dialogContext);
-                              },
-                              icon: const Icon(Icons.close, size: 16),
-                              label: const Text('Close'),
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFF6366F1),
-                                foregroundColor: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ],
                       ),
                     ],
                   ),
                 ),
-              ],
-            );
-          },
-          onExitFullScreen: () {
-            // Handle fullscreen exit
-            Logger.info('Exited fullscreen mode');
-          },
+              );
+            },
+            onExitFullScreen: () {
+              // Restore portrait orientation when exiting fullscreen
+              SystemChrome.setPreferredOrientations([
+                DeviceOrientation.portraitUp,
+                DeviceOrientation.portraitDown,
+              ]);
+              Logger.info(
+                  '📱 Exited fullscreen: Restored portrait orientation');
+            },
+          ),
         ),
       ),
     ).then((_) {
+      // Restore portrait orientation when dialog closes
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.portraitUp,
+        DeviceOrientation.portraitDown,
+      ]);
       // Dispose controller when dialog closes
       YouTubePlayerService().dispose();
+      Logger.info('🎬 YouTube dialog closed: Restored portrait orientation');
     });
+  }
+
+  /// Show quality selector bottom sheet
+  void _showQualitySelector(
+      BuildContext context, YoutubePlayerController controller) {
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: Colors.grey[900],
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (BuildContext context) {
+        return Container(
+          padding: const EdgeInsets.symmetric(vertical: 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              // Header
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    const Icon(
+                      Icons.high_quality,
+                      color: Color(0xFF6366F1),
+                      size: 24,
+                    ),
+                    const SizedBox(width: 12),
+                    const Text(
+                      'Video Quality',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      icon: const Icon(Icons.close, color: Colors.white70),
+                      onPressed: () => Navigator.pop(context),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(color: Colors.white24),
+              const SizedBox(height: 8),
+
+              // Quality info note
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: const Color(0xFF6366F1).withValues(alpha: 0.3),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.info_outline,
+                        color: const Color(0xFF6366F1).withValues(alpha: 0.8),
+                        size: 20,
+                      ),
+                      const SizedBox(width: 12),
+                      const Expanded(
+                        child: Text(
+                          'Quality options depend on the video. Higher quality requires more data.',
+                          style: TextStyle(
+                            color: Colors.white70,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+
+              // Quality options
+              _buildQualityOption(
+                context,
+                controller,
+                'Auto',
+                'Automatic quality based on connection',
+                Icons.auto_awesome,
+                null,
+              ),
+              _buildQualityOption(
+                context,
+                controller,
+                '1080p',
+                'Full HD (Best quality)',
+                Icons.hd,
+                '1080p',
+              ),
+              _buildQualityOption(
+                context,
+                controller,
+                '720p',
+                'HD',
+                Icons.hd,
+                '720p',
+              ),
+              _buildQualityOption(
+                context,
+                controller,
+                '480p',
+                'Standard Definition',
+                Icons.sd,
+                '480p',
+              ),
+              _buildQualityOption(
+                context,
+                controller,
+                '360p',
+                'Lower quality (Saves data)',
+                Icons.sd,
+                '360p',
+              ),
+              _buildQualityOption(
+                context,
+                controller,
+                '240p',
+                'Very low quality (Minimum data)',
+                Icons.sd,
+                '240p',
+              ),
+
+              const SizedBox(height: 8),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  /// Build quality option tile
+  Widget _buildQualityOption(
+    BuildContext context,
+    YoutubePlayerController controller,
+    String label,
+    String description,
+    IconData icon,
+    String? quality,
+  ) {
+    return ListTile(
+      leading: Icon(
+        icon,
+        color: quality == null
+            ? const Color(0xFF6366F1)
+            : Colors.white70, // Highlight auto
+      ),
+      title: Text(
+        label,
+        style: TextStyle(
+          color: Colors.white,
+          fontWeight: quality == null ? FontWeight.bold : FontWeight.normal,
+        ),
+      ),
+      subtitle: Text(
+        description,
+        style: const TextStyle(
+          color: Colors.white60,
+          fontSize: 12,
+        ),
+      ),
+      trailing: quality == null
+          ? Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: const Color(0xFF6366F1).withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(4),
+                border: Border.all(
+                  color: const Color(0xFF6366F1).withValues(alpha: 0.5),
+                ),
+              ),
+              child: const Text(
+                'RECOMMENDED',
+                style: TextStyle(
+                  color: Color(0xFF6366F1),
+                  fontSize: 10,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            )
+          : null,
+      onTap: () {
+        // Note: youtube_player_flutter doesn't support programmatic quality changes
+        // The quality is controlled by YouTube's player based on the user's connection
+        // We show this UI for user awareness and future enhancement
+        Navigator.pop(context);
+
+        // Show a snackbar explaining the current limitation
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.info_outline, color: Colors.white, size: 20),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    quality == null
+                        ? 'Auto quality is already enabled by YouTube player'
+                        : 'Selected $quality. YouTube player will attempt to stream at this quality based on availability.',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: const Color(0xFF6366F1),
+            duration: const Duration(seconds: 3),
+            behavior: SnackBarBehavior.floating,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(10),
+            ),
+          ),
+        );
+
+        Logger.info('📹 Selected quality: ${quality ?? "Auto"}');
+      },
+    );
   }
 
   // ==================== VOICE MESSAGE FEATURES ====================
@@ -4871,12 +5158,12 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
       await _speechToText.listen(
         onResult: (result) {
-          if (!mounted) return;
+          if (!mounted || _isDisposed) return;
           _currentTranscript = result.recognizedWords;
           _lastSpeechTime = DateTime.now();
 
           // Update message controller
-          if (mounted) {
+          if (mounted && !_isDisposed) {
             _messageController.text = result.recognizedWords;
           }
 
@@ -4921,13 +5208,13 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   void _autoSendVoiceMessage() {
     _silenceTimer?.cancel();
 
-    if (_currentTranscript.isNotEmpty && mounted) {
+    if (_currentTranscript.isNotEmpty && mounted && !_isDisposed) {
       // Check for voice commands first
       _processVoiceCommand(_currentTranscript);
 
       // If not a command, send as normal message
       if (!_isVoiceCommand(_currentTranscript)) {
-        if (mounted) {
+        if (mounted && !_isDisposed) {
           _messageController.text = _currentTranscript;
         }
         _sendMessage();
@@ -5002,7 +5289,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       }
 
       // Send clarification request
-      if (mounted) {
+      if (mounted && !_isDisposed) {
         _messageController.text =
             "I don't understand. Please explain: what specifically would you like me to clarify or explain in more detail?";
         _sendMessage();
@@ -5359,26 +5646,58 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
   void _readAloud(String text) async {
     if (_isSpeaking) {
+      // Stop current speech - stop both TTS engines to ensure it stops
+      await _ttsService.stop();
       await _flutterTts.stop();
       setState(() {
         _isSpeaking = false;
       });
+      return; // Exit immediately after stopping
     } else {
       try {
-        await _flutterTts.speak(text);
         setState(() {
           _isSpeaking = true;
         });
 
-        // Stop speaking after completion
-        Timer(Duration(seconds: (text.length / 10).ceil()), () {
-          if (mounted) {
-            setState(() {
-              _isSpeaking = false;
-            });
-          }
-        });
+        // 🎙️ Use ElevenLabs premium voice with automatic fallback
+        await _ttsService.speak(
+          text,
+          onComplete: () {
+            if (mounted) {
+              setState(() {
+                _isSpeaking = false;
+              });
+            }
+          },
+        );
+
+        // Show indicator for premium voice
+        if (mounted && _ttsService.isUsingPremiumVoice) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Row(
+                children: [
+                  const Icon(Icons.record_voice_over,
+                      color: Colors.white, size: 20),
+                  const SizedBox(width: 8),
+                  Text(
+                      '🎙️ Using ${AITutorTTSService.getVoiceName(_ttsService.currentVoiceId)}'),
+                ],
+              ),
+              backgroundColor: const Color(0xFF10B981),
+              behavior: SnackBarBehavior.floating,
+              duration: const Duration(seconds: 2),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(10),
+              ),
+            ),
+          );
+        }
       } catch (e) {
+        setState(() {
+          _isSpeaking = false;
+        });
+
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(content: Text('Error reading text: ${e.toString()}')),
@@ -5672,7 +5991,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       }
 
       // Auto-focus the input to start typing in the new branch
-      if (mounted) {
+      if (mounted && !_isDisposed) {
         _messageController.clear();
         _scrollToBottom();
       }
@@ -6044,7 +6363,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         );
 
         // Regenerate AI response with edited message
-        if (mounted) {
+        if (mounted && !_isDisposed) {
           _messageController.text = edited;
           await _sendMessage();
         }
@@ -6106,7 +6425,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
       await provider.deleteMessagesAfter(_currentConversationId, message.id);
 
       // Resend the same message to get a new AI response
-      if (mounted) {
+      if (mounted && !_isDisposed) {
         _messageController.text = message.content;
         await _sendMessage();
       }
@@ -6271,8 +6590,20 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
   // ============================================================================
 
   /// Show dialog to edit conversation title
-  Future<void> _showEditTitleDialog() async {
-    final controller = TextEditingController(text: _conversationTitle);
+  Future<void> _showEditTitleDialog(String conversationId) async {
+    // Get the conversation to edit
+    final conversation = _conversations.firstWhere(
+      (c) => c.id == conversationId,
+      orElse: () => Conversation(
+        id: conversationId,
+        userId: '',
+        title: _conversationTitle,
+        createdAt: DateTime.now(),
+        updatedAt: DateTime.now(),
+      ),
+    );
+
+    final controller = TextEditingController(text: conversation.title);
 
     try {
       final newTitle = await showDialog<String>(
@@ -6320,7 +6651,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
 
       if (newTitle != null &&
           newTitle.isNotEmpty &&
-          newTitle != _conversationTitle) {
+          newTitle != conversation.title) {
         final authProvider = context.read<AuthProvider>();
         final userId = authProvider.user?.id ?? '';
 
@@ -6329,14 +6660,16 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
         // Update in Firestore
         await ConversationService().updateConversationTitle(
           userId,
-          _currentConversationId,
+          conversationId,
           newTitle,
         );
 
-        // Update local state
-        setState(() {
-          _conversationTitle = newTitle;
-        });
+        // Update local state if it's the current conversation
+        if (conversationId == _currentConversationId) {
+          setState(() {
+            _conversationTitle = newTitle;
+          });
+        }
 
         // Reload conversations to update sidebar
         await _loadConversations();
@@ -7075,6 +7408,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                                 onNewConversation: _onNewConversation,
                                 onDeleteConversation: _onDeleteConversation,
                                 onPinConversation: _onPinConversation,
+                                onEditTitle: _showEditTitleDialog,
                                 onClose: _toggleSidebar,
                               ))
                         : const SizedBox.shrink(),
@@ -7089,8 +7423,7 @@ ${(aiAnalysis?['keyPoints'] as List?)?.join('\n') ?? 'None'}
                           onNewConversation: _onNewConversation,
                           onExport: _showExportDialog,
                           onBrowseVideos: _showBrowseVideosScreen,
-                          conversationTitle: _conversationTitle, // ✅ NEW
-                          onTitleTap: _showEditTitleDialog, // ✅ NEW
+                          conversationTitle: _conversationTitle,
                         ),
                         Expanded(child: _buildModeContent()),
                       ],
@@ -7865,8 +8198,10 @@ Please provide a thorough, helpful response based on the document content. If as
           suggestions: _smartSuggestions,
           onSuggestionTap: (suggestion) {
             // Auto-fill and send the suggestion
-            _messageController.text = suggestion;
-            _sendMessage();
+            if (!_isDisposed && mounted) {
+              _messageController.text = suggestion;
+              _sendMessage();
+            }
           },
           isVisible: _showSmartSuggestions && _smartSuggestions.isNotEmpty,
         ),

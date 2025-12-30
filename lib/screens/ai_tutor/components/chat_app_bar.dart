@@ -36,8 +36,7 @@ class ChatAppBar extends StatelessWidget {
   final VoidCallback onNewConversation;
   final VoidCallback onExport;
   final VoidCallback onBrowseVideos;
-  final String conversationTitle; // ✅ NEW: Show and edit conversation title
-  final VoidCallback? onTitleTap; // ✅ NEW: Handle title edit
+  final String conversationTitle; // For display only
 
   const ChatAppBar({
     super.key,
@@ -47,8 +46,7 @@ class ChatAppBar extends StatelessWidget {
     required this.onNewConversation,
     required this.onExport,
     required this.onBrowseVideos,
-    this.conversationTitle = 'New Chat', // ✅ NEW
-    this.onTitleTap, // ✅ NEW
+    this.conversationTitle = 'New Chat',
   });
 
   @override
@@ -66,120 +64,83 @@ class ChatAppBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Actions row: make horizontally scrollable to avoid 1px overflow on narrow widths
-          Flexible(
-            flex: 0,
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              physics: const BouncingScrollPhysics(),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  // History toggle button
-                  IconButton(
-                    icon: Icon(
-                      sidebarOpen ? Icons.menu_open : Icons.history,
-                      color: Colors.white.withValues(alpha: 0.8),
-                      size: 22,
-                    ),
-                    onPressed: onToggleSidebar,
-                    tooltip: sidebarOpen ? 'Close History' : 'Chat History',
+          // Actions row: make horizontally scrollable to avoid overflow
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            physics: const BouncingScrollPhysics(),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // History toggle button
+                IconButton(
+                  icon: Icon(
+                    sidebarOpen ? Icons.menu_open : Icons.history,
+                    color: Colors.white.withValues(alpha: 0.8),
+                    size: 22,
                   ),
-                  // New Chat button
-                  IconButton(
-                    icon: Icon(
-                      Icons.add_comment_outlined,
-                      color: Colors.white.withValues(alpha: 0.8),
-                      size: 22,
-                    ),
-                    onPressed: () {
-                      onNewConversation();
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(
-                          content: Text('New conversation started'),
-                          duration: Duration(seconds: 1),
-                          backgroundColor: Colors.green,
-                        ),
-                      );
-                    },
-                    tooltip: 'New Chat',
+                  onPressed: onToggleSidebar,
+                  tooltip: sidebarOpen ? 'Close History' : 'Chat History',
+                ),
+                // New Chat button
+                IconButton(
+                  icon: Icon(
+                    Icons.add_comment_outlined,
+                    color: Colors.white.withValues(alpha: 0.8),
+                    size: 22,
                   ),
-                  // ✅ CHATGPT: Export Chat button
-                  IconButton(
-                    icon: Icon(
-                      Icons.download_outlined,
-                      color: Colors.white.withValues(alpha: 0.8),
-                      size: 22,
-                    ),
-                    onPressed: onExport,
-                    tooltip: 'Export Chat',
+                  onPressed: () {
+                    onNewConversation();
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('New conversation started'),
+                        duration: Duration(seconds: 1),
+                        backgroundColor: Colors.green,
+                      ),
+                    );
+                  },
+                  tooltip: 'New Chat',
+                ),
+                // ✅ CHATGPT: Export Chat button
+                IconButton(
+                  icon: Icon(
+                    Icons.download_outlined,
+                    color: Colors.white.withValues(alpha: 0.8),
+                    size: 22,
                   ),
-                  // ✅ CHATGPT: Custom Instructions button
-                  IconButton(
-                    icon: Icon(
-                      Icons.tune,
-                      color: Colors.white.withValues(alpha: 0.8),
-                      size: 22,
-                    ),
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) =>
-                              const CustomInstructionsScreen(),
-                        ),
-                      );
-                    },
-                    tooltip: 'Custom Instructions',
+                  onPressed: onExport,
+                  tooltip: 'Export Chat',
+                ),
+                // ✅ CHATGPT: Custom Instructions button
+                IconButton(
+                  icon: Icon(
+                    Icons.tune,
+                    color: Colors.white.withValues(alpha: 0.8),
+                    size: 22,
                   ),
-                  // Browse Videos button
-                  IconButton(
-                    icon: Icon(
-                      Icons.video_collection_outlined,
-                      color: const Color(0xFF6366F1).withValues(alpha: 0.9),
-                      size: 22,
-                    ),
-                    onPressed: onBrowseVideos,
-                    tooltip: 'Browse Educational Videos',
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const CustomInstructionsScreen(),
+                      ),
+                    );
+                  },
+                  tooltip: 'Custom Instructions',
+                ),
+                // Browse Videos button
+                IconButton(
+                  icon: Icon(
+                    Icons.video_collection_outlined,
+                    color: const Color(0xFF6366F1).withValues(alpha: 0.9),
+                    size: 22,
                   ),
-                  const SizedBox(width: 4),
-                ],
-              ),
+                  onPressed: onBrowseVideos,
+                  tooltip: 'Browse Educational Videos',
+                ),
+                const SizedBox(width: 4),
+              ],
             ),
           ),
-          // ✅ NEW: Editable conversation title
-          if (onTitleTap != null)
-            InkWell(
-              onTap: onTitleTap,
-              child: Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                constraints: const BoxConstraints(maxWidth: 200),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(
-                      child: Text(
-                        conversationTitle,
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.9),
-                          fontSize: 14,
-                          fontWeight: FontWeight.w500,
-                        ),
-                        overflow: TextOverflow.ellipsis,
-                        maxLines: 1,
-                      ),
-                    ),
-                    const SizedBox(width: 4),
-                    Icon(
-                      Icons.edit,
-                      size: 14,
-                      color: Colors.white.withValues(alpha: 0.5),
-                    ),
-                  ],
-                ),
-              ),
-            ),
           // Tab bar - scrollable already
           Expanded(
             child: TabBar(

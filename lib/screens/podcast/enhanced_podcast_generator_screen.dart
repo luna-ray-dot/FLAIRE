@@ -31,25 +31,26 @@ class _EnhancedPodcastGeneratorScreenState
   final List<DocumentSource> _documents = [];
   final _uuid = const Uuid();
   bool _isGenerating = false;
-  bool _showAdvancedOptions = false;
 
-  // Basic options
+  // Simplified options - only essentials
   PodcastLength _length = PodcastLength.average;
-  PodcastQuality _quality = PodcastQuality.standard;
-
-  // Advanced options
   PodcastVoiceStyle _voiceStyle = PodcastVoiceStyle.dualConversation;
-  PodcastTone _tone = PodcastTone.professional;
-  PodcastPacing _pacing = PodcastPacing.moderate;
-  ContentDepth _depth = ContentDepth.standard;
-  MusicMood _musicMood = MusicMood.professional;
+
+  // Auto-configured advanced options (hidden from user)
+  final PodcastQuality _quality =
+      PodcastQuality.standard; // Always best quality
+  final PodcastTone _tone = PodcastTone.professional;
+  final PodcastPacing _pacing = PodcastPacing.moderate;
+  final ContentDepth _depth = ContentDepth.standard;
+  final MusicMood _musicMood = MusicMood.professional;
   VoiceProfile? _host1Voice;
   VoiceProfile? _host2Voice;
   final List<String> _focusTopics = [];
   final List<String> _excludeTopics = [];
-  bool _includeChapters = true;
-  bool _includeShowNotes = true;
-  bool _includeTranscript = true;
+  // Always include all features
+  final bool _includeChapters = true;
+  final bool _includeShowNotes = true;
+  final bool _includeTranscript = true;
 
   @override
   void initState() {
@@ -434,12 +435,6 @@ class _EnhancedPodcastGeneratorScreenState
                         _buildVoiceStyleSection(),
                         const SizedBox(height: 24),
                         _buildLengthSection(),
-                        const SizedBox(height: 24),
-                        _buildAdvancedOptionsToggle(),
-                        if (_showAdvancedOptions) ...[
-                          const SizedBox(height: 16),
-                          _buildAdvancedOptions(),
-                        ],
                         const SizedBox(height: 32),
                         _buildGenerateButton(),
                         const SizedBox(height: 100), // Space for bottom nav
@@ -591,190 +586,6 @@ class _EnhancedPodcastGeneratorScreenState
                 ),
               );
             }),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildAdvancedOptionsToggle() {
-    return Card(
-      child: ListTile(
-        leading: const Icon(Icons.tune),
-        title: const Text('Advanced Options'),
-        trailing: Icon(
-          _showAdvancedOptions ? Icons.expand_less : Icons.expand_more,
-        ),
-        onTap: () {
-          setState(() => _showAdvancedOptions = !_showAdvancedOptions);
-        },
-      ),
-    );
-  }
-
-  Widget _buildAdvancedOptions() {
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Tone
-            Text(
-              'Tone',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<PodcastTone>(
-              initialValue: _tone,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              items: PodcastTone.values.map((tone) {
-                return DropdownMenuItem(
-                  value: tone,
-                  child: Text(tone.displayName),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) setState(() => _tone = value);
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Pacing
-            Text(
-              'Pacing',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 8),
-            SegmentedButton<PodcastPacing>(
-              segments: PodcastPacing.values.map((pacing) {
-                return ButtonSegment(
-                  value: pacing,
-                  label: Text(pacing.displayName),
-                );
-              }).toList(),
-              selected: {_pacing},
-              onSelectionChanged: (Set<PodcastPacing> selected) {
-                setState(() => _pacing = selected.first);
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Content Depth
-            Text(
-              'Content Depth',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<ContentDepth>(
-              initialValue: _depth,
-              decoration: const InputDecoration(border: OutlineInputBorder()),
-              items: ContentDepth.values.map((depth) {
-                return DropdownMenuItem(
-                  value: depth,
-                  child: Text(depth.displayName),
-                );
-              }).toList(),
-              onChanged: (value) {
-                if (value != null) setState(() => _depth = value);
-              },
-            ),
-            const SizedBox(height: 16),
-
-            // Music Mood
-            Text(
-              '🎵 Background Music',
-              style: Theme.of(context).textTheme.titleSmall,
-            ),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: MusicMood.values.map((mood) {
-                return ChoiceChip(
-                  label: Text(mood.displayName),
-                  selected: _musicMood == mood,
-                  onSelected: (selected) {
-                    if (selected) setState(() => _musicMood = mood);
-                  },
-                );
-              }).toList(),
-            ),
-            const SizedBox(height: 16),
-
-            // Voice Selection
-            if (_voiceStyle == PodcastVoiceStyle.dualConversation) ...[
-              Text(
-                '🗣️ Voice Selection',
-                style: Theme.of(context).textTheme.titleSmall,
-              ),
-              const SizedBox(height: 8),
-              Row(
-                children: [
-                  Expanded(
-                    child: DropdownButtonFormField<VoiceProfile>(
-                      initialValue: _host1Voice,
-                      decoration: const InputDecoration(
-                        labelText: 'Host 1',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: VoiceLibrary.getAllVoices().map((voice) {
-                        return DropdownMenuItem(
-                          value: voice,
-                          child: Text(voice.name),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        if (value != null) setState(() => _host1Voice = value);
-                      },
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: DropdownButtonFormField<VoiceProfile>(
-                      initialValue: _host2Voice,
-                      decoration: const InputDecoration(
-                        labelText: 'Host 2',
-                        border: OutlineInputBorder(),
-                      ),
-                      items: VoiceLibrary.getAllVoices().map((voice) {
-                        return DropdownMenuItem(
-                          value: voice,
-                          child: Text(voice.name),
-                        );
-                      }).toList(),
-                      onChanged: (value) {
-                        if (value != null) setState(() => _host2Voice = value);
-                      },
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
-
-            // Features checkboxes
-            CheckboxListTile(
-              title: const Text('Include Chapters'),
-              value: _includeChapters,
-              onChanged: (value) {
-                if (value != null) setState(() => _includeChapters = value);
-              },
-            ),
-            CheckboxListTile(
-              title: const Text('Include Show Notes'),
-              value: _includeShowNotes,
-              onChanged: (value) {
-                if (value != null) setState(() => _includeShowNotes = value);
-              },
-            ),
-            CheckboxListTile(
-              title: const Text('Include Transcript'),
-              value: _includeTranscript,
-              onChanged: (value) {
-                if (value != null) setState(() => _includeTranscript = value);
-              },
-            ),
           ],
         ),
       ),

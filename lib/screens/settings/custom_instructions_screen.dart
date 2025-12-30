@@ -206,8 +206,9 @@ class _CustomInstructionsScreenState extends State<CustomInstructionsScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         filled: true,
-                        fillColor: Colors.grey.shade50,
+                        fillColor: Colors.grey.shade800.withValues(alpha: 0.3),
                       ),
+                      style: const TextStyle(color: Colors.white),
                     ),
                     const SizedBox(height: 24),
 
@@ -236,8 +237,9 @@ class _CustomInstructionsScreenState extends State<CustomInstructionsScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         filled: true,
-                        fillColor: Colors.grey.shade50,
+                        fillColor: Colors.grey.shade800.withValues(alpha: 0.3),
                       ),
+                      style: const TextStyle(color: Colors.white),
                     ),
                     const SizedBox(height: 24),
 
@@ -264,8 +266,9 @@ class _CustomInstructionsScreenState extends State<CustomInstructionsScreen> {
                           borderRadius: BorderRadius.circular(12),
                         ),
                         filled: true,
-                        fillColor: Colors.grey.shade50,
+                        fillColor: Colors.grey.shade800.withValues(alpha: 0.3),
                       ),
+                      style: const TextStyle(color: Colors.white),
                     ),
                     const SizedBox(height: 32),
 

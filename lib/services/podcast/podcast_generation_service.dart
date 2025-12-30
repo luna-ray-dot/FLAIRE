@@ -2028,12 +2028,12 @@ Match dialogue style to these voice characteristics.''';
       // Prepare request body
       Map<String, dynamic> requestBody = {
         'text': text,
-        // Use multilingual v2 for better quality (still affordable)
-        'model_id': 'eleven_multilingual_v2',
+        // Use Turbo v2.5 for ultra-realistic emotional voices
+        'model_id': 'eleven_turbo_v2_5',
         'voice_settings': {
           'stability': 0.5,
-          'similarity_boost': 0.75,
-          'style': 0.0,
+          'similarity_boost': 0.8,
+          'style': 0.6,
           'use_speaker_boost': true, // Enable for clarity
         },
         // CD-quality output for professional podcasts

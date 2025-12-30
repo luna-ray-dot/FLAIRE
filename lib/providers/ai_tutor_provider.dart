@@ -63,6 +63,8 @@ class AITutorProvider extends ChangeNotifier {
   bool _ttsEnabled = true;
   String _voiceLanguage = 'English';
   double _speechRate = 0.5;
+  String _preferredTtsVoice =
+      '21m00Tcm4TlvDq8ikWAM'; // Rachel (default - best for tutoring)
   String _aiModel = 'gpt-5-mini';
   double _responseLength = 0.7;
   bool _imageAnalysisEnabled = true;
@@ -86,6 +88,8 @@ class AITutorProvider extends ChangeNotifier {
   bool get ttsEnabled => _ttsEnabled;
   String get voiceLanguage => _voiceLanguage;
   double get speechRate => _speechRate;
+  String get preferredTtsVoice =>
+      _preferredTtsVoice; // 🎙️ ElevenLabs voice preference
   String get aiModel => _aiModel;
   double get responseLength => _responseLength;
   bool get imageAnalysisEnabled => _imageAnalysisEnabled;
@@ -139,6 +143,8 @@ class AITutorProvider extends ChangeNotifier {
     _ttsEnabled = prefs.getBool('ttsEnabled') ?? true;
     _voiceLanguage = prefs.getString('voiceLanguage') ?? 'English';
     _speechRate = prefs.getDouble('speechRate') ?? 0.5;
+    _preferredTtsVoice = prefs.getString('preferredTtsVoice') ??
+        '21m00Tcm4TlvDq8ikWAM'; // Rachel
     _aiModel = prefs.getString('aiModel') ?? 'gpt-5-mini';
     _responseLength = prefs.getDouble('responseLength') ?? 0.7;
     _imageAnalysisEnabled = prefs.getBool('imageAnalysisEnabled') ?? true;
@@ -159,6 +165,8 @@ class AITutorProvider extends ChangeNotifier {
     await prefs.setBool('ttsEnabled', _ttsEnabled);
     await prefs.setString('voiceLanguage', _voiceLanguage);
     await prefs.setDouble('speechRate', _speechRate);
+    await prefs.setString(
+        'preferredTtsVoice', _preferredTtsVoice); // 🎙️ Save voice preference
     await prefs.setString('aiModel', _aiModel);
     await prefs.setDouble('responseLength', _responseLength);
     await prefs.setBool('imageAnalysisEnabled', _imageAnalysisEnabled);
@@ -1227,6 +1235,13 @@ Please provide a comprehensive analysis to help the student learn from this docu
     notifyListeners();
   }
 
+  // 🎙️ Set preferred TTS voice (ElevenLabs)
+  void setPreferredTtsVoice(String voiceId) {
+    _preferredTtsVoice = voiceId;
+    _saveSettings();
+    notifyListeners();
+  }
+
   void setAiModel(String value) {
     _aiModel = value;
     _saveSettings();
@@ -1764,10 +1779,11 @@ Please provide a comprehensive analysis to help the student learn from this docu
         updateData['preferences.preferredStyle'] = preferredStyle;
       }
 
+      // Use set with merge to create document if it doesn't exist
       await _firestore
           .collection('users')
           .doc(_currentUserId)
-          .update(updateData);
+          .set(updateData, SetOptions(merge: true));
 
       Logger.info('Custom instructions saved successfully');
     } catch (e) {

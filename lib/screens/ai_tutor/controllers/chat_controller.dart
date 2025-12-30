@@ -558,6 +558,14 @@ User Question: $trimmedMessage
     // Fetch user's custom instructions
     final customInstructions = await provider.getCustomInstructions();
 
+    Logger.info('🔧 Building system prompt with custom instructions:');
+    Logger.info(
+        '  - aboutMe: ${customInstructions['aboutMe']?.isNotEmpty == true ? "✅ SET" : "❌ EMPTY"}');
+    Logger.info(
+        '  - customInstructions: ${customInstructions['customInstructions']?.isNotEmpty == true ? "✅ SET" : "❌ EMPTY"}');
+    Logger.info(
+        '  - preferredStyle: ${customInstructions['preferredStyle']?.isNotEmpty == true ? "✅ SET" : "❌ EMPTY"}');
+
     final basePrompt = '''
 You are an advanced AI tutor assistant with expertise across multiple subjects.
 Your role is to provide clear, accurate, and helpful educational support.
@@ -601,7 +609,12 @@ Remember: Your goal is to help the user learn and understand, not just provide a
       buffer.writeln(customInstructions['preferredStyle']);
     }
 
-    return buffer.toString();
+    final finalPrompt = buffer.toString();
+    Logger.info('📋 Final system prompt length: ${finalPrompt.length} chars');
+    Logger.info(
+        '📋 Custom instructions included: ${finalPrompt.contains("CUSTOM INSTRUCTIONS")}');
+
+    return finalPrompt;
   }
 
   /// 🧹 Dispose resources

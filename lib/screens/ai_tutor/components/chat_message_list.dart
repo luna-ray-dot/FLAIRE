@@ -223,12 +223,6 @@ class ChatMessageList extends StatelessWidget {
                   const SizedBox(height: 6),
                   // Timestamp and actions
                   _buildMessageActions(message, isUser),
-                  // Display reactions
-                  if (message.reactions != null &&
-                      message.reactions!.isNotEmpty) ...[
-                    const SizedBox(height: 8),
-                    _buildReactions(message.reactions!),
-                  ],
                 ],
               ),
             ),
@@ -460,18 +454,6 @@ class ChatMessageList extends StatelessWidget {
             ),
           ),
         ),
-        // Reaction button (both user and AI)
-        InkWell(
-          onTap: () => onShowReactionPicker(message),
-          child: Tooltip(
-            message: 'Add reaction',
-            child: Icon(
-              Icons.add_reaction_outlined,
-              size: 14,
-              color: Colors.white.withValues(alpha: 0.6),
-            ),
-          ),
-        ),
         // User-only actions
         if (isUser) ...[
           // Edit button
@@ -539,70 +521,8 @@ class ChatMessageList extends StatelessWidget {
               color: Colors.white.withValues(alpha: 0.6),
             ),
           ),
-          // Branch from here
-          InkWell(
-            onTap: () => onBranchFromMessage(message),
-            child: Tooltip(
-              message: 'Branch from here',
-              child: Icon(
-                Icons.call_split,
-                size: 14,
-                color: Colors.white.withValues(alpha: 0.6),
-              ),
-            ),
-          ),
-          // Thumbs up
-          InkWell(
-            onTap: () => onSendFeedback(message.id, true),
-            child: Icon(
-              message.feedback == true
-                  ? Icons.thumb_up
-                  : Icons.thumb_up_outlined,
-              size: 14,
-              color: message.feedback == true
-                  ? Colors.green
-                  : Colors.white.withValues(alpha: 0.6),
-            ),
-          ),
-          // Thumbs down
-          InkWell(
-            onTap: () => onSendFeedback(message.id, false),
-            child: Icon(
-              message.feedback == false
-                  ? Icons.thumb_down
-                  : Icons.thumb_down_outlined,
-              size: 14,
-              color: message.feedback == false
-                  ? Colors.orange
-                  : Colors.white.withValues(alpha: 0.6),
-            ),
-          ),
         ],
       ],
-    );
-  }
-
-  /// Build reactions display
-  Widget _buildReactions(List<String> reactions) {
-    return Wrap(
-      spacing: 4,
-      runSpacing: 4,
-      children: reactions.map((emoji) {
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(
-              color: Colors.white.withValues(alpha: 0.2),
-            ),
-          ),
-          child: Text(
-            emoji,
-            style: const TextStyle(fontSize: 14),
-          ),
-        );
-      }).toList(),
     );
   }
 

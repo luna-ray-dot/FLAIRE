@@ -3,7 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'package:flutter/material.dart' show Rect, Size;
 import 'package:google_mlkit_text_recognition/google_mlkit_text_recognition.dart';
-import 'package:pdf_render/pdf_render.dart' as pdf_render;
+import 'package:pdfx/pdfx.dart';
 
 /// Enterprise-grade OCR Service for Scanned PDF Extraction
 ///
@@ -52,8 +52,8 @@ class OCRService {
     onProgress?.call(0.0, 'Opening PDF document...');
 
     // Open PDF document
-    final document = await pdf_render.PdfDocument.openFile(pdfFile.path);
-    final totalPages = maxPages ?? document.pageCount;
+    final document = await PdfDocument.openFile(pdfFile.path);
+    final totalPages = maxPages ?? document.pagesCount;
     final pages = <OCRPage>[];
 
     try {
@@ -122,13 +122,13 @@ class OCRService {
         sourceFile: pdfFile.path,
       );
     } finally {
-      document.dispose();
+      await document.close();
     }
   }
 
   /// Check if OCR is needed by analyzing first few pages
   Future<bool> _checkIfOCRNeeded(
-    pdf_render.PdfDocument document,
+    PdfDocument document,
     int totalPages,
   ) async {
     // Sample first 3 pages or total if less
@@ -138,33 +138,29 @@ class OCRService {
     for (int i = 0; i < samplesToCheck; i++) {
       final page = await document.getPage(i + 1);
       try {
-        // Try to get text (this is a simple heuristic)
-        // If the page has meaningful text content, it's not scanned
-        // In practice, we render and check if there's selectable text
-
-        // For now, we'll render and check pixel patterns
-        // A purely scanned page will have more visual complexity
-        final image = await page.render(
-          width: (page.width * 0.5).toInt(),
-          height: (page.height * 0.5).toInt(),
+        // Render page at low resolution for quick check
+        final pageImage = await page.render(
+          width: page.width / 2,
+          height: page.height / 2,
         );
 
-        final bytes = await image.createImageIfNotAvailable();
+        if (pageImage == null) {
+          await page.close();
+          continue;
+        }
 
         // Simple heuristic: if the rendered size is substantial,
         // it's likely a scanned image
-        // Check size based on type
-        int byteSize = 100001; // Default assume scanned
-        if (bytes is Uint8List) {
-          byteSize = (bytes as Uint8List).lengthInBytes;
-        }
+        final byteSize = pageImage.bytes.lengthInBytes;
 
         if (byteSize < 100000) {
           pagesWithText++;
         }
-      } finally {
-        // No dispose method for PdfPage in pdf_render package
-        // page.dispose();
+
+        await page.close();
+      } catch (e) {
+        print('⚠️ Error checking page ${i + 1}: $e');
+        await page.close();
       }
     }
 
@@ -174,40 +170,19 @@ class OCRService {
 
   /// Extract text from a page using standard text extraction
   Future<OCRPage> _extractPageText({
-    required pdf_render.PdfDocument document,
+    required PdfDocument document,
     required int pageNumber,
     required int pageIndex,
   }) async {
     final page = await document.getPage(pageNumber);
     try {
-      // Render page to extract any embedded text
-      final image = await page.render(
-        width: (page.width * renderScale).toInt(),
-        height: (page.height * renderScale).toInt(),
+      // Render page for text extraction
+      final pageImage = await page.render(
+        width: page.width * renderScale,
+        height: page.height * renderScale,
       );
 
-      final dynamic bytes = await image.createImageIfNotAvailable();
-
-      // Handle type conversion - bytes might be Image or Uint8List depending on pdf_render version
-      // The pdf_render package API has changed across versions:
-      // - Older versions: returns Uint8List directly
-      // - Newer versions: returns PdfPageImage object
-      // - Some versions: returns Image object (from dart:ui)
-
-      final Uint8List imageBytes;
-
-      if (bytes is Uint8List) {
-        // Direct Uint8List - most common case, use as is
-        imageBytes = bytes;
-      } else {
-        // For other types (Image, PdfPageImage), we cannot easily convert
-        // without additional dependencies or complex image encoding
-        // Return empty page with appropriate error message
-        print(
-            '⚠️ Unsupported bytes type: ${bytes.runtimeType}. Expected Uint8List.');
-        print('   This may indicate a pdf_render version incompatibility.');
-        print('   Consider updating pdf_render or using a different approach.');
-
+      if (pageImage == null || pageImage.bytes.isEmpty) {
         return OCRPage(
           pageNumber: pageNumber,
           text: '',
@@ -215,18 +190,24 @@ class OCRService {
           wordCount: 0,
           boundingBoxes: [],
           extractionMethod: ExtractionMethod.text,
-          error: 'Incompatible image format: ${bytes.runtimeType}',
+          error: 'Failed to render page image',
         );
       }
+
+      // Use the bytes directly from PdfPageImage
+      final imageBytes = pageImage.bytes;
 
       // Convert to InputImage for ML Kit
       final inputImage = InputImage.fromBytes(
         bytes: imageBytes,
         metadata: InputImageMetadata(
-          size: Size(image.width.toDouble(), image.height.toDouble()),
+          size: Size(
+            (pageImage.width ?? page.width.toInt()).toDouble(),
+            (pageImage.height ?? page.height.toInt()).toDouble(),
+          ),
           rotation: InputImageRotation.rotation0deg,
           format: InputImageFormat.bgra8888,
-          bytesPerRow: image.width * 4,
+          bytesPerRow: (pageImage.width ?? page.width.toInt()) * 4,
         ),
       );
 
@@ -247,14 +228,13 @@ class OCRService {
         extractionMethod: ExtractionMethod.text,
       );
     } finally {
-      // Note: PdfPage doesn't have dispose() in current pdf_render version
-      // page.dispose();
+      await page.close();
     }
   }
 
   /// Extract text from a page using OCR
   Future<OCRPage> _extractPageWithOCR({
-    required pdf_render.PdfDocument document,
+    required PdfDocument document,
     required int pageNumber,
     required int pageIndex,
   }) async {
@@ -266,31 +246,32 @@ class OCRService {
         final page = await document.getPage(pageNumber);
         try {
           // Render page at high resolution
-          final image = await page.render(
-            width: (page.width * renderScale).toInt(),
-            height: (page.height * renderScale).toInt(),
-            // format and backgroundColor not supported in current pdf_render
+          final pageImage = await page.render(
+            width: page.width * renderScale,
+            height: page.height * renderScale,
           );
 
-          final bytes = await image.createImageIfNotAvailable();
-
-          // Check if bytes is compatible type
-          if (bytes is! Uint8List) {
-            throw Exception('Incompatible image format from pdf_render');
+          if (pageImage == null || pageImage.bytes.isEmpty) {
+            throw Exception('Failed to render page image');
           }
 
+          // Use the bytes directly from PdfPageImage
+          final bytes = pageImage.bytes;
+          final imageWidth = pageImage.width ?? page.width.toInt();
+          final imageHeight = pageImage.height ?? page.height.toInt();
+
           // Preprocess image for better OCR
-          final preprocessed = await _preprocessImage(
-              bytes as Uint8List, image.width, image.height);
+          final preprocessed =
+              await _preprocessImage(bytes, imageWidth, imageHeight);
 
           // Convert to InputImage for ML Kit
           final inputImage = InputImage.fromBytes(
             bytes: preprocessed,
             metadata: InputImageMetadata(
-              size: Size(image.width.toDouble(), image.height.toDouble()),
+              size: Size(imageWidth.toDouble(), imageHeight.toDouble()),
               rotation: InputImageRotation.rotation0deg,
               format: InputImageFormat.bgra8888,
-              bytesPerRow: image.width * 4,
+              bytesPerRow: imageWidth * 4,
             ),
           );
 
@@ -325,8 +306,7 @@ class OCRService {
             extractionMethod: ExtractionMethod.ocr,
           );
         } finally {
-          // Note: PdfPage doesn't have dispose() in current pdf_render version
-          // page.dispose();
+          await page.close();
         }
       } catch (e) {
         lastError = e is Exception ? e : Exception(e.toString());

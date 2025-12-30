@@ -7,6 +7,7 @@ import '../../services/sound_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/ai_tutor/voice_selector_widget.dart'; // 🎙️ AI Tutor voice selection
 
 class SoundSettingsScreen extends StatefulWidget {
   const SoundSettingsScreen({super.key});
@@ -100,6 +101,16 @@ class _SoundSettingsScreenState extends State<SoundSettingsScreen> {
               const SizedBox(height: 24),
               _buildSectionHeader('Test Haptics'),
               _buildHapticTestButtons(),
+
+              // 🎙️ AI Tutor Voice Selection
+              const SizedBox(height: 32),
+              const Divider(color: Colors.white24, thickness: 1),
+              const SizedBox(height: 24),
+              GlassCard(
+                padding: const EdgeInsets.all(16),
+                child: const AITutorVoiceSelector(),
+              ),
+              const SizedBox(height: 24),
             ],
           ),
         ),
