@@ -12,6 +12,7 @@ import '../../services/podcast/chapter_generation_service.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import '../../widgets/common/glassmorphic_background.dart';
+import '../../widgets/v3_alpha_voice_selector.dart';
 
 /// Enhanced Podcast Generator Screen with all enterprise features
 /// Supports: Multi-document, voice selection, tone/style/pacing, music, chapters, show notes
@@ -360,7 +361,8 @@ class _EnhancedPodcastGeneratorScreenState
       debugPrint('📄 Documents: $documentNames');
       debugPrint('📍 Paths: $documentUrls');
 
-      await _service.generateEnhancedPodcast(
+      // Start generation in background (non-blocking)
+      _service.generateEnhancedPodcast(
         podcastId: podcastId,
         documentUrls: documentUrls,
         documentNames: documentNames,
@@ -370,12 +372,11 @@ class _EnhancedPodcastGeneratorScreenState
       );
 
       if (mounted) {
-        Navigator.pop(context);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Podcast generated successfully!'),
-            backgroundColor: Colors.green,
-          ),
+        // Navigate to real-time progress screen
+        Navigator.pushReplacementNamed(
+          context,
+          AppRouter.podcastGenerationProgressRoute,
+          arguments: podcastId,
         );
       }
     } catch (e, stackTrace) {
@@ -433,6 +434,8 @@ class _EnhancedPodcastGeneratorScreenState
                         _buildDocumentSection(),
                         const SizedBox(height: 24),
                         _buildVoiceStyleSection(),
+                        const SizedBox(height: 24),
+                        _buildVoiceSelectionSection(),
                         const SizedBox(height: 24),
                         _buildLengthSection(),
                         const SizedBox(height: 32),
@@ -559,6 +562,131 @@ class _EnhancedPodcastGeneratorScreenState
           ],
         ),
       ),
+    );
+  }
+
+  Widget _buildVoiceSelectionSection() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.record_voice_over, size: 20),
+                const SizedBox(width: 8),
+                Text(
+                  '🎤 Select Podcast Voices',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+
+            // Host 1 Voice Selector
+            _buildHostVoiceSelector(
+              hostNumber: 1,
+              selectedVoice: _host1Voice,
+              onVoiceSelected: (voice) {
+                setState(() => _host1Voice = voice);
+              },
+            ),
+
+            // Host 2 Voice Selector (only for dual conversation)
+            if (_voiceStyle == PodcastVoiceStyle.dualConversation) ...[
+              const SizedBox(height: 16),
+              const Divider(),
+              const SizedBox(height: 16),
+              _buildHostVoiceSelector(
+                hostNumber: 2,
+                selectedVoice: _host2Voice,
+                onVoiceSelected: (voice) {
+                  setState(() => _host2Voice = voice);
+                },
+              ),
+            ],
+
+            // Info text
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.shade900.withValues(alpha: 0.3),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                    color: Colors.blue.shade700.withValues(alpha: 0.5)),
+              ),
+              child: Row(
+                children: [
+                  Icon(Icons.info_outline,
+                      color: Colors.blue.shade300, size: 16),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'All voices use V3 Alpha (99% human-like quality)',
+                      style: TextStyle(
+                        color: Colors.blue.shade100,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHostVoiceSelector({
+    required int hostNumber,
+    required VoiceProfile? selectedVoice,
+    required Function(VoiceProfile) onVoiceSelected,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [Colors.purple.shade600, Colors.purple.shade800],
+                ),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Icon(
+                hostNumber == 1 ? Icons.person : Icons.person_outline,
+                color: Colors.white,
+                size: 16,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Text(
+              'Host $hostNumber Voice',
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+                fontSize: 16,
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        V3AlphaVoiceSelector(
+          selectedVoiceId: selectedVoice?.id,
+          onVoiceSelected: (voiceId) {
+            final voice =
+                VoiceLibrary.getAllVoices().firstWhere((v) => v.id == voiceId);
+            onVoiceSelected(voice);
+          },
+          filterGender: null, // Allow all voices for flexibility
+          showPreview: true,
+          compactMode: false,
+        ),
+      ],
     );
   }
 

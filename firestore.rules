@@ -1904,8 +1904,54 @@ service cloud.firestore {
       // Allow create if authenticated
       allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
       
-      // No updates or deletes (analytics are immutable)
+      // Allow update for incrementing counts (like gallerySaves)
+      allow update: if isAuthenticated();
+      
+      // No deletes (analytics are immutable)
+      allow delete: if false;
+    }
+    
+    // Podcast gallery saves collection (NEW - for tracking when users save to gallery)
+    match /podcast_gallery_saves/{saveId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['podcastId', 'userId', 'timestamp', 'deviceType']);
+      
+      // No updates or deletes (save events are immutable)
       allow update, delete: if false;
+    }
+    
+    // Listening sessions collection (for analytics)
+    match /listening_sessions/{sessionId} {
+      // Allow read if owner
+      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow create if authenticated
+      allow create: if isAuthenticated() && 
+        request.resource.data.userId == request.auth.uid &&
+        request.resource.data.keys().hasAll(['sessionId', 'userId', 'podcastId', 'startTime']);
+      
+      // Allow update if owner (for tracking progress)
+      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      
+      // Allow delete if owner
+      allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
+    }
+    
+    // Daily podcast analytics collection
+    match /daily_podcast_analytics/{analyticsId} {
+      // Allow read if authenticated (for leaderboards)
+      allow read: if isAuthenticated();
+      
+      // Allow create/update for tracking daily stats
+      allow create, update: if isAuthenticated();
+      
+      // No deletes
+      allow delete: if false;
     }
     
     // Error logs collection

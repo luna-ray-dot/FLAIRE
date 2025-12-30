@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../providers/ai_tutor_provider.dart';
 import '../services/ai_tutor_tts_service.dart';
 import '../models/podcast/podcast_enhanced.dart';
+import 'v3_alpha_voice_selector.dart';
 
 class ChatHistorySidebar extends StatefulWidget {
   const ChatHistorySidebar({
@@ -494,7 +495,6 @@ class _AITutorSettingsDialog extends StatefulWidget {
 class _AITutorSettingsDialogState extends State<_AITutorSettingsDialog> {
   late AITutorProvider _provider;
   late List<VoiceProfile> _availableVoices;
-  bool _isPlaying = false;
   final AITutorTTSService _previewTTS = AITutorTTSService();
 
   @override
@@ -626,122 +626,74 @@ class _AITutorSettingsDialogState extends State<_AITutorSettingsDialog> {
           ),
         ),
         const SizedBox(height: 16),
-        ..._availableVoices.map((voice) => _buildVoiceTile(voice)),
+
+        // V3 Alpha Voice Selector
+        V3AlphaVoiceSelector(
+          selectedVoiceId: _provider.preferredTtsVoice,
+          onVoiceSelected: (voiceId) {
+            _provider.setPreferredTtsVoice(voiceId);
+            setState(() {});
+            // Show confirmation
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  'Voice updated to ${_getVoiceName(voiceId)}',
+                  style: const TextStyle(color: Colors.white),
+                ),
+                backgroundColor: const Color(0xFF6366F1),
+                duration: const Duration(seconds: 2),
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+          },
+          showPreview: true,
+          compactMode: true, // Compact mode for dialog
+        ),
+
+        const SizedBox(height: 12),
+
+        // Selected voice info
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF6366F1).withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(
+              color: const Color(0xFF6366F1).withValues(alpha: 0.3),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.check_circle,
+                color: Color(0xFF6366F1),
+                size: 16,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Selected: ${_getVoiceName(_provider.preferredTtsVoice)}',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
       ],
     );
   }
 
-  Widget _buildVoiceTile(VoiceProfile voice) {
-    final isSelected = _provider.preferredTtsVoice == voice.id;
-    final isDefault = voice.id == '21m00Tcm4TlvDq8ikWAM'; // Rachel
-
-    return Container(
-      margin: const EdgeInsets.only(bottom: 8),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? const Color(0xFF6366F1).withValues(alpha: 0.2)
-            : Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isSelected
-              ? const Color(0xFF6366F1)
-              : Colors.white.withValues(alpha: 0.1),
-          width: isSelected ? 2 : 1,
-        ),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        leading: Container(
-          padding: const EdgeInsets.all(8),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? const Color(0xFF6366F1)
-                : Colors.white.withValues(alpha: 0.1),
-            shape: BoxShape.circle,
-          ),
-          child: Icon(
-            isSelected ? Icons.check_circle : Icons.person,
-            color: Colors.white,
-            size: 20,
-          ),
-        ),
-        title: Row(
-          children: [
-            Text(
-              voice.name,
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
-                fontSize: 16,
-              ),
-            ),
-            const SizedBox(width: 8),
-            if (isDefault)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                decoration: BoxDecoration(
-                  color: const Color(0xFF10B981).withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(4),
-                  border: Border.all(
-                    color: const Color(0xFF10B981),
-                    width: 1,
-                  ),
-                ),
-                child: const Text(
-                  'DEFAULT',
-                  style: TextStyle(
-                    color: Color(0xFF10B981),
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-          ],
-        ),
-        subtitle: Text(
-          '${voice.gender.name.toUpperCase()} • ${voice.accent.name}',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.6),
-            fontSize: 12,
-          ),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            // Preview button
-            IconButton(
-              icon: Icon(
-                _isPlaying ? Icons.stop_circle : Icons.play_circle,
-                color: const Color(0xFF6366F1),
-              ),
-              onPressed: () => _previewVoice(voice),
-              tooltip: 'Preview voice',
-            ),
-          ],
-        ),
-        onTap: () {
-          _provider.setPreferredTtsVoice(voice.id);
-          setState(() {});
-        },
-      ),
+  String _getVoiceName(String? voiceId) {
+    if (voiceId == null) return 'Default Voice';
+    final voice = _availableVoices.firstWhere(
+      (v) => v.id == voiceId,
+      orElse: () => _availableVoices.first,
     );
-  }
-
-  Future<void> _previewVoice(VoiceProfile voice) async {
-    if (_isPlaying) {
-      await _previewTTS.stop();
-      setState(() => _isPlaying = false);
-      return;
-    }
-
-    setState(() => _isPlaying = true);
-    _previewTTS.setVoice(voice.id);
-    await _previewTTS.speak(
-      "Hello! I'm ${voice.name}. I'll be your AI tutor voice assistant.",
-      onComplete: () {
-        if (mounted) setState(() => _isPlaying = false);
-      },
-    );
+    return voice.name.replaceAll('⭐', '').replaceAll('V3 Alpha', '').trim();
   }
 
   Widget _buildSpeechControlsSection() {

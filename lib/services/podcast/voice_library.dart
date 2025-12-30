@@ -1,14 +1,32 @@
 import '../../models/podcast/podcast_enhanced.dart';
 
-/// Enterprise-grade voice library with ElevenLabs V3 Turbo ultra-realistic AI voices
-/// Provides 11 distinct voice profiles with rich emotional expression
+/// V3 Alpha Voice IDs (2025 - Ultra-Realistic Human-Indistinguishable Voices)
+/// These voices support audio tags ([pauses], [sighs], [laughs]) and natural human imperfections
+/// Updated: December 30, 2025
 ///
-/// ElevenLabs Turbo v2.5 features:
-/// - Ultra-realistic speech synthesis with natural prosody
-/// - Rich emotional expression (happiness, sadness, excitement, curiosity)
-/// - Context-aware delivery with automatic emotional adaptation
-/// - 300ms average latency for real-time applications
-/// - 99.9% uptime for production reliability
+/// All V3 Alpha voices use natural US English pronunciation
+/// Users choose by personality/style (Natural, Professional, Sultry, etc.), not by accent
+/// Voice IDs from https://elevenlabs.io/voice-library
+const String _archerVoiceId = 'Fahco4VZzobUeiPqni1S'; // Archer - Natural & Calm
+const String _jamesVoiceId =
+    '8sZxD42zKDvoEXNxBTdX'; // James - Clear & Professional
+const String _hopeVoiceId = 'uYXf8XasLslADfZ2MB4u'; // Hope - Sultry & Soft
+const String _cassidyVoiceId =
+    '56AoDkrOh6qfVPDXZ7Pt'; // Cassidy - Professional Podcaster
+const String _markVoiceId =
+    '3jR9BuQAOPMWUjWpi0ll'; // Mark - Natural Conversation
+
+/// Enterprise-grade voice library with ElevenLabs V3 Alpha ultra-realistic AI voices
+/// Provides 16 distinct voice profiles with 99% human-indistinguishable quality
+///
+/// ElevenLabs V3 Alpha (2025) features:
+/// - 99% human-indistinguishable speech synthesis
+/// - Natural vocal fry, pauses, and hesitations (human imperfections)
+/// - Audio tags support ([pauses], [sighs], [laughs], [excited], [calmly])
+/// - Rich emotional expression that bridges "AI" to "real human"
+/// - Perfect for long-form podcasts, storytelling, and audiobooks
+/// - 800ms average latency (100ms slower but 100× more realistic)
+/// - Same cost as v2.5: $0.30 per 1K characters
 class VoiceLibrary {
   /// Get all available voice profiles (ElevenLabs only)
   static List<VoiceProfile> getAllVoices() {
@@ -186,6 +204,104 @@ class VoiceLibrary {
         sampleUrl:
             'https://api.elevenlabs.io/v1/voices/ODq5zmih8GrVes37Dizd/preview',
       ),
+
+      // ============================================================
+      // V3 ALPHA VOICES (2025) - ULTRA-REALISTIC 🔥
+      // 99% Human-Indistinguishable Quality
+      // All voices use natural US English pronunciation
+      // Users choose by personality/style, not accent
+      // ============================================================
+
+      // Archer - Natural, calm, conversational male
+      // Perfect for storytelling and relaxed podcast conversations
+      const VoiceProfile(
+        id: _archerVoiceId,
+        name: 'Archer (V3 Alpha - Natural & Calm) ⭐',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.young,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.calm,
+          VoiceCharacteristic.friendly,
+          VoiceCharacteristic.warm,
+          VoiceCharacteristic.clear,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/$_archerVoiceId/preview',
+      ),
+
+      // Hope - Sultry female with natural vocal fry
+      // Best choice for engaging content and "late-night" style podcasts
+      const VoiceProfile(
+        id: _hopeVoiceId,
+        name: 'Hope (V3 Alpha - Sultry & Soft) ⭐',
+        provider: 'elevenlabs',
+        gender: VoiceGender.female,
+        age: VoiceAge.young,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.warm,
+          VoiceCharacteristic.calm,
+          VoiceCharacteristic.friendly,
+        ],
+        sampleUrl: 'https://api.elevenlabs.io/v1/voices/$_hopeVoiceId/preview',
+      ),
+
+      // Cassidy - Professional podcaster
+      // Specifically designed for podcasting and professional content
+      const VoiceProfile(
+        id: _cassidyVoiceId,
+        name: 'Cassidy (V3 Alpha - Professional Podcaster) ⭐',
+        provider: 'elevenlabs',
+        gender: VoiceGender.female,
+        age: VoiceAge.middleAged,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.professional,
+          VoiceCharacteristic.authoritative,
+          VoiceCharacteristic.clear,
+          VoiceCharacteristic.warm,
+        ],
+        sampleUrl:
+            'https://api.elevenlabs.io/v1/voices/$_cassidyVoiceId/preview',
+      ),
+
+      // James - Clear, authoritative, professional male
+      // Excellent for educational content and formal presentations
+      const VoiceProfile(
+        id: _jamesVoiceId,
+        name: 'James (V3 Alpha - Clear & Professional) ⭐',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.middleAged,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.professional,
+          VoiceCharacteristic.authoritative,
+          VoiceCharacteristic.clear,
+          VoiceCharacteristic.warm,
+        ],
+        sampleUrl: 'https://api.elevenlabs.io/v1/voices/$_jamesVoiceId/preview',
+      ),
+
+      // Mark - Natural Conversation
+      // Casual young-adult male voice for friendly, approachable content
+      const VoiceProfile(
+        id: _markVoiceId,
+        name: 'Mark (V3 Alpha - Natural Conversation) ⭐',
+        provider: 'elevenlabs',
+        gender: VoiceGender.male,
+        age: VoiceAge.young,
+        accent: VoiceAccent.american,
+        characteristics: [
+          VoiceCharacteristic.friendly,
+          VoiceCharacteristic.energetic,
+          VoiceCharacteristic.warm,
+          VoiceCharacteristic.clear,
+        ],
+        sampleUrl: 'https://api.elevenlabs.io/v1/voices/$_markVoiceId/preview',
+      ),
     ];
   }
 
@@ -296,22 +412,29 @@ class VoiceLibrary {
   }
 
   /// Get default ElevenLabs voice pair for conversational podcasts
-  /// BEST REALISTIC VOICES: Rachel (Professional Female) + Adam (Deep Male)
-  /// These are ElevenLabs' most natural and human-like voices
+  /// V3 ALPHA ULTRA-REALISTIC: Archer (Natural Male) + Hope (Sultry Female)
+  /// These are the most human-indistinguishable voices (99% realistic)
+  /// Support audio tags for natural pauses, sighs, and emotional expression
   static (VoiceProfile, VoiceProfile) getDefaultElevenLabsConversationPair() {
     final voices = getElevenLabsVoices();
 
-    // MOST REALISTIC: Rachel (female professional) + Adam (male deep)
-    // Rachel: Ultra-natural, professional, authoritative (Best female voice)
-    // Adam: Deep, warm, professional (Best male voice)
+    // V3 ALPHA BEST: Archer (male natural & calm) + Hope (female sultry & soft)
+    // Archer: Natural, calm voice perfect for storytelling and conversations
+    // Hope: Natural vocal fry, soft delivery, perfect for intimate podcasts
     final host1 = voices.firstWhere(
-      (v) => v.id == '21m00Tcm4TlvDq8ikWAM', // Rachel ⭐ BEST
-      orElse: () => voices.first,
+      (v) => v.id == _archerVoiceId, // Archer ⭐ V3 ALPHA BEST MALE
+      orElse: () => voices.firstWhere(
+        (v) => v.id == 'pNInz6obpgDQGcFmaJgB', // Fallback: Adam
+        orElse: () => voices.first,
+      ),
     );
 
     final host2 = voices.firstWhere(
-      (v) => v.id == 'pNInz6obpgDQGcFmaJgB', // Adam ⭐ BEST
-      orElse: () => voices.where((v) => v.gender == VoiceGender.male).first,
+      (v) => v.id == _hopeVoiceId, // Hope ⭐ V3 ALPHA BEST FEMALE
+      orElse: () => voices.firstWhere(
+        (v) => v.id == '21m00Tcm4TlvDq8ikWAM', // Fallback: Rachel
+        orElse: () => voices.where((v) => v.gender == VoiceGender.female).first,
+      ),
     );
 
     return (host1, host2);

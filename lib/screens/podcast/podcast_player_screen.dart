@@ -1,10 +1,15 @@
 import 'dart:ui';
 import 'dart:async';
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:speech_to_text/speech_to_text.dart';
 import 'package:flutter_tts/flutter_tts.dart';
+import 'package:dio/dio.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:gal/gal.dart';
 import '../../models/podcast/podcast.dart';
 import '../../services/podcast/podcast_service.dart';
 import '../../services/podcast/podcast_analytics_service.dart';
@@ -1415,6 +1420,184 @@ Alex: [optional wrap-up]
     }
   }
 
+  Future<void> _saveToGallery() async {
+    double downloadProgress = 0.0;
+
+    // Show progress dialog
+    if (mounted) {
+      showDialog(
+        context: context,
+        barrierDismissible: false,
+        builder: (context) => StatefulBuilder(
+          builder: (context, setState) => AlertDialog(
+            backgroundColor: const Color(0xFF1A237E).withValues(alpha: 0.95),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.photo_library,
+                  color: Color(0xFF9C27B0),
+                  size: 48,
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'Saving to Gallery',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 20,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 20),
+                LinearProgressIndicator(
+                  value: downloadProgress / 100,
+                  backgroundColor: Colors.white.withValues(alpha: 0.2),
+                  valueColor: const AlwaysStoppedAnimation<Color>(
+                    Color(0xFF9C27B0),
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  '${downloadProgress.toStringAsFixed(0)}%',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 16,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    try {
+      // 1. Check if podcast has audio URL
+      if (_podcast?.audioUrl == null) {
+        throw Exception('No audio URL available');
+      }
+
+      // 2. Request storage permission (Android 12 and below)
+      if (Platform.isAndroid) {
+        final androidInfo = await Permission.storage.status;
+        if (!androidInfo.isGranted) {
+          final result = await Permission.storage.request();
+          if (!result.isGranted) {
+            throw Exception('Storage permission denied');
+          }
+        }
+      }
+
+      // 3. Request photos permission (iOS and Android 13+)
+      if (Platform.isIOS ||
+          (Platform.isAndroid && await _isAndroid13OrHigher())) {
+        final photosStatus = await Permission.photos.status;
+        if (!photosStatus.isGranted) {
+          final result = await Permission.photos.request();
+          if (!result.isGranted) {
+            throw Exception('Photos permission denied');
+          }
+        }
+      }
+
+      // 4. Get temporary directory
+      final tempDir = await getTemporaryDirectory();
+      final fileName =
+          '${_podcast!.title.replaceAll(RegExp(r'[^\w\s-]'), '_')}_${DateTime.now().millisecondsSinceEpoch}.mp3';
+      final filePath = '${tempDir.path}/$fileName';
+
+      // 5. Download file using Dio with progress tracking in UI
+      final dio = Dio();
+      await dio.download(
+        _podcast!.audioUrl!,
+        filePath,
+        onReceiveProgress: (received, total) {
+          if (total != -1 && mounted) {
+            final progress = (received / total * 100);
+            downloadProgress = progress;
+            // Update dialog progress
+            if (Navigator.of(context).canPop()) {
+              // Force rebuild of dialog
+              (context as Element).markNeedsBuild();
+            }
+            Logger.info('Download progress: ${progress.toStringAsFixed(0)}%');
+          }
+        },
+      );
+
+      // 6. Save to gallery (audio files are treated as videos by gal package)
+      await Gal.putVideo(filePath, album: 'FLAIRE Podcasts');
+
+      // 7. Close progress dialog
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+
+      // 8. Show success notification
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Row(
+              children: [
+                Icon(Icons.check_circle, color: Colors.white),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                      'Podcast saved to gallery! 💾\nCheck your Gallery app → Audio'),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.green,
+            duration: Duration(seconds: 4),
+          ),
+        );
+      }
+
+      // 9. Track analytics
+      await _analyticsService.logPodcastSavedToGallery(widget.podcastId);
+
+      Logger.info('Podcast saved to gallery: $fileName');
+    } catch (e) {
+      Logger.error('Error saving to gallery', null, e);
+
+      // Close progress dialog
+      if (mounted && Navigator.of(context).canPop()) {
+        Navigator.of(context).pop();
+      }
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.error, color: Colors.white),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    'Error: ${e.toString()}',
+                    style: const TextStyle(color: Colors.white),
+                  ),
+                ),
+              ],
+            ),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 4),
+          ),
+        );
+      }
+    }
+  }
+
+  Future<bool> _isAndroid13OrHigher() async {
+    if (!Platform.isAndroid) return false;
+    // Check Android version - this is a simplified check
+    // For production, you might want to use device_info_plus package
+    return true; // Default to true to request photos permission on modern Android
+  }
+
   Future<void> _sharePodcast() async {
     try {
       if (_podcast?.audioUrl != null) {
@@ -2213,34 +2396,48 @@ Alex: [optional wrap-up]
   }
 
   Widget _buildActionButtons() {
-    return Row(
+    return Column(
       children: [
-        Expanded(
-          child: _buildActionButton(
-            icon: _isFavorite ? Icons.favorite : Icons.favorite_border,
-            label: _isFavorite ? 'Favorited' : 'Favorite',
-            color:
-                _isFavorite ? const Color(0xFFE91E63) : const Color(0xFFFF4081),
-            onTap: _toggleFavorite,
-          ),
+        // First row: Favorite, Download, Share
+        Row(
+          children: [
+            Expanded(
+              child: _buildActionButton(
+                icon: _isFavorite ? Icons.favorite : Icons.favorite_border,
+                label: _isFavorite ? 'Favorited' : 'Favorite',
+                color: _isFavorite
+                    ? const Color(0xFFE91E63)
+                    : const Color(0xFFFF4081),
+                onTap: _toggleFavorite,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildActionButton(
+                icon: _isDownloaded ? Icons.check_circle : Icons.download,
+                label: _isDownloaded ? 'Downloaded' : 'Download',
+                color: _isDownloaded ? Colors.green : const Color(0xFF4CAF50),
+                onTap: _isDownloaded ? null : _downloadPodcast,
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: _buildActionButton(
+                icon: Icons.share,
+                label: 'Share',
+                color: const Color(0xFF2196F3),
+                onTap: _sharePodcast,
+              ),
+            ),
+          ],
         ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildActionButton(
-            icon: _isDownloaded ? Icons.check_circle : Icons.download,
-            label: _isDownloaded ? 'Downloaded' : 'Download',
-            color: _isDownloaded ? Colors.green : const Color(0xFF4CAF50),
-            onTap: _isDownloaded ? null : _downloadPodcast,
-          ),
-        ),
-        const SizedBox(width: 12),
-        Expanded(
-          child: _buildActionButton(
-            icon: Icons.share,
-            label: 'Share',
-            color: const Color(0xFF2196F3),
-            onTap: _sharePodcast,
-          ),
+        const SizedBox(height: 12),
+        // Second row: Save to Gallery (full width)
+        _buildActionButton(
+          icon: Icons.photo_library,
+          label: 'Save to Gallery',
+          color: const Color(0xFF9C27B0), // Purple color
+          onTap: _saveToGallery,
         ),
       ],
     );

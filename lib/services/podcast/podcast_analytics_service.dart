@@ -384,4 +384,29 @@ class PodcastAnalyticsService {
     if (Platform.isLinux) return 'linux';
     return 'unknown';
   }
+
+  /// Track when a podcast is saved to gallery
+  Future<void> logPodcastSavedToGallery(String podcastId) async {
+    try {
+      final userId = _auth.currentUser?.uid ?? 'anonymous';
+
+      // Increment gallery save count in podcast analytics
+      await _analyticsCollection.doc(podcastId).set({
+        'gallerySaves': FieldValue.increment(1),
+        'lastGallerySave': Timestamp.now(),
+      }, SetOptions(merge: true));
+
+      // Log individual save event
+      await _firestore.collection('podcast_gallery_saves').add({
+        'podcastId': podcastId,
+        'userId': userId,
+        'timestamp': Timestamp.now(),
+        'deviceType': _getDeviceType(),
+      });
+
+      Logger.info('Tracked gallery save for podcast: $podcastId');
+    } catch (e) {
+      Logger.error('Error tracking gallery save', null, e);
+    }
+  }
 }

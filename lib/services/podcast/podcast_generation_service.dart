@@ -2016,26 +2016,93 @@ Match dialogue style to these voice characteristics.''';
     }
   }
 
+  /// Enhance script with human imperfections for V3 Alpha
+  /// Adds natural pauses, emotional expression, and physical realism
+  String _addPodcastAudioTags(String script) {
+    // Add throat clear at start of segments
+    if (script.startsWith('Welcome') ||
+        script.startsWith('Hi ') ||
+        script.startsWith('Hello')) {
+      script = '[clears throat] $script';
+    }
+
+    // Add natural pauses in conversation
+    script = script.replaceAll(' and ', ' [pauses] and ');
+    script = script.replaceAll(' so ', ' so [pauses] ');
+    script = script.replaceAllMapped(
+      RegExp(r'(\?)\s'),
+      (match) => '? [pauses] ',
+    );
+
+    // Add laughter for jokes/humor
+    if (script.contains('funny') ||
+        script.contains('hilarious') ||
+        script.contains('joke')) {
+      script = script.replaceAll(RegExp(r'(funny|hilarious)'), '[laughs] \$1');
+    }
+
+    // Add excitement for discoveries and amazing facts
+    if (script.contains('amazing') ||
+        script.contains('incredible') ||
+        script.contains('fascinating')) {
+      script = script.replaceAll(
+          RegExp(r'(amazing|incredible|fascinating)'), '[excited] \$1');
+    }
+
+    // Add thoughtful pauses before insights
+    script = script.replaceAll('What I find interesting',
+        '[pauses] [dramatic tone] What I find interesting');
+    script = script.replaceAll(
+        'The key point', '[pauses] [dramatic tone] The key point');
+    script =
+        script.replaceAll('Here\'s the thing', '[pauses] Here\'s the thing');
+
+    // Add sighs for complex or unfortunate topics
+    if (script.contains('unfortunately') ||
+        script.contains('sadly') ||
+        script.contains('difficult')) {
+      script =
+          script.replaceAll(RegExp(r'(unfortunately|sadly)'), '[sighs] \$1');
+    }
+
+    // Add whispers for secrets or insider info
+    if (script.contains('secret') || script.contains('insider')) {
+      script = script.replaceAll('secret', '[whispers] secret');
+      script = script.replaceAll('insider', '[whispers] insider');
+    }
+
+    // Add hesitations for uncertainty or thinking
+    script = script.replaceAll('I think', '[hesitates] I think');
+    script = script.replaceAll('Maybe', '[hesitates] Maybe');
+    script = script.replaceAll('Perhaps', '[hesitates] Perhaps');
+
+    return script;
+  }
+
   /// Direct ElevenLabs synthesis (original implementation)
   Future<String> _synthesizeWithElevenLabsDirectly(
     String text,
     String voiceId,
   ) async {
     try {
+      // Enhance text with audio tags for human-like delivery
+      final enhancedText = _addPodcastAudioTags(text);
+
       // ElevenLabs TTS API endpoint
       final url = '$_elevenLabsBaseUrl/text-to-speech/$voiceId';
 
       // Prepare request body
       Map<String, dynamic> requestBody = {
-        'text': text,
-        // Use Turbo v2.5 for ultra-realistic emotional voices
-        'model_id': 'eleven_turbo_v2_5',
+        'text': enhancedText,
+        // Use V3 Alpha (2025) for 99% human-indistinguishable voices
+        'model_id': 'eleven_v3_alpha',
         'voice_settings': {
-          'stability': 0.5,
-          'similarity_boost': 0.8,
-          'style': 0.6,
+          'stability': 0.40, // Lower for natural pitch variations
+          'similarity_boost': 0.80, // Maintain voice character
+          'style': 0.0, // Natural delivery (not forced)
           'use_speaker_boost': true, // Enable for clarity
         },
+        'enable_audio_tags': true, // Support [pauses], [laughs], etc.
         // CD-quality output for professional podcasts
         'output_format': 'mp3_44100_128',
       };

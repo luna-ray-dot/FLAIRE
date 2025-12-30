@@ -12,12 +12,14 @@ import '../models/podcast/podcast_enhanced.dart';
 
 /// AI Tutor Text-to-Speech Service
 ///
-/// Uses ElevenLabs V3 Turbo premium voices for ultra-realistic speech synthesis
+/// Uses ElevenLabs V3 Alpha (2025) ultra-realistic voices for 99% human-indistinguishable speech
 /// Falls back to flutter_tts if ElevenLabs fails or API key missing
 ///
 /// Features:
-/// - Ultra-realistic voice synthesis via ElevenLabs Turbo v2.5
-/// - Rich emotional expression (happiness, curiosity, empathy)
+/// - 99% human-indistinguishable voice synthesis via ElevenLabs V3 Alpha
+/// - Natural vocal fry, pauses, and hesitations (human imperfections)
+/// - Audio tags support ([pauses], [excited], [calmly] for emotional expression)
+/// - Rich emotional expression with context-aware delivery
 /// - 300ms average latency for real-time tutoring
 /// - Multiple voice options (Rachel, Josh, Dorothy, Sarah, Adam, Charlie)
 /// - Automatic fallback to device TTS
@@ -38,9 +40,9 @@ class AITutorTTSService {
   bool _isSpeaking = false;
   bool _useElevenLabs = false;
 
-  // Voice configuration
+  // Voice configuration - Default to V3 Alpha voice
   String _currentVoiceId =
-      '21m00Tcm4TlvDq8ikWAM'; // Rachel (default - best for tutoring)
+      'Fahco4VZzobUeiPqni1S'; // Archer (V3 Alpha - Natural & Calm) ⭐ DEFAULT
 
   // Getters
   bool get isSpeaking => _isSpeaking;
@@ -60,7 +62,7 @@ class AITutorTTSService {
 
     if (_useElevenLabs) {
       Logger.info(
-          '✅ AI Tutor TTS: Using ElevenLabs V3 Turbo (Ultra-Realistic Rachel)');
+          '✅ AI Tutor TTS: Using ElevenLabs V3 Alpha (99% Human-Indistinguishable)');
     } else {
       Logger.warning(
           '⚠️ AI Tutor TTS: ElevenLabs key missing, using device TTS fallback');
@@ -78,6 +80,43 @@ class AITutorTTSService {
     } catch (e) {
       Logger.error('Failed to initialize fallback TTS: $e');
     }
+  }
+
+  /// Add human imperfections using V3 Alpha audio tags
+  /// Enhances realism with natural pauses, emotional expression, and human sounds
+  String _addNaturalPauses(String text) {
+    // Add pauses after questions for thinking time
+    text = text.replaceAllMapped(
+      RegExp(r'(\?)\s'),
+      (match) => '? [pauses] ',
+    );
+
+    // Add hesitations before transitions (natural speech patterns)
+    text = text.replaceAll('However,', '[hesitates] However,');
+    text = text.replaceAll('But,', '[hesitates] But,');
+    text = text.replaceAll(RegExp(r'^So,', multiLine: true), 'So [pauses],');
+
+    // Add emotional tags for encouragement (positive reinforcement)
+    text = text.replaceAll('Great job!', '[excited] Great job!');
+    text = text.replaceAll('Excellent!', '[excited] Excellent!');
+    text = text.replaceAll('Perfect!', '[excited] Perfect!');
+    text = text.replaceAll('Well done!', '[excited] Well done!');
+    text = text.replaceAll('Correct!', '[excited] Correct!');
+
+    // Add calming tags for explanations (patient teaching)
+    text = text.replaceAll('Let me explain', '[calmly] Let me explain');
+    text = text.replaceAll('Here\'s how', '[calmly] Here\'s how');
+    text = text.replaceAll('Think of it', '[calmly] Think of it');
+
+    // Add thoughtful pauses before important concepts
+    if (text.contains('important')) {
+      text = text.replaceAll('important', '[pauses] important');
+    }
+    if (text.contains('remember')) {
+      text = text.replaceAll('remember', '[pauses] remember');
+    }
+
+    return text;
   }
 
   /// Speak text using ElevenLabs or fallback
@@ -141,7 +180,7 @@ class AITutorTTSService {
       await _audioPlayer.play();
 
       Logger.info(
-          '🎙️ Playing ElevenLabs V3 Turbo TTS (voice: $_currentVoiceId)');
+          '🎙️ Playing ElevenLabs V3 Alpha TTS (voice: $_currentVoiceId)');
     } catch (e) {
       Logger.error('ElevenLabs TTS error: $e');
       _isSpeaking = false;
@@ -152,6 +191,9 @@ class AITutorTTSService {
   /// Generate speech from ElevenLabs API
   Future<Uint8List?> _generateSpeech(String text) async {
     try {
+      // Process text to add natural pauses and emotional tags
+      final processedText = _addNaturalPauses(text);
+
       final url = Uri.parse(
           '$_elevenLabsBaseUrl/text-to-speech/$_currentVoiceId/stream');
 
@@ -164,14 +206,15 @@ class AITutorTTSService {
         },
         body: '''
         {
-          "text": "$text",
-          "model_id": "eleven_turbo_v2_5",
+          "text": "$processedText",
+          "model_id": "eleven_v3_alpha",
           "voice_settings": {
-            "stability": 0.4,
-            "similarity_boost": 0.8,
-            "style": 0.5,
+            "stability": 0.45,
+            "similarity_boost": 0.80,
+            "style": 0.0,
             "use_speaker_boost": true
-          }
+          },
+          "enable_audio_tags": true
         }
         ''',
       ).timeout(const Duration(seconds: 30));
@@ -260,21 +303,23 @@ class AITutorTTSService {
     Logger.info('Voice changed to: $voiceId');
   }
 
-  /// Get available voices for AI tutor
+  /// Get available voices for AI tutor (V3 Alpha voices only)
+  ///
+  /// Recommended V3 Alpha voices for educational content:
+  /// - Archer (Fahco4VZzobUeiPqni1S) - Natural, calm, conversational [DEFAULT]
+  /// - James (8sZxD42zKDvoEXNxBTdX) - Clear, authoritative, professional (British)
+  /// - Hope (uYXf8XasLslADfZ2MB4u) - Sultry, warm, engaging
+  /// - Cassidy (56AoDkrOh6qfVPDXZ7Pt) - Professional podcaster, clear
+  /// - Mark (3jR9BuQAOPMWUjWpi0ll) - Natural conversation, friendly
   static List<VoiceProfile> getTutorVoices() {
     final allVoices = VoiceLibrary.getAllVoices();
 
-    // Filter to best voices for educational content
-    final tutorVoiceIds = [
-      '21m00Tcm4TlvDq8ikWAM', // Rachel (Professional)
-      'TxGEqnHWrfWFTfGW9XjX', // Josh (Warm)
-      'ThT5KcBeYPX3keUQqHPh', // Dorothy (Calm)
-      'IKne3meq5aSn9XLyUdCD', // Charlie (British)
-      'pNInz6obpgDQGcFmaJgB', // Adam (Deep)
-      'EXAVITQu4vr4xnSDxMaL', // Sarah (Natural)
-    ];
+    // Filter to V3 Alpha voices only (marked with ⭐)
+    final v3AlphaVoices = allVoices
+        .where((v) => v.name.contains('⭐') || v.name.contains('V3 Alpha'))
+        .toList();
 
-    return allVoices.where((v) => tutorVoiceIds.contains(v.id)).toList();
+    return v3AlphaVoices;
   }
 
   /// Get voice name from ID

@@ -64,7 +64,7 @@ class AITutorProvider extends ChangeNotifier {
   String _voiceLanguage = 'English';
   double _speechRate = 0.5;
   String _preferredTtsVoice =
-      '21m00Tcm4TlvDq8ikWAM'; // Rachel (default - best for tutoring)
+      'Fahco4VZzobUeiPqni1S'; // Archer (V3 Alpha - Natural & Calm) ⭐ DEFAULT
   String _aiModel = 'gpt-5-mini';
   double _responseLength = 0.7;
   bool _imageAnalysisEnabled = true;
