@@ -1,9 +1,14 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../navigation/app_router.dart';
 import '../../services/haptic_feedback_service.dart';
+import '../../services/podcast/podcast_generation_service.dart';
+import '../../services/podcast/podcast_notification_service.dart';
+import '../../models/podcast/podcast_enhanced.dart';
+import '../../theme/app_theme.dart';
 
-/// Real-time podcast generation progress screen with detailed stage tracking
+/// Real-time podcast generation progress screen with beautiful flashcard design
 class PodcastGenerationProgressScreen extends StatefulWidget {
   final String podcastId;
 
@@ -22,16 +27,20 @@ class _PodcastGenerationProgressScreenState
     with SingleTickerProviderStateMixin {
   late AnimationController _animationController;
   late Animation<double> _pulseAnimation;
+  late PodcastGenerationService _generationService;
+  bool _isRetrying = false;
 
   @override
   void initState() {
     super.initState();
+    _generationService = PodcastGenerationService(PodcastNotificationService());
+
     _animationController = AnimationController(
       duration: const Duration(seconds: 2),
       vsync: this,
     )..repeat(reverse: true);
 
-    _pulseAnimation = Tween<double>(begin: 0.95, end: 1.05).animate(
+    _pulseAnimation = Tween<double>(begin: 0.98, end: 1.02).animate(
       CurvedAnimation(parent: _animationController, curve: Curves.easeInOut),
     );
   }
@@ -40,6 +49,87 @@ class _PodcastGenerationProgressScreenState
   void dispose() {
     _animationController.dispose();
     super.dispose();
+  }
+
+  /// Retry podcast generation by reading stored metadata and restarting the process
+  Future<void> _retryGeneration() async {
+    if (_isRetrying) return;
+
+    setState(() => _isRetrying = true);
+
+    try {
+      // Get the failed podcast document to retrieve original parameters
+      final podcastDoc = await FirebaseFirestore.instance
+          .collection('podcasts')
+          .doc(widget.podcastId)
+          .get();
+
+      if (!podcastDoc.exists) {
+        throw Exception('Podcast data not found');
+      }
+
+      final data = podcastDoc.data()!;
+
+      // Extract original generation parameters
+      final documentUrls = List<String>.from(data['documentUrls'] ?? []);
+      final documentNames = List<String>.from(data['documentNames'] ?? []);
+      final quality = data['quality'] as String? ?? 'standard';
+      final length = data['length'] as String? ?? 'medium';
+
+      // Reconstruct preferences from stored data
+      final preferencesData = data['preferences'] as Map<String, dynamic>?;
+      final preferences = preferencesData != null
+          ? PodcastGenerationPreferences.fromJson(preferencesData)
+          : PodcastGenerationPreferences();
+
+      // Reset the podcast document to processing state
+      await FirebaseFirestore.instance
+          .collection('podcasts')
+          .doc(widget.podcastId)
+          .update({
+        'status': 'processing',
+        'progress': 0,
+        'error': FieldValue.delete(),
+        'stageDescription': '🔄 Retrying generation...',
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Show feedback
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('🔄 Retrying podcast generation...'),
+            duration: Duration(seconds: 2),
+          ),
+        );
+      }
+
+      // Start generation again with the same parameters
+      await _generationService.generateEnhancedPodcast(
+        podcastId: widget.podcastId,
+        documentUrls: documentUrls,
+        documentNames: documentNames,
+        quality: quality,
+        length: length,
+        preferences: preferences,
+      );
+    } catch (e) {
+      debugPrint('❌ Retry failed: $e');
+
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to retry: ${e.toString()}'),
+            backgroundColor: Colors.red,
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isRetrying = false);
+      }
+    }
   }
 
   @override
@@ -51,9 +141,9 @@ class _PodcastGenerationProgressScreenState
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
             colors: [
-              const Color(0xFF1A237E),
-              const Color(0xFF4A148C),
-              const Color(0xFF880E4F),
+              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
             ],
           ),
         ),
@@ -64,14 +154,32 @@ class _PodcastGenerationProgressScreenState
                 .doc(widget.podcastId)
                 .snapshots(),
             builder: (context, snapshot) {
+              // 🔍 DEBUG: Log every snapshot update
+              debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+              debugPrint('🔍 PROGRESS SCREEN SNAPSHOT UPDATE');
+              debugPrint('   Podcast ID: ${widget.podcastId}');
+              debugPrint('   hasData: ${snapshot.hasData}');
+              debugPrint('   connectionState: ${snapshot.connectionState}');
+
+              if (snapshot.hasError) {
+                debugPrint('   ❌ ERROR: ${snapshot.error}');
+              }
+
               if (!snapshot.hasData) {
-                return const Center(
-                  child: CircularProgressIndicator(color: Colors.white),
+                debugPrint('   ⏳ Waiting for initial data...');
+                debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+                return Center(
+                  child:
+                      CircularProgressIndicator(color: AppTheme.primaryColor),
                 );
               }
 
               final data = snapshot.data!.data() as Map<String, dynamic>?;
+              debugPrint('   📄 Document data: $data');
+
               if (data == null) {
+                debugPrint('   ❌ Document exists but data is null!');
+                debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
                 return _buildError('Podcast not found');
               }
 
@@ -81,6 +189,11 @@ class _PodcastGenerationProgressScreenState
                   data['stageDescription'] as String? ?? 'Processing...';
               final currentStage = data['currentStage'] as String?;
               final error = data['error'] as String?;
+
+              debugPrint('   ✅ Status: $status');
+              debugPrint('   📊 Progress: $progress%');
+              debugPrint('   📝 Stage: $stageDescription');
+              debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
 
               // Handle failed status
               if (status == 'failed') {
@@ -114,15 +227,15 @@ class _PodcastGenerationProgressScreenState
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            _buildProgressCircle(progress),
+                            // Beautiful flashcard-style progress card
+                            _buildProgressCard(
+                                progress, stageDescription, currentStage),
                             const SizedBox(height: 32),
-                            _buildStageDescription(stageDescription),
-                            const SizedBox(height: 24),
-                            _buildProgressBar(progress),
-                            const SizedBox(height: 32),
+                            // Stage indicators
                             _buildStageIcons(currentStage, progress),
                             const SizedBox(height: 48),
-                            _buildWarningCard(),
+                            // Info card
+                            _buildInfoCard(),
                           ],
                         ),
                       ),
@@ -144,13 +257,16 @@ class _PodcastGenerationProgressScreenState
         children: [
           IconButton(
             onPressed: () => Navigator.pop(context),
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            icon: Icon(
+              Icons.arrow_back,
+              color: Theme.of(context).colorScheme.onSurface,
+            ),
           ),
           const SizedBox(width: 12),
-          const Text(
+          Text(
             'Generating Podcast',
             style: TextStyle(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 24,
               fontWeight: FontWeight.bold,
             ),
@@ -160,131 +276,227 @@ class _PodcastGenerationProgressScreenState
     );
   }
 
-  Widget _buildProgressCircle(int progress) {
+  // Flashcard-style progress card matching onboarding theme
+  Widget _buildProgressCard(
+      int progress, String stageDescription, String? currentStage) {
     return ScaleTransition(
       scale: _pulseAnimation,
-      child: Container(
-        width: 200,
-        height: 200,
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          boxShadow: [
-            BoxShadow(
-              color: Colors.purple.withValues(alpha: 0.5),
-              blurRadius: 30,
-              spreadRadius: 10,
-            ),
-          ],
-        ),
-        child: Stack(
-          alignment: Alignment.center,
-          children: [
-            SizedBox(
-              width: 200,
-              height: 200,
-              child: CircularProgressIndicator(
-                value: progress / 100,
-                strokeWidth: 12,
-                backgroundColor: Colors.white.withValues(alpha: 0.2),
-                valueColor: AlwaysStoppedAnimation<Color>(
-                  _getProgressColor(progress),
-                ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+          child: Container(
+            padding: const EdgeInsets.all(32),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Colors.white.withValues(alpha: 0.2),
+                  Colors.white.withValues(alpha: 0.1),
+                ],
+              ),
+              borderRadius: BorderRadius.circular(24),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.3),
+                width: 1.5,
               ),
             ),
-            Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+            child: Column(
               children: [
-                Text(
-                  '$progress%',
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 48,
-                    fontWeight: FontWeight.bold,
+                // Large circular progress indicator
+                SizedBox(
+                  width: 150,
+                  height: 150,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      // Background circle
+                      Container(
+                        width: 150,
+                        height: 150,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: Colors.white.withValues(alpha: 0.05),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.1),
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                      // Progress indicator
+                      SizedBox(
+                        width: 150,
+                        height: 150,
+                        child: CircularProgressIndicator(
+                          value: progress / 100,
+                          strokeWidth: 10,
+                          backgroundColor: Colors.transparent,
+                          valueColor: AlwaysStoppedAnimation<Color>(
+                            _getProgressColor(progress),
+                          ),
+                        ),
+                      ),
+                      // Percentage text
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            '$progress%',
+                            style: TextStyle(
+                              color: Theme.of(context).colorScheme.onSurface,
+                              fontSize: 36,
+                              fontWeight: FontWeight.bold,
+                              letterSpacing: -1,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            'Complete',
+                            style: TextStyle(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.7),
+                              fontSize: 14,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ),
                 ),
-                const Text(
-                  'Complete',
-                  style: TextStyle(
-                    color: Colors.white70,
-                    fontSize: 16,
+                const SizedBox(height: 24),
+                // Stage description
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.3),
+                      width: 1,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          valueColor:
+                              AlwaysStoppedAnimation<Color>(Colors.white),
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Flexible(
+                        child: Text(
+                          stageDescription,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.onSurface,
+                            fontSize: 18,
+                            fontWeight: FontWeight.w500,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
+                const SizedBox(height: 32),
+                // Detailed stage journey - visual breakdown
+                _buildStageIcons(currentStage, progress),
               ],
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildStageDescription(String description) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-      decoration: BoxDecoration(
-        color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(
-          color: Colors.white.withValues(alpha: 0.2),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const SizedBox(
-            width: 20,
-            height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Flexible(
-            child: Text(
-              description,
-              style: const TextStyle(
-                color: Colors.white,
-                fontSize: 18,
-                fontWeight: FontWeight.w500,
-              ),
-              textAlign: TextAlign.center,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildProgressBar(int progress) {
-    return Column(
-      children: [
-        Container(
-          height: 8,
+  // Info card matching flashcard theme
+  Widget _buildInfoCard() {
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(20),
+      child: BackdropFilter(
+        filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+        child: Container(
+          margin: const EdgeInsets.symmetric(horizontal: 24),
+          padding: const EdgeInsets.all(20),
           decoration: BoxDecoration(
-            color: Colors.white.withValues(alpha: 0.1),
-            borderRadius: BorderRadius.circular(4),
-          ),
-          child: ClipRRect(
-            borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: progress / 100,
-              backgroundColor: Colors.transparent,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                _getProgressColor(progress),
-              ),
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Colors.white.withValues(alpha: 0.2),
+                Colors.white.withValues(alpha: 0.1),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.3),
+              width: 1.5,
             ),
           ),
-        ),
-        const SizedBox(height: 8),
-        Text(
-          'Step ${_getCurrentStep(progress)} of 11',
-          style: TextStyle(
-            color: Colors.white.withValues(alpha: 0.7),
-            fontSize: 14,
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primary
+                      .withValues(alpha: 0.3),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.info_outline,
+                  color: Theme.of(context).colorScheme.primary,
+                  size: 24,
+                ),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'You can leave or lock your device',
+                      style: TextStyle(
+                        color: Theme.of(context).colorScheme.onSurface,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 15,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Generation continues in the background. You\'ll receive a notification when complete.',
+                      style: TextStyle(
+                        color: Theme.of(context)
+                            .colorScheme
+                            .onSurface
+                            .withValues(alpha: 0.7),
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
-      ],
+      ),
     );
   }
 
@@ -360,53 +572,6 @@ class _PodcastGenerationProgressScreenState
     );
   }
 
-  Widget _buildWarningCard() {
-    return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 24),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: Colors.orange.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: Colors.orange.withValues(alpha: 0.3),
-          width: 1,
-        ),
-      ),
-      child: Row(
-        children: [
-          Icon(
-            Icons.info_outline,
-            color: Colors.orange[300],
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'You can leave or lock your device',
-                  style: TextStyle(
-                    color: Colors.orange[100],
-                    fontWeight: FontWeight.bold,
-                    fontSize: 14,
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  'Generation continues in the background. You\'ll receive a notification when complete.',
-                  style: TextStyle(
-                    color: Colors.orange[200],
-                    fontSize: 12,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildError(String message) {
     return Center(
       child: Column(
@@ -416,7 +581,10 @@ class _PodcastGenerationProgressScreenState
           const SizedBox(height: 16),
           Text(
             message,
-            style: const TextStyle(color: Colors.white, fontSize: 18),
+            style: TextStyle(
+              color: Theme.of(context).colorScheme.onSurface,
+              fontSize: 18,
+            ),
           ),
           const SizedBox(height: 24),
           ElevatedButton(
@@ -439,45 +607,78 @@ class _PodcastGenerationProgressScreenState
               child: Column(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(
-                      color: Colors.red.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(
-                        color: Colors.red.withValues(alpha: 0.3),
-                        width: 2,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(20),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        padding: const EdgeInsets.all(24),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.red.withValues(alpha: 0.2),
+                              Colors.red.withValues(alpha: 0.1),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(20),
+                          border: Border.all(
+                            color: Colors.red.withValues(alpha: 0.3),
+                            width: 2,
+                          ),
+                        ),
+                        child: const Icon(
+                          Icons.error_outline,
+                          color: Colors.red,
+                          size: 64,
+                        ),
                       ),
-                    ),
-                    child: const Icon(
-                      Icons.error_outline,
-                      color: Colors.red,
-                      size: 64,
                     ),
                   ),
                   const SizedBox(height: 24),
-                  const Text(
+                  Text(
                     'Generation Failed',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: Theme.of(context).colorScheme.onSurface,
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   const SizedBox(height: 12),
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(
-                      errorMessage,
-                      style: TextStyle(
-                        color: Colors.white.withValues(alpha: 0.8),
-                        fontSize: 16,
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                      child: Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.white.withValues(alpha: 0.15),
+                              Colors.white.withValues(alpha: 0.05),
+                            ],
+                          ),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                            width: 1,
+                          ),
+                        ),
+                        child: Text(
+                          errorMessage,
+                          style: TextStyle(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.9),
+                            fontSize: 16,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
                       ),
-                      textAlign: TextAlign.center,
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -499,14 +700,22 @@ class _PodcastGenerationProgressScreenState
                       ),
                       const SizedBox(width: 16),
                       ElevatedButton.icon(
-                        onPressed: () {
-                          Navigator.pop(context);
-                          // User can try again from generator screen
-                        },
-                        icon: const Icon(Icons.refresh),
-                        label: const Text('Try Again'),
+                        onPressed: _isRetrying ? null : _retryGeneration,
+                        icon: _isRetrying
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.refresh),
+                        label: Text(_isRetrying ? 'Retrying...' : 'Try Again'),
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.purple,
+                          backgroundColor: _isRetrying
+                              ? Colors.grey
+                              : Theme.of(context).colorScheme.primary,
                           foregroundColor: Colors.white,
                           padding: const EdgeInsets.symmetric(
                             horizontal: 24,
@@ -529,19 +738,5 @@ class _PodcastGenerationProgressScreenState
     if (progress < 33) return Colors.blue;
     if (progress < 66) return Colors.purple;
     return Colors.green;
-  }
-
-  int _getCurrentStep(int progress) {
-    if (progress <= 5) return 1;
-    if (progress <= 15) return 2;
-    if (progress <= 20) return 3;
-    if (progress <= 25) return 4;
-    if (progress <= 30) return 5;
-    if (progress <= 35) return 6;
-    if (progress <= 70) return 7;
-    if (progress <= 75) return 8;
-    if (progress <= 80) return 9;
-    if (progress <= 98) return 10;
-    return 11;
   }
 }

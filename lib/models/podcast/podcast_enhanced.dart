@@ -569,7 +569,7 @@ class EnhancedPodcastSegment {
         orElse: () => ConversationType.answer,
       ),
       emotion: json['emotion'] as String?,
-      index: json['index'] as int,
+      index: json['index'] as int? ?? 0,
       audioUrl: json['audioUrl'] as String?,
       startTime: json['startTime'] as int? ?? 0,
       endTime: json['endTime'] as int? ?? 0,
