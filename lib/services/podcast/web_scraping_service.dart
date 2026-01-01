@@ -41,7 +41,7 @@ class WebScrapingService {
   })  : _client = client ?? http.Client(),
         _apiKey = apiKey ?? dotenv.env['GEMINI_API_KEY']! {
     _model = GenerativeModel(
-      model: 'gemini-1.5-flash', // ✅ FIX: Use stable model
+      model: 'gemini-2.0-flash-exp',
       apiKey: _apiKey,
       generationConfig: GenerationConfig(
         temperature: 0.1,

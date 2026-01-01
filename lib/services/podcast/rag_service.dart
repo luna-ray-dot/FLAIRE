@@ -337,7 +337,7 @@ Return ONLY a JSON array of numbers, one per chunk:
     try {
       // Use Gemini model for reranking
       final model = GenerativeModel(
-        model: 'gemini-1.5-flash', // ✅ FIX: Use stable model for scoring
+        model: 'gemini-2.0-flash-exp', // Fast model for scoring
         apiKey: _geminiApiKey,
         generationConfig: GenerationConfig(
           temperature: 0.1, // Low temperature for consistent scoring

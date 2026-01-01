@@ -33,9 +33,11 @@ class AudioMixingService {
       // Download music file
       final musicFile = await _downloadFile(musicUrl);
 
-      // Generate output path
-      final tempDir = await getTemporaryDirectory();
-      final outputPath = '${tempDir.path}/mixed_${_uuid.v4()}.mp3';
+      // Generate output path using persistent storage
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final outputPath = '${podcastDir.path}/mixed_${_uuid.v4()}.mp3';
 
       // Build FFmpeg command for mixing
       final command = _buildMixCommand(
@@ -97,8 +99,10 @@ class AudioMixingService {
   /// Enhance audio quality (normalization, compression, EQ)
   Future<File> enhanceAudioQuality(File inputFile) async {
     try {
-      final tempDir = await getTemporaryDirectory();
-      final outputPath = '${tempDir.path}/enhanced_${_uuid.v4()}.mp3';
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final outputPath = '${podcastDir.path}/enhanced_${_uuid.v4()}.mp3';
 
       // FFmpeg audio enhancement filters:
       // 1. loudnorm: Normalize audio levels (EBU R128 standard)
@@ -167,31 +171,18 @@ class AudioMixingService {
       final ref = _storage.ref().child('music/$moodPath/track1.mp3');
       return await ref.getDownloadURL();
     } catch (e) {
-      print('⚠️  Error getting music URL for mood $mood: $e');
-
-      // ✅ FIX: Try fallback moods before giving up
-      if (mood != MusicMood.professional) {
-        print('   Trying fallback: professional mood');
-        try {
-          final fallbackRef =
-              _storage.ref().child('music/professional/track1.mp3');
-          return await fallbackRef.getDownloadURL();
-        } catch (e2) {
-          print('   Fallback also failed: $e2');
-        }
-      }
-
-      print(
-          '   No background music available, podcast will play without music');
-      return null; // Graceful fallback - podcast plays without music
+      print('Error getting music URL for mood $mood: $e');
+      return null;
     }
   }
 
   /// Download file from URL
   Future<File> _downloadFile(String url) async {
     try {
-      final tempDir = await getTemporaryDirectory();
-      final filePath = '${tempDir.path}/music_${_uuid.v4()}.mp3';
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final filePath = '${podcastDir.path}/music_${_uuid.v4()}.mp3';
 
       final file = File(filePath);
       final request = await HttpClient().getUrl(Uri.parse(url));

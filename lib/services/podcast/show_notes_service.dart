@@ -129,9 +129,6 @@ Return ONLY the JSON object, no markdown formatting.
       }
       jsonText = jsonText.trim();
 
-      // ✅ FIX: Repair malformed JSON before parsing
-      jsonText = _repairJson(jsonText);
-
       // Parse JSON
       final showNotesJson = jsonDecode(jsonText) as Map<String, dynamic>;
 
@@ -359,50 +356,6 @@ Return ONLY the JSON array.
     } catch (e) {
       print('Error extracting key concepts: $e');
       return [];
-    }
-  }
-
-  /// ✅ Repair malformed JSON from LLM responses
-  /// Handles common issues: unterminated strings, missing braces, truncated arrays
-  String _repairJson(String jsonText) {
-    try {
-      // First try parsing as-is to avoid unnecessary repairs
-      jsonDecode(jsonText);
-      return jsonText;
-    } catch (e) {
-      print('⚠️  Malformed JSON detected, attempting repair...');
-
-      String repaired = jsonText;
-
-      // Remove trailing commas before closing brackets/braces
-      repaired = repaired.replaceAll(RegExp(r',\s*}'), '}');
-      repaired = repaired.replaceAll(RegExp(r',\s*]'), ']');
-
-      // Count braces and brackets
-      int openBraces = '{'.allMatches(repaired).length;
-      int closeBraces = '}'.allMatches(repaired).length;
-      int openBrackets = '['.allMatches(repaired).length;
-      int closeBrackets = ']'.allMatches(repaired).length;
-
-      // Add missing closing brackets/braces
-      if (openBrackets > closeBrackets) {
-        repaired += ']' * (openBrackets - closeBrackets);
-        print('   Added ${openBrackets - closeBrackets} missing ]');
-      }
-      if (openBraces > closeBraces) {
-        repaired += '}' * (openBraces - closeBraces);
-        print('   Added ${openBraces - closeBraces} missing }');
-      }
-
-      // Try parsing repaired version
-      try {
-        jsonDecode(repaired);
-        print('✅ JSON repair successful!');
-        return repaired;
-      } catch (e2) {
-        print('⚠️  JSON repair failed, will use fallback: $e2');
-        throw e; // Throw original error to trigger fallback
-      }
     }
   }
 }

@@ -105,15 +105,7 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
       child: Row(
         children: [
           IconButton(
-            onPressed: () {
-              // Safe navigation: check if we can pop, otherwise go to dashboard
-              if (Navigator.canPop(context)) {
-                Navigator.pop(context);
-              } else {
-                Navigator.pushReplacementNamed(
-                    context, AppRouter.dashboardRoute);
-              }
-            },
+            onPressed: () => Navigator.pop(context),
             icon: Icon(
               Icons.arrow_back,
               color: Theme.of(context).colorScheme.onSurface,

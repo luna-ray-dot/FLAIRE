@@ -43,10 +43,9 @@ import 'google_tts_service.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../config/ai_config.dart';
-import '../voice_preferences_service.dart';
 
-/// Enterprise-grade podcast generation service powered by Google Gemini & ElevenLabs TTS
-/// Uses Gemini for script generation and ElevenLabs for ultra-realistic dual-host audio (Host 1 + Host 2)
+/// Enterprise-grade podcast generation service powered by Google Gemini & Google Cloud TTS
+/// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS Studio voices for ultra-realistic audio
 ///
 /// Features:
 /// - Multi-voice conversational podcasts (NotebookLM style)
@@ -93,7 +92,7 @@ class PodcastGenerationService {
   final ScriptHumanizationService _humanizationService =
       ScriptHumanizationService();
 
-  // TTS Services (ElevenLabs is primary for podcasts; Google is optional fallback)
+  // TTS Services (Google TTS preferred for cost, ElevenLabs for premium)
   late final GoogleCloudTTSService _googleTTS;
 
   // API Keys from environment
@@ -172,6 +171,21 @@ class PodcastGenerationService {
     }
   }
 
+  /// Helper method to get persistent storage directory for podcasts
+  /// Returns a directory in the app's persistent storage (not cache)
+  /// This prevents Android from deleting files during long generation processes
+  Future<Directory> _getPodcastStorageDirectory() async {
+    final appDir = await getApplicationDocumentsDirectory();
+    final podcastDir = Directory('${appDir.path}/podcasts');
+
+    // Create directory if it doesn't exist
+    if (!await podcastDir.exists()) {
+      await podcastDir.create(recursive: true);
+    }
+
+    return podcastDir;
+  }
+
   /// Convenient helper to update both Firestore and show notification
   Future<void> _updateProgress(
     String podcastId,
@@ -240,7 +254,8 @@ class PodcastGenerationService {
       }
 
       print(
-          '🎙️ TTS Provider (podcast): ${hasElevenLabs ? "ElevenLabs (primary)" : "Google Cloud TTS (fallback)"}');
+          '🎙️ TTS Provider: ${hasGoogleTTS ? "Google Cloud TTS (primary)" : "ElevenLabs"}'
+          '${hasElevenLabs && hasGoogleTTS ? " with ElevenLabs fallback" : ""}');
 
       // Update podcast status to processing
       await _updateProgress(podcastId, documentName, 0,
@@ -341,6 +356,11 @@ class PodcastGenerationService {
     } catch (error) {
       print('Error generating podcast: $error');
 
+      // Get podcast title for notification
+      final podcastDoc =
+          await _firestore.collection('podcasts').doc(podcastId).get();
+      final podcastTitle = podcastDoc.data()?['title'] as String? ?? 'Podcast';
+
       // Update podcast status to failed with UI-friendly description
       await _firestore.collection('podcasts').doc(podcastId).update({
         'status': 'failed',
@@ -350,11 +370,12 @@ class PodcastGenerationService {
         'failedAt': FieldValue.serverTimestamp(),
       });
 
-      await _notificationService.showPodcastProgressNotification(
+      // Cancel progress notification and show failure notification
+      await _notificationService.cancelNotification(podcastId);
+      await _notificationService.showPodcastFailedNotification(
         podcastId: podcastId,
-        title: 'Podcast Generation Failed',
-        progress: 0,
-        status: 'Error: ${error.toString()}',
+        title: podcastTitle,
+        errorMessage: 'Failed to generate podcast. Tap to retry.',
       );
 
       rethrow;
@@ -390,12 +411,8 @@ class PodcastGenerationService {
       }
 
       print(
-          '🎙️ Enhanced TTS (podcast): ${hasElevenLabs ? "ElevenLabs (primary)" : "Google Cloud TTS (fallback)"}');
-
-      if (preferences.host1Voice != null || preferences.host2Voice != null) {
-        print(
-            '🎙️ Selected podcast voices: host1=${preferences.host1Voice?.id} host2=${preferences.host2Voice?.id}');
-      }
+          '🎙️ Enhanced TTS: ${hasGoogleTTS ? "Google Cloud TTS (primary)" : "ElevenLabs"}'
+          '${hasElevenLabs && hasGoogleTTS ? " with ElevenLabs fallback" : ""}');
 
       // Initialize Pinecone vector store (one-time setup per podcast generation)
       try {
@@ -683,21 +700,6 @@ class PodcastGenerationService {
 
       var finalAudioPath = await _combineAudioSegments(audioSegments);
 
-      // ✅ FIX: Verify audio file exists and get absolute path
-      final audioFile = File(finalAudioPath);
-      if (!await audioFile.exists()) {
-        throw Exception(
-            '❌ Combined audio file missing immediately after creation: $finalAudioPath');
-      }
-
-      // Ensure file is fully written to disk and get absolute path
-      final absolutePath = audioFile.absolute.path;
-      final fileSize = await audioFile.length();
-      print('✅ Audio file verified at: $absolutePath (${fileSize ~/ 1024} KB)');
-
-      // Update finalAudioPath to use absolute path
-      finalAudioPath = absolutePath;
-
       // Step 5: Enhance audio quality (75-80%)
       if (quality == 'premium') {
         await _updatePodcastStatus(podcastId, 'processing', 75,
@@ -839,15 +841,6 @@ class PodcastGenerationService {
         status: 'Uploading podcast...',
       );
 
-      // ✅ FIX: Final verification before upload
-      final finalAudioFile = File(finalAudioPath);
-      if (!await finalAudioFile.exists()) {
-        throw Exception(
-            '❌ CRITICAL: Audio file disappeared before upload! Path: $finalAudioPath');
-      }
-      print(
-          '🔍 Pre-upload verification: File exists (${await finalAudioFile.length() ~/ 1024} KB)');
-
       final audioUrl = await _uploadAudioToStorage(podcastId, finalAudioPath);
 
       // Step 11: Update Firestore with all metadata (98-100%)
@@ -880,6 +873,11 @@ class PodcastGenerationService {
     } catch (error) {
       print('Error generating enhanced podcast: $error');
 
+      // Get podcast title for notification
+      final podcastDoc =
+          await _firestore.collection('podcasts').doc(podcastId).get();
+      final podcastTitle = podcastDoc.data()?['title'] as String? ?? 'Podcast';
+
       await _firestore.collection('podcasts').doc(podcastId).update({
         'status': 'failed',
         'progress': 0,
@@ -888,11 +886,361 @@ class PodcastGenerationService {
         'failedAt': FieldValue.serverTimestamp(),
       });
 
-      await _notificationService.showPodcastProgressNotification(
+      // Cancel progress notification and show failure notification
+      await _notificationService.cancelNotification(podcastId);
+      await _notificationService.showPodcastFailedNotification(
         podcastId: podcastId,
-        title: 'Podcast Generation Failed',
-        progress: 0,
-        status: 'Error: ${error.toString()}',
+        title: podcastTitle,
+        errorMessage: 'Failed to generate podcast. Tap to retry.',
+      );
+
+      rethrow;
+    }
+  }
+
+  /// Resume enhanced podcast generation from where it failed (smart retry)
+  /// This method checks what stages were completed and skips them
+  Future<void> generateEnhancedPodcastWithResume({
+    required String podcastId,
+    required List<String> documentUrls,
+    required List<String> documentNames,
+    required String quality,
+    required String length,
+    required PodcastGenerationPreferences preferences,
+    int? resumeFromProgress,
+    String? resumeFromStage,
+  }) async {
+    try {
+      print('🔄 RESUME MODE: Starting from ${resumeFromProgress ?? 0}%');
+      print('🔄 Last completed stage: ${resumeFromStage ?? 'unknown'}');
+
+      final userId = _auth.currentUser?.uid;
+      if (userId == null) throw Exception('User not authenticated');
+
+      // Get existing podcast data to check what's already done
+      final existingDoc =
+          await _firestore.collection('podcasts').doc(podcastId).get();
+      final existingData = existingDoc.data();
+
+      // Check if we have intermediate results stored
+      final existingScript = existingData?['script'] as Map<String, dynamic>?;
+      final existingAudioSegments =
+          existingData?['audioSegments'] as List<dynamic>?;
+      final existingCombinedText = existingData?['combinedText'] as String?;
+      final existingRagContext = existingData?['ragContext'] as String?;
+
+      final mainDocName = documentNames.first;
+
+      // Determine where to resume from based on progress
+      final resumeProgress = resumeFromProgress ?? 0;
+
+      // Mark as resuming in Firestore for UI to display
+      await _firestore.collection('podcasts').doc(podcastId).update({
+        'isResuming': true,
+        'resumedFromProgress': resumeProgress,
+        'stageDescription': '🔄 Smart resume: Skipping completed stages...',
+      });
+
+      // STAGE 1: Text Extraction (0-15%)
+      String? combinedText = existingCombinedText;
+      if (resumeProgress < 15 || combinedText == null) {
+        print('📄 Extracting text from documents...');
+        await _updateProgress(podcastId, mainDocName, 5,
+            stage: 'extraction',
+            description: '📄 Extracting content with smart detection...');
+
+        final allDocumentTexts = await _extractAllDocuments(
+          documentUrls: documentUrls,
+          documentNames: documentNames,
+          podcastId: podcastId,
+        );
+
+        // Store extracted text for future resume
+        await _firestore.collection('podcasts').doc(podcastId).update({
+          'extractedTexts': allDocumentTexts,
+          'currentStage': 'extraction_complete',
+        });
+
+        combinedText = allDocumentTexts.join('\n\n');
+      } else {
+        print('✅ Skipping text extraction (already done)');
+      }
+
+      // STAGE 2: RAG Processing (15-20%)
+      String? ragContext = existingRagContext;
+      if (resumeProgress < 20 || ragContext == null) {
+        print('🧠 Building semantic understanding with RAG...');
+        await _updateProgress(podcastId, mainDocName, 15,
+            stage: 'rag',
+            description: '🧠 Building semantic understanding with RAG...');
+
+        final sessionId = _uuid.v4();
+        final allTexts =
+            existingData?['extractedTexts'] as List<dynamic>? ?? [combinedText];
+
+        ragContext = await _ragService.processDocumentsWithRAG(
+          documents: allTexts.map((e) => e.toString()).toList(),
+          documentNames: documentNames,
+          sessionId: sessionId,
+        );
+
+        // Store RAG context for future resume
+        await _firestore.collection('podcasts').doc(podcastId).update({
+          'ragContext': ragContext,
+          'currentStage': 'rag_complete',
+        });
+      } else {
+        print('✅ Skipping RAG processing (already done)');
+      }
+
+      // STAGE 3: Script Generation (20-35%)
+      Map<String, dynamic>? enhancedScript = existingScript;
+      if (resumeProgress < 35 || enhancedScript == null) {
+        print('✨ Generating enhanced script...');
+        await _updateProgress(podcastId, mainDocName, 30,
+            stage: 'script_generation',
+            description: '✨ Generating conversational script...');
+
+        enhancedScript = await _generateEnhancedScriptWithGemini(
+          documentText: ragContext,
+          length: length,
+          preferences: preferences,
+        );
+
+        // Humanize script
+        await _updateProgress(podcastId, mainDocName, 33,
+            stage: 'humanization',
+            description: '💬 Adding natural speech patterns...');
+
+        final humanizedScript =
+            _humanizationService.humanizeScript(enhancedScript);
+
+        // Store script for future resume
+        await _firestore.collection('podcasts').doc(podcastId).update({
+          'script': humanizedScript,
+          'currentStage': 'script_complete',
+        });
+
+        enhancedScript = humanizedScript;
+      } else {
+        print('✅ Skipping script generation (already done)');
+      }
+
+      // STAGE 4: Speech Synthesis (35-70%)
+      List<String> audioSegments = [];
+      if (resumeProgress < 70 || existingAudioSegments == null) {
+        print('🎤 Synthesizing speech...');
+        await _updateProgress(podcastId, mainDocName, 35,
+            stage: 'speech_synthesis',
+            description: '🎤 Synthesizing speech with premium voices...');
+
+        audioSegments = await _synthesizeEnhancedSpeech(
+          segments: enhancedScript['segments'] as List<Map<String, dynamic>>,
+          quality: quality,
+          preferences: preferences,
+          onProgress: (progress) async {
+            final totalProgress = 35 + (progress * 0.35).toInt();
+            await _updateProgress(podcastId, mainDocName, totalProgress,
+                stage: 'speech_synthesis',
+                description: '🎤 Synthesizing speech... $progress%');
+          },
+        );
+
+        // Store audio segment paths for future resume
+        await _firestore.collection('podcasts').doc(podcastId).update({
+          'audioSegments': audioSegments,
+          'currentStage': 'speech_complete',
+        });
+      } else {
+        print('✅ Checking existing audio segments...');
+        audioSegments =
+            (existingAudioSegments).map((e) => e.toString()).toList();
+
+        // CRITICAL: Check if audio segment files still exist
+        // They may have been deleted from cache during long generation
+        bool allSegmentsExist = true;
+        for (final segmentPath in audioSegments) {
+          final file = File(segmentPath);
+          if (!await file.exists()) {
+            print('⚠️ Audio segment missing: $segmentPath');
+            allSegmentsExist = false;
+            break;
+          }
+        }
+
+        if (!allSegmentsExist) {
+          print('❌ Some audio segments were deleted (cache cleanup)');
+          print('🔄 Regenerating audio segments from script...');
+
+          // Need to regenerate from script since files are gone
+          audioSegments = [];
+
+          final segments = (enhancedScript['segments'] as List<dynamic>)
+              .map((s) =>
+                  EnhancedPodcastSegment.fromJson(s as Map<String, dynamic>))
+              .toList();
+
+          for (int i = 0; i < segments.length; i++) {
+            final segment = segments[i];
+            await _updateProgress(
+              podcastId,
+              mainDocName,
+              35 + ((i / segments.length) * 35).round(),
+              stage: 'speech_synthesis',
+              description:
+                  '🎤 Re-generating speech (${i + 1}/${segments.length})...',
+            );
+
+            // Determine which voice to use based on speaker
+            final voiceId = segment.speaker == 'host1'
+                ? (preferences.host1Voice?.id ?? 'Fahco4VZzobUeiPqni1S')
+                : (preferences.host2Voice?.id ?? 'uYXf8XasLslADfZ2MB4u');
+
+            final audioPath = await _synthesizeWithElevenLabsTTS(
+              segment.text,
+              voiceId,
+            );
+
+            audioSegments.add(audioPath);
+          }
+
+          // Update with new audio segments
+          await _firestore.collection('podcasts').doc(podcastId).update({
+            'audioSegments': audioSegments,
+            'currentStage': 'speech_complete',
+          });
+
+          print('✅ Audio segments regenerated successfully');
+        } else {
+          print('✅ All audio segments exist, skipping synthesis');
+        }
+      }
+
+      // STAGE 5: Audio Combining (70-75%)
+      await _updateProgress(podcastId, mainDocName, 70,
+          stage: 'audio_mixing', description: '🎵 Combining audio segments...');
+
+      var finalAudioPath = await _combineAudioSegments(audioSegments);
+
+      // STAGE 6: Audio Enhancement (75-80%)
+      if (quality == 'premium') {
+        await _updateProgress(podcastId, mainDocName, 75,
+            stage: 'audio_enhancement',
+            description: '✨ Enhancing audio quality...');
+
+        final enhancedFile =
+            await _audioMixingService.enhanceAudioQuality(File(finalAudioPath));
+        finalAudioPath = enhancedFile.path;
+      }
+
+      // STAGE 7: Background Music (80-85%)
+      if (preferences.musicMood != MusicMood.none) {
+        await _updateProgress(podcastId, mainDocName, 80,
+            stage: 'music_mixing',
+            description: '🎶 Adding background music...');
+
+        final musicFile = await _audioMixingService.mixWithBackgroundMusic(
+          podcastAudio: File(finalAudioPath),
+          musicMood: preferences.musicMood,
+          musicVolume: 0.12,
+          fadeInOut: true,
+        );
+        finalAudioPath = musicFile.path;
+      }
+
+      // STAGE 8: Chapters (85-88%)
+      List<PodcastChapter>? chapters;
+      if (preferences.includeChapters) {
+        await _updateProgress(podcastId, mainDocName, 85,
+            stage: 'chapters', description: '📑 Generating chapters...');
+
+        final segments = (enhancedScript['segments'] as List<dynamic>)
+            .map((s) =>
+                EnhancedPodcastSegment.fromJson(s as Map<String, dynamic>))
+            .toList();
+
+        chapters =
+            await _chapterService.generateEnhancedChapters(segments: segments);
+      }
+
+      // STAGE 9: Show Notes (88-91%)
+      ShowNotes? showNotes;
+      if (preferences.includeShowNotes) {
+        await _updateProgress(podcastId, mainDocName, 88,
+            stage: 'show_notes', description: '📝 Generating show notes...');
+
+        if (chapters != null && chapters.isNotEmpty) {
+          final enhancedSegments = (enhancedScript['segments'] as List<dynamic>)
+              .map((s) =>
+                  EnhancedPodcastSegment.fromJson(s as Map<String, dynamic>))
+              .toList();
+          showNotes = await _showNotesService.generateShowNotesWithChapters(
+            podcastTitle: enhancedScript['title'] as String,
+            segments: enhancedSegments,
+            chapters: chapters,
+          );
+        }
+      }
+
+      // STAGE 10: Upload (94-100%)
+      await _updateProgress(podcastId, mainDocName, 94,
+          stage: 'upload', description: '☁️ Uploading podcast...');
+
+      final audioUrl = await _uploadAudioToStorage(podcastId, finalAudioPath);
+
+      // Final update
+      await _firestore.collection('podcasts').doc(podcastId).update({
+        'status': 'completed',
+        'progress': 100,
+        'stageDescription': '✅ Your podcast is ready!',
+        'audioUrl': audioUrl,
+        'script': enhancedScript,
+        'duration': await _getAudioDuration(finalAudioPath),
+        'completedAt': FieldValue.serverTimestamp(),
+        'chapters': chapters?.map((c) => c.toJson()).toList() ?? [],
+        'showNotes': showNotes?.toJson(),
+        'hasBackgroundMusic': preferences.musicMood != MusicMood.none,
+        // Clean up temporary fields
+        'extractedTexts': FieldValue.delete(),
+        'ragContext': FieldValue.delete(),
+        'audioSegments': FieldValue.delete(),
+        'combinedText': FieldValue.delete(),
+        'currentStage': 'completed',
+        // Clear resume flags
+        'isResuming': FieldValue.delete(),
+        'resumedFromProgress': FieldValue.delete(),
+      });
+
+      await _notificationService.showPodcastCompletedNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        documentName: mainDocName,
+      );
+
+      await _cleanupTempFiles([finalAudioPath, ...audioSegments]);
+
+      print('✅ RESUME COMPLETE: Podcast generated successfully!');
+    } catch (error) {
+      print('❌ Resume generation failed: $error');
+
+      // Get podcast title for notification
+      final podcastDoc =
+          await _firestore.collection('podcasts').doc(podcastId).get();
+      final podcastTitle = podcastDoc.data()?['title'] as String? ?? 'Podcast';
+
+      await _firestore.collection('podcasts').doc(podcastId).update({
+        'status': 'failed',
+        'stageDescription': '❌ Generation failed',
+        'error': error.toString(),
+        'failedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Cancel progress notification and show failure notification
+      await _notificationService.cancelNotification(podcastId);
+      await _notificationService.showPodcastFailedNotification(
+        podcastId: podcastId,
+        title: podcastTitle,
+        errorMessage: 'Failed to resume podcast generation. Tap to retry.',
       );
 
       rethrow;
@@ -1554,7 +1902,7 @@ Match dialogue style to these voice characteristics.''';
     }
   }
 
-  /// Phase 4: Parallel synthesis with rate limiting (max 4 concurrent)
+  /// Phase 4: Parallel synthesis for 3x speed improvement
   Future<List<String>> _synthesizeInParallel({
     required List<Map<String, dynamic>> segments,
     required String quality,
@@ -1562,83 +1910,55 @@ Match dialogue style to these voice characteristics.''';
     required Future<void> Function(int) onProgress,
   }) async {
     try {
-      // ElevenLabs free/basic plans allow max 5 concurrent requests
-      // We use 4 to stay safely under the limit
-      const maxConcurrent = 4;
-
-      print(
-          '🚀 Phase 4: Using rate-limited parallel synthesis (max $maxConcurrent concurrent)');
+      print('🚀 Phase 4: Using parallel synthesis (3x faster)');
 
       // Track completed segments
       var completedCount = 0;
       final totalSegments = segments.length;
-      final allResults = <String>[];
 
-      // Process segments in batches of maxConcurrent
-      for (var batchStart = 0;
-          batchStart < segments.length;
-          batchStart += maxConcurrent) {
-        final batchEnd = (batchStart + maxConcurrent).clamp(0, segments.length);
-        final batchSegments = segments.sublist(batchStart, batchEnd);
-        final batchStartIndex = batchStart;
+      // Process all segments in parallel using Future.wait
+      final synthesisResults = await Future.wait(
+        segments.asMap().entries.map((entry) async {
+          final index = entry.key;
+          final segment = entry.value;
 
-        print(
-            '📦 Processing batch ${(batchStart ~/ maxConcurrent) + 1}/${(segments.length / maxConcurrent).ceil()} (segments $batchStart-${batchEnd - 1})');
+          final text = segment['text'] as String;
+          final speaker = segment['speaker'] as String;
+          final emotion = segment['emotion'] as String? ?? 'neutral';
+          final hasOverlap = segment['overlap'] as bool? ?? false;
 
-        // Process this batch in parallel
-        final batchResults = await Future.wait(
-          batchSegments.asMap().entries.map((entry) async {
-            final localIndex = entry.key;
-            final globalIndex = batchStartIndex + localIndex;
-            final segment = entry.value;
+          // Get voice for speaker
+          final voiceId = _getVoiceIdForSpeaker(speaker, quality, preferences);
 
-            final text = segment['text'] as String;
-            final speaker = segment['speaker'] as String;
-            final emotion = segment['emotion'] as String? ?? 'neutral';
-            final hasOverlap = segment['overlap'] as bool? ?? false;
+          try {
+            // Synthesize audio with emotion-aware TTS
+            final audioPath = await _synthesizeWithEmotion(
+              text: text,
+              voiceId: voiceId,
+              emotion: emotion,
+            );
 
-            // Get voice for speaker
-            final voiceId =
-                _getVoiceIdForSpeaker(speaker, quality, preferences);
-
-            try {
-              // Synthesize audio with emotion-aware TTS
-              final audioPath = await _synthesizeWithEmotion(
-                text: text,
-                voiceId: voiceId,
-                emotion: emotion,
-              );
-
-              // Store overlap metadata
-              if (hasOverlap && globalIndex > 0) {
-                segment['_audioPath'] = audioPath;
-                segment['_overlapWithPrevious'] = true;
-              }
-
-              // Update progress atomically
-              completedCount++;
-              final progress = (completedCount / totalSegments * 100).toInt();
-              await onProgress(progress);
-
-              return audioPath;
-            } catch (e) {
-              print('Error synthesizing segment $globalIndex: $e');
-              rethrow;
+            // Store overlap metadata
+            if (hasOverlap && index > 0) {
+              segment['_audioPath'] = audioPath;
+              segment['_overlapWithPrevious'] = true;
             }
-          }),
-        );
 
-        allResults.addAll(batchResults);
+            // Update progress atomically
+            completedCount++;
+            final progress = (completedCount / totalSegments * 100).toInt();
+            await onProgress(progress);
 
-        // Small delay between batches to avoid rate limit edge cases
-        if (batchEnd < segments.length) {
-          await Future.delayed(const Duration(milliseconds: 200));
-        }
-      }
+            return audioPath;
+          } catch (e) {
+            print('Error synthesizing segment $index: $e');
+            rethrow;
+          }
+        }),
+      );
 
-      print(
-          '✅ Rate-limited parallel synthesis complete: $totalSegments segments');
-      return allResults;
+      print('✅ Parallel synthesis complete: $totalSegments segments');
+      return synthesisResults;
     } catch (error) {
       print('Error in parallel synthesis: $error');
       // Fallback to sequential if parallel fails
@@ -1737,12 +2057,6 @@ Match dialogue style to these voice characteristics.''';
       final (voice1, voice2) =
           VoiceLibrary.getDefaultElevenLabsConversationPair();
 
-      // Basic scripts don't carry PodcastGenerationPreferences, so we still
-      // respect user-selected voices when they've been saved in preferences.
-      // If nothing is saved, we fall back to the default conversation pair.
-      final (savedHost1VoiceId, savedHost2VoiceId) =
-          await VoicePreferencesService.loadPodcastVoices();
-
       // Phase 4: Use parallel synthesis for speed
       if (segments.length > 2) {
         print('🚀 Phase 4: Using parallel synthesis for basic TTS');
@@ -1753,10 +2067,7 @@ Match dialogue style to these voice characteristics.''';
             final segment = entry.value;
             final text = segment['text'] as String;
             final speaker = segment['speaker'] as String;
-
-            final voiceId = speaker == 'host1'
-                ? (savedHost1VoiceId ?? voice1.id)
-                : (savedHost2VoiceId ?? voice2.id);
+            final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
 
             final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
 
@@ -1778,10 +2089,7 @@ Match dialogue style to these voice characteristics.''';
         final segment = segments[i];
         final text = segment['text'] as String;
         final speaker = segment['speaker'] as String;
-
-        final voiceId = speaker == 'host1'
-            ? (savedHost1VoiceId ?? voice1.id)
-            : (savedHost2VoiceId ?? voice2.id);
+        final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
 
         final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
         audioFiles.add(audioPath);
@@ -1819,6 +2127,27 @@ Match dialogue style to these voice characteristics.''';
         return audioPath;
       } catch (elevenLabsError) {
         print('⚠️ ElevenLabs failed: $elevenLabsError');
+
+        // Fallback to Google TTS only if ElevenLabs fails
+        if (hasGoogleTTS) {
+          print('🔄 Falling back to Google TTS...');
+
+          // PHASE 3C: Enhance text with SSML for more natural prosody
+          final enhancedText = _addSimpleSSMLEnhancements(text, emotion);
+          final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
+          final (speakingRate, pitch) = _getEmotionProsody(emotion);
+
+          return await _googleTTS.synthesize(
+            text: enhancedText,
+            voiceName: googleVoiceName,
+            speakingRate: speakingRate,
+            pitch: pitch,
+            emotion: emotion,
+            useSSML: true,
+          );
+        }
+
+        // No fallback available
         rethrow;
       }
     }
@@ -1953,41 +2282,54 @@ Match dialogue style to these voice characteristics.''';
   }
 
   /// Synthesize speech with ElevenLabs Text-to-Speech API
-  /// STRATEGY: ElevenLabs (primary) → (optional) Google TTS fallback
+  /// STRATEGY: Google TTS (primary, 91% cheaper) → ElevenLabs (fallback, premium)
   Future<String> _synthesizeWithElevenLabsTTS(
     String text,
     String voiceId,
   ) async {
+    final hasGoogleTTS = _googleTTS.isAvailable;
     final hasElevenLabs = _elevenLabsApiKey.isNotEmpty;
 
-    // Always prefer ElevenLabs for podcast voices when available.
-    // This ensures we consistently use the user's chosen ElevenLabs voices and
-    // avoids Google TTS (which may be blocked/restricted in many environments).
+    // Try Google TTS first (91% cheaper)
+    if (hasGoogleTTS) {
+      try {
+        // Map ElevenLabs voice to Google Neural2 voice
+        final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
+
+        print('🎙️ Using Google Cloud TTS (Neural2) - 91% cost savings');
+        final audioPath = await _googleTTS.synthesize(
+          text: text,
+          voiceName: googleVoiceName,
+          speakingRate: 1.0,
+          pitch: 0.0,
+          emotion: 'neutral',
+          useSSML: true,
+        );
+
+        print('✅ Google Cloud TTS synthesis successful');
+        return audioPath;
+      } catch (googleError) {
+        print('⚠️ Google TTS failed: $googleError');
+
+        // If we have ElevenLabs, try it as fallback
+        if (hasElevenLabs) {
+          print('🔄 Falling back to ElevenLabs...');
+          return await _synthesizeWithElevenLabsDirectly(text, voiceId);
+        }
+
+        // No fallback available
+        rethrow;
+      }
+    }
+
+    // Use ElevenLabs directly if Google TTS isn't available
     if (hasElevenLabs) {
-      print('🎙️ Using ElevenLabs TTS (preferred for podcast voices)');
+      print('🎙️ Using ElevenLabs TTS (Google TTS not available)');
       return await _synthesizeWithElevenLabsDirectly(text, voiceId);
     }
 
-    // Optional fallback: only use Google TTS when ElevenLabs isn't configured.
-    final hasGoogleTTS = _googleTTS.isAvailable;
-
-    if (hasGoogleTTS) {
-      // Map ElevenLabs voice ID to Google voice (best-effort).
-      final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
-
-      print('🎙️ Using Google Cloud TTS fallback (ElevenLabs not configured)');
-      return await _googleTTS.synthesize(
-        text: text,
-        voiceName: googleVoiceName,
-        speakingRate: 1.0,
-        pitch: 0.0,
-        emotion: 'neutral',
-        useSSML: true,
-      );
-    }
-
-    throw Exception(
-        'No TTS provider available. Set ELEVENLABS_API_KEY (recommended) or GOOGLE_CLOUD_TTS_API_KEY.');
+    // Should never reach here due to early validation
+    throw Exception('No TTS provider available');
   }
 
   /// Map voice ID to Google Studio/WaveNet voice for best quality
@@ -2192,8 +2534,8 @@ Match dialogue style to these voice characteristics.''';
             // As a last resort, generate a short silent MP3 so pipeline doesn't break
             print(
                 'Fallback also failed (status ${response.statusCode}). Generating silent segment.');
-            final tempDir = await getTemporaryDirectory();
-            final silentPath = '${tempDir.path}/${_uuid.v4()}_silent.mp3';
+            final podcastDir = await _getPodcastStorageDirectory();
+            final silentPath = '${podcastDir.path}/${_uuid.v4()}_silent.mp3';
 
             // 2-second mono silence at 22.05kHz, 64kbps to keep file small
             final cmd =
@@ -2215,8 +2557,8 @@ Match dialogue style to these voice characteristics.''';
 
       // Save audio response to temporary file
       final audioBytes = response.bodyBytes;
-      final tempDir = await getTemporaryDirectory();
-      final audioPath = '${tempDir.path}/${_uuid.v4()}.mp3';
+      final podcastDir = await _getPodcastStorageDirectory();
+      final audioPath = '${podcastDir.path}/${_uuid.v4()}.mp3';
       await File(audioPath).writeAsBytes(audioBytes);
 
       return audioPath;
@@ -2265,8 +2607,9 @@ Match dialogue style to these voice characteristics.''';
     List<Map<String, dynamic>> segments,
   ) async {
     try {
-      final tempDir = await getTemporaryDirectory();
-      final outputPath = '${tempDir.path}/${_uuid.v4()}_combined_overlap.mp3';
+      final podcastDir = await _getPodcastStorageDirectory();
+      final outputPath =
+          '${podcastDir.path}/${_uuid.v4()}_combined_overlap.mp3';
 
       // Build FFmpeg filter for overlapping segments
       final filterParts = <String>[];
@@ -2338,12 +2681,12 @@ Match dialogue style to these voice characteristics.''';
         return audioSegments.first;
       }
 
-      final tempDir = await getTemporaryDirectory();
+      final podcastDir = await _getPodcastStorageDirectory();
 
       // Use crossfade filter for smooth transitions (eliminates clicks/pops)
       if (audioSegments.length == 2) {
         // Simple case: two segments with crossfade
-        final outputPath = '${tempDir.path}/${_uuid.v4()}_combined.mp3';
+        final outputPath = '${podcastDir.path}/${_uuid.v4()}_combined.mp3';
         final command = '''
           -i "${audioSegments[0]}" -i "${audioSegments[1]}"
           -filter_complex "[0][1]acrossfade=d=0.3:c1=tri:c2=tri"
@@ -2367,8 +2710,8 @@ Match dialogue style to these voice characteristics.''';
       for (int i = 1; i < audioSegments.length; i++) {
         final isLast = i == audioSegments.length - 1;
         final outputPath = isLast
-            ? '${tempDir.path}/${_uuid.v4()}_combined.mp3'
-            : '${tempDir.path}/${_uuid.v4()}_temp_$i.mp3';
+            ? '${podcastDir.path}/${_uuid.v4()}_combined.mp3'
+            : '${podcastDir.path}/${_uuid.v4()}_temp_$i.mp3';
 
         // Crossfade current with next segment (300ms crossfade)
         final command = '''
@@ -2423,44 +2766,35 @@ Match dialogue style to these voice characteristics.''';
       if (userId == null) throw Exception('User not authenticated');
 
       final file = File(audioPath);
+
+      // Critical: Check if file exists before attempting upload
+      // This prevents the "file.absolute.existsSync(): is not true" assertion error
       if (!await file.exists()) {
-        throw Exception('Audio file not found at path: $audioPath');
+        throw Exception('Audio file does not exist at path: $audioPath\n'
+            'File was likely deleted by system cache cleanup.\n'
+            'Using persistent storage to prevent this issue.');
       }
+
+      print(
+          '✓ File exists at: $audioPath (size: ${await file.length()} bytes)');
 
       final storageRef =
           _storage.ref().child('podcasts/$userId/$podcastId.mp3');
 
-      // Set proper content type for Storage rules validation
-      final metadata = SettableMetadata(
-        contentType: 'audio/mpeg',
-        customMetadata: {
-          'uploadedAt': DateTime.now().toIso8601String(),
-          'podcastId': podcastId,
-        },
-      );
-
-      print('📤 Uploading podcast to: podcasts/$userId/$podcastId.mp3');
-      final uploadTask = storageRef.putFile(file, metadata);
+      final uploadTask = storageRef.putFile(file);
       await uploadTask;
 
       final downloadUrl = await storageRef.getDownloadURL();
-      print('✅ Upload successful: $downloadUrl');
-      return downloadUrl;
-    } on FirebaseException catch (e) {
-      print('❌ Firebase Storage error: ${e.code} - ${e.message}');
 
-      // Provide user-friendly error messages
-      if (e.code == 'unauthorized' || e.code == 'permission-denied') {
-        throw Exception(
-            'Upload failed: Please check your internet connection and try again. '
-            'If the problem persists, try logging out and back in.');
-      } else if (e.code == 'canceled') {
-        throw Exception('Upload was canceled. Please try again.');
-      } else if (e.code == 'unknown') {
-        throw Exception(
-            'Upload failed due to a network issue. Please check your connection and try again.');
+      // Clean up the file after successful upload
+      try {
+        await file.delete();
+        print('✓ Cleaned up local file after successful upload');
+      } catch (e) {
+        print('Warning: Could not delete local file: $e');
       }
-      rethrow;
+
+      return downloadUrl;
     } catch (error) {
       print('Error uploading audio to storage: $error');
       rethrow;
@@ -2546,27 +2880,17 @@ Match dialogue style to these voice characteristics.''';
         lowerUrl.endsWith('.bmp') ||
         lowerUrl.endsWith('.webp')) {
       return 'image';
-    } else if (lowerUrl.endsWith('.docx') || lowerUrl.endsWith('.doc')) {
-      return 'docx'; // ✅ FIX: Handle Word documents correctly
-    } else if (lowerUrl.endsWith('.txt') ||
-        lowerUrl.endsWith('.md') ||
-        lowerUrl.endsWith('.rtf')) {
-      return 'text'; // ✅ FIX: Handle plain text files
     } else if (lowerUrl.startsWith('http://') ||
         lowerUrl.startsWith('https://')) {
       // Check if it's a web page (not a direct file link)
-      if (lowerUrl.endsWith('.docx') || lowerUrl.endsWith('.doc')) {
-        return 'docx';
-      } else if (!lowerUrl.endsWith('.pdf')) {
+      if (!lowerUrl.endsWith('.pdf') && !lowerUrl.endsWith('.docx')) {
         return 'web';
       }
       return 'pdf'; // Assume PDF for http links ending in .pdf
     } else if (lowerUrl.endsWith('.pdf')) {
       return 'pdf'; // Will auto-detect if scanned and use OCR
     } else {
-      // ✅ FIX: Default to 'docx' for unknown file extensions
-      // Most user documents are Word files, not PDFs
-      return 'docx';
+      return 'pdf'; // Default to PDF for unknown types
     }
   }
 
@@ -2669,38 +2993,6 @@ Match dialogue style to these voice characteristics.''';
               imageFile: imageFile,
             );
             extractedText = result.text; // OCRPage has text field
-            break;
-
-          case 'docx':
-            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
-                stageDescription:
-                    '📄 Extracting text from Word document: $name...');
-            await _notificationService.showPodcastProgressNotification(
-              podcastId: podcastId,
-              title: name,
-              progress: 8 + (i * 2),
-              status: 'Processing Word document...',
-            );
-
-            // Extract text from DOCX file
-            final docxFile = File(url);
-            final bytes = await docxFile.readAsBytes();
-            extractedText = await _extractDocxText(bytes);
-            break;
-
-          case 'text':
-            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
-                stageDescription: '📄 Reading text file: $name...');
-            await _notificationService.showPodcastProgressNotification(
-              podcastId: podcastId,
-              title: name,
-              progress: 8 + (i * 2),
-              status: 'Reading text file...',
-            );
-
-            // Read plain text file
-            final textFile = File(url);
-            extractedText = await textFile.readAsString();
             break;
 
           case 'pdf':

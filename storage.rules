@@ -53,30 +53,16 @@ service firebase.storage {
       allow read, write: if request.auth != null && request.auth.uid == userId;
     }
     
-    // Podcast files - users can upload and manage their own podcast files
-    // Path: podcasts/{userId}/{fileName} - filename is typically {podcastId}.mp3
-    match /podcasts/{userId}/{fileName} {
-      // Allow read if owner
-      allow read: if request.auth != null && request.auth.uid == userId;
-      
-      // Allow write if owner (max 100MB, content type check relaxed for compatibility)
-      allow write: if request.auth != null && 
-                     request.auth.uid == userId &&
-                     request.resource.size < 100 * 1024 * 1024;
-      
-      // Allow delete if owner
-      allow delete: if request.auth != null && request.auth.uid == userId;
-    }
-    
-    // Also support nested podcast paths if needed
+    // Podcast files - users can upload and manage their own podcast files (with size/type validation)
     match /podcasts/{userId}/{podcastId}/{fileName} {
       // Allow read if owner
       allow read: if request.auth != null && request.auth.uid == userId;
       
-      // Allow write if owner (max 100MB, content type check relaxed for compatibility)
+      // Allow write if owner and valid audio file (max 100MB)
       allow write: if request.auth != null && 
                      request.auth.uid == userId &&
-                     request.resource.size < 100 * 1024 * 1024;
+                     request.resource.size < 100 * 1024 * 1024 &&
+                     request.resource.contentType.matches('audio/.*');
       
       // Allow delete if owner
       allow delete: if request.auth != null && request.auth.uid == userId;

@@ -61,8 +61,10 @@ class TranscriptService {
       List<PodcastSegment> segments, String podcastTitle) async {
     try {
       final transcript = generateTranscript(segments);
-      final tempDir = await getTemporaryDirectory();
-      final filePath = '${tempDir.path}/${podcastTitle}_transcript.txt';
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final filePath = '${podcastDir.path}/${podcastTitle}_transcript.txt';
       final file = File(filePath);
       await file.writeAsString(transcript);
       return file;
@@ -76,8 +78,10 @@ class TranscriptService {
       List<EnhancedPodcastSegment> segments, String podcastTitle) async {
     try {
       final srt = _generateSRT(segments);
-      final tempDir = await getTemporaryDirectory();
-      final filePath = '${tempDir.path}/${podcastTitle}_transcript.srt';
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final filePath = '${podcastDir.path}/${podcastTitle}_transcript.srt';
       final file = File(filePath);
       await file.writeAsString(srt);
       return file;
@@ -180,8 +184,10 @@ class TranscriptService {
         ),
       );
 
-      final tempDir = await getTemporaryDirectory();
-      final filePath = '${tempDir.path}/${podcastTitle}_transcript.pdf';
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final filePath = '${podcastDir.path}/${podcastTitle}_transcript.pdf';
       final file = File(filePath);
       await file.writeAsBytes(await pdf.save());
       return file;
@@ -251,8 +257,10 @@ class TranscriptService {
       // For now, create a rich text format (RTF) which Word can open
       final rtfContent = _convertToRTF(segments, podcastTitle);
 
-      final tempDir = await getTemporaryDirectory();
-      final filePath = '${tempDir.path}/${podcastTitle}_transcript.docx';
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final filePath = '${podcastDir.path}/${podcastTitle}_transcript.docx';
       final file = File(filePath);
       await file.writeAsString(rtfContent);
       return file;

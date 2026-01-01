@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:uuid/uuid.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
 import 'dart:io';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
@@ -14,7 +13,6 @@ import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../navigation/app_router.dart';
 import '../../widgets/common/glassmorphic_background.dart';
 import '../../widgets/v3_alpha_voice_selector.dart';
-import '../../services/voice_preferences_service.dart';
 
 /// Enhanced Podcast Generator Screen with all enterprise features
 /// Supports: Multi-document, voice selection, tone/style/pacing, music, chapters, show notes
@@ -363,27 +361,6 @@ class _EnhancedPodcastGeneratorScreenState
       debugPrint('📄 Documents: $documentNames');
       debugPrint('📍 Paths: $documentUrls');
 
-      // CRITICAL FIX: Create initial Firestore document BEFORE navigation
-      // This ensures StreamBuilder in progress screen has a document to listen to
-      debugPrint('📝 Creating initial Firestore document...');
-      await FirebaseFirestore.instance
-          .collection('podcasts')
-          .doc(podcastId)
-          .set({
-        'podcastId': podcastId,
-        'status': 'processing',
-        'progress': 0,
-        'stageDescription': '🚀 Initializing...',
-        'currentStage': 'initialization',
-        'documentUrls': documentUrls,
-        'documentNames': documentNames,
-        'quality': _quality.name,
-        'length': _length.name,
-        'createdAt': FieldValue.serverTimestamp(),
-        'updatedAt': FieldValue.serverTimestamp(),
-      });
-      debugPrint('✅ Initial document created successfully');
-
       // Start generation in background (non-blocking)
       _service.generateEnhancedPodcast(
         podcastId: podcastId,
@@ -630,13 +607,6 @@ class _EnhancedPodcastGeneratorScreenState
               selectedVoice: _host1Voice,
               onVoiceSelected: (voice) {
                 setState(() => _host1Voice = voice);
-
-                // Persist so generation uses exactly the chosen ElevenLabs voices.
-                // Host2 is optional depending on style.
-                VoicePreferencesService.savePodcastVoices(
-                  host1VoiceId: voice.id,
-                  host2VoiceId: _host2Voice?.id,
-                );
               },
             ),
 
@@ -650,11 +620,6 @@ class _EnhancedPodcastGeneratorScreenState
                 selectedVoice: _host2Voice,
                 onVoiceSelected: (voice) {
                   setState(() => _host2Voice = voice);
-
-                  VoicePreferencesService.savePodcastVoices(
-                    host1VoiceId: _host1Voice?.id ?? voice.id,
-                    host2VoiceId: voice.id,
-                  );
                 },
               ),
             ],

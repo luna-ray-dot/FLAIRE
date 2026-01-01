@@ -37,7 +37,7 @@ class TranscriptionService {
       : _apiKey = apiKey ?? dotenv.env['GEMINI_API_KEY']! {
     _yt = YoutubeExplode();
     _model = GenerativeModel(
-      model: 'gemini-1.5-flash', // ✅ FIX: Use stable model
+      model: 'gemini-2.0-flash-exp',
       apiKey: _apiKey,
       generationConfig: GenerationConfig(
         temperature: 0.1, // Low temperature for accurate transcription
@@ -181,10 +181,12 @@ class TranscriptionService {
       // Get audio stream
       final stream = _yt.videos.streamsClient.get(streamInfo);
 
-      // Save to temp directory
-      final tempDir = await getTemporaryDirectory();
+      // Save to persistent storage directory
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
       final audioFile = File(
-          '${tempDir.path}/youtube_${videoId.value}.${streamInfo.container.name}');
+          '${podcastDir.path}/youtube_${videoId.value}.${streamInfo.container.name}');
 
       // Download with progress
       final sink = audioFile.openWrite();

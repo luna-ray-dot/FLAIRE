@@ -20,13 +20,7 @@ class GoogleCloudTTSService {
       '';
 
   /// Check if Google TTS is available (has API key)
-  bool _isServiceBlocked = false;
-
-  /// Check if Google TTS is available (has API key and not known-blocked).
-  ///
-  /// Note: If the API returns `API_KEY_SERVICE_BLOCKED`, we mark the service as
-  /// blocked for the remainder of the app session to prevent repeated 403s.
-  bool get isAvailable => _apiKey.isNotEmpty && !_isServiceBlocked;
+  bool get isAvailable => _apiKey.isNotEmpty;
   final _uuid = const Uuid();
 
   static const String _baseUrl =
@@ -65,11 +59,6 @@ class GoogleCloudTTSService {
             'Google Cloud TTS API key not found. Please set GOOGLE_CLOUD_API_KEY or GOOGLE_CLOUD_TTS_API_KEY in your .env file');
       }
 
-      if (_isServiceBlocked) {
-        throw Exception(
-            'Google Cloud TTS is currently blocked for this app session (previous API_KEY_SERVICE_BLOCKED).');
-      }
-
       // Build SSML if needed
       final input = useSSML
           ? _buildSSML(text,
@@ -104,12 +93,6 @@ class GoogleCloudTTSService {
       );
 
       if (response.statusCode != 200) {
-        // Common production failure when TTS API isn't enabled/allowed for the key.
-        // Prevent spamming the API and logs by marking as blocked for this session.
-        if (response.statusCode == 403 &&
-            response.body.contains('API_KEY_SERVICE_BLOCKED')) {
-          _isServiceBlocked = true;
-        }
         throw Exception(
             'Google TTS error: ${response.statusCode} - ${response.body}');
       }
@@ -119,9 +102,11 @@ class GoogleCloudTTSService {
       final audioContent = responseData['audioContent'] as String;
       final audioBytes = base64Decode(audioContent);
 
-      // Save to temporary file
-      final tempDir = await getTemporaryDirectory();
-      final audioPath = '${tempDir.path}/${_uuid.v4()}.mp3';
+      // Save to persistent storage file
+      final appDir = await getApplicationDocumentsDirectory();
+      final podcastDir = Directory('${appDir.path}/podcasts');
+      await podcastDir.create(recursive: true);
+      final audioPath = '${podcastDir.path}/${_uuid.v4()}.mp3';
       await File(audioPath).writeAsBytes(audioBytes);
 
       return audioPath;

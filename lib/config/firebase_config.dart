@@ -64,53 +64,36 @@ class FirebaseConfig {
       // native provider/plugin isn't available or the debug token isn't
       // registered. Activation is attempted but failures are caught so the
       // app can continue initializing without being blocked.
-
-      // ✅ FIX: Add exponential backoff retry for App Check activation
-      bool appCheckActivated = false;
-      for (int attempt = 0; attempt < 3 && !appCheckActivated; attempt++) {
-        try {
-          if (kDebugMode) {
-            // Use debug provider for development/testing
-            final activateFuture = FirebaseAppCheck.instance.activate(
-              androidProvider: AndroidProvider.debug,
-              appleProvider: AppleProvider.debug,
-            );
-            // Short timeout so a flaky native plugin doesn't block startup.
-            await activateFuture.timeout(Duration(seconds: 2 + attempt));
-            print(
-                '✅ Firebase App Check activated in DEBUG mode (attempt ${attempt + 1})');
-            print(
-                '   Note: You may need to register debug token in Firebase Console');
-            appCheckActivated = true;
-          } else {
-            // Use Play Integrity and Device Check for production
-            final activateFuture = FirebaseAppCheck.instance.activate(
-              androidProvider: AndroidProvider.playIntegrity,
-              appleProvider: AppleProvider.deviceCheck,
-            );
-            // Production activation may take slightly longer; still guard with a timeout.
-            await activateFuture.timeout(Duration(seconds: 5 + attempt * 2));
-            print(
-                '✅ Firebase App Check activated in RELEASE mode (attempt ${attempt + 1})');
-            appCheckActivated = true;
-          }
-        } catch (e) {
-          if (attempt == 2) {
-            // Final attempt failed - log and continue without App Check
-            print(
-                '⚠️ Firebase App Check activation failed after 3 attempts: $e');
-            print(
-                '   App will continue without App Check. If this is a development run,');
-            print(
-                '   register the debug token in the Firebase Console or verify native plugin registration.');
-          } else {
-            // Retry with exponential backoff
-            final delaySeconds = 1 << attempt; // 1s, 2s
-            print('⚠️ App Check attempt ${attempt + 1} failed: $e');
-            print('   Retrying in $delaySeconds seconds...');
-            await Future.delayed(Duration(seconds: delaySeconds));
-          }
+      try {
+        if (kDebugMode) {
+          // Use debug provider for development/testing
+          final activateFuture = FirebaseAppCheck.instance.activate(
+            androidProvider: AndroidProvider.debug,
+            appleProvider: AppleProvider.debug,
+          );
+          // Short timeout so a flaky native plugin doesn't block startup.
+          await activateFuture.timeout(const Duration(seconds: 2));
+          print('✅ Firebase App Check activated in DEBUG mode');
+          print(
+              '   Note: You may need to register debug token in Firebase Console');
+        } else {
+          // Use Play Integrity and Device Check for production
+          final activateFuture = FirebaseAppCheck.instance.activate(
+            androidProvider: AndroidProvider.playIntegrity,
+            appleProvider: AppleProvider.deviceCheck,
+          );
+          // Production activation may take slightly longer; still guard with a timeout.
+          await activateFuture.timeout(const Duration(seconds: 5));
+          print('✅ Firebase App Check activated in RELEASE mode');
         }
+      } catch (e) {
+        // Don't rethrow — App should keep running even if App Check activation fails.
+        print('⚠️ Firebase App Check activation failed: $e');
+        // Helpful guidance for developers in logs.
+        print(
+            '   App will continue without App Check. If this is a development run,');
+        print(
+            '   register the debug token in the Firebase Console or verify native plugin registration.');
       }
 
       // Configure Firestore settings
