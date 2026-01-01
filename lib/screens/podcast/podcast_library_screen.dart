@@ -105,7 +105,15 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
       child: Row(
         children: [
           IconButton(
-            onPressed: () => Navigator.pop(context),
+            onPressed: () {
+              // Safe navigation: check if we can pop, otherwise go to dashboard
+              if (Navigator.canPop(context)) {
+                Navigator.pop(context);
+              } else {
+                Navigator.pushReplacementNamed(
+                    context, AppRouter.dashboardRoute);
+              }
+            },
             icon: Icon(
               Icons.arrow_back,
               color: Theme.of(context).colorScheme.onSurface,
@@ -655,11 +663,8 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.9),
-                  Theme.of(context)
-                      .colorScheme
-                      .secondary
-                      .withValues(alpha: 0.9),
+                  Colors.white.withValues(alpha: 0.2),
+                  Colors.white.withValues(alpha: 0.1),
                 ],
               ),
               borderRadius:
@@ -691,10 +696,10 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
                       children: [
                         Text(
                           podcast.title,
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onSurface,
                           ),
                           maxLines: 2,
                           overflow: TextOverflow.ellipsis,
@@ -760,11 +765,14 @@ class _PodcastLibraryScreenState extends State<PodcastLibraryScreen> {
     Color? color,
   }) {
     return ListTile(
-      leading: Icon(icon, color: color ?? Colors.white),
+      leading: Icon(
+        icon,
+        color: color ?? Theme.of(context).colorScheme.onSurface,
+      ),
       title: Text(
         title,
         style: TextStyle(
-          color: color ?? Colors.white,
+          color: color ?? Theme.of(context).colorScheme.onSurface,
           fontWeight: FontWeight.w500,
         ),
       ),

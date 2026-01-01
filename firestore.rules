@@ -1805,17 +1805,22 @@ service cloud.firestore {
     
     // Podcasts collection - users can manage their own podcasts
     match /podcasts/{podcastId} {
-      // Users can read their own podcasts
-      allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // ✅ FIX: Allow read if authenticated AND (document doesn't exist yet OR user owns it)
+      // This fixes the race condition where StreamBuilder tries to read before creation completes
+      allow read: if isAuthenticated() && 
+        (!exists(/databases/$(database)/documents/podcasts/$(podcastId)) || 
+         resource.data.userId == request.auth.uid);
       
-      // Users can create their own podcasts
-      // Required fields: userId, title, status (createdAt is auto-set as Timestamp)
+      // ✅ FIX: Require podcastId field for creation (used as document ID)
+      // Allow initial document creation with minimal fields for progress tracking
       allow create: if isAuthenticated() && 
         request.resource.data.userId == request.auth.uid &&
-        request.resource.data.keys().hasAll(['userId', 'title', 'status']);
+        request.resource.data.keys().hasAll(['userId', 'podcastId', 'status']);
       
-      // Users can update their own podcasts
-      allow update: if isAuthenticated() && resource.data.userId == request.auth.uid;
+      // ✅ FIX: Allow update if authenticated AND (document exists with matching userId OR creating initial doc)
+      // This allows the generator screen to seed the initial document
+      allow update: if isAuthenticated() && 
+        (resource == null || resource.data.userId == request.auth.uid);
       
       // Users can delete their own podcasts
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;

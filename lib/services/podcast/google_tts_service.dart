@@ -20,7 +20,13 @@ class GoogleCloudTTSService {
       '';
 
   /// Check if Google TTS is available (has API key)
-  bool get isAvailable => _apiKey.isNotEmpty;
+  bool _isServiceBlocked = false;
+
+  /// Check if Google TTS is available (has API key and not known-blocked).
+  ///
+  /// Note: If the API returns `API_KEY_SERVICE_BLOCKED`, we mark the service as
+  /// blocked for the remainder of the app session to prevent repeated 403s.
+  bool get isAvailable => _apiKey.isNotEmpty && !_isServiceBlocked;
   final _uuid = const Uuid();
 
   static const String _baseUrl =
@@ -59,6 +65,11 @@ class GoogleCloudTTSService {
             'Google Cloud TTS API key not found. Please set GOOGLE_CLOUD_API_KEY or GOOGLE_CLOUD_TTS_API_KEY in your .env file');
       }
 
+      if (_isServiceBlocked) {
+        throw Exception(
+            'Google Cloud TTS is currently blocked for this app session (previous API_KEY_SERVICE_BLOCKED).');
+      }
+
       // Build SSML if needed
       final input = useSSML
           ? _buildSSML(text,
@@ -93,6 +104,12 @@ class GoogleCloudTTSService {
       );
 
       if (response.statusCode != 200) {
+        // Common production failure when TTS API isn't enabled/allowed for the key.
+        // Prevent spamming the API and logs by marking as blocked for this session.
+        if (response.statusCode == 403 &&
+            response.body.contains('API_KEY_SERVICE_BLOCKED')) {
+          _isServiceBlocked = true;
+        }
         throw Exception(
             'Google TTS error: ${response.statusCode} - ${response.body}');
       }

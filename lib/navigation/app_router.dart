@@ -1783,8 +1783,17 @@ class AppRouter {
         );
 
       case podcastGenerationProgressRoute:
-        final args = settings.arguments as Map<String, dynamic>;
-        final podcastId = args['podcastId'] as String;
+        // Handle both Map and String arguments for backwards compatibility
+        final String podcastId;
+        if (settings.arguments is Map<String, dynamic>) {
+          final args = settings.arguments as Map<String, dynamic>;
+          podcastId = args['podcastId'] as String;
+        } else if (settings.arguments is String) {
+          podcastId = settings.arguments as String;
+        } else {
+          throw ArgumentError(
+              'Invalid arguments for podcastGenerationProgressRoute');
+        }
         return MaterialPageRoute(
           builder: (_) => PodcastGenerationProgressScreen(podcastId: podcastId),
           settings: settings,

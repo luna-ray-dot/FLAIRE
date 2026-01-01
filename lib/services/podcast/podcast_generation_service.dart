@@ -1,9 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/foundation.dart'; // For debugPrint
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:google_generative_ai/google_generative_ai.dart';
 import 'package:http/http.dart' as http;
@@ -43,9 +43,10 @@ import 'google_tts_service.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../config/ai_config.dart';
+import '../voice_preferences_service.dart';
 
-/// Enterprise-grade podcast generation service powered by Google Gemini & Google Cloud TTS
-/// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS Studio voices for ultra-realistic audio
+/// Enterprise-grade podcast generation service powered by Google Gemini & ElevenLabs TTS
+/// Uses Gemini for script generation and ElevenLabs for ultra-realistic dual-host audio (Host 1 + Host 2)
 ///
 /// Features:
 /// - Multi-voice conversational podcasts (NotebookLM style)
@@ -92,7 +93,7 @@ class PodcastGenerationService {
   final ScriptHumanizationService _humanizationService =
       ScriptHumanizationService();
 
-  // TTS Services (Google TTS preferred for cost, ElevenLabs for premium)
+  // TTS Services (ElevenLabs is primary for podcasts; Google is optional fallback)
   late final GoogleCloudTTSService _googleTTS;
 
   // API Keys from environment
@@ -239,8 +240,7 @@ class PodcastGenerationService {
       }
 
       print(
-          '🎙️ TTS Provider: ${hasGoogleTTS ? "Google Cloud TTS (primary)" : "ElevenLabs"}'
-          '${hasElevenLabs && hasGoogleTTS ? " with ElevenLabs fallback" : ""}');
+          '🎙️ TTS Provider (podcast): ${hasElevenLabs ? "ElevenLabs (primary)" : "Google Cloud TTS (fallback)"}');
 
       // Update podcast status to processing
       await _updateProgress(podcastId, documentName, 0,
@@ -390,8 +390,12 @@ class PodcastGenerationService {
       }
 
       print(
-          '🎙️ Enhanced TTS: ${hasGoogleTTS ? "Google Cloud TTS (primary)" : "ElevenLabs"}'
-          '${hasElevenLabs && hasGoogleTTS ? " with ElevenLabs fallback" : ""}');
+          '🎙️ Enhanced TTS (podcast): ${hasElevenLabs ? "ElevenLabs (primary)" : "Google Cloud TTS (fallback)"}');
+
+      if (preferences.host1Voice != null || preferences.host2Voice != null) {
+        print(
+            '🎙️ Selected podcast voices: host1=${preferences.host1Voice?.id} host2=${preferences.host2Voice?.id}');
+      }
 
       // Initialize Pinecone vector store (one-time setup per podcast generation)
       try {
@@ -415,6 +419,7 @@ class PodcastGenerationService {
         'podcastId': podcastId,
         'userId': userId,
         'title': mainDocName,
+        'documentUrls': documentUrls, // Store URLs for retry functionality
         'documentNames': documentNames,
         'documentCount': documentUrls.length,
         'status': 'processing',
@@ -423,6 +428,7 @@ class PodcastGenerationService {
         'length': length,
         'voiceStyle': preferences.voiceStyle.name,
         'tone': preferences.tone.name,
+        'preferences': preferences.toJson(), // Store full preferences for retry
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       });
@@ -677,6 +683,21 @@ class PodcastGenerationService {
 
       var finalAudioPath = await _combineAudioSegments(audioSegments);
 
+      // ✅ FIX: Verify audio file exists and get absolute path
+      final audioFile = File(finalAudioPath);
+      if (!await audioFile.exists()) {
+        throw Exception(
+            '❌ Combined audio file missing immediately after creation: $finalAudioPath');
+      }
+
+      // Ensure file is fully written to disk and get absolute path
+      final absolutePath = audioFile.absolute.path;
+      final fileSize = await audioFile.length();
+      print('✅ Audio file verified at: $absolutePath (${fileSize ~/ 1024} KB)');
+
+      // Update finalAudioPath to use absolute path
+      finalAudioPath = absolutePath;
+
       // Step 5: Enhance audio quality (75-80%)
       if (quality == 'premium') {
         await _updatePodcastStatus(podcastId, 'processing', 75,
@@ -817,6 +838,15 @@ class PodcastGenerationService {
         progress: 94,
         status: 'Uploading podcast...',
       );
+
+      // ✅ FIX: Final verification before upload
+      final finalAudioFile = File(finalAudioPath);
+      if (!await finalAudioFile.exists()) {
+        throw Exception(
+            '❌ CRITICAL: Audio file disappeared before upload! Path: $finalAudioPath');
+      }
+      print(
+          '🔍 Pre-upload verification: File exists (${await finalAudioFile.length() ~/ 1024} KB)');
 
       final audioUrl = await _uploadAudioToStorage(podcastId, finalAudioPath);
 
@@ -1524,7 +1554,7 @@ Match dialogue style to these voice characteristics.''';
     }
   }
 
-  /// Phase 4: Parallel synthesis for 3x speed improvement
+  /// Phase 4: Parallel synthesis with rate limiting (max 4 concurrent)
   Future<List<String>> _synthesizeInParallel({
     required List<Map<String, dynamic>> segments,
     required String quality,
@@ -1532,55 +1562,83 @@ Match dialogue style to these voice characteristics.''';
     required Future<void> Function(int) onProgress,
   }) async {
     try {
-      print('🚀 Phase 4: Using parallel synthesis (3x faster)');
+      // ElevenLabs free/basic plans allow max 5 concurrent requests
+      // We use 4 to stay safely under the limit
+      const maxConcurrent = 4;
+
+      print(
+          '🚀 Phase 4: Using rate-limited parallel synthesis (max $maxConcurrent concurrent)');
 
       // Track completed segments
       var completedCount = 0;
       final totalSegments = segments.length;
+      final allResults = <String>[];
 
-      // Process all segments in parallel using Future.wait
-      final synthesisResults = await Future.wait(
-        segments.asMap().entries.map((entry) async {
-          final index = entry.key;
-          final segment = entry.value;
+      // Process segments in batches of maxConcurrent
+      for (var batchStart = 0;
+          batchStart < segments.length;
+          batchStart += maxConcurrent) {
+        final batchEnd = (batchStart + maxConcurrent).clamp(0, segments.length);
+        final batchSegments = segments.sublist(batchStart, batchEnd);
+        final batchStartIndex = batchStart;
 
-          final text = segment['text'] as String;
-          final speaker = segment['speaker'] as String;
-          final emotion = segment['emotion'] as String? ?? 'neutral';
-          final hasOverlap = segment['overlap'] as bool? ?? false;
+        print(
+            '📦 Processing batch ${(batchStart ~/ maxConcurrent) + 1}/${(segments.length / maxConcurrent).ceil()} (segments $batchStart-${batchEnd - 1})');
 
-          // Get voice for speaker
-          final voiceId = _getVoiceIdForSpeaker(speaker, quality, preferences);
+        // Process this batch in parallel
+        final batchResults = await Future.wait(
+          batchSegments.asMap().entries.map((entry) async {
+            final localIndex = entry.key;
+            final globalIndex = batchStartIndex + localIndex;
+            final segment = entry.value;
 
-          try {
-            // Synthesize audio with emotion-aware TTS
-            final audioPath = await _synthesizeWithEmotion(
-              text: text,
-              voiceId: voiceId,
-              emotion: emotion,
-            );
+            final text = segment['text'] as String;
+            final speaker = segment['speaker'] as String;
+            final emotion = segment['emotion'] as String? ?? 'neutral';
+            final hasOverlap = segment['overlap'] as bool? ?? false;
 
-            // Store overlap metadata
-            if (hasOverlap && index > 0) {
-              segment['_audioPath'] = audioPath;
-              segment['_overlapWithPrevious'] = true;
+            // Get voice for speaker
+            final voiceId =
+                _getVoiceIdForSpeaker(speaker, quality, preferences);
+
+            try {
+              // Synthesize audio with emotion-aware TTS
+              final audioPath = await _synthesizeWithEmotion(
+                text: text,
+                voiceId: voiceId,
+                emotion: emotion,
+              );
+
+              // Store overlap metadata
+              if (hasOverlap && globalIndex > 0) {
+                segment['_audioPath'] = audioPath;
+                segment['_overlapWithPrevious'] = true;
+              }
+
+              // Update progress atomically
+              completedCount++;
+              final progress = (completedCount / totalSegments * 100).toInt();
+              await onProgress(progress);
+
+              return audioPath;
+            } catch (e) {
+              print('Error synthesizing segment $globalIndex: $e');
+              rethrow;
             }
+          }),
+        );
 
-            // Update progress atomically
-            completedCount++;
-            final progress = (completedCount / totalSegments * 100).toInt();
-            await onProgress(progress);
+        allResults.addAll(batchResults);
 
-            return audioPath;
-          } catch (e) {
-            print('Error synthesizing segment $index: $e');
-            rethrow;
-          }
-        }),
-      );
+        // Small delay between batches to avoid rate limit edge cases
+        if (batchEnd < segments.length) {
+          await Future.delayed(const Duration(milliseconds: 200));
+        }
+      }
 
-      print('✅ Parallel synthesis complete: $totalSegments segments');
-      return synthesisResults;
+      print(
+          '✅ Rate-limited parallel synthesis complete: $totalSegments segments');
+      return allResults;
     } catch (error) {
       print('Error in parallel synthesis: $error');
       // Fallback to sequential if parallel fails
@@ -1679,6 +1737,12 @@ Match dialogue style to these voice characteristics.''';
       final (voice1, voice2) =
           VoiceLibrary.getDefaultElevenLabsConversationPair();
 
+      // Basic scripts don't carry PodcastGenerationPreferences, so we still
+      // respect user-selected voices when they've been saved in preferences.
+      // If nothing is saved, we fall back to the default conversation pair.
+      final (savedHost1VoiceId, savedHost2VoiceId) =
+          await VoicePreferencesService.loadPodcastVoices();
+
       // Phase 4: Use parallel synthesis for speed
       if (segments.length > 2) {
         print('🚀 Phase 4: Using parallel synthesis for basic TTS');
@@ -1689,7 +1753,10 @@ Match dialogue style to these voice characteristics.''';
             final segment = entry.value;
             final text = segment['text'] as String;
             final speaker = segment['speaker'] as String;
-            final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
+
+            final voiceId = speaker == 'host1'
+                ? (savedHost1VoiceId ?? voice1.id)
+                : (savedHost2VoiceId ?? voice2.id);
 
             final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
 
@@ -1711,7 +1778,10 @@ Match dialogue style to these voice characteristics.''';
         final segment = segments[i];
         final text = segment['text'] as String;
         final speaker = segment['speaker'] as String;
-        final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
+
+        final voiceId = speaker == 'host1'
+            ? (savedHost1VoiceId ?? voice1.id)
+            : (savedHost2VoiceId ?? voice2.id);
 
         final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
         audioFiles.add(audioPath);
@@ -1749,27 +1819,6 @@ Match dialogue style to these voice characteristics.''';
         return audioPath;
       } catch (elevenLabsError) {
         print('⚠️ ElevenLabs failed: $elevenLabsError');
-
-        // Fallback to Google TTS only if ElevenLabs fails
-        if (hasGoogleTTS) {
-          print('🔄 Falling back to Google TTS...');
-
-          // PHASE 3C: Enhance text with SSML for more natural prosody
-          final enhancedText = _addSimpleSSMLEnhancements(text, emotion);
-          final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
-          final (speakingRate, pitch) = _getEmotionProsody(emotion);
-
-          return await _googleTTS.synthesize(
-            text: enhancedText,
-            voiceName: googleVoiceName,
-            speakingRate: speakingRate,
-            pitch: pitch,
-            emotion: emotion,
-            useSSML: true,
-          );
-        }
-
-        // No fallback available
         rethrow;
       }
     }
@@ -1904,54 +1953,41 @@ Match dialogue style to these voice characteristics.''';
   }
 
   /// Synthesize speech with ElevenLabs Text-to-Speech API
-  /// STRATEGY: Google TTS (primary, 91% cheaper) → ElevenLabs (fallback, premium)
+  /// STRATEGY: ElevenLabs (primary) → (optional) Google TTS fallback
   Future<String> _synthesizeWithElevenLabsTTS(
     String text,
     String voiceId,
   ) async {
-    final hasGoogleTTS = _googleTTS.isAvailable;
     final hasElevenLabs = _elevenLabsApiKey.isNotEmpty;
 
-    // Try Google TTS first (91% cheaper)
-    if (hasGoogleTTS) {
-      try {
-        // Map ElevenLabs voice to Google Neural2 voice
-        final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
-
-        print('🎙️ Using Google Cloud TTS (Neural2) - 91% cost savings');
-        final audioPath = await _googleTTS.synthesize(
-          text: text,
-          voiceName: googleVoiceName,
-          speakingRate: 1.0,
-          pitch: 0.0,
-          emotion: 'neutral',
-          useSSML: true,
-        );
-
-        print('✅ Google Cloud TTS synthesis successful');
-        return audioPath;
-      } catch (googleError) {
-        print('⚠️ Google TTS failed: $googleError');
-
-        // If we have ElevenLabs, try it as fallback
-        if (hasElevenLabs) {
-          print('🔄 Falling back to ElevenLabs...');
-          return await _synthesizeWithElevenLabsDirectly(text, voiceId);
-        }
-
-        // No fallback available
-        rethrow;
-      }
-    }
-
-    // Use ElevenLabs directly if Google TTS isn't available
+    // Always prefer ElevenLabs for podcast voices when available.
+    // This ensures we consistently use the user's chosen ElevenLabs voices and
+    // avoids Google TTS (which may be blocked/restricted in many environments).
     if (hasElevenLabs) {
-      print('🎙️ Using ElevenLabs TTS (Google TTS not available)');
+      print('🎙️ Using ElevenLabs TTS (preferred for podcast voices)');
       return await _synthesizeWithElevenLabsDirectly(text, voiceId);
     }
 
-    // Should never reach here due to early validation
-    throw Exception('No TTS provider available');
+    // Optional fallback: only use Google TTS when ElevenLabs isn't configured.
+    final hasGoogleTTS = _googleTTS.isAvailable;
+
+    if (hasGoogleTTS) {
+      // Map ElevenLabs voice ID to Google voice (best-effort).
+      final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
+
+      print('🎙️ Using Google Cloud TTS fallback (ElevenLabs not configured)');
+      return await _googleTTS.synthesize(
+        text: text,
+        voiceName: googleVoiceName,
+        speakingRate: 1.0,
+        pitch: 0.0,
+        emotion: 'neutral',
+        useSSML: true,
+      );
+    }
+
+    throw Exception(
+        'No TTS provider available. Set ELEVENLABS_API_KEY (recommended) or GOOGLE_CLOUD_TTS_API_KEY.');
   }
 
   /// Map voice ID to Google Studio/WaveNet voice for best quality
@@ -2094,10 +2130,11 @@ Match dialogue style to these voice characteristics.''';
       // Prepare request body
       Map<String, dynamic> requestBody = {
         'text': enhancedText,
-        // Use V3 Alpha (2025) for 99% human-indistinguishable voices
-        'model_id': 'eleven_v3_alpha',
+        // Use multilingual v2 for stable, high-quality voices
+        'model_id': 'eleven_multilingual_v2',
         'voice_settings': {
-          'stability': 0.40, // Lower for natural pitch variations
+          'stability':
+              0.5, // MUST be 0.0, 0.5, or 1.0 (API requirement as of 2025)
           'similarity_boost': 0.80, // Maintain voice character
           'style': 0.0, // Natural delivery (not forced)
           'use_speaker_boost': true, // Enable for clarity
@@ -2386,14 +2423,44 @@ Match dialogue style to these voice characteristics.''';
       if (userId == null) throw Exception('User not authenticated');
 
       final file = File(audioPath);
+      if (!await file.exists()) {
+        throw Exception('Audio file not found at path: $audioPath');
+      }
+
       final storageRef =
           _storage.ref().child('podcasts/$userId/$podcastId.mp3');
 
-      final uploadTask = storageRef.putFile(file);
+      // Set proper content type for Storage rules validation
+      final metadata = SettableMetadata(
+        contentType: 'audio/mpeg',
+        customMetadata: {
+          'uploadedAt': DateTime.now().toIso8601String(),
+          'podcastId': podcastId,
+        },
+      );
+
+      print('📤 Uploading podcast to: podcasts/$userId/$podcastId.mp3');
+      final uploadTask = storageRef.putFile(file, metadata);
       await uploadTask;
 
       final downloadUrl = await storageRef.getDownloadURL();
+      print('✅ Upload successful: $downloadUrl');
       return downloadUrl;
+    } on FirebaseException catch (e) {
+      print('❌ Firebase Storage error: ${e.code} - ${e.message}');
+
+      // Provide user-friendly error messages
+      if (e.code == 'unauthorized' || e.code == 'permission-denied') {
+        throw Exception(
+            'Upload failed: Please check your internet connection and try again. '
+            'If the problem persists, try logging out and back in.');
+      } else if (e.code == 'canceled') {
+        throw Exception('Upload was canceled. Please try again.');
+      } else if (e.code == 'unknown') {
+        throw Exception(
+            'Upload failed due to a network issue. Please check your connection and try again.');
+      }
+      rethrow;
     } catch (error) {
       print('Error uploading audio to storage: $error');
       rethrow;
@@ -2420,6 +2487,16 @@ Match dialogue style to these voice characteristics.''';
     try {
       final userId = _auth.currentUser?.uid;
 
+      // 🔍 DEBUG: Log every Firestore update attempt
+      debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
+      debugPrint('🔄 UPDATING FIRESTORE DOCUMENT');
+      debugPrint('   Podcast ID: $podcastId');
+      debugPrint('   User ID: $userId');
+      debugPrint('   Status: $status');
+      debugPrint('   Progress: $progress%');
+      debugPrint('   Stage: $stage');
+      debugPrint('   Description: $stageDescription');
+
       final data = {
         'status': status,
         'progress': progress,
@@ -2439,7 +2516,12 @@ Match dialogue style to these voice characteristics.''';
             data,
             SetOptions(merge: true),
           );
+
+      debugPrint('   ✅ Firestore update successful!');
+      debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
     } catch (error) {
+      debugPrint('   ❌ Firestore update FAILED: $error');
+      debugPrint('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━');
       print('Error updating podcast status: $error');
     }
   }
@@ -2464,17 +2546,27 @@ Match dialogue style to these voice characteristics.''';
         lowerUrl.endsWith('.bmp') ||
         lowerUrl.endsWith('.webp')) {
       return 'image';
+    } else if (lowerUrl.endsWith('.docx') || lowerUrl.endsWith('.doc')) {
+      return 'docx'; // ✅ FIX: Handle Word documents correctly
+    } else if (lowerUrl.endsWith('.txt') ||
+        lowerUrl.endsWith('.md') ||
+        lowerUrl.endsWith('.rtf')) {
+      return 'text'; // ✅ FIX: Handle plain text files
     } else if (lowerUrl.startsWith('http://') ||
         lowerUrl.startsWith('https://')) {
       // Check if it's a web page (not a direct file link)
-      if (!lowerUrl.endsWith('.pdf') && !lowerUrl.endsWith('.docx')) {
+      if (lowerUrl.endsWith('.docx') || lowerUrl.endsWith('.doc')) {
+        return 'docx';
+      } else if (!lowerUrl.endsWith('.pdf')) {
         return 'web';
       }
       return 'pdf'; // Assume PDF for http links ending in .pdf
     } else if (lowerUrl.endsWith('.pdf')) {
       return 'pdf'; // Will auto-detect if scanned and use OCR
     } else {
-      return 'pdf'; // Default to PDF for unknown types
+      // ✅ FIX: Default to 'docx' for unknown file extensions
+      // Most user documents are Word files, not PDFs
+      return 'docx';
     }
   }
 
@@ -2577,6 +2669,38 @@ Match dialogue style to these voice characteristics.''';
               imageFile: imageFile,
             );
             extractedText = result.text; // OCRPage has text field
+            break;
+
+          case 'docx':
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription:
+                    '📄 Extracting text from Word document: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'Processing Word document...',
+            );
+
+            // Extract text from DOCX file
+            final docxFile = File(url);
+            final bytes = await docxFile.readAsBytes();
+            extractedText = await _extractDocxText(bytes);
+            break;
+
+          case 'text':
+            await _updatePodcastStatus(podcastId, 'processing', 8 + (i * 2),
+                stageDescription: '📄 Reading text file: $name...');
+            await _notificationService.showPodcastProgressNotification(
+              podcastId: podcastId,
+              title: name,
+              progress: 8 + (i * 2),
+              status: 'Reading text file...',
+            );
+
+            // Read plain text file
+            final textFile = File(url);
+            extractedText = await textFile.readAsString();
             break;
 
           case 'pdf':

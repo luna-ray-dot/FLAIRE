@@ -37,7 +37,7 @@ class TranscriptionService {
       : _apiKey = apiKey ?? dotenv.env['GEMINI_API_KEY']! {
     _yt = YoutubeExplode();
     _model = GenerativeModel(
-      model: 'gemini-2.0-flash-exp',
+      model: 'gemini-1.5-flash', // ✅ FIX: Use stable model
       apiKey: _apiKey,
       generationConfig: GenerationConfig(
         temperature: 0.1, // Low temperature for accurate transcription

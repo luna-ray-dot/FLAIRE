@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:http/http.dart' as http;
+import 'package:path_provider/path_provider.dart';
+import 'package:flutter_dotenv/flutter_dotenv.dart';
+import 'dart:io';
+import 'dart:convert';
 import '../services/podcast/voice_library.dart';
 import '../models/podcast/podcast_enhanced.dart';
 
@@ -39,6 +44,8 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
   String? _playingVoiceId;
   bool _isLoading = false;
   late AnimationController _animationController;
+
+  static const String _elevenLabsBaseUrl = 'https://api.elevenlabs.io/v1';
 
   @override
   void initState() {
@@ -100,25 +107,122 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
       // Stop any current playback
       await _audioPlayer.stop();
 
-      // Play the preview
-      await _audioPlayer.play(UrlSource(sampleUrl));
+      // Validate URL first
+      debugPrint(
+          'Requested preview URL: ${sampleUrl.isEmpty ? "<empty>" : sampleUrl}');
 
-      // Auto-stop after 30 seconds
-      Future.delayed(const Duration(seconds: 30), () async {
+      // Get API key from environment
+      final apiKey = dotenv.env['ELEVENLABS_API_KEY'] ?? '';
+
+      // Debug logging
+      debugPrint(
+          'API Key loaded: ${apiKey.isNotEmpty ? "YES (${apiKey.substring(0, 10)}...)" : "NO - EMPTY!"}');
+      debugPrint('API Key length: ${apiKey.length}');
+
+      if (apiKey.isEmpty || apiKey == 'your_elevenlabs_api_key_here') {
+        throw Exception('ElevenLabs API key not configured');
+      }
+
+      // Most reliable "preview" approach: generate a short sample with TTS streaming.
+      // This avoids /voices/{id} (requires voices_read) and avoids /preview issues.
+      final ttsUrl = Uri.parse(
+        '$_elevenLabsBaseUrl/text-to-speech/$voiceId/stream?output_format=mp3_44100_128',
+      );
+      const previewText =
+          'Hey! This is a quick voice preview. If you like it, tap Select.';
+
+      debugPrint('Generating TTS preview via: $ttsUrl');
+      debugPrint(
+          'Sending xi-api-key: ${apiKey.substring(0, 15)}... (len=${apiKey.length})');
+
+      final response = await http
+          .post(
+        ttsUrl,
+        headers: {
+          'xi-api-key': apiKey,
+          'Content-Type': 'application/json',
+          'Accept': 'audio/mpeg',
+        },
+        body: jsonEncode({
+          'text': previewText,
+          'model_id': 'eleven_multilingual_v2',
+          'voice_settings': {
+            'stability': 0.5,
+            'similarity_boost': 0.75,
+          },
+        }),
+      )
+          .timeout(
+        const Duration(seconds: 15),
+        onTimeout: () {
+          throw Exception('Preview generation timed out');
+        },
+      );
+
+      if (response.statusCode != 200) {
+        debugPrint(
+            'Preview generation failed: ${response.statusCode} - ${response.body}');
+        throw Exception('Failed to generate preview: ${response.statusCode}');
+      }
+
+      if (response.bodyBytes.isEmpty) {
+        throw Exception('Preview generation returned empty audio');
+      }
+
+      // Save to temporary file
+      final tempDir = await getTemporaryDirectory();
+      final tempFile = File('${tempDir.path}/voice_preview_$voiceId.mp3');
+      await tempFile.writeAsBytes(response.bodyBytes);
+
+      debugPrint(
+          'Preview saved to: ${tempFile.path}, size: ${response.bodyBytes.length} bytes');
+
+      // Play from local file
+      await _audioPlayer.play(DeviceFileSource(tempFile.path));
+
+      // Auto-stop after 15 seconds and cleanup
+      Future.delayed(const Duration(seconds: 15), () async {
         if (_playingVoiceId == voiceId) {
           await _audioPlayer.stop();
           if (mounted) {
             setState(() => _playingVoiceId = null);
+          }
+          // Clean up temp file
+          try {
+            if (await tempFile.exists()) {
+              await tempFile.delete();
+            }
+          } catch (e) {
+            debugPrint('Failed to delete temp file: $e');
           }
         }
       });
     } catch (e) {
       debugPrint('Error playing voice preview: $e');
       if (mounted) {
+        setState(() => _playingVoiceId = null);
+
+        // Show more user-friendly error message
+        String errorMsg = 'Could not play preview';
+        if (e.toString().contains('timeout')) {
+          errorMsg = 'Preview unavailable (slow network)';
+        } else if (e.toString().contains('MEDIA_ERROR')) {
+          errorMsg = 'Audio format not supported';
+        } else if (e.toString().contains('401')) {
+          errorMsg = 'Preview requires authentication (check API key)';
+        } else if (e.toString().contains('403')) {
+          errorMsg = 'Preview access denied';
+        } else if (e.toString().contains('404')) {
+          errorMsg = 'Preview not found';
+        } else if (e.toString().contains('statusCode')) {
+          errorMsg = 'Preview temporarily unavailable';
+        }
+
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Could not play preview: ${e.toString()}'),
-            backgroundColor: Colors.red,
+            content: Text(errorMsg),
+            backgroundColor: Colors.orange,
+            duration: const Duration(seconds: 2),
           ),
         );
       }
@@ -264,6 +368,7 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
         child: Padding(
           padding: const EdgeInsets.all(12),
           child: Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               // Voice name + V3 badge
@@ -274,55 +379,51 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
                       _getVoiceDisplayName(voice.name),
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 16,
+                        fontSize: 14,
                         fontWeight: FontWeight.bold,
                       ),
-                      maxLines: 2,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
                   ),
+                  const SizedBox(width: 4),
                   Container(
                     padding: const EdgeInsets.symmetric(
-                      horizontal: 6,
+                      horizontal: 4,
                       vertical: 2,
                     ),
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [Colors.amber.shade600, Colors.orange.shade600],
                       ),
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          '⭐ V3',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                    child: const Text(
+                      '⭐V3',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 9,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               const Divider(color: Colors.white24, height: 1),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
 
-              // Voice characteristics
+              // Voice characteristics - more compact
               _buildCharacteristic(
                 _getGenderIcon(voice.gender),
                 '${voice.gender == VoiceGender.male ? 'Male' : 'Female'} | ${_getAgeDisplay(voice.age)}',
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               _buildCharacteristic(
                 Icons.public,
                 _getAccentDisplay(voice.accent),
               ),
-              const SizedBox(height: 4),
+              const SizedBox(height: 3),
               _buildCharacteristic(
                 Icons.description,
                 voice.characteristics.first.name.toUpperCase(),
@@ -330,22 +431,23 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
 
               const Spacer(),
 
-              // Preview button
+              // Preview button - more compact
               if (widget.showPreview) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 SizedBox(
                   width: double.infinity,
+                  height: 32,
                   child: ElevatedButton.icon(
                     onPressed: _isLoading
                         ? null
                         : () => _playPreview(voice.id, voice.sampleUrl ?? ''),
                     icon: Icon(
                       isPlaying ? Icons.stop : Icons.play_arrow,
-                      size: 16,
+                      size: 14,
                     ),
                     label: Text(
                       isPlaying ? 'Stop' : 'Preview',
-                      style: const TextStyle(fontSize: 12),
+                      style: const TextStyle(fontSize: 11),
                     ),
                     style: ElevatedButton.styleFrom(
                       backgroundColor: isPlaying

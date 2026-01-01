@@ -167,8 +167,23 @@ class AudioMixingService {
       final ref = _storage.ref().child('music/$moodPath/track1.mp3');
       return await ref.getDownloadURL();
     } catch (e) {
-      print('Error getting music URL for mood $mood: $e');
-      return null;
+      print('⚠️  Error getting music URL for mood $mood: $e');
+
+      // ✅ FIX: Try fallback moods before giving up
+      if (mood != MusicMood.professional) {
+        print('   Trying fallback: professional mood');
+        try {
+          final fallbackRef =
+              _storage.ref().child('music/professional/track1.mp3');
+          return await fallbackRef.getDownloadURL();
+        } catch (e2) {
+          print('   Fallback also failed: $e2');
+        }
+      }
+
+      print(
+          '   No background music available, podcast will play without music');
+      return null; // Graceful fallback - podcast plays without music
     }
   }
 

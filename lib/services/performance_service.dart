@@ -107,16 +107,31 @@ class PerformanceService {
       if (_prefs != null) {
         final cachedJson = _prefs!.getString('cache_$key');
         if (cachedJson != null) {
-          final cacheData = jsonDecode(cachedJson);
-          final expiry = Duration(milliseconds: cacheData['expiry']);
-          final createdAt =
-              DateTime.fromMillisecondsSinceEpoch(cacheData['createdAt']);
+          try {
+            final cacheData = jsonDecode(cachedJson);
 
-          if (DateTime.now().difference(createdAt) < expiry) {
-            Logger.debug('Cache hit from disk for key: $key');
-            return Result.success(cacheData['data'] as T);
-          } else {
-            await _prefs!.remove('cache_$key');
+            // Accept expiry as int, String or double
+            final rawExpiry = cacheData['expiry'];
+            final expiryMs = _toInt(rawExpiry);
+            final expiry = Duration(milliseconds: expiryMs);
+
+            // Accept createdAt as int, String or double
+            final rawCreated = cacheData['createdAt'];
+            final createdAtMs = _toInt(rawCreated);
+            final createdAt = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
+
+            if (DateTime.now().difference(createdAt) < expiry) {
+              Logger.debug('Cache hit from disk for key: $key');
+              return Result.success(cacheData['data'] as T);
+            } else {
+              await _prefs!.remove('cache_$key');
+            }
+          } catch (e) {
+            // If parsing fails, remove corrupted key and continue
+            Logger.warning('Malformed cache entry for key cache_$key: $e');
+            try {
+              await _prefs!.remove('cache_$key');
+            } catch (_) {}
           }
         }
       }
@@ -379,32 +394,65 @@ class PerformanceService {
     try {
       final keys =
           _prefs!.getKeys().where((key) => key.startsWith('cache_')).toList();
-      for (final key in keys) {
-        final cachedJson = _prefs!.getString(key);
-        if (cachedJson != null) {
-          final cacheData = jsonDecode(cachedJson);
-          final expiry = Duration(milliseconds: cacheData['expiry']);
-          final createdAt =
-              DateTime.fromMillisecondsSinceEpoch(cacheData['createdAt']);
 
-          if (DateTime.now().difference(createdAt) < expiry) {
-            final cacheKey = key.substring(6); // Remove 'cache_' prefix
-            _memoryCache[cacheKey] = CacheItem(
-              data: cacheData['data'],
-              expiry: expiry,
-              createdAt: createdAt,
-              persistToDisk: true,
-            );
-          } else {
-            await _prefs!.remove(key);
+      // Process keys in small batches to avoid blocking the UI thread
+      const batchSize = 20;
+      for (var i = 0; i < keys.length; i += batchSize) {
+        final batch = keys.skip(i).take(batchSize);
+        for (final key in batch) {
+          try {
+            final cachedJson = _prefs!.getString(key);
+            if (cachedJson == null) continue;
+
+            final cacheData = jsonDecode(cachedJson);
+
+            final rawExpiry = cacheData['expiry'];
+            final expiryMs = _toInt(rawExpiry);
+            final expiry = Duration(milliseconds: expiryMs);
+
+            final rawCreated = cacheData['createdAt'];
+            final createdAtMs = _toInt(rawCreated);
+            final createdAt = DateTime.fromMillisecondsSinceEpoch(createdAtMs);
+
+            if (DateTime.now().difference(createdAt) < expiry) {
+              final cacheKey = key.substring(6); // Remove 'cache_' prefix
+              _memoryCache[cacheKey] = CacheItem(
+                data: cacheData['data'],
+                expiry: expiry,
+                createdAt: createdAt,
+                persistToDisk: true,
+              );
+            } else {
+              await _prefs!.remove(key);
+            }
+          } catch (e) {
+            Logger.warning('Skipping corrupted cache entry $key: $e');
+            try {
+              await _prefs!.remove(key);
+            } catch (_) {}
           }
         }
+
+        // Yield to event loop so UI can update and avoid jank
+        await Future.delayed(Duration.zero);
       }
       Logger.info('Loaded ${_memoryCache.length} items from disk cache');
     } catch (e) {
       _errorHandler.handleError(e, context: 'Load cache from disk');
       Logger.error('Failed to load cache from disk: $e');
     }
+  }
+
+  /// Helper to accept int/double/string numeric values safely and return an int
+  int _toInt(dynamic value) {
+    if (value == null) return 0;
+    if (value is int) return value;
+    if (value is double) return value.toInt();
+    if (value is String) {
+      final trimmed = value.trim();
+      return int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt() ?? 0;
+    }
+    return 0;
   }
 
   /// Clean up expired cache items

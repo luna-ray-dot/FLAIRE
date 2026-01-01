@@ -123,11 +123,22 @@ class VectorStoreService {
       );
 
       final data = jsonDecode(response.body);
-      final indexes = (data as List).cast<Map<String, dynamic>>();
+
+      // ✅ FIX: Handle both List and Map responses from Pinecone API
+      List<Map<String, dynamic>> indexes;
+      if (data is List) {
+        indexes = data.cast<Map<String, dynamic>>();
+      } else if (data is Map && data.containsKey('indexes')) {
+        indexes = (data['indexes'] as List).cast<Map<String, dynamic>>();
+      } else {
+        print('⚠️  Unexpected index list format: ${data.runtimeType}');
+        return false;
+      }
 
       return indexes.any((index) => index['name'] == _indexName);
     } catch (e) {
       print('⚠️  Error checking index existence: $e');
+      print('   Index does not exist. Creating...');
       return false;
     }
   }
@@ -139,6 +150,8 @@ class VectorStoreService {
     required int pods,
     required String podType,
   }) async {
+    // ✅ FIX: Add proper spec field for Pinecone v2 API
+    // Use serverless spec for free tier (gcp-starter)
     await _makeRequest(
       method: 'POST',
       path: '/indexes',
@@ -146,8 +159,19 @@ class VectorStoreService {
         'name': _indexName,
         'dimension': dimension,
         'metric': metric,
-        'pods': pods,
-        'pod_type': podType,
+        'spec': {
+          // Use serverless for free tier
+          'serverless': {
+            'cloud': 'gcp',
+            'region': 'us-central1',
+          },
+          // Alternative for pod-based (commented out):
+          // 'pod': {
+          //   'environment': _environment,
+          //   'pods': pods,
+          //   'pod_type': podType,
+          // },
+        },
       },
     );
   }

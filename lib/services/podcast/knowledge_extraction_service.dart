@@ -37,7 +37,8 @@ class KnowledgeExtractionService {
   KnowledgeExtractionService({String? apiKey})
       : _apiKey = apiKey ?? dotenv.env['GEMINI_API_KEY']! {
     _model = GenerativeModel(
-      model: 'gemini-2.0-flash-exp',
+      model:
+          'gemini-1.5-flash', // ✅ FIX: Use stable model instead of 'gemini-2.0-flash-exp'
       apiKey: _apiKey,
       generationConfig: GenerationConfig(
         temperature: 0.1, // Low temperature for factual extraction

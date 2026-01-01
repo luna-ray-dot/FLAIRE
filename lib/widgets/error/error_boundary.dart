@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 
@@ -22,9 +23,36 @@ class _ErrorBoundaryState extends State<ErrorBoundary> {
   String? _errorMessage;
   String? _errorDetails;
 
+  FlutterExceptionHandler? _previousOnError;
+
   @override
   void initState() {
     super.initState();
+
+    // Capture framework-level errors so we can render a fallback UI instead of
+    // letting the subtree crash in a way that can leave Navigator history empty.
+    _previousOnError = FlutterError.onError;
+    FlutterError.onError = (FlutterErrorDetails details) {
+      _previousOnError?.call(details);
+
+      // Avoid setState after dispose.
+      if (!mounted) return;
+
+      setState(() {
+        _hasError = true;
+        _errorMessage = details.exceptionAsString();
+        _errorDetails = details.stack?.toString();
+      });
+
+      widget.onError?.call();
+    };
+  }
+
+  @override
+  void dispose() {
+    // Restore previous handler to avoid side effects if widget is removed.
+    FlutterError.onError = _previousOnError;
+    super.dispose();
   }
 
   // Errors can be set explicitly by child widgets via provided callbacks if needed
@@ -40,10 +68,20 @@ class _ErrorBoundaryState extends State<ErrorBoundary> {
   @override
   Widget build(BuildContext context) {
     if (_hasError) {
-      return widget.fallback ?? _buildErrorWidget();
+      // Important: don't return the original failing subtree. Also avoid
+      // depending on an existing Navigator that may already be in a bad state.
+      return widget.fallback ?? _buildFatalFallbackApp();
     }
 
     return widget.child;
+  }
+
+  Widget _buildFatalFallbackApp() {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.darkTheme,
+      home: _buildErrorWidget(),
+    );
   }
 
   Widget _buildErrorWidget() {

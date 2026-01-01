@@ -94,71 +94,14 @@ Future<void> main() async {
       await NetworkService().initialize();
       Logger.info('✅ Network service initialized');
 
-      // Initialize Journal Service
-      await JournalService().initialize();
+      // Schedule non-critical service initialization after first frame
+      // This allows the UI to render quickly and not block startup
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _initializeNonCriticalServices();
+      });
 
-      // Initialize enhanced cache service
-      EnhancedCacheService.instance.initialize();
-
-      // Initialize AI usage tracking service (requires Firebase)
-      AIUsageTrackingService.instance.initialize();
-      Logger.info('✅ AI usage tracking service initialized');
-
-      // Initialize Presence Manager for online/offline status
-      PresenceManager().initialize();
-      Logger.info('✅ Presence manager initialized');
-
-      // Initialize Error Monitoring (Sentry) if configured
-      if (EnvironmentConfig.isSentryEnabled) {
-        Logger.info('🔐 Initializing Sentry error monitoring...');
-        await ErrorMonitoringService().initialize(
-          environment:
-              EnvironmentConfig.isProduction ? 'production' : 'development',
-        );
-        Logger.info('✅ Sentry initialized');
-      } else {
-        Logger.warning('⚠️ Sentry not configured - error monitoring disabled');
-      }
-
-      // Initialize Streaming Integration Service
-      await StreamingIntegrationService().initialize();
-      Logger.info('✅ Streaming integration service initialized');
-
-      // Initialize Feature Flags (remote config)
-      await FeatureFlags().initialize();
-      Logger.info('✅ Feature flags initialized');
-
-      // Initialize core services
-      final offlineService = OfflineService();
-      final analyticsService = AnalyticsService();
-      final errorTrackingService = ErrorTrackingService();
-      final soundService = SoundService();
-
-      // Initialize services
-      await NotificationService.initialize();
-      await offlineService.initialize();
-      await analyticsService.initialize();
-      await errorTrackingService.initialize();
-      await soundService.initialize();
-
-      // Initialize advanced notification service
-      await advanced_notifications.NotificationService.initialize();
-
-      // Initialize background image generation service with navigation key
-      await BackgroundImageGenerationService().initialize();
-      BackgroundImageGenerationService().setNavigatorKey(globalNavigatorKey);
-      Logger.info('✅ Background image generation service initialized');
-
-      // Initialize background notification scheduler
-      // Note: Workmanager doesn't support hot restart, only cold start
-      try {
-        await BackgroundNotificationScheduler.initialize();
-        await BackgroundNotificationScheduler.registerPeriodicTasks();
-      } catch (e) {
-        print(
-            '⚠️ Background scheduler init failed (expected on hot restart): $e');
-        // Non-fatal error, continue app initialization
-      }
+      Logger.info(
+          '✅ Critical services initialized. UI will render, then remaining services will initialize in background.');
 
       // Wrap app with Sentry if configured
       if (EnvironmentConfig.isSentryEnabled) {
@@ -213,4 +156,81 @@ Future<void> main() async {
       print('Error before Firebase initialized: $error');
     }
   });
+}
+
+/// Initialize non-critical services after first frame renders
+/// This improves perceived startup time and responsiveness
+Future<void> _initializeNonCriticalServices() async {
+  try {
+    // Initialize Journal Service
+    await JournalService().initialize();
+
+    // Initialize enhanced cache service
+    EnhancedCacheService.instance.initialize();
+
+    // Initialize AI usage tracking service (requires Firebase)
+    AIUsageTrackingService.instance.initialize();
+    Logger.info('✅ AI usage tracking service initialized');
+
+    // Initialize Presence Manager for online/offline status
+    PresenceManager().initialize();
+    Logger.info('✅ Presence manager initialized');
+
+    // Initialize Error Monitoring (Sentry) if configured
+    if (EnvironmentConfig.isSentryEnabled) {
+      Logger.info('🔐 Initializing Sentry error monitoring...');
+      await ErrorMonitoringService().initialize(
+        environment:
+            EnvironmentConfig.isProduction ? 'production' : 'development',
+      );
+      Logger.info('✅ Sentry initialized');
+    } else {
+      Logger.warning('⚠️ Sentry not configured - error monitoring disabled');
+    }
+
+    // Initialize Streaming Integration Service
+    await StreamingIntegrationService().initialize();
+    Logger.info('✅ Streaming integration service initialized');
+
+    // Initialize Feature Flags (remote config)
+    await FeatureFlags().initialize();
+    Logger.info('✅ Feature flags initialized');
+
+    // Initialize core services
+    final offlineService = OfflineService();
+    final analyticsService = AnalyticsService();
+    final errorTrackingService = ErrorTrackingService();
+    final soundService = SoundService();
+
+    // Initialize services
+    await NotificationService.initialize();
+    await offlineService.initialize();
+    await analyticsService.initialize();
+    await errorTrackingService.initialize();
+    await soundService.initialize();
+
+    // Initialize advanced notification service
+    await advanced_notifications.NotificationService.initialize();
+
+    // Initialize background image generation service with navigation key
+    await BackgroundImageGenerationService().initialize();
+    BackgroundImageGenerationService().setNavigatorKey(globalNavigatorKey);
+    Logger.info('✅ Background image generation service initialized');
+
+    // Initialize background notification scheduler
+    // Note: Workmanager doesn't support hot restart, only cold start
+    try {
+      await BackgroundNotificationScheduler.initialize();
+      await BackgroundNotificationScheduler.registerPeriodicTasks();
+    } catch (e) {
+      print(
+          '⚠️ Background scheduler init failed (expected on hot restart): $e');
+      // Non-fatal error, continue app initialization
+    }
+
+    Logger.info('✅ All non-critical services initialized in background');
+  } catch (e, stack) {
+    Logger.error('Error initializing non-critical services: $e');
+    GlobalErrorHandler.handleErrorStatic(e, stack);
+  }
 }
