@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:async';
 import '../../services/group_service.dart';
 import '../../providers/auth_provider.dart';
@@ -513,13 +514,13 @@ class _GroupSearchScreenState extends State<GroupSearchScreen> {
                     child: imageUrl != null && imageUrl.isNotEmpty
                         ? ClipRRect(
                             borderRadius: BorderRadius.circular(10),
-                            child: Image.network(
-                              imageUrl,
+                            child: CachedNetworkImage(
+                              imageUrl: imageUrl,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) {
-                                return const Icon(Icons.group,
-                                    color: Colors.white70, size: 32);
-                              },
+                              placeholder: (context, url) =>
+                                  const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                              errorWidget: (context, url, error) =>
+                                  const Icon(Icons.group, color: Colors.white70, size: 32),
                             ),
                           )
                         : Icon(

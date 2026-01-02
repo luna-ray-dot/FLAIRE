@@ -60,6 +60,19 @@ class GroupMaterial {
 
   factory GroupMaterial.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+
+    // Safely parse uploadedAt timestamp
+    DateTime uploadedAt;
+    try {
+      if (data['uploadedAt'] != null && data['uploadedAt'] is Timestamp) {
+        uploadedAt = (data['uploadedAt'] as Timestamp).toDate();
+      } else {
+        uploadedAt = DateTime.now();
+      }
+    } catch (_) {
+      uploadedAt = DateTime.now();
+    }
+
     return GroupMaterial(
       id: doc.id,
       groupId: data['groupId'] ?? '',
@@ -72,7 +85,7 @@ class GroupMaterial {
       fileUrl: data['fileUrl'],
       content: data['content'],
       uploadedBy: data['uploadedBy'] ?? '',
-      uploadedAt: (data['uploadedAt'] as Timestamp).toDate(),
+      uploadedAt: uploadedAt,
       subjects: List<String>.from(data['subjects'] ?? []),
       downloads: data['downloads'] ?? 0,
       rating: (data['rating'] ?? 0.0).toDouble(),
@@ -138,6 +151,18 @@ class Group {
   factory Group.fromFirestore(DocumentSnapshot doc) {
     final Map<String, dynamic> data = doc.data() as Map<String, dynamic>;
 
+    // Safely parse createdAt timestamp
+    DateTime createdAt;
+    try {
+      if (data['createdAt'] != null && data['createdAt'] is Timestamp) {
+        createdAt = (data['createdAt'] as Timestamp).toDate();
+      } else {
+        createdAt = DateTime.now();
+      }
+    } catch (_) {
+      createdAt = DateTime.now();
+    }
+
     return Group(
       id: doc.id,
       name: data['name'] ?? '',
@@ -149,7 +174,7 @@ class Group {
         orElse: () => GroupType.public,
       ),
       createdBy: data['createdBy'] ?? '',
-      createdAt: (data['createdAt'] as Timestamp).toDate(),
+      createdAt: createdAt,
       memberCount: data['memberCount'] ?? 0,
       admins: List<String>.from(data['admins'] ?? []),
       members: List<String>.from(data['members'] ?? []),
@@ -158,7 +183,7 @@ class Group {
       memberRoles: data['memberRoles'] != null
           ? Map<String, String>.from(data['memberRoles'] as Map)
           : null,
-      lastActivityAt: data['lastActivityAt'] != null
+      lastActivityAt: data['lastActivityAt'] != null && data['lastActivityAt'] is Timestamp
           ? (data['lastActivityAt'] as Timestamp).toDate()
           : null,
       // 🆕 Groups 2.0 fields
@@ -170,7 +195,7 @@ class Group {
           ? Map<String, int>.from(data['memberContributions'] as Map)
           : null,
       groupScore: (data['groupScore'] ?? 0.0).toDouble(),
-      lastStudySessionAt: data['lastStudySessionAt'] != null
+      lastStudySessionAt: data['lastStudySessionAt'] != null && data['lastStudySessionAt'] is Timestamp
           ? (data['lastStudySessionAt'] as Timestamp).toDate()
           : null,
       maxMembers: data['maxMembers'] ?? 500,
@@ -676,6 +701,19 @@ class EnhancedGroupMember {
 
   factory EnhancedGroupMember.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>;
+
+    // Safely parse joinedAt timestamp
+    DateTime joinedAt;
+    try {
+      if (data['joinedAt'] != null && data['joinedAt'] is Timestamp) {
+        joinedAt = (data['joinedAt'] as Timestamp).toDate();
+      } else {
+        joinedAt = DateTime.now();
+      }
+    } catch (_) {
+      joinedAt = DateTime.now();
+    }
+
     return EnhancedGroupMember(
       userId: data['userId'] ?? '',
       userName: data['userName'] ?? '',
@@ -685,12 +723,12 @@ class EnhancedGroupMember {
         orElse: () => MemberRole.member,
       ),
       permissions: MemberPermissions.fromMap(data['permissions'] ?? {}),
-      joinedAt: (data['joinedAt'] as Timestamp).toDate(),
-      mutedUntil: data['mutedUntil'] != null
+      joinedAt: joinedAt,
+      mutedUntil: data['mutedUntil'] != null && data['mutedUntil'] is Timestamp
           ? (data['mutedUntil'] as Timestamp).toDate()
           : null,
       isOnline: data['isOnline'] ?? false,
-      lastSeen: data['lastSeen'] != null
+      lastSeen: data['lastSeen'] != null && data['lastSeen'] is Timestamp
           ? (data['lastSeen'] as Timestamp).toDate()
           : null,
       messageCount: data['messageCount'] ?? 0,

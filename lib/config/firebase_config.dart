@@ -24,6 +24,19 @@ class FirebaseConfig {
   /// Initialize Firebase with all services
   static Future<void> initialize() async {
     try {
+      // Check if running on unsupported platform (Linux/Windows desktop)
+      if (defaultTargetPlatform == TargetPlatform.linux ||
+          defaultTargetPlatform == TargetPlatform.windows) {
+        print(
+            '⚠️ Firebase not fully supported on ${defaultTargetPlatform.name}');
+        print('   Running in mock mode - Firebase features will be limited');
+        print(
+            '   For full Firebase support, please run on Android, iOS, Web, or macOS');
+        // Don't initialize Firebase on unsupported platforms
+        // The app will use fallback/mock implementations
+        return;
+      }
+
       // Try to get existing Firebase app first
       try {
         _app = Firebase.app();
@@ -112,9 +125,19 @@ class FirebaseConfig {
       await _messaging?.setAutoInitEnabled(true);
 
       print('✅ Firebase initialized successfully');
-    } catch (e) {
+    } catch (e, stackTrace) {
       print('❌ Firebase initialization failed: $e');
-      rethrow;
+      print('Stack trace: $stackTrace');
+      // Don't rethrow on desktop platforms - let app continue with limited functionality
+      if (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.macOS ||
+          kIsWeb) {
+        rethrow;
+      } else {
+        print(
+            '⚠️ Continuing without Firebase on ${defaultTargetPlatform.name}');
+      }
     }
   }
 

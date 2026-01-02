@@ -297,20 +297,55 @@ class AuthService {
   }
 
   // Get user data from Firestore
-  Future<Result<User>> getUserData(String uid) async {
-    try {
-      final DocumentSnapshot doc =
-          await _firestore.collection('users').doc(uid).get();
+  Future<Result<User>> getUserData(String uid, {int maxRetries = 2}) async {
+    int attempts = 0;
 
-      if (doc.exists) {
-        final user = User.fromFirestore(doc);
-        return Result.success(user);
+    while (attempts <= maxRetries) {
+      try {
+        final DocumentSnapshot doc = await _firestore
+            .collection('users')
+            .doc(uid)
+            .get()
+            .timeout(const Duration(seconds: 5));
+
+        if (doc.exists) {
+          final user = User.fromFirestore(doc);
+          return Result.success(user);
+        }
+        return Result.error('User not found');
+      } on FirebaseException catch (e) {
+        // Don't retry on permission denied or other non-transient errors
+        if (e.code == 'permission-denied' ||
+            e.code == 'unavailable' ||
+            e.message?.contains('billing') == true) {
+          _errorHandler.handleError(e,
+              context: 'Get user data - Firestore unavailable');
+          return Result.error(
+              'Firestore service is currently unavailable. Please check your Firebase configuration.',
+              e);
+        }
+
+        attempts++;
+        if (attempts > maxRetries) {
+          _errorHandler.handleError(e, context: 'Get user data');
+          return Result.error('Failed to get user data: ${e.message}', e);
+        }
+
+        // Exponential backoff: wait before retrying
+        await Future.delayed(Duration(milliseconds: 100 * attempts));
+      } catch (e) {
+        attempts++;
+        if (attempts > maxRetries) {
+          _errorHandler.handleError(e, context: 'Get user data');
+          return Result.error('Failed to get user data: $e', e);
+        }
+
+        // Exponential backoff: wait before retrying
+        await Future.delayed(Duration(milliseconds: 100 * attempts));
       }
-      return Result.error('User not found');
-    } catch (e) {
-      _errorHandler.handleError(e, context: 'Get user data');
-      return Result.error('Failed to get user data: $e', e);
     }
+
+    return Result.error('Failed to get user data after $maxRetries retries');
   }
 
   // Check if user exists by email

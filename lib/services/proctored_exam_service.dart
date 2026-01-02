@@ -108,63 +108,109 @@ class ProctoredExamService {
     }
   }
 
-  // Start proctoring system
+  // Active proctoring timer reference for cleanup
+  Timer? _proctoringTimer;
+  
+  // Adaptive polling intervals based on status
+  static const int _normalPollingSeconds = 5;      // Normal: check every 5 seconds
+  static const int _suspiciousPollingSeconds = 2;  // Suspicious: check every 2 seconds
+  static const int _errorPollingSeconds = 10;      // Error: backoff to 10 seconds
+  
+  int _currentPollingInterval = _normalPollingSeconds;
+  int _consecutiveNormalChecks = 0;
+  
+  // Start proctoring system with adaptive polling for battery optimization
   void _startProctoring({
     required String examId,
     required CameraController cameraController,
     required Function(ProctoringStatus) onProctoringStatusChanged,
     required Function(String) onSuspiciousActivity,
   }) {
-    Timer.periodic(const Duration(seconds: 1), (timer) async {
-      try {
-        if (!cameraController.value.isInitialized) {
-          onProctoringStatusChanged(ProctoringStatus.cameraNotReady);
-          return;
-        }
-
-        // Capture frame
-        final XFile image = await cameraController.takePicture();
-        final File imageFile = File(image.path);
-
-        // Process image for face detection
-        final InputImage inputImage = InputImage.fromFile(imageFile);
-        final List<Face> faces = await _faceDetector.processImage(inputImage);
-
-        // Analyze proctoring data
-        final ProctoringAnalysis analysis = _analyzeProctoringData(faces);
-
-        // Update proctoring status
-        onProctoringStatusChanged(analysis.status);
-
-        // Check for suspicious activities
-        if (analysis.suspiciousActivities.isNotEmpty) {
-          for (final String activity in analysis.suspiciousActivities) {
-            onSuspiciousActivity(activity);
-            await _recordSuspiciousActivity(examId, activity);
+    // Cancel any existing timer
+    _proctoringTimer?.cancel();
+    _currentPollingInterval = _normalPollingSeconds;
+    _consecutiveNormalChecks = 0;
+    
+    void scheduleNextCheck() {
+      _proctoringTimer = Timer(Duration(seconds: _currentPollingInterval), () async {
+        try {
+          if (!cameraController.value.isInitialized) {
+            onProctoringStatusChanged(ProctoringStatus.cameraNotReady);
+            _currentPollingInterval = _errorPollingSeconds;
+            scheduleNextCheck();
+            return;
           }
-        }
 
-        // Save proctoring data
-        await _saveProctoringData(examId, analysis);
+          // Capture frame
+          final XFile image = await cameraController.takePicture();
+          final File imageFile = File(image.path);
 
-        // Clean up image file
-        await imageFile.delete();
+          // Process image for face detection
+          final InputImage inputImage = InputImage.fromFile(imageFile);
+          final List<Face> faces = await _faceDetector.processImage(inputImage);
 
-        // Check if exam is completed
-        final DocumentSnapshot examDoc =
-            await _firestore.collection('exams').doc(examId).get();
+          // Analyze proctoring data
+          final ProctoringAnalysis analysis = _analyzeProctoringData(faces);
 
-        if (examDoc.exists) {
-          final Exam exam = Exam.fromFirestore(examDoc);
-          if (exam.status == 'completed') {
-            timer.cancel();
+          // Update proctoring status
+          onProctoringStatusChanged(analysis.status);
+
+          // Adjust polling interval based on status (adaptive for battery)
+          if (analysis.status == ProctoringStatus.normal) {
+            _consecutiveNormalChecks++;
+            // After 10 normal checks, relax to longer interval
+            if (_consecutiveNormalChecks > 10) {
+              _currentPollingInterval = _normalPollingSeconds + 2; // 7 seconds
+            } else {
+              _currentPollingInterval = _normalPollingSeconds;
+            }
+          } else {
+            _consecutiveNormalChecks = 0;
+            _currentPollingInterval = _suspiciousPollingSeconds;
           }
+
+          // Check for suspicious activities
+          if (analysis.suspiciousActivities.isNotEmpty) {
+            for (final String activity in analysis.suspiciousActivities) {
+              onSuspiciousActivity(activity);
+              await _recordSuspiciousActivity(examId, activity);
+            }
+          }
+
+          // Save proctoring data (batch save every 3rd check to reduce writes)
+          if (_consecutiveNormalChecks % 3 == 0 || analysis.suspiciousActivities.isNotEmpty) {
+            await _saveProctoringData(examId, analysis);
+          }
+
+          // Clean up image file
+          await imageFile.delete();
+
+          // Check if exam is completed
+          final DocumentSnapshot examDoc =
+              await _firestore.collection('exams').doc(examId).get();
+
+          if (examDoc.exists) {
+            final Exam exam = Exam.fromFirestore(examDoc);
+            if (exam.status == 'completed') {
+              _proctoringTimer?.cancel();
+              _proctoringTimer = null;
+              return; // Don't schedule next check
+            }
+          }
+          
+          // Schedule next check
+          scheduleNextCheck();
+        } catch (e) {
+          Logger.error('Error in proctoring: $e');
+          onProctoringStatusChanged(ProctoringStatus.error);
+          _currentPollingInterval = _errorPollingSeconds;
+          scheduleNextCheck();
         }
-      } catch (e) {
-        Logger.error('Error in proctoring: $e');
-        onProctoringStatusChanged(ProctoringStatus.error);
-      }
-    });
+      });
+    }
+    
+    // Start the first check
+    scheduleNextCheck();
   }
 
   // Analyze proctoring data
@@ -625,6 +671,9 @@ class ProctoredExamService {
   }
 
   void dispose() {
+    // Cancel proctoring timer to prevent memory leaks
+    _proctoringTimer?.cancel();
+    _proctoringTimer = null;
     _faceDetector.close();
   }
 }

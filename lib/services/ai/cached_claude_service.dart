@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import '../ai/claude_service.dart';
+import '../input_sanitization_service.dart';
 import '../../core/cache/enhanced_cache_service.dart';
 import '../../utils/logger.dart';
 import '../../utils/error_handler.dart';
@@ -15,6 +16,7 @@ import '../../utils/error_handler.dart';
 /// - Automatic retry with exponential backoff
 /// - Graceful fallback responses on failure
 /// - Cache statistics and monitoring
+/// - Prompt injection protection on all inputs
 ///
 /// This service significantly reduces API costs and improves response times
 /// by avoiding duplicate API calls for identical requests.
@@ -25,6 +27,7 @@ class CachedClaudeService {
 
   final ClaudeService _claudeService;
   final EnhancedCacheService _cache = EnhancedCacheService.instance;
+  final InputSanitizationService _sanitizer = InputSanitizationService();
 
   // In-flight request deduplication
   final Map<String, Future<String>> _pendingChatRequests = {};
@@ -67,6 +70,7 @@ class CachedClaudeService {
   /// Caches responses for identical prompts to reduce API costs.
   /// Use [forceRefresh] to bypass cache and get a fresh response.
   /// Includes automatic retry with exponential backoff on transient failures.
+  /// Security: User input is sanitized against prompt injection attacks.
   Future<String> chat(
     String message, {
     String? context,
@@ -75,10 +79,18 @@ class CachedClaudeService {
     int maxTokens = 4096,
     bool forceRefresh = false,
   }) async {
-    // Generate cache key
+    // SECURITY: Sanitize user input against prompt injection
+    final sanitizedMessage = _sanitizer.sanitizeForAI(message);
+    final sanitizedContext = context != null ? _sanitizer.sanitizeForAI(context) : null;
+    
+    if (sanitizedMessage != message) {
+      Logger.warning('CachedClaudeService: User input was sanitized for security');
+    }
+    
+    // Generate cache key (use sanitized values for consistency)
     final cacheKey = _generateCacheKey('chat', {
-      'message': message,
-      'context': context ?? '',
+      'message': sanitizedMessage,
+      'context': sanitizedContext ?? '',
       'systemPrompt': systemPrompt ?? '',
       'temperature': temperature.toStringAsFixed(2),
       'maxTokens': maxTokens,
@@ -104,15 +116,16 @@ class CachedClaudeService {
     _cacheMisses++;
 
     // Create and track the pending request with retry logic
+    // Note: ClaudeService also has its own sanitization, but we sanitize here too for defense in depth
     final future = _executeWithRetry<String>(
       operation: () => _claudeService.chat(
-        message,
-        context: context,
+        sanitizedMessage,
+        context: sanitizedContext,
         systemPrompt: systemPrompt,
         temperature: temperature,
         maxTokens: maxTokens,
       ),
-      fallback: () => _generateFallbackChatResponse(message),
+      fallback: () => _generateFallbackChatResponse(sanitizedMessage),
       operationName: 'chat',
     );
 

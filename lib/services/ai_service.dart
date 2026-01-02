@@ -8,8 +8,12 @@ import 'cache_service.dart';
 import 'user_preferences_service.dart';
 import 'ai_proxy_service.dart';
 import 'diagram_type_service.dart';
+import 'input_sanitization_service.dart';
 import '../utils/logger.dart';
 
+/// AI Service - Central AI functionality coordinator
+/// 
+/// Security: All user inputs are sanitized against prompt injection attacks
 class AIService {
   factory AIService() => _instance;
   AIService._internal();
@@ -23,6 +27,7 @@ class AIService {
   final UserPreferencesService _preferencesService = UserPreferencesService();
   final AIProxyService _aiProxy = AIProxyService();
   final DiagramTypeService _diagramTypeService = DiagramTypeService();
+  final InputSanitizationService _sanitizer = InputSanitizationService();
 
   // AI Service Configuration - NO LONGER USING DIRECT API CALLS
   // All API calls now go through Firebase Cloud Functions via AIProxyService
@@ -34,11 +39,19 @@ class AIService {
     required String subject,
   }) async {
     try {
+      // SECURITY: Sanitize user-provided text against prompt injection
+      final sanitizedText = _sanitizer.sanitizeForAI(text);
+      final sanitizedSubject = _sanitizer.sanitizeForAI(subject);
+      
+      if (sanitizedText != text) {
+        Logger.warning('AIService: User input was sanitized for security');
+      }
+      
       // Log the request for analytics
-      await _logQuestionGenerationRequest(text, count, difficulty, subject);
+      await _logQuestionGenerationRequest(sanitizedText, count, difficulty, sanitizedSubject);
 
       // Enrich content with web search for real-world context
-      final webContext = await _enrichWithWebSearch(subject, text);
+      final webContext = await _enrichWithWebSearch(sanitizedSubject, sanitizedText);
 
       // Try AI Proxy (secure backend) first, fallback to local generation
       try {

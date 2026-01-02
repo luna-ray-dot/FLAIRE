@@ -9,6 +9,8 @@ import 'cache_service.dart';
 import 'user_preferences_service.dart';
 import 'diagram_type_service.dart';
 import 'notifications/notification_service.dart';
+import 'input_sanitization_service.dart';
+import 'rate_limiting_service.dart';
 
 // Import ImageAspectRatio enum from gemini_service
 export 'gemini_service.dart' show ImageAspectRatio;
@@ -36,6 +38,9 @@ class ExamGenerationService {
   final UserPreferencesService _preferencesService;
   final DiagramTypeService _diagramTypeService;
   final NotificationService _notificationService;
+  // ignore: unused_field - Reserved for future input sanitization on exam content
+  final InputSanitizationService _sanitizer = InputSanitizationService();
+  final RateLimitingService _rateLimiter = RateLimitingService();
 
   ExamGenerationService({
     FirebaseFirestore? firestore,
@@ -63,6 +68,18 @@ class ExamGenerationService {
     required String userId,
   }) async {
     try {
+      // SECURITY: Rate limiting check - exam generation is expensive
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: userId,
+        operationType: 'exam_generation',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Rate limit exceeded for exam generation. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+
       Logger.info('Generating weekly exam for user: $userId');
 
       // Step 1: Get studied material from past week

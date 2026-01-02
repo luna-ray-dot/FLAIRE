@@ -1055,6 +1055,9 @@ class TimetableProvider extends ChangeNotifier {
   /// Supports both lesson-based and subject-based flashcards:
   /// - If subjectId is provided and no lessonId, triggers subject-based adaptation
   /// - Otherwise triggers full AI adaptation (both lesson and subject)
+  ///
+  /// Race condition protection: Counter is reset atomically before triggering
+  /// adaptation to prevent multiple concurrent adaptation calls.
   Future<void> onFlashcardReviewCompleted({
     required String userId,
     required String subject,
@@ -1063,16 +1066,37 @@ class TimetableProvider extends ChangeNotifier {
     required int cardsReviewed,
     String? subjectId, // Optional: for targeted subject adaptation
   }) async {
+    // Skip if adaptation is already in progress (race condition protection)
+    if (_isAdapting) {
+      Logger.debug('📅 Skipping review tracking - adaptation already in progress');
+      return;
+    }
+
     _flashcardReviewsSinceLastAdaptation++;
 
     Logger.info(
         '📅 Flashcard review tracked: $_flashcardReviewsSinceLastAdaptation/$_flashcardAdaptationThreshold (subject: ${subjectId ?? 'N/A'})');
 
     // Check if we should trigger AI adaptation
+    // Use >= instead of == to handle edge cases where counter might exceed threshold
     if (_flashcardReviewsSinceLastAdaptation >= _flashcardAdaptationThreshold) {
+      // Reset counter BEFORE triggering adaptation to prevent duplicate triggers
+      // This is the critical fix for the race condition
+      final countAtTrigger = _flashcardReviewsSinceLastAdaptation;
+      _flashcardReviewsSinceLastAdaptation = 0;
+      
       Logger.info(
-          '📅 Flashcard threshold reached, triggering AI adaptation...');
-      await triggerAIAdaptation();
+          '📅 Flashcard threshold reached ($countAtTrigger reviews), triggering AI adaptation...');
+      
+      // Fire and forget - don't await to prevent blocking
+      // The _isAdapting flag in triggerAIAdaptation will prevent concurrent calls
+      triggerAIAdaptation().then((_) {
+        Logger.info('📅 AI adaptation completed');
+      }).catchError((e) {
+        Logger.error('📅 Adaptation failed: $e');
+        // On failure, restore partial count to not lose progress completely
+        _flashcardReviewsSinceLastAdaptation += (countAtTrigger ~/ 2);
+      });
     }
   }
 

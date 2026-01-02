@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/marketplace/bundle_discount.dart';
 
 class BundleCard extends StatelessWidget {
@@ -34,7 +35,14 @@ class BundleCard extends StatelessWidget {
                 AspectRatio(
                   aspectRatio: 4 / 3,
                   child: bundle.imageUrl != null && bundle.imageUrl!.isNotEmpty
-                      ? Image.network(bundle.imageUrl!, fit: BoxFit.cover)
+                      ? CachedNetworkImage(
+                          imageUrl: bundle.imageUrl!,
+                          fit: BoxFit.cover,
+                          placeholder: (context, url) =>
+                              Container(color: theme.colorScheme.surfaceVariant),
+                          errorWidget: (context, url, error) =>
+                              Container(color: theme.colorScheme.surfaceVariant),
+                        )
                       : Container(color: theme.colorScheme.surfaceVariant),
                 ),
                 Positioned(

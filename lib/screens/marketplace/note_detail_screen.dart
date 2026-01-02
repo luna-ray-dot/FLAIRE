@@ -3,7 +3,7 @@ import 'dart:ui';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:share_plus/share_plus.dart';
-import '../../models/marketplace/marketplace_note.dart';
+import '../../models/marketplace/marketplace_item.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../utils/logger.dart';
@@ -16,7 +16,7 @@ import 'pdf_viewer_screen.dart';
 /// Note Detail Screen
 /// Full preview of a marketplace note with purchase option
 class NoteDetailScreen extends StatefulWidget {
-  final MarketplaceNote note;
+  final MarketplaceItem note;
 
   const NoteDetailScreen({Key? key, required this.note}) : super(key: key);
 
@@ -29,7 +29,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
   bool _isUnlocking = false;
   bool _isLoadingRatings = true;
   bool _hasUnlocked = false;
-  List<NoteRating> _ratings = [];
+  List<ItemRating> _ratings = [];
 
   @override
   void initState() {
@@ -84,7 +84,7 @@ class _NoteDetailScreenState extends State<NoteDetailScreen> {
       context,
       MaterialPageRoute(
         builder: (context) => MarketplacePDFViewerScreen(
-          pdfUrl: widget.note.fileUrl,
+          pdfUrl: widget.note.fileUrl!,
           noteTitle: widget.note.title,
           noteId: widget.note.id,
         ),
@@ -352,7 +352,7 @@ ${widget.note.description}
                                       ),
                                     ),
                                     child: Text(
-                                      '${widget.note.pageCount} Pages • ${(widget.note.fileSize / 1024 / 1024).toStringAsFixed(1)} MB',
+                                      '${widget.note.pageCount} Pages • ${(widget.note.fileSize! / 1024 / 1024).toStringAsFixed(1)} MB',
                                       style: TextStyle(
                                         color: context.textPrimary
                                             .withValues(alpha: 0.9),
@@ -802,7 +802,7 @@ ${widget.note.description}
     );
   }
 
-  Widget _buildRatingCard(NoteRating rating) {
+  Widget _buildRatingCard(ItemRating rating) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       child: ClipRRect(

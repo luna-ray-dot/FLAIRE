@@ -43,6 +43,7 @@ import 'google_tts_service.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../config/ai_config.dart';
+import '../rate_limiting_service.dart';
 
 /// Enterprise-grade podcast generation service powered by Google Gemini & Google Cloud TTS
 /// Uses Gemini 2.0 Flash for script generation and Google Cloud TTS Studio voices for ultra-realistic audio
@@ -60,6 +61,7 @@ class PodcastGenerationService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final FirebaseStorage _storage = FirebaseStorage.instance;
   final PodcastNotificationService _notificationService;
+  final RateLimitingService _rateLimiter = RateLimitingService();
   final _uuid = const Uuid();
 
   // Enterprise services
@@ -396,6 +398,18 @@ class PodcastGenerationService {
       final userId = _auth.currentUser?.uid;
       if (userId == null) throw Exception('User not authenticated');
 
+      // SECURITY: Rate limiting check - podcast generation is expensive
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: userId,
+        operationType: 'podcast_generation',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Rate limit exceeded for podcast generation. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+
       // Validate Gemini API key (required for script generation)
       if (_geminiApiKey.isEmpty) {
         throw Exception('GEMINI_API_KEY not found in environment');
@@ -700,6 +714,17 @@ class PodcastGenerationService {
 
       var finalAudioPath = await _combineAudioSegments(audioSegments);
 
+      // Track intermediate files for cleanup after upload
+      final intermediateFiles = <String>[];
+
+      // Verify combined audio exists
+      if (!await File(finalAudioPath).exists()) {
+        throw Exception(
+            'Combined audio file was not created at: $finalAudioPath');
+      }
+      print(
+          '✓ Combined audio verified: $finalAudioPath (${await File(finalAudioPath).length()} bytes)');
+
       // Step 5: Enhance audio quality (75-80%)
       if (quality == 'premium') {
         await _updatePodcastStatus(podcastId, 'processing', 75,
@@ -710,9 +735,21 @@ class PodcastGenerationService {
           progress: 75,
           status: 'Enhancing audio quality...',
         );
+
+        // Save previous file for cleanup
+        intermediateFiles.add(finalAudioPath);
+
         final enhancedFile =
             await _audioMixingService.enhanceAudioQuality(File(finalAudioPath));
         finalAudioPath = enhancedFile.path;
+
+        // Verify enhanced file exists
+        if (!await File(finalAudioPath).exists()) {
+          throw Exception(
+              'Enhanced audio file was not created at: $finalAudioPath');
+        }
+        print(
+            '✓ Enhanced audio verified: $finalAudioPath (${await File(finalAudioPath).length()} bytes)');
       }
 
       // Step 6: Add background music (80-85%)
@@ -726,6 +763,9 @@ class PodcastGenerationService {
           status: 'Adding background music...',
         );
 
+        // Save previous file for cleanup
+        intermediateFiles.add(finalAudioPath);
+
         final musicFile = await _audioMixingService.mixWithBackgroundMusic(
           podcastAudio: File(finalAudioPath),
           musicMood: preferences.musicMood,
@@ -733,17 +773,62 @@ class PodcastGenerationService {
           fadeInOut: true,
         );
         finalAudioPath = musicFile.path;
+
+        // Verify mixed file exists
+        if (!await File(finalAudioPath).exists()) {
+          throw Exception(
+              'Music-mixed audio file was not created at: $finalAudioPath');
+        }
+        print(
+            '✓ Music-mixed audio verified: $finalAudioPath (${await File(finalAudioPath).length()} bytes)');
       }
 
-      // Step 7: Generate chapters (85-88%)
+      // ⚡ CRITICAL: Upload audio IMMEDIATELY after finishing audio processing
+      // This prevents Android from deleting the file during long GPT operations (chapters, show notes)
+      await _updatePodcastStatus(podcastId, 'processing', 85,
+          stageDescription: '☁️ Uploading podcast audio...');
+      await _notificationService.showPodcastProgressNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        progress: 85,
+        status: 'Uploading podcast audio to cloud...',
+      );
+
+      // Final verification before upload
+      if (!await File(finalAudioPath).exists()) {
+        throw Exception('Final audio file does not exist at: $finalAudioPath\n'
+            'This should not happen. File was verified in previous steps.\n'
+            'Intermediate files: ${intermediateFiles.join(", ")}');
+      }
+      print(
+          '✓ Final audio ready for immediate upload: $finalAudioPath (${await File(finalAudioPath).length()} bytes)');
+
+      // Upload to Firebase Storage IMMEDIATELY
+      final audioUrl = await _uploadAudioToStorage(podcastId, finalAudioPath);
+      print('✅ Audio uploaded successfully to cloud: $audioUrl');
+
+      // Now clean up all intermediate files since we have the final audio in the cloud
+      for (final intermediatePath in intermediateFiles) {
+        try {
+          final file = File(intermediatePath);
+          if (await file.exists()) {
+            await file.delete();
+            print('🧹 Cleaned up intermediate file: $intermediatePath');
+          }
+        } catch (e) {
+          print('⚠️ Could not delete intermediate file $intermediatePath: $e');
+        }
+      }
+
+      // Step 7: Generate chapters (87-90%)
       List<PodcastChapter>? chapters;
       if (preferences.includeChapters) {
-        await _updatePodcastStatus(podcastId, 'processing', 85,
+        await _updatePodcastStatus(podcastId, 'processing', 87,
             stageDescription: '📑 Generating chapters...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
-          progress: 85,
+          progress: 87,
           status: 'Generating chapters...',
         );
 
@@ -757,15 +842,15 @@ class PodcastGenerationService {
         );
       }
 
-      // Step 8: Generate show notes (88-91%)
+      // Step 8: Generate show notes (90-93%)
       ShowNotes? showNotes;
       if (preferences.includeShowNotes) {
-        await _updatePodcastStatus(podcastId, 'processing', 88,
+        await _updatePodcastStatus(podcastId, 'processing', 90,
             stageDescription: '📝 Generating show notes...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
-          progress: 88,
+          progress: 90,
           status: 'Generating show notes...',
         );
 
@@ -797,15 +882,15 @@ class PodcastGenerationService {
         }
       }
 
-      // Step 9: Generate transcript (91-94%)
+      // Step 9: Generate transcript (93-96%)
       String? transcriptUrl;
       if (preferences.includeTranscript) {
-        await _updatePodcastStatus(podcastId, 'processing', 91,
+        await _updatePodcastStatus(podcastId, 'processing', 93,
             stageDescription: '📋 Generating transcript...');
         await _notificationService.showPodcastProgressNotification(
           podcastId: podcastId,
           title: mainDocName,
-          progress: 91,
+          progress: 93,
           status: 'Generating transcript...',
         );
 
@@ -831,19 +916,29 @@ class PodcastGenerationService {
         await transcriptFile.delete();
       }
 
-      // Step 10: Upload final audio (94-98%)
-      await _updatePodcastStatus(podcastId, 'processing', 94,
-          stageDescription: '☁️ Uploading podcast...');
+      // Step 10: Finalize podcast (96-100%)
+      // Audio already uploaded at 85%, just need to update metadata
+      await _updatePodcastStatus(podcastId, 'processing', 96,
+          stageDescription: '✅ Finalizing your podcast...');
       await _notificationService.showPodcastProgressNotification(
         podcastId: podcastId,
         title: mainDocName,
-        progress: 94,
-        status: 'Uploading podcast...',
+        progress: 96,
+        status: 'Finalizing podcast...',
       );
 
-      final audioUrl = await _uploadAudioToStorage(podcastId, finalAudioPath);
+      // Clean up final audio file from local storage
+      try {
+        final finalFile = File(finalAudioPath);
+        if (await finalFile.exists()) {
+          await finalFile.delete();
+          print('🧹 Cleaned up final audio file: $finalAudioPath');
+        }
+      } catch (e) {
+        print('⚠️ Could not delete final audio file: $e');
+      }
 
-      // Step 11: Update Firestore with all metadata (98-100%)
+      // Step 11: Update Firestore with all metadata (100%)
       await _firestore.collection('podcasts').doc(podcastId).update({
         'status': 'completed',
         'progress': 100,
@@ -868,8 +963,12 @@ class PodcastGenerationService {
         documentName: mainDocName,
       );
 
-      // Clean up temporary files
-      await _cleanupTempFiles([finalAudioPath, ...audioSegments]);
+      // Clean up temporary files ONLY after successful upload
+      // Add intermediate files to cleanup list
+      await _cleanupTempFiles(
+          [finalAudioPath, ...intermediateFiles, ...audioSegments]);
+      print(
+          '✓ Cleaned up ${intermediateFiles.length + audioSegments.length + 1} temporary audio files');
     } catch (error) {
       print('Error generating enhanced podcast: $error');
 
@@ -2770,21 +2869,38 @@ Match dialogue style to these voice characteristics.''';
       // Critical: Check if file exists before attempting upload
       // This prevents the "file.absolute.existsSync(): is not true" assertion error
       if (!await file.exists()) {
+        // Get directory listing for debugging
+        final dir = Directory(file.parent.path);
+        final filesInDir = await dir.list().map((e) => e.path).toList();
+
         throw Exception('Audio file does not exist at path: $audioPath\n'
-            'File was likely deleted by system cache cleanup.\n'
-            'Using persistent storage to prevent this issue.');
+            'File parent directory: ${file.parent.path}\n'
+            'Files in directory: ${filesInDir.join(", ")}\n'
+            'This indicates the file was deleted or moved during processing.');
       }
 
-      print(
-          '✓ File exists at: $audioPath (size: ${await file.length()} bytes)');
+      final fileSize = await file.length();
+      print('✓ File exists at: $audioPath (size: $fileSize bytes)');
+
+      // Verify file size is reasonable
+      if (fileSize == 0) {
+        throw Exception('Audio file is empty (0 bytes): $audioPath');
+      }
+      if (fileSize < 1000) {
+        throw Exception(
+            'Audio file is suspiciously small ($fileSize bytes): $audioPath');
+      }
 
       final storageRef =
           _storage.ref().child('podcasts/$userId/$podcastId.mp3');
 
+      print('Uploading $fileSize bytes to Firebase Storage...');
       final uploadTask = storageRef.putFile(file);
       await uploadTask;
 
       final downloadUrl = await storageRef.getDownloadURL();
+      print(
+          '✓ Upload successful! Download URL: ${downloadUrl.substring(0, 50)}...');
 
       // Clean up the file after successful upload
       try {

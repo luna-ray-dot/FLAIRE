@@ -7,7 +7,7 @@ import 'dart:io';
 import 'package:path_provider/path_provider.dart';
 import 'package:open_file/open_file.dart';
 import '../../services/marketplace/marketplace_service.dart';
-import '../../models/marketplace/marketplace_note.dart';
+import '../../models/marketplace/marketplace_item.dart';
 import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
@@ -27,8 +27,8 @@ class MyUnlockedNotesScreen extends StatefulWidget {
 class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
   final HapticsService _haptics = HapticsService();
   bool _isLoading = true;
-  List<MarketplaceNote> _unlockedNotes = [];
-  List<MarketplaceNote> _filteredNotes = [];
+  List<MarketplaceItem> _unlockedNotes = [];
+  List<MarketplaceItem> _filteredNotes = [];
   String _searchQuery = '';
   String _selectedSubject = 'All';
   String _sortBy = 'recent';
@@ -106,14 +106,14 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
   }
 
   /// Open PDF in viewer
-  Future<void> _viewNote(MarketplaceNote note) async {
+  Future<void> _viewNote(MarketplaceItem note) async {
     _haptics.lightImpact();
 
     Navigator.push(
       context,
       MaterialPageRoute(
         builder: (context) => MarketplacePDFViewerScreen(
-          pdfUrl: note.fileUrl,
+          pdfUrl: note.fileUrl!,
           noteTitle: note.title,
           noteId: note.id,
         ),
@@ -122,7 +122,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
   }
 
   /// Download PDF to device
-  Future<void> _downloadNote(MarketplaceNote note) async {
+  Future<void> _downloadNote(MarketplaceItem note) async {
     setState(() => _downloadingNoteId = note.id);
     _haptics.lightImpact();
 
@@ -130,7 +130,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
       Logger.info('Downloading PDF: ${note.title}');
 
       // Download file
-      final response = await http.get(Uri.parse(note.fileUrl));
+      final response = await http.get(Uri.parse(note.fileUrl!));
 
       if (response.statusCode == 200) {
         // Get downloads directory
@@ -424,7 +424,7 @@ class _MyUnlockedNotesScreenState extends State<MyUnlockedNotesScreen> {
     );
   }
 
-  Widget _buildNoteCard(MarketplaceNote note) {
+  Widget _buildNoteCard(MarketplaceItem note) {
     final isDownloading = _downloadingNoteId == note.id;
 
     return GestureDetector(

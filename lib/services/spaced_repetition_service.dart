@@ -647,10 +647,36 @@ class SpacedRepetitionService {
   }) async {
     // Get FSRS state from card or default to new
     final currentState = _getCardFSRSState(card);
-    final double stability =
-        card.stability ?? (card.interval * card.easeFactor / 2.5);
-    final double difficulty =
-        card.fsrsDifficulty ?? ((2.5 - card.easeFactor) / 1.2 * 10);
+    
+    // FSRS state validation with safe defaults
+    // Stability: Use existing value, or calculate from interval/ease, or use initial default
+    final double stability;
+    if (card.stability != null && card.stability! > 0) {
+      stability = card.stability!;
+    } else {
+      // Safe fallback: Use interval-based estimation or FSRS default
+      final safeInterval = (card.interval > 0) ? card.interval : 1;
+      final safeEaseFactor = (card.easeFactor > 0) ? card.easeFactor : 2.5;
+      // For new cards (interval 0 or 1), use a small initial stability
+      stability = (currentState == FSRSState.newCard) 
+          ? _params.requestRetention * 0.5  // Initial stability for new cards
+          : (safeInterval * safeEaseFactor / 2.5).clamp(0.1, 365.0);
+    }
+    
+    // Difficulty: Use existing value, or calculate from ease factor, or use initial default
+    final double difficulty;
+    if (card.fsrsDifficulty != null && card.fsrsDifficulty! >= 1.0 && card.fsrsDifficulty! <= 10.0) {
+      difficulty = card.fsrsDifficulty!;
+    } else {
+      // Safe fallback: Calculate from ease factor or use initial default
+      final safeEaseFactor = (card.easeFactor > 0 && card.easeFactor <= 10) 
+          ? card.easeFactor 
+          : 2.5;
+      // Convert SM-2 ease factor (typically 1.3-5.0) to FSRS difficulty (1-10)
+      // Lower ease = higher difficulty
+      difficulty = ((5.0 - safeEaseFactor) / 3.5 * 9 + 1).clamp(1.0, 10.0);
+    }
+    
     final int lapses = card.lapses ?? (rating == CardRating.again ? 1 : 0);
 
     // Calculate FSRS result

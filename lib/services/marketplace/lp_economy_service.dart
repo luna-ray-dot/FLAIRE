@@ -406,6 +406,44 @@ class LPEconomyService {
     );
   }
 
+  /// Get earnings history for creator analytics
+  Future<List<LPTransaction>> getEarningsHistory(
+    String userId, {
+    String period = 'month',
+  }) async {
+    try {
+      DateTime startDate;
+      switch (period) {
+        case 'week':
+          startDate = DateTime.now().subtract(const Duration(days: 7));
+          break;
+        case 'month':
+          startDate = DateTime.now().subtract(const Duration(days: 30));
+          break;
+        case 'year':
+          startDate = DateTime.now().subtract(const Duration(days: 365));
+          break;
+        default:
+          startDate = DateTime.now().subtract(const Duration(days: 30));
+      }
+
+      final query = await _firestore
+          .collection('lp_transactions')
+          .where('userId', isEqualTo: userId)
+          .where('timestamp', isGreaterThan: Timestamp.fromDate(startDate))
+          .where('amount', isGreaterThan: 0) // Only earnings
+          .orderBy('timestamp', descending: true)
+          .orderBy('amount')
+          .limit(500)
+          .get();
+
+      return query.docs.map((doc) => LPTransaction.fromFirestore(doc)).toList();
+    } catch (e) {
+      Logger.error('Error getting earnings history: $e');
+      return [];
+    }
+  }
+
   /// Play sound effect
   Future<void> _playSound(String soundFile) async {
     try {

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import '../../services/marketplace/shopping_cart_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
+import '../../services/marketplace/promotional_code_service.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../utils/haptics_service.dart';
 import '../../theme/app_theme.dart';
@@ -21,6 +22,7 @@ class ShoppingCartScreen extends StatefulWidget {
 class _ShoppingCartScreenState extends State<ShoppingCartScreen> {
   final ShoppingCartService _cartService = ShoppingCartService();
   final LPEconomyService _lpService = LPEconomyService();
+  final PromotionalCodeService _promoService = PromotionalCodeService();
   final HapticsService _haptics = HapticsService();
 
   CartSummary? _summary;
@@ -30,6 +32,12 @@ class _ShoppingCartScreenState extends State<ShoppingCartScreen> {
   Set<String> _selectedItems = {};
   bool _selectAll = true;
   Map<String, dynamic>? _bundlePreview;
+
+  // Promo code state
+  final _promoCodeController = TextEditingController();
+  PromoCodeValidationResult? _appliedPromo;
+  bool _isValidatingPromo = false;
+  int _promoDiscount = 0;
 
   @override
   void initState() {
@@ -213,6 +221,114 @@ class _ShoppingCartScreenState extends State<ShoppingCartScreen> {
         backgroundColor: AppTheme.errorColor,
       ),
     );
+  }
+
+  // ============================================================================
+  // PROMO CODE HANDLING
+  // ============================================================================
+
+  Widget _buildPromoCodeInput() {
+    if (_appliedPromo != null && _appliedPromo!.isValid) {
+      // Promo already applied
+      return const SizedBox.shrink();
+    }
+
+    return Row(
+      children: [
+        Expanded(
+          child: TextField(
+            controller: _promoCodeController,
+            decoration: InputDecoration(
+              hintText: 'Enter promo code',
+              hintStyle: TextStyle(color: context.textSecondary),
+              prefixIcon: Icon(Icons.local_offer,
+                  color: context.iconSecondary, size: 18),
+              contentPadding:
+                  const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              isDense: true,
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: context.dividerColor),
+              ),
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(8),
+                borderSide: BorderSide(color: context.dividerColor),
+              ),
+            ),
+            textCapitalization: TextCapitalization.characters,
+            style: TextStyle(color: context.textPrimary, fontSize: 14),
+          ),
+        ),
+        const SizedBox(width: 8),
+        ElevatedButton(
+          onPressed: _isValidatingPromo ? null : _applyPromoCode,
+          style: ElevatedButton.styleFrom(
+            backgroundColor: Colors.purple,
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(8),
+            ),
+          ),
+          child: _isValidatingPromo
+              ? const SizedBox(
+                  width: 16,
+                  height: 16,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, color: Colors.white),
+                )
+              : const Text('Apply', style: TextStyle(color: Colors.white)),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _applyPromoCode() async {
+    final code = _promoCodeController.text.trim();
+    if (code.isEmpty) {
+      _showError('Please enter a promo code');
+      return;
+    }
+
+    setState(() => _isValidatingPromo = true);
+    _haptics.lightImpact();
+
+    try {
+      final userId = FirebaseAuth.instance.currentUser?.uid;
+      if (userId == null) return;
+
+      // Calculate the current total
+      final total = _summary?.total ?? 0;
+
+      final result = await _promoService.validateCode(
+        code: code,
+        userId: userId,
+        purchaseAmount: total,
+      );
+
+      if (result.isValid) {
+        setState(() {
+          _appliedPromo = result;
+          _promoDiscount = result.discountAmount;
+        });
+        _showSuccess(
+            '🎉 Promo code applied! You save ${result.discountAmount} LP');
+      } else {
+        _showError(result.errorMessage ?? 'Invalid promo code');
+      }
+    } catch (e) {
+      _showError('Error validating code');
+    } finally {
+      setState(() => _isValidatingPromo = false);
+    }
+  }
+
+  void _removePromoCode() {
+    _haptics.lightImpact();
+    setState(() {
+      _appliedPromo = null;
+      _promoDiscount = 0;
+      _promoCodeController.clear();
+    });
   }
 
   @override
@@ -523,6 +639,44 @@ class _ShoppingCartScreenState extends State<ShoppingCartScreen> {
                 ],
               ),
             ],
+            // Promo code display
+            if (_promoDiscount > 0 && _appliedPromo != null) ...[
+              const SizedBox(height: 4),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Row(
+                    children: [
+                      const Icon(Icons.local_offer,
+                          size: 14, color: Colors.purple),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Promo: ${_appliedPromo!.promoCode?.code}',
+                        style: const TextStyle(color: Colors.purple),
+                      ),
+                    ],
+                  ),
+                  Row(
+                    children: [
+                      Text(
+                        '-$_promoDiscount LP',
+                        style: const TextStyle(
+                            color: Colors.purple, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(width: 4),
+                      GestureDetector(
+                        onTap: _removePromoCode,
+                        child: const Icon(Icons.close,
+                            size: 16, color: Colors.purple),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+            const SizedBox(height: 8),
+            // Promo code input
+            _buildPromoCodeInput(),
             const Divider(height: 16),
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,

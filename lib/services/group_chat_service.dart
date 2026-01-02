@@ -7,10 +7,19 @@ import '../models/group.dart';
 import '../models/groups/group_message.dart';
 import '../utils/logger.dart';
 import '../utils/notification_integration.dart';
+import 'input_sanitization_service.dart';
+import 'rate_limiting_service.dart';
 
 class GroupChatService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseStorage _storage = FirebaseStorage.instance;
+  final InputSanitizationService _sanitizer = InputSanitizationService();
+  final RateLimitingService _rateLimiter = RateLimitingService();
+
+  // Message validation limits
+  static const int maxMessageLength = 5000;
+  static const int maxGroupNameLength = 100;
+  static const int maxDescriptionLength = 500;
 
   // Public getters for accessing Firestore and Storage
   FirebaseFirestore get firestore => _firestore;
@@ -26,11 +35,25 @@ class GroupChatService {
     required GroupType type,
   }) async {
     try {
+      // SECURITY: Validate and sanitize group inputs
+      if (groupName.isEmpty || groupName.length > maxGroupNameLength) {
+        throw ArgumentError(
+            'Group name must be 1-$maxGroupNameLength characters');
+      }
+      if (description.length > maxDescriptionLength) {
+        throw ArgumentError(
+            'Description cannot exceed $maxDescriptionLength characters');
+      }
+
+      final sanitizedName = _sanitizer.sanitizeInput(groupName);
+      final sanitizedDescription = _sanitizer.sanitizeInput(description);
+      final sanitizedSubject = _sanitizer.sanitizeInput(subject);
+
       final Group group = Group(
         id: '',
-        name: groupName,
-        description: description,
-        subject: subject,
+        name: sanitizedName,
+        description: sanitizedDescription,
+        subject: sanitizedSubject,
         icon: groupIcon,
         type: type,
         createdBy: creatorId,
@@ -160,6 +183,47 @@ class GroupChatService {
     Map<String, dynamic>? metadata,
   }) async {
     try {
+      // SECURITY: Rate limiting for message sending (anti-spam)
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: senderId,
+        operationType: 'message_send',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Message rate limit exceeded. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+
+      // SECURITY: Check for burst/spam behavior
+      if (_rateLimiter.isBurstBehavior(
+        userId: senderId,
+        operationType: 'message_send',
+        burstThreshold: 10,
+        burstWindow: const Duration(seconds: 5),
+      )) {
+        throw ArgumentError('Slow down! You are sending messages too quickly.');
+      }
+
+      // SECURITY: Validate and sanitize message content
+      if (content.isEmpty) {
+        throw ArgumentError('Message content cannot be empty');
+      }
+      if (content.length > maxMessageLength) {
+        throw ArgumentError(
+            'Message too long (max $maxMessageLength characters)');
+      }
+
+      // Sanitize content to prevent XSS and injection attacks
+      final sanitizedContent = _sanitizer.sanitizeInput(content);
+
+      // Check for malicious content patterns
+      if (!_sanitizer.isSafeInput(content)) {
+        Logger.warning(
+            'Potentially malicious content detected in group message from $senderId');
+        throw ArgumentError('Message contains invalid characters or patterns');
+      }
+
       final extraMeta = <String, dynamic>{
         if (replyToMessageId != null) 'replyToMessageId': replyToMessageId,
         'reactionsByType': <String, List<String>>{},
@@ -173,7 +237,7 @@ class GroupChatService {
         id: '',
         groupId: groupId,
         senderId: senderId,
-        content: content,
+        content: sanitizedContent,
         type: type,
         timestamp: DateTime.now(),
         metadata: extraMeta.isEmpty ? null : extraMeta,

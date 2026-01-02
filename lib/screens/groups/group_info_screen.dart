@@ -667,10 +667,12 @@ class _GroupInfoScreenState extends State<GroupInfoScreen>
             if (thumbnail != null || url != null)
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  thumbnail ?? url!,
+                child: CachedNetworkImage(
+                  imageUrl: thumbnail ?? url!,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stack) => Icon(
+                  placeholder: (context, url) =>
+                      const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                  errorWidget: (context, url, error) => Icon(
                     _getMediaIcon(type),
                     size: 32,
                     color: Theme.of(context).colorScheme.primary,

@@ -5,9 +5,11 @@ import 'package:cloud_functions/cloud_functions.dart' hide Result;
 import '../config/environment_config.dart';
 import '../core/result/result.dart';
 import '../utils/error_handler.dart';
+import '../utils/logger.dart';
 import 'ai/openai_cache_service.dart';
 import 'streaming_ai_service.dart';
 import 'document_summary_cache_service.dart';
+import 'input_sanitization_service.dart';
 part 'chatgpt_functions.dart';
 
 /// Enterprise-ready ChatGPT service for Flaire adaptive learning platform
@@ -30,6 +32,7 @@ class ChatGPTServiceV2 {
   static bool useSecureProxy = true;
   final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
   final OpenAICacheService _cache = OpenAICacheService.instance;
+  final InputSanitizationService _sanitizer = InputSanitizationService();
 
   // 💰 COST OPTIMIZATION: Token limits per task type 💰
   // Prevents excessive token usage and reduces costs by 30%
@@ -343,8 +346,14 @@ class ChatGPTServiceV2 {
     return sanitized;
   }
 
-  /// Sanitize content to remove PII
+  /// Sanitize content to remove PII and protect against prompt injection
   String _sanitizeContent(String content) {
+    // SECURITY: Check for and sanitize prompt injection attempts
+    if (_sanitizer.containsPromptInjection(content)) {
+      Logger.warning('Prompt injection attempt detected in ChatGPT request');
+      content = _sanitizer.sanitizeForAI(content, strict: true);
+    }
+    
     // Remove email addresses
     content = content.replaceAll(
         RegExp(r'\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b'),

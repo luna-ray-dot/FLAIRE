@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/marketplace/marketplace_service.dart';
@@ -500,18 +501,21 @@ class _ItemPreviewScreenState extends State<ItemPreviewScreen>
               const SizedBox(height: 12),
               ClipRRect(
                 borderRadius: BorderRadius.circular(8),
-                child: Image.network(
-                  card.imageUrl!,
+                child: CachedNetworkImage(
+                  imageUrl: card.imageUrl!,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return Container(
-                      height: 150,
-                      color: Colors.grey[300],
-                      child: const Center(
-                        child: Icon(Icons.broken_image, size: 48),
-                      ),
-                    );
-                  },
+                  placeholder: (context, url) => Container(
+                    height: 150,
+                    color: Colors.grey[200],
+                    child: const Center(child: CircularProgressIndicator()),
+                  ),
+                  errorWidget: (context, url, error) => Container(
+                    height: 150,
+                    color: Colors.grey[300],
+                    child: const Center(
+                      child: Icon(Icons.broken_image, size: 48),
+                    ),
+                  ),
                 ),
               ),
             ],
@@ -538,12 +542,13 @@ class _ItemPreviewScreenState extends State<ItemPreviewScreen>
         if (widget.item.previewUrl != null)
           ClipRRect(
             borderRadius: BorderRadius.circular(12),
-            child: Image.network(
-              widget.item.previewUrl!,
+            child: CachedNetworkImage(
+              imageUrl: widget.item.previewUrl!,
               fit: BoxFit.cover,
-              errorBuilder: (context, error, stackTrace) {
-                return _buildNoPreviewAvailable();
-              },
+              placeholder: (context, url) => const Center(
+                child: CircularProgressIndicator(),
+              ),
+              errorWidget: (context, url, error) => _buildNoPreviewAvailable(),
             ),
           )
         else

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../providers/auth_provider.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
@@ -60,6 +61,60 @@ class DrawerNavigationWidget extends StatelessWidget {
                     subtitle: 'Add new study material',
                     onTap: () => _navigateToRoute(
                         context, AppRouter.documentUploadRoute),
+                  ),
+                ]),
+                _buildNavigationSection('Marketplace', [
+                  _buildDrawerItem(
+                    icon: Icons.storefront,
+                    title: 'Study Marketplace',
+                    subtitle: 'Buy & sell study materials',
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.marketplaceRoute),
+                  ),
+                  _buildDrawerItem(
+                    icon: Icons.publish,
+                    title: 'Publish Content',
+                    subtitle: 'Share your notes & decks',
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.publishRoute),
+                  ),
+                  _buildDrawerItem(
+                    icon: Icons.shopping_cart,
+                    title: 'My Cart',
+                    subtitle: 'View cart items',
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.cartRoute),
+                  ),
+                  _buildDrawerItem(
+                    icon: Icons.lock_open,
+                    title: 'My Unlocked Content',
+                    subtitle: 'Access purchased items',
+                    onTap: () =>
+                        _navigateToRoute(context, AppRouter.unlockedNotesRoute),
+                  ),
+                  _buildDrawerItem(
+                    icon: Icons.card_giftcard,
+                    title: 'Referrals',
+                    subtitle: 'Invite friends, earn LP',
+                    onTap: () => _navigateToRoute(
+                      context,
+                      AppRouter.referralDashboardRoute,
+                      arguments: {
+                        'userId': context.read<AuthProvider>().user?.id,
+                      },
+                    ),
+                  ),
+                  _buildDrawerItem(
+                    icon: Icons.analytics,
+                    title: 'Creator Analytics',
+                    subtitle: 'Track your sales',
+                    onTap: () => _navigateToRoute(
+                      context,
+                      AppRouter.creatorAnalyticsRoute,
+                      arguments: {
+                        'creatorId': context.read<AuthProvider>().user?.id,
+                      },
+                    ),
                   ),
                 ]),
                 _buildNavigationSection('Progress', [
@@ -152,10 +207,12 @@ class DrawerNavigationWidget extends StatelessWidget {
                         ? ClipRRect(
                             borderRadius:
                                 BorderRadius.circular(AppTheme.radiusL),
-                            child: Image.network(
-                              user!.profilePhoto!,
+                            child: CachedNetworkImage(
+                              imageUrl: user!.profilePhoto!,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
+                              placeholder: (context, url) =>
+                                  const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                              errorWidget: (context, url, error) =>
                                   const Icon(
                                 Icons.person,
                                 color: Colors.white,
@@ -282,9 +339,9 @@ class DrawerNavigationWidget extends StatelessWidget {
     );
   }
 
-  void _navigateToRoute(BuildContext context, String route) {
+  void _navigateToRoute(BuildContext context, String route, {Map<String, dynamic>? arguments}) {
     Navigator.of(context).pop();
-    AppRouter.pushNamed(context, route);
+    AppRouter.pushNamed(context, route, arguments: arguments);
   }
 
   void _signOut(BuildContext context) {

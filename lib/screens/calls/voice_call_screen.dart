@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import 'dart:async';
 import '../../services/webrtc_service.dart';
 
@@ -279,9 +280,12 @@ class _VoiceCallScreenState extends State<VoiceCallScreen>
                 ),
                 child: widget.recipientAvatarUrl != null
                     ? ClipOval(
-                        child: Image.network(
-                          widget.recipientAvatarUrl!,
+                        child: CachedNetworkImage(
+                          imageUrl: widget.recipientAvatarUrl!,
                           fit: BoxFit.cover,
+                          placeholder: (context, url) =>
+                              const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                          errorWidget: (context, url, error) => const Icon(Icons.person),
                         ),
                       )
                     : Center(

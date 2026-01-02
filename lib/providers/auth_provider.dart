@@ -2,8 +2,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../models/user.dart';
 import '../services/auth_service.dart';
+import '../core/cache/enhanced_cache_service.dart';
 import '../utils/logger.dart';
 
 /// Authentication provider for managing user authentication state
@@ -43,8 +45,22 @@ class AuthProvider extends ChangeNotifier {
       if (currentFirebaseUser != null) {
         await currentFirebaseUser.reload();
         _isEmailVerified = currentFirebaseUser.emailVerified;
-        final result = await _authService.getUserData(currentFirebaseUser.uid);
-        _user = result.isSuccess ? result.data : null;
+
+        // Try to get user data with timeout to prevent infinite loops
+        try {
+          final result = await _authService
+              .getUserData(currentFirebaseUser.uid)
+              .timeout(const Duration(seconds: 10));
+          _user = result.isSuccess ? result.data : null;
+        } catch (e) {
+          Logger.error(
+              'Failed to load user data, creating fallback user', 'AUTH', e);
+          // If Firestore is unavailable, we can't proceed with full login
+          // Log out the user and clear state
+          _user = null;
+          _isEmailVerified = false;
+          await _authService.signOut();
+        }
       } else {
         _user = null;
         _isEmailVerified = false;
@@ -65,8 +81,20 @@ class AuthProvider extends ChangeNotifier {
             await firebaseUser.reload(); // Refresh user data
             _isEmailVerified = firebaseUser.emailVerified;
 
-            final result = await _authService.getUserData(firebaseUser.uid);
-            _user = result.isSuccess ? result.data : null;
+            // Try to get user data with timeout
+            try {
+              final result = await _authService
+                  .getUserData(firebaseUser.uid)
+                  .timeout(const Duration(seconds: 10));
+              _user = result.isSuccess ? result.data : null;
+            } catch (e) {
+              Logger.error(
+                  'Failed to load user data in stream, signing out', 'AUTH', e);
+              // If Firestore is unavailable, sign out to break the loop
+              _user = null;
+              _isEmailVerified = false;
+              await _authService.signOut();
+            }
           } else {
             _user = null;
             _isEmailVerified = false;
@@ -75,11 +103,13 @@ class AuthProvider extends ChangeNotifier {
         },
         onError: (error) {
           // Handle stream errors gracefully
+          Logger.error('Auth state stream error', 'AUTH', error);
           _isLoading = false;
           notifyListeners();
         },
       );
     } catch (e) {
+      Logger.error('Auth initialization error', 'AUTH', e);
       _isLoading = false;
       notifyListeners();
     }
@@ -140,11 +170,57 @@ class AuthProvider extends ChangeNotifier {
 
   Future<void> signOut() async {
     try {
+      // Clear all cached user data before signing out to prevent data leakage
+      await _clearUserCache();
+      
       await _authService.signOut();
       _user = null;
       notifyListeners();
+      
+      Logger.info('User signed out and cache cleared');
     } catch (e) {
-      // Handle error if needed
+      Logger.error('Error during sign out: $e');
+      // Still clear local state even if sign out fails
+      _user = null;
+      notifyListeners();
+    }
+  }
+  
+  /// Clear all user-specific cached data on logout
+  /// This prevents stale data from appearing for the next user
+  Future<void> _clearUserCache() async {
+    try {
+      // Clear enhanced in-memory cache
+      EnhancedCacheService.instance.clear();
+      
+      // Clear user-specific SharedPreferences data
+      final prefs = await SharedPreferences.getInstance();
+      final keysToRemove = <String>[];
+      
+      // Identify user-specific keys to remove
+      for (final key in prefs.getKeys()) {
+        if (key.startsWith('recent_sessions_') ||
+            key.startsWith('offline_') ||
+            key.startsWith('user_') ||
+            key.startsWith('study_') ||
+            key.startsWith('exams_') ||
+            key.startsWith('flashcard_') ||
+            key.startsWith('timetable_') ||
+            key.startsWith('gamification_') ||
+            key.startsWith('analytics_')) {
+          keysToRemove.add(key);
+        }
+      }
+      
+      // Remove identified keys
+      for (final key in keysToRemove) {
+        await prefs.remove(key);
+      }
+      
+      Logger.debug('Cleared ${keysToRemove.length} cached user data keys');
+    } catch (e) {
+      Logger.warning('Error clearing user cache: $e');
+      // Don't fail the sign out if cache clearing fails
     }
   }
 

@@ -1,7 +1,12 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
+import 'package:firebase_auth/firebase_auth.dart';
 import '../../models/marketplace/marketplace_item.dart';
+import '../../services/marketplace/shopping_cart_service.dart';
+import '../../services/marketplace/marketplace_service.dart';
+import '../../navigation/app_router.dart';
 import '../../utils/theme_helper.dart';
+import '../../utils/haptics_service.dart';
 import '../../theme/app_theme.dart';
 
 /// Reusable marketplace item card widget
@@ -11,6 +16,9 @@ class MarketplaceItemCard extends StatefulWidget {
   final bool isTrending;
   final VoidCallback? onTap;
   final bool showPreview;
+  final bool showActions; // Show add to cart and wishlist buttons
+  final VoidCallback? onAddToCart;
+  final VoidCallback? onWishlistToggle;
 
   const MarketplaceItemCard({
     super.key,
@@ -18,6 +26,9 @@ class MarketplaceItemCard extends StatefulWidget {
     this.isTrending = false,
     this.onTap,
     this.showPreview = true,
+    this.showActions = true,
+    this.onAddToCart,
+    this.onWishlistToggle,
   });
 
   @override
@@ -28,6 +39,15 @@ class _MarketplaceItemCardState extends State<MarketplaceItemCard>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
   late Animation<double> _scaleAnimation;
+  
+  final ShoppingCartService _cartService = ShoppingCartService();
+  final MarketplaceService _marketplaceService = MarketplaceService();
+  final HapticsService _haptics = HapticsService();
+  
+  bool _isInCart = false;
+  bool _isInWishlist = false;
+  bool _isAddingToCart = false;
+  bool _isTogglingWishlist = false;
 
   @override
   void initState() {
@@ -39,6 +59,110 @@ class _MarketplaceItemCardState extends State<MarketplaceItemCard>
     _scaleAnimation = Tween<double>(begin: 1.0, end: 0.97).animate(
       CurvedAnimation(parent: _controller, curve: Curves.easeInOut),
     );
+    _checkItemStatus();
+  }
+  
+  Future<void> _checkItemStatus() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
+    
+    try {
+      // Check if item is in cart
+      final cart = await _cartService.getCart(userId);
+      final inWishlist = await _marketplaceService.isInWishlist(userId, widget.item.id);
+      
+      if (mounted) {
+        setState(() {
+          _isInCart = cart.items.contains(widget.item.id);
+          _isInWishlist = inWishlist;
+        });
+      }
+    } catch (e) {
+      // Ignore errors for status check
+    }
+  }
+  
+  Future<void> _handleAddToCart() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
+    
+    setState(() => _isAddingToCart = true);
+    
+    try {
+      await _cartService.addToCart(userId: userId, itemId: widget.item.id);
+      _haptics.success();
+      
+      if (mounted) {
+        setState(() {
+          _isInCart = true;
+          _isAddingToCart = false;
+        });
+        
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const Icon(Icons.check_circle, color: Colors.white),
+                const SizedBox(width: 8),
+                Text('Added "${widget.item.title}" to cart'),
+              ],
+            ),
+            backgroundColor: AppTheme.successColor,
+            duration: const Duration(seconds: 2),
+            action: SnackBarAction(
+              label: 'View Cart',
+              textColor: Colors.white,
+              onPressed: () {
+                // Navigate to cart would be handled by parent
+                widget.onAddToCart?.call();
+              },
+            ),
+          ),
+        );
+      }
+    } catch (e) {
+      _haptics.error();
+      if (mounted) {
+        setState(() => _isAddingToCart = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(e.toString().replaceAll('Exception: ', '')),
+            backgroundColor: AppTheme.errorColor,
+          ),
+        );
+      }
+    }
+  }
+  
+  Future<void> _handleWishlistToggle() async {
+    final userId = FirebaseAuth.instance.currentUser?.uid;
+    if (userId == null) return;
+    
+    setState(() => _isTogglingWishlist = true);
+    
+    try {
+      if (_isInWishlist) {
+        await _marketplaceService.removeFromWishlist(userId, widget.item.id);
+        _haptics.lightImpact();
+      } else {
+        await _marketplaceService.addToWishlist(userId, widget.item.id);
+        _haptics.success();
+      }
+      
+      if (mounted) {
+        setState(() {
+          _isInWishlist = !_isInWishlist;
+          _isTogglingWishlist = false;
+        });
+        
+        widget.onWishlistToggle?.call();
+      }
+    } catch (e) {
+      _haptics.error();
+      if (mounted) {
+        setState(() => _isTogglingWishlist = false);
+      }
+    }
   }
 
   @override
@@ -121,6 +245,10 @@ class _MarketplaceItemCardState extends State<MarketplaceItemCard>
                           _buildDescription(),
                           const SizedBox(height: 12),
                           _buildFooter(),
+                          if (widget.showActions) ...[
+                            const SizedBox(height: 12),
+                            _buildActionButtons(),
+                          ],
                         ],
                       ),
                     ),
@@ -531,29 +659,198 @@ class _MarketplaceItemCardState extends State<MarketplaceItemCard>
 
         const Spacer(),
 
-        // Creator indicator
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: context.surfaceColor.withValues(alpha: 0.2),
-            borderRadius: BorderRadius.circular(8),
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(Icons.person, size: 14, color: context.iconSecondary),
-              const SizedBox(width: 4),
-              Text(
-                widget.item.creatorName,
-                style: TextStyle(
-                  color: context.textSecondary,
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
+        // Creator indicator - tappable to view profile
+        GestureDetector(
+          onTap: () {
+            _haptics.lightImpact();
+            Navigator.pushNamed(
+              context,
+              AppRouter.creatorProfileRoute,
+              arguments: {
+                'creatorId': widget.item.creatorId,
+                'currentUserId': FirebaseAuth.instance.currentUser?.uid,
+              },
+            );
+          },
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: context.surfaceColor.withValues(alpha: 0.2),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(Icons.person, size: 14, color: context.iconSecondary),
+                const SizedBox(width: 4),
+                Text(
+                  widget.item.creatorName,
+                  style: TextStyle(
+                    color: context.textSecondary,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+                const SizedBox(width: 4),
+                Icon(Icons.chevron_right, size: 14, color: context.iconSecondary),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildActionButtons() {
+    return Row(
+      children: [
+        // Wishlist button
+        Expanded(
+          child: GestureDetector(
+            onTap: _isTogglingWishlist ? null : _handleWishlistToggle,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                color: _isInWishlist
+                    ? context.errorColor.withValues(alpha: 0.2)
+                    : context.surfaceColor.withValues(alpha: 0.2),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _isInWishlist
+                      ? context.errorColor.withValues(alpha: 0.5)
+                      : context.dividerColor.withValues(alpha: 0.3),
+                  width: 1.5,
+                ),
               ),
-            ],
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (_isTogglingWishlist)
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation(
+                          _isInWishlist ? context.errorColor : context.textSecondary,
+                        ),
+                      ),
+                    )
+                  else
+                    AnimatedSwitcher(
+                      duration: const Duration(milliseconds: 200),
+                      child: Icon(
+                        _isInWishlist ? Icons.favorite : Icons.favorite_border,
+                        key: ValueKey(_isInWishlist),
+                        size: 18,
+                        color: _isInWishlist ? context.errorColor : context.textSecondary,
+                      ),
+                    ),
+                  const SizedBox(width: 6),
+                  Text(
+                    _isInWishlist ? 'Saved' : 'Wishlist',
+                    style: TextStyle(
+                      color: _isInWishlist ? context.errorColor : context.textSecondary,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(width: 10),
+        // Add to cart button
+        Expanded(
+          flex: 2,
+          child: GestureDetector(
+            onTap: (_isAddingToCart || _isInCart) ? null : _handleAddToCart,
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 200),
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              decoration: BoxDecoration(
+                gradient: _isInCart
+                    ? LinearGradient(
+                        colors: [
+                          AppTheme.successColor.withValues(alpha: 0.3),
+                          AppTheme.successColor.withValues(alpha: 0.2),
+                        ],
+                      )
+                    : LinearGradient(
+                        colors: [
+                          AppTheme.primaryColor.withValues(alpha: 0.8),
+                          AppTheme.primaryColor.withValues(alpha: 0.6),
+                        ],
+                      ),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(
+                  color: _isInCart
+                      ? AppTheme.successColor.withValues(alpha: 0.5)
+                      : AppTheme.primaryColor.withValues(alpha: 0.5),
+                  width: 1.5,
+                ),
+                boxShadow: _isInCart
+                    ? null
+                    : [
+                        BoxShadow(
+                          color: AppTheme.primaryColor.withValues(alpha: 0.3),
+                          blurRadius: 8,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (_isAddingToCart)
+                    const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        valueColor: AlwaysStoppedAnimation(Colors.white),
+                      ),
+                    )
+                  else
+                    Icon(
+                      _isInCart ? Icons.check_circle : Icons.add_shopping_cart,
+                      size: 18,
+                      color: _isInCart ? AppTheme.successColor : Colors.white,
+                    ),
+                  const SizedBox(width: 8),
+                  Text(
+                    _isInCart ? 'In Cart' : 'Add to Cart',
+                    style: TextStyle(
+                      color: _isInCart ? AppTheme.successColor : Colors.white,
+                      fontSize: 14,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (!_isInCart && !_isAddingToCart) ...[
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        '${widget.item.priceLP} LP',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         ),
       ],

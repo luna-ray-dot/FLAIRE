@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 
 import '../../../models/chat_message.dart';
 import '../../../models/groups/group_message.dart'; // MessageType enum
@@ -261,10 +262,13 @@ class ChatMessageList extends StatelessWidget {
                 message.uploadedImageUrl!.isNotEmpty) {
               return GestureDetector(
                 onLongPress: () => onShowImageEditDialog(message),
-                child: Image.network(
-                  message.uploadedImageUrl!,
+                child: CachedNetworkImage(
+                  imageUrl: message.uploadedImageUrl!,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
+                  placeholder: (context, url) => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                  errorWidget: (context, url, error) {
                     // Fallback to local path if cloud URL fails
                     if (message.imagePath != null) {
                       final file = File(message.imagePath!);
@@ -273,17 +277,6 @@ class ChatMessageList extends StatelessWidget {
                       }
                     }
                     return _imageErrorPlaceholder();
-                  },
-                  loadingBuilder: (context, child, loadingProgress) {
-                    if (loadingProgress == null) return child;
-                    return Center(
-                      child: CircularProgressIndicator(
-                        value: loadingProgress.expectedTotalBytes != null
-                            ? loadingProgress.cumulativeBytesLoaded /
-                                loadingProgress.expectedTotalBytes!
-                            : null,
-                      ),
-                    );
                   },
                 ),
               );
@@ -303,12 +296,13 @@ class ChatMessageList extends StatelessWidget {
                     );
                   }
                 },
-                child: Image.network(
-                  url,
+                child: CachedNetworkImage(
+                  imageUrl: url,
                   fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) {
-                    return _imageErrorPlaceholder();
-                  },
+                  placeholder: (context, url) => const Center(
+                    child: CircularProgressIndicator(),
+                  ),
+                  errorWidget: (context, url, error) => _imageErrorPlaceholder(),
                 ),
               );
             }
@@ -359,12 +353,13 @@ class ChatMessageList extends StatelessWidget {
                         );
                       }
                     },
-                    child: Image.network(
-                      mapUrl,
+                    child: CachedNetworkImage(
+                      imageUrl: mapUrl,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) {
-                        return _imageErrorPlaceholder();
-                      },
+                      placeholder: (context, url) => const Center(
+                        child: CircularProgressIndicator(),
+                      ),
+                      errorWidget: (context, url, error) => _imageErrorPlaceholder(),
                     ),
                   );
                 }

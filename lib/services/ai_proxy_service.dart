@@ -6,6 +6,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import '../utils/logger.dart';
 import '../config/ai_config.dart';
 import 'image_generation_service.dart';
+import 'input_sanitization_service.dart';
 
 /// Secure AI Proxy Service
 ///
@@ -16,6 +17,7 @@ import 'image_generation_service.dart';
 /// - Usage tracking and cost estimation
 /// - Fallback between providers
 /// - Type-safe response handling
+/// - Prompt injection protection on all inputs
 class AIProxyService {
   factory AIProxyService() => _instance;
   AIProxyService._internal();
@@ -24,6 +26,7 @@ class AIProxyService {
   final FirebaseFunctions _functions = FirebaseFunctions.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
   final ImageGenerationService _imageService = ImageGenerationService();
+  final InputSanitizationService _sanitizer = InputSanitizationService();
 
   // Cache for rate limit info
   final Map<String, _RateLimitInfo> _rateLimitCache = {};
@@ -68,9 +71,22 @@ class AIProxyService {
     _ensureAuthenticated();
 
     try {
+      // SECURITY: Sanitize all user messages against prompt injection
+      final sanitizedMessages = messages.map((msg) {
+        if (msg['role'] == 'user') {
+          final content = msg['content'] ?? '';
+          final sanitized = _sanitizer.sanitizeForAI(content);
+          if (sanitized != content) {
+            Logger.warning('AIProxyService: User message was sanitized for security');
+          }
+          return {'role': msg['role']!, 'content': sanitized};
+        }
+        return msg;
+      }).toList();
+      
       final callable = _functions.httpsCallable('claudeChat');
       final result = await callable.call<Map<String, dynamic>>({
-        'messages': messages,
+        'messages': sanitizedMessages,
         'model': model ?? 'claude-sonnet-4-20250514',
         'systemPrompt': systemPrompt,
         'maxTokens': maxTokens,
@@ -110,9 +126,22 @@ class AIProxyService {
     _ensureAuthenticated();
 
     try {
+      // SECURITY: Sanitize all user messages against prompt injection
+      final sanitizedMessages = messages.map((msg) {
+        if (msg['role'] == 'user') {
+          final content = msg['content'] ?? '';
+          final sanitized = _sanitizer.sanitizeForAI(content);
+          if (sanitized != content) {
+            Logger.warning('AIProxyService: OpenAI user message was sanitized for security');
+          }
+          return {'role': msg['role']!, 'content': sanitized};
+        }
+        return msg;
+      }).toList();
+      
       final callable = _functions.httpsCallable('openaiChat');
       final result = await callable.call<Map<String, dynamic>>({
-        'messages': messages,
+        'messages': sanitizedMessages,
         'model': model ?? 'gpt-5-mini',
         'maxTokens': maxTokens,
         'temperature': temperature,
@@ -152,9 +181,24 @@ class AIProxyService {
     _ensureAuthenticated();
 
     try {
+      // SECURITY: Sanitize all user content against prompt injection
+      final sanitizedContents = contents.map((content) {
+        if (content['role'] == 'user' && content['parts'] != null) {
+          final parts = (content['parts'] as List).map((part) {
+            if (part is Map && part['text'] != null) {
+              final sanitized = _sanitizer.sanitizeForAI(part['text'].toString());
+              return {'text': sanitized};
+            }
+            return part;
+          }).toList();
+          return {...content, 'parts': parts};
+        }
+        return content;
+      }).toList();
+      
       final callable = _functions.httpsCallable('geminiChat');
       final result = await callable.call<Map<String, dynamic>>({
-        'contents': contents,
+        'contents': sanitizedContents,
         'model': model ?? AIConfig.geminiTextModel,
         'maxTokens': maxTokens,
         'temperature': temperature,
@@ -358,9 +402,15 @@ class AIProxyService {
     _ensureAuthenticated();
 
     try {
+      // SECURITY: Sanitize prompt against injection attacks
+      final sanitizedPrompt = _sanitizer.sanitizeForAI(prompt);
+      if (sanitizedPrompt != prompt) {
+        Logger.warning('AIProxyService: Completion prompt was sanitized for security');
+      }
+      
       final callable = _functions.httpsCallable('aiCompletion');
       final result = await callable.call<Map<String, dynamic>>({
-        'prompt': prompt,
+        'prompt': sanitizedPrompt,
         'systemPrompt': systemPrompt,
         'preferredProvider': preferredProvider,
         'maxTokens': maxTokens,

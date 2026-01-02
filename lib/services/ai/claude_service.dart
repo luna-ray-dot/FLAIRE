@@ -5,6 +5,8 @@ import '../../config/ai_config.dart';
 import '../../utils/error_handler.dart';
 import '../../utils/logger.dart';
 import '../../utils/ai_validation.dart';
+import '../input_sanitization_service.dart';
+import '../rate_limiting_service.dart';
 
 /// Claude Sonnet 4.5 Service - Primary AI Core for FLAIRE
 ///
@@ -21,8 +23,16 @@ import '../../utils/ai_validation.dart';
 /// - Educational content generation
 /// - Long-form content analysis
 /// - Nuanced tutoring interactions
+///
+/// Security: All user inputs are sanitized against prompt injection attacks
+/// Rate limiting: Prevents API abuse and excessive calls
 class ClaudeService {
   final http.Client _client;
+  final InputSanitizationService _sanitizer = InputSanitizationService();
+  final RateLimitingService _rateLimiter = RateLimitingService();
+
+  // Current user ID for rate limiting (set externally)
+  String? currentUserId;
 
   ClaudeService({
     http.Client? client,
@@ -31,6 +41,7 @@ class ClaudeService {
   /// Chat with Claude Sonnet 4.5
   ///
   /// Returns AI-generated response as plain text
+  /// User input is automatically sanitized against prompt injection
   Future<String> chat(
     String message, {
     String? context,
@@ -39,12 +50,37 @@ class ClaudeService {
     int maxTokens = 4096,
   }) async {
     try {
+      // SECURITY: Rate limiting check
+      if (currentUserId != null) {
+        final rateLimitResult = _rateLimiter.checkAndRecord(
+          userId: currentUserId!,
+          operationType: 'ai_chat',
+        );
+        if (!rateLimitResult.allowed) {
+          throw RateLimitException(
+            'Rate limit exceeded for AI chat. ${rateLimitResult.message}',
+            retryAfter: rateLimitResult.retryAfter,
+          );
+        }
+      }
+
+      // Sanitize user input against prompt injection attacks
+      final sanitizedMessage = _sanitizer.sanitizeForAI(message);
+      final sanitizedContext = context != null 
+          ? _sanitizer.sanitizeForAI(context) 
+          : null;
+      
+      // Log if input was modified (potential attack detected)
+      if (sanitizedMessage != message) {
+        Logger.warning('User input was sanitized for AI safety');
+      }
+      
       final messages = <Map<String, String>>[];
 
-      if (context != null && context.isNotEmpty) {
+      if (sanitizedContext != null && sanitizedContext.isNotEmpty) {
         messages.add({
           'role': 'user',
-          'content': context,
+          'content': sanitizedContext,
         });
         messages.add({
           'role': 'assistant',
@@ -54,7 +90,7 @@ class ClaudeService {
 
       messages.add({
         'role': 'user',
-        'content': message,
+        'content': sanitizedMessage,
       });
 
       final response = await _makeRequest(

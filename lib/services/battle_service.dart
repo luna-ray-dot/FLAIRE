@@ -13,6 +13,8 @@ import '../services/spaced_repetition_service.dart';
 import '../services/document_text_extraction_service.dart';
 import '../services/diagram_type_service.dart';
 import '../services/user_preferences_service.dart';
+import '../services/input_sanitization_service.dart';
+import '../services/rate_limiting_service.dart';
 import '../models/enhanced_battle.dart';
 import '../utils/notification_integration.dart';
 import 'app_sound_notification_service.dart';
@@ -423,8 +425,16 @@ class Battle {
 }
 
 /// Battle Service - Manages competitive learning battles
+/// 
+/// Security: All user inputs are sanitized against prompt injection attacks
+/// Rate limiting: Prevents battle spam and API abuse
 class BattleService implements Disposable {
   final Map<String, Battle> _battles = {};
+  final InputSanitizationService _sanitizer = InputSanitizationService();
+  final RateLimitingService _rateLimiter = RateLimitingService();
+
+  // Current user ID for rate limiting
+  String? currentUserId;
 
   BattleService();
 
@@ -435,6 +445,20 @@ class BattleService implements Disposable {
     int? timeLimit,
     List<String>? invitedUsers,
   }) async {
+    // SECURITY: Rate limiting check
+    if (currentUserId != null) {
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: currentUserId!,
+        operationType: 'battle_create',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Rate limit exceeded for battle creation. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+    }
+
     debugPrint('BattleService: Creating battle for topic: $topicId');
 
     final battleId = 'battle_${DateTime.now().millisecondsSinceEpoch}';
@@ -858,6 +882,7 @@ class BattleService implements Disposable {
 
   /// 🆕 Generate questions for a topic using Claude AI
   /// Production-ready question generator with real AI
+  /// Security: Topic and subject are sanitized against prompt injection
   Future<List<BattleQuestion>> generateQuestionsFromTopic({
     required String topic,
     required int count,
@@ -867,13 +892,21 @@ class BattleService implements Disposable {
     debugPrint('BattleService: Generating $count questions for topic: $topic');
 
     try {
+      // SECURITY: Sanitize user-provided topic and subject
+      final sanitizedTopic = _sanitizer.sanitizeForAI(topic);
+      final sanitizedSubject = subject != null ? _sanitizer.sanitizeForAI(subject) : null;
+      
+      if (sanitizedTopic != topic) {
+        debugPrint('BattleService: Topic was sanitized for security');
+      }
+      
       final claudeService = ClaudeService();
 
-      final prompt = '''Generate exactly $count quiz questions about "$topic".
+      final prompt = '''Generate exactly $count quiz questions about "$sanitizedTopic".
 
 Requirements:
 - Difficulty level: $difficulty
-- Subject area: ${subject ?? topic}
+- Subject area: ${sanitizedSubject ?? sanitizedTopic}
 - Create engaging, educational questions that test understanding
 - All questions must be multiple choice with exactly 4 options
 - Only one answer should be correct
@@ -888,7 +921,7 @@ Return ONLY a JSON array (no other text) in this exact format:
     "explanation": "Why this is the correct answer",
     "difficulty": "$difficulty",
     "points": 10,
-    "topic": "$topic"
+    "topic": "$sanitizedTopic"
   }
 ]''';
 
@@ -1213,6 +1246,7 @@ Return ONLY a JSON array (no other text) in this exact format:
 
   /// Generate questions from uploaded content using Claude AI
   /// With automatic diagram generation via Gemini Imagen 3 for visual questions
+  /// Security: Content and subject are sanitized against prompt injection
   Future<List<BattleQuestion>> generateQuestionsFromContent({
     required String content,
     required int questionCount,
@@ -1224,6 +1258,14 @@ Return ONLY a JSON array (no other text) in this exact format:
         'BattleService: Generating $questionCount questions from content');
 
     try {
+      // SECURITY: Sanitize user-provided content and subject
+      final sanitizedContent = _sanitizer.sanitizeForAI(content, maxLength: 50000);
+      // Subject sanitization for future use:
+      // final sanitizedSubject = subject != null ? _sanitizer.sanitizeForAI(subject) : null;
+      
+      if (sanitizedContent != content) {
+        debugPrint('BattleService: Content was sanitized for security');
+      }
       // Build difficulty instruction based on specified level
       String difficultyInstruction;
       if (difficulty != null &&
@@ -1249,7 +1291,7 @@ Return ONLY a JSON array (no other text) in this exact format:
       final prompt =
           '''Generate exactly $questionCount quiz questions from this content. Include a mix of multiple-choice questions (60%) and essay questions (40%).
 
-Content: $content
+Content: $sanitizedContent
 
 Requirements:
 - $difficultyInstruction

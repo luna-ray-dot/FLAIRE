@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../theme/app_theme.dart';
 
 /// Occlusion region on an image
@@ -209,26 +210,19 @@ class _ImageOcclusionWidgetState extends State<ImageOcclusionWidget> {
     } else if (widget.imageUrl != null) {
       return ClipRRect(
         borderRadius: BorderRadius.circular(AppTheme.radiusM),
-        child: Image.network(
-          widget.imageUrl!,
+        child: CachedNetworkImage(
+          imageUrl: widget.imageUrl!,
           fit: BoxFit.contain,
           width: constraints.maxWidth,
-          loadingBuilder: (context, child, loadingProgress) {
-            if (loadingProgress == null) return child;
-            return SizedBox(
-              height: 200,
-              child: Center(
-                child: CircularProgressIndicator(
-                  value: loadingProgress.expectedTotalBytes != null
-                      ? loadingProgress.cumulativeBytesLoaded /
-                          loadingProgress.expectedTotalBytes!
-                      : null,
-                  color: AppTheme.primaryColor,
-                ),
+          placeholder: (context, url) => SizedBox(
+            height: 200,
+            child: Center(
+              child: CircularProgressIndicator(
+                color: AppTheme.primaryColor,
               ),
-            );
-          },
-          errorBuilder: (context, error, stackTrace) => _buildNoImage(),
+            ),
+          ),
+          errorWidget: (context, url, error) => _buildNoImage(),
         ),
       );
     }

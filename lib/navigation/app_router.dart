@@ -166,11 +166,18 @@ import '../screens/marketplace/item_detail_screen.dart';
 import '../screens/marketplace/my_earnings_screen.dart';
 import '../screens/marketplace/publish_note_screen.dart';
 import '../screens/marketplace/shopping_cart_screen.dart';
+import '../screens/marketplace/publish_screen.dart';
+import '../screens/marketplace/my_unlocked_notes_screen.dart';
 import '../screens/marketplace/bundle_detail_screen.dart';
 import '../screens/marketplace/refund_request_screen.dart';
 import '../screens/marketplace/seller_dashboard_screen.dart';
 import '../screens/marketplace/item_preview_screen.dart';
-import '../screens/analytics/creator_analytics_dashboard_screen.dart';
+import '../screens/marketplace/creator_profile_screen.dart';
+import '../screens/marketplace/creator_analytics_screen.dart';
+import '../screens/marketplace/bundle_wizard_screen.dart';
+import '../screens/marketplace/moderation_queue_screen.dart';
+import '../screens/marketplace/promo_codes_screen.dart';
+import '../screens/marketplace/referral_dashboard_screen.dart';
 import '../screens/ai_coach/ai_coach_hub_screen.dart';
 // Removed: image_analysis_screen.dart - consolidated into unified AI tutor
 // Removed: problem_solving_screen.dart - consolidated into unified AI tutor
@@ -463,6 +470,10 @@ class AppRouter {
   static const String marketplaceEarningsRoute = '/marketplace/earnings';
   static const String marketplacePublishNoteRoute = '/marketplace/publish-note';
   static const String marketplaceShoppingCartRoute = '/marketplace/cart';
+  // Drawer-friendly aliases
+  static const String publishRoute = '/marketplace/publish';
+  static const String cartRoute = '/marketplace/cart';
+  static const String unlockedNotesRoute = '/marketplace/unlocked';
   static const String marketplaceBundleDetailRoute = '/marketplace/bundle';
   static const String marketplaceRefundRequestRoute = '/marketplace/refund';
   static const String marketplaceRefundHistoryRoute =
@@ -470,6 +481,11 @@ class AppRouter {
   static const String sellerDashboardRoute = '/marketplace/seller-dashboard';
   static const String itemPreviewRoute = '/marketplace/item-preview';
   static const String creatorAnalyticsRoute = '/marketplace/creator-analytics';
+  static const String creatorProfileRoute = '/marketplace/creator-profile';
+  static const String bundleWizardRoute = '/marketplace/bundle-wizard';
+  static const String moderationQueueRoute = '/marketplace/moderation-queue';
+  static const String promoCodesRoute = '/marketplace/promo-codes';
+  static const String referralDashboardRoute = '/marketplace/referrals';
 
   // 🤖 AI Coach & Tutor Routes
   static const String aiCoachHubRoute = '/ai-coach/hub';
@@ -795,6 +811,9 @@ class AppRouter {
         return MaterialPageRoute(
           builder: (_) => FlashcardSessionScreen(
             sessionId: args?['sessionId'] ?? '',
+            subjectId: args?['subjectId'] ??
+                args?['sessionId'] ??
+                '', // Fallback to sessionId for backward compatibility
             subject: args?['subject'] ?? '',
             topic: args?['topic'] ?? '',
           ),
@@ -1886,8 +1905,23 @@ class AppRouter {
         );
 
       case marketplaceShoppingCartRoute:
+      case cartRoute:
         return MaterialPageRoute(
           builder: (_) => const ShoppingCartScreen(),
+          settings: settings,
+        );
+
+      case publishRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        final userId = args?['userId'] as String? ?? '';
+        return MaterialPageRoute(
+          builder: (_) => PublishScreen(userId: userId),
+          settings: settings,
+        );
+
+      case unlockedNotesRoute:
+        return MaterialPageRoute(
+          builder: (_) => const MyUnlockedNotesScreen(),
           settings: settings,
         );
 
@@ -1924,8 +1958,57 @@ class AppRouter {
         );
 
       case creatorAnalyticsRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
         return MaterialPageRoute(
-          builder: (_) => const CreatorAnalyticsDashboardScreen(),
+          builder: (_) => CreatorAnalyticsScreen(
+            creatorId: args?['creatorId'] as String? ?? '',
+          ),
+          settings: settings,
+        );
+
+      case creatorProfileRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => CreatorProfileScreen(
+            creatorId: args['creatorId'] as String,
+            currentUserId: args['currentUserId'] as String?,
+          ),
+          settings: settings,
+        );
+
+      case bundleWizardRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => BundleWizardScreen(
+            creatorId: args['creatorId'] as String,
+          ),
+          settings: settings,
+        );
+
+      case moderationQueueRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => ModerationQueueScreen(
+            moderatorId: args['moderatorId'] as String,
+          ),
+          settings: settings,
+        );
+
+      case promoCodesRoute:
+        final args = settings.arguments as Map<String, dynamic>?;
+        return MaterialPageRoute(
+          builder: (_) => PromoCodesScreen(
+            creatorId: args?['creatorId'] as String?,
+          ),
+          settings: settings,
+        );
+
+      case referralDashboardRoute:
+        final args = settings.arguments as Map<String, dynamic>;
+        return MaterialPageRoute(
+          builder: (_) => ReferralDashboardScreen(
+            userId: args['userId'] as String,
+          ),
           settings: settings,
         );
 

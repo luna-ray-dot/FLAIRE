@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/marketplace/lp_transaction.dart';
 import '../../utils/notification_integration.dart';
 import 'lp_economy_service.dart';
+import 'refund_validation_service.dart';
 import 'dart:async';
 
 /// Refund request status enum
@@ -330,6 +331,34 @@ class RefundService {
           success: false,
           message: eligibility.reason ?? 'Not eligible for refund',
         );
+      }
+
+      // 🆕 VALIDATE REFUND REQUEST (Fraud Detection)
+      final validator = RefundValidationService();
+      final validationResult = await validator.validateRefundRequest(
+        userId: userId,
+        itemId: itemId,
+        reason: reason,
+        reasonDescription: reasonDescription,
+        itemType: itemType,
+      );
+
+      // Auto-reject if validation fails
+      if (!validationResult.isApproved &&
+          !validationResult.requiresManualReview) {
+        return RefundResult(
+          success: false,
+          message: validationResult.rejectionReason ??
+              'Refund request validation failed',
+        );
+      }
+
+      // Log validation result
+      print('✅ Refund validation: ${validationResult.summary}');
+      print(
+          '   Risk Score: ${(validationResult.riskScore * 100).toStringAsFixed(1)}%');
+      if (validationResult.requiresManualReview) {
+        print('   ⚠️ Flagged for manual review');
       }
 
       // Get item/bundle details

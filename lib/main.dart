@@ -70,22 +70,38 @@ Future<void> main() async {
 
       // Initialize Firebase FIRST - before using any Firebase services
       print('🔄 Initializing Firebase...');
-      await FirebaseConfig.initialize();
-      print('✅ Firebase initialized');
+      try {
+        await FirebaseConfig.initialize();
+        print('✅ Firebase initialized');
 
-      // Set up Crashlytics AFTER Firebase initialization
-      await FirebaseCrashlytics.instance.setCrashlyticsCollectionEnabled(true);
+        // Set up Crashlytics AFTER Firebase initialization
+        await FirebaseCrashlytics.instance
+            .setCrashlyticsCollectionEnabled(true);
 
-      // Pass all uncaught "fatal" errors from the framework to Crashlytics
-      FlutterError.onError = (errorDetails) {
-        FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
-      };
+        // Pass all uncaught "fatal" errors from the framework to Crashlytics
+        FlutterError.onError = (errorDetails) {
+          FirebaseCrashlytics.instance.recordFlutterFatalError(errorDetails);
+        };
 
-      // Pass all uncaught asynchronous errors that aren't handled by the Flutter framework to Crashlytics
-      PlatformDispatcher.instance.onError = (error, stack) {
-        FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
-        return true;
-      };
+        // Pass all uncaught asynchronous errors that aren't handled by the Flutter framework to Crashlytics
+        PlatformDispatcher.instance.onError = (error, stack) {
+          FirebaseCrashlytics.instance.recordError(error, stack, fatal: true);
+          return true;
+        };
+      } catch (e) {
+        print('⚠️ Firebase initialization error (continuing): $e');
+        // Use fallback error handler for platforms without Firebase
+        FlutterError.onError = (errorDetails) {
+          print('Flutter Error: ${errorDetails.exception}');
+          print('Stack trace: ${errorDetails.stack}');
+        };
+
+        PlatformDispatcher.instance.onError = (error, stack) {
+          print('Uncaught Error: $error');
+          print('Stack trace: $stack');
+          return true;
+        };
+      }
 
       // Initialize Hive for local storage
       await Hive.initFlutter();

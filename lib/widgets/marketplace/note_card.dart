@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
 import 'dart:ui';
-import '../../models/marketplace/marketplace_note.dart';
-import '../common/verified_badge.dart';
+import '../../models/marketplace/marketplace_item.dart';
 
 /// Note Card Widget
 /// Displays a marketplace note in a glassmorphic card
 class NoteCard extends StatelessWidget {
-  final MarketplaceNote note;
+  final MarketplaceItem note;
   final VoidCallback onTap;
   final bool isTrending;
 
@@ -216,8 +215,6 @@ class NoteCard extends StatelessWidget {
                                   overflow: TextOverflow.ellipsis,
                                 ),
                               ),
-                              if (note.isCreatorVerified)
-                                const VerifiedBadge.small(),
                             ],
                           ),
                         ),

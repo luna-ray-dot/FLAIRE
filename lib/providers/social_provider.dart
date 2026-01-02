@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../models/friend.dart';
 import '../models/study_buddy.dart';
+import '../models/friend_suggestion.dart';
+import '../services/friend_suggestion_service.dart';
 import '../utils/logger.dart';
 
 /// User presence status for real-time tracking
@@ -548,97 +550,92 @@ class SocialProvider extends ChangeNotifier {
     }
   }
 
-  // Get friend suggestions based on similar interests/subjects
+  // ============================================================================
+  // 🤖 AI-POWERED FRIEND SUGGESTIONS (Uses FriendSuggestionService)
+  // ============================================================================
+
+  final FriendSuggestionService _suggestionService = FriendSuggestionService();
+  List<FriendSuggestion> _aiSuggestions = [];
+
+  List<FriendSuggestion> get aiSuggestions => _aiSuggestions;
+
+  /// Get AI-powered friend suggestions using sophisticated 5-layer algorithm
+  /// This is the REAL implementation using:
+  /// - Content-Based Filtering (35%): subjects, learning styles, skills, goals
+  /// - Collaborative Filtering (30%): behavior similarity, engagement, success
+  /// - Graph-Based Methods (20%): mutual friends, common groups, network
+  /// - Temporal Dynamics (10%): study frequency, recency, streaks
+  /// - Contextual Signals (5%): location, school, demographics
+  Future<List<FriendSuggestion>> getAISuggestions(
+    String userId, {
+    bool forceRefresh = false,
+  }) async {
+    try {
+      _setLoading(true);
+      _clearError();
+
+      // Use the world-class FriendSuggestionService algorithm
+      _aiSuggestions = await _suggestionService.getSuggestions(
+        userId,
+        forceRefresh: forceRefresh,
+      );
+
+      Logger.info(
+          '🤖 AI Friend Suggestions: Found ${_aiSuggestions.length} matches');
+      notifyListeners();
+      return _aiSuggestions;
+    } catch (e) {
+      Logger.error('Error getting AI friend suggestions: $e');
+      _setError('Failed to get friend suggestions');
+      return [];
+    } finally {
+      _setLoading(false);
+    }
+  }
+
+  /// Get friend suggestions (legacy method - now uses AI algorithm)
+  /// Returns Map format for backward compatibility with existing UI
   Future<List<Map<String, dynamic>>> getFriendSuggestions(String userId) async {
     try {
       _setLoading(true);
       _clearError();
 
-      // Get current user's data to find their subjects/interests
-      final userDoc = await _firestore.collection('users').doc(userId).get();
-      if (!userDoc.exists) {
-        return [];
-      }
+      // Use the real AI-powered algorithm
+      final suggestions = await _suggestionService.getSuggestions(userId);
 
-      final userData = userDoc.data()!;
-      List<String> userSubjects = [];
-
-      // Try to get subjects from onboardingAnswers
-      if (userData['onboardingAnswers'] != null) {
-        final onboarding =
-            userData['onboardingAnswers'] as Map<String, dynamic>;
-        if (onboarding['1'] != null && onboarding['1'] is List) {
-          userSubjects = List<String>.from(onboarding['1']);
-        }
-      }
-
-      // Fallback to subjects field
-      if (userSubjects.isEmpty && userData['subjects'] != null) {
-        userSubjects = List<String>.from(userData['subjects']);
-      }
-
-      // Get existing friend IDs to exclude from suggestions
-      final friendIds = _friends.map((f) => f.friendId).toSet();
-      friendIds.add(userId); // Exclude self
-
-      // Query users with similar subjects
-      List<Map<String, dynamic>> suggestions = [];
-
-      if (userSubjects.isNotEmpty) {
-        // Find users with overlapping subjects
-        final querySnapshot = await _firestore
-            .collection('users')
-            .where('onboardingCompleted', isEqualTo: true)
-            .limit(50) // Limit to reduce cost
-            .get();
-
-        for (final doc in querySnapshot.docs) {
-          if (friendIds.contains(doc.id)) continue;
-
-          final data = doc.data();
-          List<String> theirSubjects = [];
-
-          // Get their subjects
-          if (data['onboardingAnswers'] != null) {
-            final onboarding =
-                data['onboardingAnswers'] as Map<String, dynamic>;
-            if (onboarding['1'] != null && onboarding['1'] is List) {
-              theirSubjects = List<String>.from(onboarding['1']);
-            }
-          }
-          if (theirSubjects.isEmpty && data['subjects'] != null) {
-            theirSubjects = List<String>.from(data['subjects']);
-          }
-
-          // Calculate compatibility based on shared subjects
-          final sharedSubjects =
-              userSubjects.where((s) => theirSubjects.contains(s)).toList();
-          if (sharedSubjects.isNotEmpty) {
-            final compatibilityScore =
-                sharedSubjects.length / userSubjects.length;
-
-            suggestions.add({
-              'id': doc.id,
-              'displayName': data['displayName'] ?? 'User',
-              'email': data['email'] ?? '',
-              'profilePhotoUrl': data['profilePhoto'],
-              'compatibilityScore': compatibilityScore,
-              'reason': 'Studies ${sharedSubjects.take(2).join(", ")}',
-              'sharedSubjects': sharedSubjects,
-            });
-          }
+      // Convert to legacy Map format for backward compatibility
+      final legacySuggestions = suggestions.map((s) {
+        // Get primary reason for display
+        String reason = 'Similar interests';
+        if (s.reasons.isNotEmpty) {
+          final topReason = s.topReasons.first;
+          reason = topReason.details ?? topReason.reason.displayName;
         }
 
-        // Sort by compatibility score
-        suggestions.sort((a, b) => (b['compatibilityScore'] as double)
-            .compareTo(a['compatibilityScore'] as double));
+        return {
+          'id': s.userId,
+          'displayName': s.displayName ?? s.userName,
+          'email': '', // Not exposed for privacy
+          'profilePhotoUrl': s.photoUrl,
+          'compatibilityScore': s.matchScore,
+          'reason': reason,
+          'sharedSubjects': s.sharedInterests,
+          // Additional AI-powered data
+          'matchScore': s.matchScore,
+          'matchQuality': s.matchQuality,
+          'matchBadge': s.matchBadge,
+          'mutualFriendCount': s.mutualFriendCount,
+          'commonGroups': s.commonGroups,
+          'scoreBreakdown': s.scoreBreakdown,
+          'location': s.location,
+          'school': s.school,
+          'subjectLevels': s.subjectLevels,
+        };
+      }).toList();
 
-        // Limit to top 10
-        suggestions = suggestions.take(10).toList();
-      }
-
-      Logger.info('Found ${suggestions.length} friend suggestions');
-      return suggestions;
+      Logger.info(
+          '🤖 AI Friend Suggestions: Returned ${legacySuggestions.length} matches');
+      return legacySuggestions;
     } catch (e) {
       Logger.error('Error getting friend suggestions: $e');
       _setError('Failed to get friend suggestions');
@@ -646,6 +643,41 @@ class SocialProvider extends ChangeNotifier {
     } finally {
       _setLoading(false);
     }
+  }
+
+  /// Dismiss a friend suggestion
+  Future<void> dismissSuggestion(String userId, String suggestedUserId) async {
+    try {
+      await _suggestionService.dismissSuggestion(userId, suggestedUserId);
+      _aiSuggestions.removeWhere((s) => s.userId == suggestedUserId);
+      notifyListeners();
+    } catch (e) {
+      Logger.error('Error dismissing suggestion: $e');
+    }
+  }
+
+  /// Provide feedback on a suggestion (for algorithm improvement)
+  Future<void> provideSuggestionFeedback(
+    String userId,
+    String suggestedUserId,
+    String action, {
+    String? reason,
+  }) async {
+    try {
+      await _suggestionService.provideFeedback(
+        userId,
+        suggestedUserId,
+        action,
+        reason: reason,
+      );
+    } catch (e) {
+      Logger.error('Error providing suggestion feedback: $e');
+    }
+  }
+
+  /// Watch suggestions in real-time
+  Stream<List<FriendSuggestion>> watchSuggestions(String userId) {
+    return _suggestionService.watchSuggestions(userId);
   }
 
   // Get social statistics

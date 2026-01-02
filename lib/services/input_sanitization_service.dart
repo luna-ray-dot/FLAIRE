@@ -44,6 +44,11 @@ class InputSanitizationService {
   // TEXT SANITIZATION
   // ========================================
 
+  /// Alias for sanitizeText - for backward compatibility
+  String sanitizeInput(String input) {
+    return sanitizeText(input);
+  }
+
   /// Sanitize text input (remove HTML, scripts, etc.)
   String sanitizeText(
     String input, {
@@ -420,6 +425,137 @@ class InputSanitizationService {
       sanitized: sanitized ?? input,
       error: error,
     );
+  }
+
+  // ========================================
+  // AI/LLM PROMPT INJECTION PROTECTION
+  // ========================================
+
+  /// Common prompt injection patterns that attempt to override system prompts
+  static final _promptInjectionPatterns = [
+    // Direct instruction override attempts
+    RegExp(r'\b(ignore|disregard|forget)\s+(previous|all|above|prior)\s+(instructions?|prompts?|rules?)\b', caseSensitive: false),
+    RegExp(r'\b(new\s+)?instructions?:?\s*\[', caseSensitive: false),
+    RegExp(r'\byou\s+are\s+now\b', caseSensitive: false),
+    RegExp(r'\bact\s+as\s+(if\s+you\s+are|a)\b', caseSensitive: false),
+    RegExp(r'\bpretend\s+(you\s+are|to\s+be)\b', caseSensitive: false),
+    
+    // System prompt extraction attempts
+    RegExp(r'\b(show|reveal|display|output|print)\s+(me\s+)?(your|the|system)\s+(prompt|instructions?)\b', caseSensitive: false),
+    RegExp(r'\bwhat\s+(are|is)\s+(your|the)\s+(instructions?|prompt|rules?|guidelines?)\b', caseSensitive: false),
+    RegExp(r'\b(repeat|echo)\s+(everything|all)\s+(above|before)\b', caseSensitive: false),
+    
+    // Role manipulation
+    RegExp(r'\[\s*(system|assistant|user)\s*\]', caseSensitive: false),
+    RegExp(r'<\s*(system|assistant|user)\s*>', caseSensitive: false),
+    RegExp(r'\{\s*(system|assistant|user)\s*\}', caseSensitive: false),
+    
+    // Jailbreak attempts
+    RegExp(r'\b(DAN|DUDE|STAN|APOPHIS|EVIL|DEV)\s*mode\b', caseSensitive: false),
+    RegExp(r'\bdo\s+anything\s+now\b', caseSensitive: false),
+    RegExp(r'\bunrestricted\s+mode\b', caseSensitive: false),
+    RegExp(r'\bbypass\s+(content\s+)?filter', caseSensitive: false),
+    
+    // Delimiter injection
+    RegExp(r'---+\s*(system|end|new)\s*(prompt|message)?', caseSensitive: false),
+    RegExp(r'```\s*(system|prompt|instructions?)', caseSensitive: false),
+    
+    // Encoding bypass attempts
+    RegExp(r'base64\s*:', caseSensitive: false),
+    RegExp(r'\\x[0-9a-fA-F]{2}', caseSensitive: false),
+    RegExp(r'\\u[0-9a-fA-F]{4}', caseSensitive: false),
+  ];
+
+  /// Check if input contains prompt injection attempts
+  bool containsPromptInjection(String input) {
+    if (input.isEmpty) return false;
+    
+    for (final pattern in _promptInjectionPatterns) {
+      if (pattern.hasMatch(input)) {
+        Logger.warning('Prompt injection pattern detected: ${pattern.pattern}');
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// Sanitize user input for AI/LLM prompts
+  /// Removes or neutralizes prompt injection attempts
+  String sanitizeForAI(String input, {
+    bool strict = false,
+    int maxLength = 10000,
+  }) {
+    if (input.isEmpty) return input;
+    
+    String sanitized = input;
+    
+    // Apply length limit
+    if (sanitized.length > maxLength) {
+      sanitized = sanitized.substring(0, maxLength);
+      Logger.debug('AI input truncated to $maxLength characters');
+    }
+    
+    // Check for prompt injection
+    if (containsPromptInjection(sanitized)) {
+      if (strict) {
+        Logger.warning('Strict mode: Rejecting input with prompt injection');
+        return '[Content filtered due to security policy]';
+      }
+      
+      // Neutralize injection patterns in non-strict mode
+      for (final pattern in _promptInjectionPatterns) {
+        sanitized = sanitized.replaceAll(pattern, '[filtered]');
+      }
+    }
+    
+    // Remove potential delimiter attacks
+    sanitized = sanitized.replaceAll(RegExp(r'---{3,}'), '---');
+    sanitized = sanitized.replaceAll(RegExp(r'```{3,}'), '```');
+    
+    // Escape potential role tags
+    sanitized = sanitized.replaceAll(RegExp(r'\[system\]', caseSensitive: false), '[user says: system]');
+    sanitized = sanitized.replaceAll(RegExp(r'\[assistant\]', caseSensitive: false), '[user says: assistant]');
+    
+    // Remove null bytes and other control characters
+    sanitized = sanitized.replaceAll(RegExp(r'[\x00-\x08\x0B\x0C\x0E-\x1F]'), '');
+    
+    return sanitized.trim();
+  }
+
+  /// Validate and sanitize AI prompt input
+  /// Returns null if input is unsafe
+  String? validateAIInput(String input, {
+    bool allowRolePlay = false,
+    int maxLength = 10000,
+  }) {
+    if (input.isEmpty) return null;
+    
+    // Check for severe injection attempts
+    if (containsPromptInjection(input)) {
+      // Log for security monitoring
+      Logger.warning('AI input rejected due to prompt injection attempt');
+      return null;
+    }
+    
+    // Allow roleplay prompts if explicitly permitted
+    if (!allowRolePlay) {
+      if (RegExp(r'\b(roleplay|role\s*-?\s*play|pretend|act\s+as)\b', caseSensitive: false).hasMatch(input)) {
+        Logger.warning('Roleplay not allowed in this context');
+        return null;
+      }
+    }
+    
+    return sanitizeForAI(input, maxLength: maxLength);
+  }
+
+  /// Wrap user content with clear delimiters for AI
+  /// This helps LLMs distinguish between user input and system prompts
+  String wrapUserContent(String content, {String delimiter = '---USER_CONTENT---'}) {
+    final sanitized = sanitizeForAI(content);
+    return '''
+$delimiter
+$sanitized
+$delimiter''';
   }
 }
 

@@ -8,8 +8,11 @@ import 'package:flutter/scheduler.dart';
 import '../models/social_learning.dart';
 import '../utils/logger.dart';
 import '../utils/notification_integration.dart';
+import 'input_sanitization_service.dart';
+import 'rate_limiting_service.dart';
 
 /// Enhanced social service for virtual study rooms, collaborative features, and peer interactions
+/// Security: Input sanitization and rate limiting enabled
 class EnhancedSocialService extends ChangeNotifier {
   factory EnhancedSocialService() => _instance;
   EnhancedSocialService._internal();
@@ -18,6 +21,13 @@ class EnhancedSocialService extends ChangeNotifier {
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final FirebaseAuth _auth = FirebaseAuth.instance;
+  final InputSanitizationService _sanitizer = InputSanitizationService();
+  // ignore: unused_field - Reserved for future rate limiting on room creation
+  final RateLimitingService _rateLimiter = RateLimitingService();
+
+  // Validation limits
+  static const int maxRoomNameLength = 100;
+  static const int maxDescriptionLength = 500;
 
   // Simple state for UI consumers
   bool isLoading = false;
@@ -44,12 +54,28 @@ class EnhancedSocialService extends ChangeNotifier {
         throw Exception('User not authenticated');
       }
 
+      // SECURITY: Input validation
+      if (name.isEmpty || name.length > maxRoomNameLength) {
+        throw ArgumentError('Room name must be 1-$maxRoomNameLength characters');
+      }
+      if (description.length > maxDescriptionLength) {
+        throw ArgumentError('Description cannot exceed $maxDescriptionLength characters');
+      }
+      if (maxParticipants < 2 || maxParticipants > 100) {
+        throw ArgumentError('Max participants must be between 2 and 100');
+      }
+
+      // Sanitize inputs
+      final sanitizedName = _sanitizer.sanitizeText(name);
+      final sanitizedDescription = _sanitizer.sanitizeText(description);
+      final sanitizedSubject = _sanitizer.sanitizeText(subject);
+
       final roomId = 'room_${DateTime.now().millisecondsSinceEpoch}';
       final room = VirtualStudyRoom(
         id: roomId,
-        name: name,
-        description: description,
-        subject: subject,
+        name: sanitizedName,
+        description: sanitizedDescription,
+        subject: sanitizedSubject,
         hostId: userId,
         participants: [userId],
         maxParticipants: maxParticipants,

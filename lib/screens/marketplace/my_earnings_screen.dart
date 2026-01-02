@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:fl_chart/fl_chart.dart'; // 🆕 For charts
 import '../../services/marketplace/marketplace_service.dart';
-import '../../models/marketplace/marketplace_note.dart';
+import '../../models/marketplace/marketplace_item.dart';
 import '../../utils/logger.dart';
 import '../../utils/theme_helper.dart';
 import '../../theme/app_theme.dart';
@@ -24,7 +24,7 @@ class MyEarningsScreen extends StatefulWidget {
 
 class _MyEarningsScreenState extends State<MyEarningsScreen> {
   bool _isLoading = true;
-  List<MarketplaceNote> _publishedNotes = [];
+  List<MarketplaceItem> _publishedNotes = [];
   Map<String, dynamic> _earningsData = {};
   int _totalEarnings = 0;
   int _totalUnlocks = 0;
@@ -520,7 +520,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
   // 🆕 Top Performers - Best performing content
   Widget _buildTopPerformers() {
     // Get top 3 notes by revenue
-    final topNotes = List<MarketplaceNote>.from(_publishedNotes)
+    final topNotes = List<MarketplaceItem>.from(_publishedNotes)
       ..sort((a, b) => b.totalRevenue.compareTo(a.totalRevenue));
     final top3 = topNotes.take(3).toList();
 
@@ -573,7 +573,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
     );
   }
 
-  Widget _buildTopPerformerItem(MarketplaceNote note, int rank) {
+  Widget _buildTopPerformerItem(MarketplaceItem note, int rank) {
     final medals = ['🥇', '🥈', '🥉'];
     final colors = [
       const Color(0xFFFFD700), // Gold
@@ -677,7 +677,7 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
     );
   }
 
-  Widget _buildNoteCard(MarketplaceNote note) {
+  Widget _buildNoteCard(MarketplaceItem note) {
     final earnings = note.totalRevenue;
     final unlocks = note.unlockCount;
 
@@ -779,13 +779,13 @@ class _MyEarningsScreenState extends State<MyEarningsScreen> {
     );
   }
 
-  Color _getStatusColor(MarketplaceNoteStatus status) {
+  Color _getStatusColor(MarketplaceItemStatus status) {
     switch (status) {
-      case MarketplaceNoteStatus.published:
+      case MarketplaceItemStatus.published:
         return AppTheme.successColor;
-      case MarketplaceNoteStatus.pending:
+      case MarketplaceItemStatus.pending:
         return context.warningColor;
-      case MarketplaceNoteStatus.removed:
+      case MarketplaceItemStatus.removed:
         return AppTheme.errorColor;
       default:
         return context.dividerColor;

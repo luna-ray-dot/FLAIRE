@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../services/marketplace/bundle_discount_service.dart';
 import '../../models/marketplace/bundle_discount.dart';
 import '../../utils/logger.dart';
 import 'bundle_form_screen.dart';
+import 'bundle_wizard_screen.dart';
 
 /// Bundle Management Screen
 /// Allows creators to view, create, edit, and manage their bundles
@@ -184,10 +186,12 @@ class _BundleManagementScreenState extends State<BundleManagementScreen>
                     child: bundle.imageUrl != null
                         ? ClipRRect(
                             borderRadius: BorderRadius.circular(8),
-                            child: Image.network(
-                              bundle.imageUrl!,
+                            child: CachedNetworkImage(
+                              imageUrl: bundle.imageUrl!,
                               fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
+                              placeholder: (context, url) =>
+                                  const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                              errorWidget: (context, url, error) =>
                                   const Icon(Icons.inventory_2, size: 32),
                             ),
                           )
@@ -588,14 +592,20 @@ class _BundleManagementScreenState extends State<BundleManagementScreen>
   }
 
   void _createNewBundle() {
+    // Use the new step-by-step wizard for creating bundles
     Navigator.push(
       context,
       MaterialPageRoute(
-        builder: (context) => BundleFormScreen(
+        builder: (context) => BundleWizardScreen(
           creatorId: widget.creatorId,
         ),
       ),
-    ).then((_) => setState(() {}));
+    ).then((result) {
+      if (result == true) {
+        // Refresh bundle list after successful creation
+        setState(() {});
+      }
+    });
   }
 
   void _editBundle(BundleDiscount bundle) {

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../models/group.dart';
 import '../../models/group_media.dart';
 import '../../services/group_media_service.dart';
@@ -354,20 +355,16 @@ class _GroupMediaGalleryScreenState extends State<GroupMediaGalleryScreen>
 
   Widget _buildFullScreenMedia(GroupMedia media) {
     if (media.isImage) {
-      return Image.network(
-        media.url,
+      return CachedNetworkImage(
+        imageUrl: media.url,
         fit: BoxFit.contain,
-        loadingBuilder: (context, child, loadingProgress) {
-          if (loadingProgress == null) return child;
-          return const Center(child: CircularProgressIndicator());
-        },
-        errorBuilder: (context, error, stackTrace) {
-          return const Icon(
-            Icons.broken_image,
-            size: 100,
-            color: Colors.white54,
-          );
-        },
+        placeholder: (context, url) =>
+            const Center(child: CircularProgressIndicator()),
+        errorWidget: (context, url, error) => const Icon(
+          Icons.broken_image,
+          size: 100,
+          color: Colors.white54,
+        ),
       );
     } else if (media.isVideo) {
       // For videos, show a play button that opens in browser

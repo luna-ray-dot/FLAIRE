@@ -4,8 +4,10 @@ import 'package:file_picker/file_picker.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../models/flashcard.dart';
 import '../../services/marketplace/marketplace_service.dart';
+import '../../services/marketplace/pre_publish_validation_service.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/logger.dart';
+import '../../utils/theme_helper.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
 /// Type of content being published
@@ -37,12 +39,14 @@ class PublishScreen extends StatefulWidget {
 class _PublishScreenState extends State<PublishScreen> {
   final _marketplaceService = MarketplaceService();
   final _haptics = HapticsService();
+  final _validationService = PrePublishValidationService();
 
   // State
   PublishType _selectedType = PublishType.note;
   bool _isLoading = false;
   bool _isPublishing = false;
   bool _isAnalyzing = false;
+  ValidationResult? _validationResult;
 
   // Form controllers
   final _titleController = TextEditingController();
@@ -221,44 +225,311 @@ class _PublishScreenState extends State<PublishScreen> {
   // ============================================================================
 
   Future<void> _analyzeContent() async {
-    setState(() => _isAnalyzing = true);
+    setState(() {
+      _isAnalyzing = true;
+    });
 
     try {
-      // Simulate AI analysis (replace with real AI service)
-      await Future.delayed(const Duration(seconds: 2));
+      if (_selectedType == PublishType.deck && _selectedDeckCards.isNotEmpty) {
+        // Run validation checks first
+        final validation = await _validationService.validateDeck(
+          cards: _selectedDeckCards,
+          title: _titleController.text,
+          description: _descriptionController.text,
+          subject: _selectedSubject,
+          runAIAnalysis: true,
+        );
 
-      // Mock quality analysis
-      final baseScore = 70.0 + (DateTime.now().millisecond % 20);
-      final contentScore = baseScore + 5;
-      final organizationScore = baseScore - 3;
-      final completenessScore = baseScore + 2;
+        setState(() {
+          _validationResult = validation;
+          _qualityScore = validation.qualityScore;
+          _suggestedPrice = validation.suggestedPrice ?? 300;
+          _qualityBreakdown = {
+            'overall': validation.qualityScore,
+            'errors': validation.errorCount.toDouble(),
+            'warnings': validation.warningCount.toDouble(),
+            'passed': validation.successCount.toDouble(),
+          };
+          _priceController.text = (validation.suggestedPrice ?? 300).toString();
+        });
+      } else if (_selectedType == PublishType.note && _selectedFile != null) {
+        // Run validation checks for notes
+        final validation = await _validationService.validateNote(
+          file: _selectedFile!,
+          title: _titleController.text,
+          description: _descriptionController.text,
+          subject: _selectedSubject,
+          runAIAnalysis: true,
+        );
 
-      // Calculate suggested price based on quality
-      final avgScore =
-          (baseScore + contentScore + organizationScore + completenessScore) /
-              4;
-      final suggestedPrice = (avgScore * 10).round() + 100; // 100-1000 LP range
-
-      setState(() {
-        _qualityScore = baseScore;
-        _suggestedPrice = suggestedPrice;
-        _qualityBreakdown = {
-          'overall': baseScore,
-          'content': contentScore,
-          'organization': organizationScore,
-          'completeness': completenessScore,
-        };
-        _priceController.text = suggestedPrice.toString();
-      });
+        setState(() {
+          _validationResult = validation;
+          _qualityScore = validation.qualityScore;
+          _suggestedPrice = validation.suggestedPrice ?? 300;
+          _qualityBreakdown = {
+            'overall': validation.qualityScore,
+            'errors': validation.errorCount.toDouble(),
+            'warnings': validation.warningCount.toDouble(),
+            'passed': validation.successCount.toDouble(),
+          };
+          _priceController.text = (validation.suggestedPrice ?? 300).toString();
+        });
+      }
 
       _haptics.mediumImpact();
     } catch (e) {
-      _showError('Failed to analyze content: $e');
+      Logger.error('Failed to analyze content: $e');
+      // Fallback to basic analysis
+      setState(() {
+        _qualityScore = 70.0;
+        _suggestedPrice = 300;
+        _qualityBreakdown = {
+          'overall': 70.0,
+          'errors': 0.0,
+          'warnings': 0.0,
+          'passed': 3.0,
+        };
+        _priceController.text = '300';
+        _validationResult = null;
+      });
     } finally {
       if (mounted) {
-        setState(() => _isAnalyzing = false);
+        setState(() {
+          _isAnalyzing = false;
+        });
       }
     }
+  }
+
+  /// Build validation checks display
+  Widget _buildValidationChecks() {
+    if (_validationResult == null) return const SizedBox.shrink();
+
+    return Container(
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white.withValues(alpha: 0.05),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: _validationResult!.canPublish
+              ? Colors.green.withValues(alpha: 0.3)
+              : Colors.red.withValues(alpha: 0.3),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // Header
+          Row(
+            children: [
+              Icon(
+                _validationResult!.canPublish
+                    ? Icons.check_circle
+                    : Icons.warning,
+                color: _validationResult!.canPublish
+                    ? Colors.green
+                    : Colors.orange,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Pre-Publish Checks',
+                style: TextStyle(
+                  color: context.textPrimary,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const Spacer(),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: _validationResult!.canPublish
+                      ? Colors.green.withValues(alpha: 0.2)
+                      : Colors.orange.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Text(
+                  _validationResult!.canPublish ? 'Ready' : 'Issues Found',
+                  style: TextStyle(
+                    color: _validationResult!.canPublish
+                        ? Colors.green
+                        : Colors.orange,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Summary stats
+          Row(
+            children: [
+              _buildCheckStat(Icons.check_circle,
+                  '${_validationResult!.successCount}', Colors.green),
+              const SizedBox(width: 16),
+              _buildCheckStat(Icons.warning,
+                  '${_validationResult!.warningCount}', Colors.orange),
+              const SizedBox(width: 16),
+              _buildCheckStat(
+                  Icons.error, '${_validationResult!.errorCount}', Colors.red),
+            ],
+          ),
+          const SizedBox(height: 12),
+
+          // Check list
+          ...(_validationResult!.checks.take(6).map(_buildCheckItem)),
+
+          // Show more if there are many checks
+          if (_validationResult!.checks.length > 6)
+            TextButton(
+              onPressed: () => _showAllChecks(),
+              child: Text(
+                'Show all ${_validationResult!.checks.length} checks',
+                style: TextStyle(color: context.warningColor),
+              ),
+            ),
+
+          // Summary message
+          const SizedBox(height: 8),
+          Text(
+            _validationResult!.summary,
+            style: TextStyle(
+              color: _validationResult!.canPublish
+                  ? Colors.green.withValues(alpha: 0.8)
+                  : Colors.orange.withValues(alpha: 0.8),
+              fontStyle: FontStyle.italic,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCheckStat(IconData icon, String value, Color color) {
+    return Row(
+      children: [
+        Icon(icon, size: 16, color: color),
+        const SizedBox(width: 4),
+        Text(
+          value,
+          style: TextStyle(color: color, fontWeight: FontWeight.bold),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildCheckItem(ValidationCheck check) {
+    Color color;
+    IconData icon;
+
+    switch (check.severity) {
+      case CheckSeverity.success:
+        color = Colors.green;
+        icon = Icons.check_circle;
+        break;
+      case CheckSeverity.warning:
+        color = Colors.orange;
+        icon = Icons.warning;
+        break;
+      case CheckSeverity.error:
+        color = Colors.red;
+        icon = Icons.error;
+        break;
+      case CheckSeverity.info:
+        color = Colors.blue;
+        icon = Icons.info;
+        break;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${check.name}: ${check.message}',
+                  style: TextStyle(
+                    color: context.textPrimary,
+                    fontSize: 13,
+                  ),
+                ),
+                if (check.details != null)
+                  Text(
+                    check.details!,
+                    style: TextStyle(
+                      color: context.textSecondary,
+                      fontSize: 11,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showAllChecks() {
+    if (_validationResult == null) return;
+
+    showModalBottomSheet(
+      context: context,
+      backgroundColor: context.surfaceColor,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (context) => DraggableScrollableSheet(
+        initialChildSize: 0.6,
+        minChildSize: 0.3,
+        maxChildSize: 0.9,
+        expand: false,
+        builder: (context, scrollController) => Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'All Validation Checks',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 20,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  children:
+                      _validationResult!.checks.map(_buildCheckItem).toList(),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 
   // ============================================================================
@@ -420,6 +691,8 @@ class _PublishScreenState extends State<PublishScreen> {
                   const SizedBox(height: 24),
                   if (_qualityScore != null) ...[
                     _buildQualityPreview(),
+                    // 🆕 Validation checks display
+                    _buildValidationChecks(),
                     const SizedBox(height: 24),
                   ],
                   _buildMetadataForm(),

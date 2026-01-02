@@ -2271,10 +2271,13 @@ class _GroupChatScreenState extends State<GroupChatScreen> {
                       : Theme.of(context).colorScheme.onSurfaceVariant)
                   .withValues(alpha: 0.1),
               child: media.thumbnail != null && media.thumbnail!.isNotEmpty
-                  ? Image.network(
-                      media.thumbnail!,
+                  ? CachedNetworkImage(
+                      imageUrl: media.thumbnail!,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Center(
+                      placeholder: (context, url) => const Center(
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                      errorWidget: (context, url, error) => Center(
                         child: Icon(
                           isGif ? Icons.gif_box : Icons.image,
                           size: 48,

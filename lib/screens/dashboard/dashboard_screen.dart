@@ -45,6 +45,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
   final _analytics = AnalyticsService();
   bool _isLoading = true;
   bool _isCheckingSubscription = true;
+  // ignore: unused_field - tracks refresh state for UI smoothness
+  bool _isRefreshing = false;
   Map<String, dynamic>? _dashboardData;
   String? _error;
 
@@ -114,7 +116,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final bool isRefreshing = _dashboardData != null;
 
     try {
-      if (!isRefreshing) {
+      if (isRefreshing) {
+        // Just set refreshing flag, don't trigger rebuild
+        _isRefreshing = true;
+      } else {
         setState(() {
           _isLoading = true;
           _error = null;
@@ -123,6 +128,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
       final user = firebase_auth.FirebaseAuth.instance.currentUser;
       if (user == null) {
+        _isRefreshing = false;
         Navigator.pushReplacementNamed(context, AppRouter.loginRoute);
         return;
       }
@@ -147,6 +153,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
         setState(() {
           _dashboardData = data;
           _isLoading = false;
+          _isRefreshing = false;
           _error = null;
           _widgetRenderCount = 0; // Reset counter
         });
@@ -163,6 +170,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
       );
 
       if (mounted) {
+        _isRefreshing = false;
         // If we have cached data, keep showing it but log the error
         if (_dashboardData != null) {
           // Just log the error, don't show error state
@@ -287,33 +295,6 @@ class _DashboardScreenState extends State<DashboardScreen> {
                   actions: [
                     // Notifications
                     const NotificationBellIcon(),
-                    // Battle Arena
-                    IconButton(
-                      icon:
-                          const Icon(Icons.sports_esports, color: Colors.white),
-                      tooltip: 'Battle Arena',
-                      onPressed: () {
-                        AppRouter.pushNamed(context, AppRouter.battleMainRoute);
-                      },
-                    ),
-                    // Friends
-                    IconButton(
-                      icon:
-                          const Icon(Icons.people_outline, color: Colors.white),
-                      tooltip: 'Friends',
-                      onPressed: () {
-                        AppRouter.pushNamed(context, AppRouter.friendsRoute);
-                      },
-                    ),
-                    // Groups
-                    IconButton(
-                      icon: const Icon(Icons.groups_outlined,
-                          color: Colors.white),
-                      tooltip: 'Groups',
-                      onPressed: () {
-                        AppRouter.pushNamed(context, AppRouter.groupsRoute);
-                      },
-                    ),
                     // Settings
                     IconButton(
                       icon: const Icon(Icons.settings_outlined,

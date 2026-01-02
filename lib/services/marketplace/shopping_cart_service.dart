@@ -7,6 +7,7 @@ import '../../utils/notification_integration.dart';
 import '../app_sound_notification_service.dart';
 import 'lp_economy_service.dart';
 import 'marketplace_service.dart';
+import 'deck_import_utility.dart';
 
 /// Shopping Cart Service
 /// Enables multi-item checkout with bulk discounts
@@ -20,6 +21,7 @@ class ShoppingCartService {
   final HapticsService _haptics = HapticsService();
   final LPEconomyService _lpService = LPEconomyService();
   final MarketplaceService _marketplaceService = MarketplaceService();
+  final DeckImportUtility _deckImport = DeckImportUtility();
 
   // Bulk discount thresholds
   static const Map<int, double> bulkDiscounts = {
@@ -381,12 +383,8 @@ class ShoppingCartService {
       // Clear cart after successful checkout
       await clearCart(userId);
 
-      // Import decks to user's collection
-      for (final item in purchasedItems) {
-        if (item.type == MarketplaceItemType.deck && item.fullDeckRef != null) {
-          await _importDeckToUserCollection(userId, item);
-        }
-      }
+      // Import decks to user's collection using shared utility
+      await _deckImport.importMultipleDecks(userId, purchasedItems);
 
       _haptics.heavyImpact();
 
@@ -426,49 +424,6 @@ class ShoppingCartService {
         bulkDiscountApplied: 0,
         errorMessage: e.toString(),
       );
-    }
-  }
-
-  /// Import deck to user's collection after purchase
-  Future<void> _importDeckToUserCollection(
-      String userId, MarketplaceItem deck) async {
-    try {
-      if (deck.fullDeckRef == null) return;
-
-      final cardsSnapshot = await _firestore
-          .collection('marketplace_decks')
-          .doc(deck.fullDeckRef)
-          .collection('cards')
-          .orderBy('order')
-          .get();
-
-      if (cardsSnapshot.docs.isEmpty) return;
-
-      final userDeckRef = await _firestore
-          .collection('users')
-          .doc(userId)
-          .collection('flashcard_decks')
-          .add({
-        'title': deck.title,
-        'description': deck.description,
-        'subject': deck.subject,
-        'tags': deck.tags,
-        'cardCount': deck.cardCount,
-        'isPurchased': true,
-        'marketplaceItemId': deck.id,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
-
-      final batch = _firestore.batch();
-      for (final cardDoc in cardsSnapshot.docs) {
-        final cardRef = userDeckRef.collection('cards').doc();
-        batch.set(cardRef, cardDoc.data());
-      }
-      await batch.commit();
-
-      Logger.info('Deck imported to user collection: ${userDeckRef.id}');
-    } catch (e) {
-      Logger.error('Error importing deck: $e');
     }
   }
 

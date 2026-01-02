@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../providers/study_provider.dart';
 import '../../providers/document_provider.dart';
+import '../../providers/auth_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../navigation/app_router.dart';
 import '../../theme/app_theme.dart';
@@ -375,20 +376,42 @@ class _StudyScreenState extends State<StudyScreen> {
 
   Future<void> _startStudySession(String courseId, String courseTitle) async {
     final studyProvider = context.read<StudyProvider>();
+    final authProvider = context.read<AuthProvider>();
     final l10n = AppLocalizations.of(context);
 
+    // Get the authenticated user ID
+    final userId = authProvider.user?.id;
+    if (userId == null || userId.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(l10n?.pleaseSignInToContinue ?? 'Please sign in to start a study session'),
+            backgroundColor: AppTheme.warningColor,
+          ),
+        );
+      }
+      return;
+    }
+
     final result = await studyProvider.startStudySession(
-      userId: '',
+      userId: userId,
       subjectId: courseId,
       type: 'flashcards',
     );
 
-    if (result.isSuccess && mounted) {
+    if (result.isSuccess && result.data != null && mounted) {
+      // Safely extract sessionId from result data (Map<String, dynamic>)
+      final data = result.data!;
+      final sessionId = data['id']?.toString() ?? 
+                  data['sessionId']?.toString() ?? 
+                  'session_${DateTime.now().millisecondsSinceEpoch}';
+      
       AppRouter.pushNamed(
         context,
         AppRouter.flashcardSessionRoute,
         arguments: {
-          'sessionId': result.data!,
+          'sessionId': sessionId,
+          'subjectId': courseId, // Pass the actual course/subject ID
           'subject': courseTitle,
           'topic': 'General Review',
         },

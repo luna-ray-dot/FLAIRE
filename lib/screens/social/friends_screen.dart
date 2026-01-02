@@ -12,6 +12,7 @@ import '../../navigation/app_router.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../services/sound_service.dart';
 import '../../services/friend_suggestion_notification_service.dart';
+import '../../services/social_service_firestore.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
 
 class FriendsScreen extends StatefulWidget {
@@ -1034,15 +1035,32 @@ class _FriendsScreenState extends State<FriendsScreen>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Suggested Friends',
-              style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: AppTheme.primaryColor.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
                   ),
+                  child: Icon(
+                    Icons.auto_awesome,
+                    color: AppTheme.primaryColor,
+                    size: 20,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  'AI Suggested Friends',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+              ],
             ),
             const SizedBox(height: 12),
             Text(
-              'People you might know based on your study patterns',
+              'Powered by 5-layer AI matching: subjects, behavior, social graph, activity & context',
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: Theme.of(context)
                         .colorScheme
@@ -1052,27 +1070,305 @@ class _FriendsScreenState extends State<FriendsScreen>
             ),
             const SizedBox(height: 16),
             if (_isLoadingSuggestions)
-              const Center(child: CircularProgressIndicator())
+              const Center(
+                child: Column(
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 8),
+                    Text('Analyzing compatibility...'),
+                  ],
+                ),
+              )
             else if (_suggestedFriends.isEmpty)
-              Text(
-                'No suggestions available at the moment',
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .onSurface
-                          .withValues(alpha: 0.5),
-                    ),
+              Column(
+                children: [
+                  Icon(
+                    Icons.people_outline,
+                    size: 48,
+                    color: Theme.of(context)
+                        .colorScheme
+                        .onSurface
+                        .withValues(alpha: 0.3),
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'No suggestions yet',
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.5),
+                        ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Complete your profile and start studying to get personalized matches!',
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context)
+                              .colorScheme
+                              .onSurface
+                              .withValues(alpha: 0.4),
+                        ),
+                  ),
+                ],
               )
             else
-              ..._suggestedFriends
-                  .map((suggestion) => _buildSuggestedFriendItem(
-                        suggestion['displayName'] ?? 'Unknown',
-                        suggestion['email'] ?? '',
-                        ((suggestion['compatibilityScore'] ?? 0.0) * 100)
-                            .toInt(),
-                      )),
+              ..._suggestedFriends.map((suggestion) => _buildAISuggestedFriendItem(suggestion)),
           ],
         ),
+      ),
+    );
+  }
+
+  /// Build AI-powered suggestion card with rich matching data
+  Widget _buildAISuggestedFriendItem(Map<String, dynamic> suggestion) {
+    final matchScore = (suggestion['matchScore'] as double? ??
+            suggestion['compatibilityScore'] as double? ??
+            0.0) *
+        100;
+    final matchQuality = suggestion['matchQuality'] as String? ?? 'Match';
+    final matchBadge = suggestion['matchBadge'] as String? ?? '';
+    final reason = suggestion['reason'] as String? ?? 'Similar interests';
+    final mutualFriends = suggestion['mutualFriendCount'] as int? ?? 0;
+    final sharedSubjects =
+        List<String>.from(suggestion['sharedSubjects'] ?? []);
+    final commonGroups = List<String>.from(suggestion['commonGroups'] ?? []);
+
+    // Determine card color based on match quality
+    Color matchColor;
+    if (matchScore >= 90) {
+      matchColor = Colors.purple;
+    } else if (matchScore >= 80) {
+      matchColor = Colors.green;
+    } else if (matchScore >= 70) {
+      matchColor = Colors.blue;
+    } else {
+      matchColor = Colors.orange;
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            matchColor.withValues(alpha: 0.1),
+            matchColor.withValues(alpha: 0.05),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: matchColor.withValues(alpha: 0.3)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              // Profile avatar
+              CircleAvatar(
+                radius: 24,
+                backgroundImage: suggestion['profilePhotoUrl'] != null
+                    ? CachedNetworkImageProvider(
+                        suggestion['profilePhotoUrl'] as String)
+                    : null,
+                child: suggestion['profilePhotoUrl'] == null
+                    ? Text(
+                        (suggestion['displayName'] as String? ?? 'U')[0]
+                            .toUpperCase(),
+                        style: const TextStyle(fontSize: 18),
+                      )
+                    : null,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            suggestion['displayName'] ?? 'Unknown',
+                            style: const TextStyle(
+                              fontWeight: FontWeight.bold,
+                              fontSize: 16,
+                            ),
+                          ),
+                        ),
+                        // Match badge
+                        if (matchBadge.isNotEmpty)
+                          Text(
+                            matchBadge,
+                            style: const TextStyle(fontSize: 14),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      reason,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: Theme.of(context)
+                                .colorScheme
+                                .onSurface
+                                .withValues(alpha: 0.7),
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              // Match score circle
+              Container(
+                width: 50,
+                height: 50,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: LinearGradient(
+                    colors: [matchColor, matchColor.withValues(alpha: 0.7)],
+                  ),
+                ),
+                child: Center(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${matchScore.toInt()}%',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          // Match quality badge
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: matchColor.withValues(alpha: 0.2),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  matchQuality,
+                  style: TextStyle(
+                    color: matchColor,
+                    fontSize: 11,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+              if (mutualFriends > 0) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.blue.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.people, size: 12, color: Colors.blue),
+                      const SizedBox(width: 4),
+                      Text(
+                        '$mutualFriends mutual',
+                        style: const TextStyle(
+                          color: Colors.blue,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              if (commonGroups.isNotEmpty) ...[
+                const SizedBox(width: 8),
+                Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Colors.green.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(Icons.groups, size: 12, color: Colors.green),
+                      const SizedBox(width: 4),
+                      Text(
+                        '${commonGroups.length} groups',
+                        style: const TextStyle(
+                          color: Colors.green,
+                          fontSize: 11,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+
+          // Shared subjects
+          if (sharedSubjects.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: sharedSubjects.take(3).map((subject) {
+                return Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  decoration: BoxDecoration(
+                    color: Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text(
+                    '📚 $subject',
+                    style: TextStyle(
+                      fontSize: 10,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ],
+
+          // Action button
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: ElevatedButton.icon(
+              onPressed: () => _sendFriendRequest(suggestion['id'] as String),
+              icon: const Icon(Icons.person_add, size: 18),
+              label: const Text('Connect'),
+              style: ElevatedButton.styleFrom(
+                backgroundColor: matchColor,
+                foregroundColor: Colors.white,
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
@@ -1108,71 +1404,6 @@ class _FriendsScreenState extends State<FriendsScreen>
             ),
           ],
         ),
-      ),
-    );
-  }
-
-  Widget _buildSuggestedFriendItem(
-      String name, String email, int compatibility) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: context.infoColor.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: context.infoColor.withValues(alpha: 0.3)),
-      ),
-      child: Row(
-        children: [
-          CircleAvatar(
-            radius: 20,
-            child: Text(name[0].toUpperCase()),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  name,
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                Text(
-                  email,
-                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: Theme.of(context)
-                            .colorScheme
-                            .onSurface
-                            .withValues(alpha: 0.7),
-                      ),
-                ),
-              ],
-            ),
-          ),
-          Column(
-            children: [
-              Text(
-                '$compatibility%',
-                style: TextStyle(
-                  color: context.infoColor,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              Text(
-                'match',
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: context.infoColor,
-                    ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
-          IconButton(
-            icon: Icon(Icons.person_add, color: context.infoColor),
-            onPressed: () => _sendFriendRequest(email),
-            tooltip: 'Send Friend Request',
-          ),
-        ],
       ),
     );
   }
@@ -1357,16 +1588,98 @@ class _FriendsScreenState extends State<FriendsScreen>
     );
   }
 
-  void _sendFriendRequest(String email) {
+  /// Send friend request to a user (by user ID or email)
+  Future<void> _sendFriendRequest(String userIdOrEmail) async {
     // Haptic feedback for sending friend request
     HapticFeedbackService().success();
+    SoundService().playButtonTap();
 
-    // Implement sending friend request
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text('Sending friend request to $email'),
-      ),
-    );
+    final authProvider = Provider.of<AuthProvider>(context, listen: false);
+    if (authProvider.user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: const Text('Please sign in to send friend requests'),
+          backgroundColor: AppTheme.errorColor,
+        ),
+      );
+      return;
+    }
+
+    try {
+      // Show loading indicator
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Row(
+            children: [
+              SizedBox(
+                width: 16,
+                height: 16,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              ),
+              SizedBox(width: 12),
+              Text('Sending friend request...'),
+            ],
+          ),
+          duration: Duration(seconds: 1),
+        ),
+      );
+
+      // Check if it's a user ID (longer format) or email
+      if (userIdOrEmail.contains('@')) {
+        // Legacy email-based request
+        await _socialProvider.sendFriendRequest(
+          userId: authProvider.user!.id,
+          friendEmail: userIdOrEmail,
+          userDisplayName: authProvider.user!.displayName,
+          userProfilePhotoUrl:
+              authProvider.user!.additionalData['photoURL'] as String?,
+        );
+      } else {
+        // Modern user ID-based request using SocialServiceFirestore
+        final socialService = SocialServiceFirestore();
+        await socialService.sendFriendRequest(
+          authProvider.user!.id,
+          userIdOrEmail,
+        );
+
+        // Record positive feedback for the AI algorithm
+        await _socialProvider.provideSuggestionFeedback(
+          authProvider.user!.id,
+          userIdOrEmail,
+          'connected',
+        );
+      }
+
+      // Remove the suggestion from the list
+      if (mounted) {
+        setState(() {
+          _suggestedFriends.removeWhere(
+            (s) => s['id'] == userIdOrEmail || s['email'] == userIdOrEmail,
+          );
+        });
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: const Text('✅ Friend request sent!'),
+            backgroundColor: AppTheme.successColor,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Error: ${e.toString().replaceFirst("Exception: ", "")}'),
+            backgroundColor: AppTheme.errorColor,
+            behavior: SnackBarBehavior.floating,
+          ),
+        );
+      }
+    }
   }
 
   void _findStudyBuddies() {

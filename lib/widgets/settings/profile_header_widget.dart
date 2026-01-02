@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:cached_network_image/cached_network_image.dart';
 import '../../theme/app_theme.dart';
 import '../../providers/auth_provider.dart';
 
@@ -43,10 +44,12 @@ class ProfileHeaderWidget extends StatelessWidget {
             child: user?.profilePhoto != null
                 ? ClipRRect(
                     borderRadius: BorderRadius.circular(AppTheme.radiusL),
-                    child: Image.network(
-                      user!.profilePhoto!,
+                    child: CachedNetworkImage(
+                      imageUrl: user!.profilePhoto!,
                       fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => const Icon(
+                      placeholder: (context, url) =>
+                          const Center(child: CircularProgressIndicator(strokeWidth: 2)),
+                      errorWidget: (context, url, error) => const Icon(
                         Icons.person,
                         color: Colors.white,
                         size: 40,

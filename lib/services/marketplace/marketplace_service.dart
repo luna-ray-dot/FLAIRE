@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_storage/firebase_storage.dart';
 import 'dart:io';
 import 'package:intl/intl.dart';
-import '../../models/marketplace/marketplace_note.dart';
 import '../../models/marketplace/marketplace_item.dart';
 import '../../models/marketplace/lp_transaction.dart';
 import '../../models/flashcard.dart';
@@ -15,6 +14,8 @@ import 'lp_economy_service.dart';
 import 'safety_service.dart';
 import 'bundle_discount_service.dart';
 import '../../models/marketplace/bundle_discount.dart';
+import '../input_sanitization_service.dart';
+import '../rate_limiting_service.dart';
 
 /// Marketplace Service
 /// Handles note publishing, unlocking, ratings, and searches
@@ -29,11 +30,19 @@ class MarketplaceService {
   final LPEconomyService _lpService = LPEconomyService();
   final SafetyService _safetyService = SafetyService();
   final BundleDiscountService _bundleService = BundleDiscountService();
+  final InputSanitizationService _sanitizer = InputSanitizationService();
+  final RateLimitingService _rateLimiter = RateLimitingService();
 
   // Escrow settings
   static const Duration escrowReviewPeriod = Duration(days: 7);
   static const Duration refundWindow = Duration(days: 7);
   static const int maxReasonablePriceMultiplier = 2; // 2x average price
+
+  // Price validation limits
+  static const int minPriceLP = 10; // Minimum 10 LP to prevent spam
+  static const int maxPriceLP = 100000; // Maximum 100,000 LP to prevent abuse
+  static const int maxTitleLength = 200;
+  static const int maxDescriptionLength = 5000;
 
   // ============================================================================
   // 🆕 ESCROW & REFUND SYSTEM
@@ -47,6 +56,18 @@ class MarketplaceService {
     required MarketplaceItemType itemType,
   }) async {
     try {
+      // SECURITY: Rate limiting for purchases
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: buyerId,
+        operationType: 'marketplace_purchase',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Too many purchases. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+
       Logger.info('Purchasing item $itemId with escrow for $buyerId');
 
       final escrowId = 'escrow_${DateTime.now().millisecondsSinceEpoch}';
@@ -1384,127 +1405,6 @@ class MarketplaceService {
     }
   }
 
-  /// Publish note to marketplace (LEGACY - use publishItem instead)
-  @Deprecated('Use publishItem() for unified publishing')
-  Future<MarketplaceNote> publishNote({
-    required String creatorId,
-    required String title,
-    required String description,
-    required String subject,
-    required String level,
-    required File file,
-    required int priceLp,
-    List<String>? tags,
-  }) async {
-    try {
-      Logger.info('Publishing note: $title by $creatorId');
-
-      // Upload file to Firebase Storage
-      final fileName =
-          '${DateTime.now().millisecondsSinceEpoch}_${file.path.split('/').last}';
-      final storageRef =
-          _storage.ref().child('marketplace_notes/$creatorId/$fileName');
-      final uploadTask = await storageRef.putFile(file);
-      final fileUrl = await uploadTask.ref.getDownloadURL();
-      final fileSizeBytes = await file.length();
-
-      // Get creator name from Firestore
-      final creatorName = await _getCreatorName(creatorId);
-
-      // Extract PDF page count
-      final pageCount = await _extractPdfPageCount(file);
-
-      // Calculate quality score using AI
-      final qualityMetrics = await _safetyService.calculateQualityScore(
-        title: title,
-        description: description,
-        fileContent: await file.readAsString().catchError((_) => ''),
-      );
-
-      // Check for safety issues
-      final safetyCheck = await _safetyService.checkContentSafety(
-        title: title,
-        description: description,
-      );
-
-      // Check for plagiarism
-      final plagiarismCheck = await _safetyService.checkPlagiarism(
-        title: title,
-        description: description,
-        noteId: '', // Empty for new note
-      );
-
-      // Determine status based on safety and plagiarism
-      MarketplaceNoteStatus noteStatus;
-      if (plagiarismCheck['isPlagiarized'] == true) {
-        noteStatus =
-            MarketplaceNoteStatus.removed; // Auto-reject plagiarized content
-      } else if (!safetyCheck['isSafe'] ||
-          plagiarismCheck['isSuspicious'] == true) {
-        noteStatus = MarketplaceNoteStatus.pending; // Needs manual review
-      } else {
-        noteStatus = MarketplaceNoteStatus.published; // Good to go
-      }
-
-      // Create marketplace note
-      final note = MarketplaceNote(
-        id: '',
-        creatorId: creatorId,
-        creatorName: creatorName, // Retrieved from Firestore
-        title: title,
-        description: description,
-        subject: subject,
-        tags: tags ?? [],
-        fileUrl: fileUrl,
-        fileSize: fileSizeBytes,
-        pageCount: pageCount, // Extracted from PDF
-        priceLP: priceLp,
-        suggestedPriceLP: priceLp,
-        qualityScore: qualityMetrics['overallScore'] ?? 0.5,
-        status: noteStatus,
-        aiAnalysis: {
-          ...qualityMetrics,
-          'plagiarismScore': plagiarismCheck['similarity'] ?? 0.0,
-          'safetyCategories': safetyCheck['categories'] ?? {},
-        },
-        plagiarismScore: plagiarismCheck['similarity'] ?? 0.0,
-        publishedAt: DateTime.now(),
-      );
-
-      // Save to Firestore
-      final docRef = await _firestore
-          .collection('marketplace_notes')
-          .add(note.toFirestore());
-      final savedNote = note.copyWith(id: docRef.id);
-
-      // Update with embedding for future plagiarism checks
-      final updateData = {'id': docRef.id};
-      if (plagiarismCheck['embedding'] != null) {
-        updateData['embedding'] = plagiarismCheck['embedding'];
-      }
-      await docRef.update(updateData);
-
-      // Award LP for publishing
-      await _lpService.awardLP(
-        userId: creatorId,
-        amount: LPEconomyService.earningRates['note_published']!,
-        type: LPTransactionType.notePublished,
-        source: 'Published: $title',
-        relatedItemId: docRef.id,
-      );
-
-      // Haptic feedback
-      _haptics.success();
-
-      Logger.info('Note published successfully: ${docRef.id}');
-      return savedNote;
-    } catch (e) {
-      Logger.error('Error publishing note: $e');
-      _haptics.error();
-      rethrow;
-    }
-  }
-
   // ============================================================================
   // 🆕 UNIFIED MARKETPLACE METHODS (Notes + Decks)
   // ============================================================================
@@ -1529,15 +1429,62 @@ class MarketplaceService {
     String? sourceDocumentId,
   }) async {
     try {
+      // SECURITY: Rate limiting for publishing
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: creatorId,
+        operationType: 'marketplace_publish',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Publishing rate limit exceeded. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+
       Logger.info('Publishing ${type.name}: $title by $creatorId');
 
-      // Validate inputs
+      // Validate type-specific inputs
       if (type == MarketplaceItemType.note && file == null) {
         throw ArgumentError('file is required for note type');
       }
       if (type == MarketplaceItemType.deck &&
           (cards == null || cards.isEmpty)) {
         throw ArgumentError('cards are required for deck type');
+      }
+
+      // SECURITY: Validate price bounds
+      if (priceLp < minPriceLP) {
+        throw ArgumentError(
+            'Price must be at least $minPriceLP LP (received: $priceLp)');
+      }
+      if (priceLp > maxPriceLP) {
+        throw ArgumentError(
+            'Price cannot exceed $maxPriceLP LP (received: $priceLp)');
+      }
+
+      // SECURITY: Validate and sanitize text inputs
+      if (title.isEmpty || title.length > maxTitleLength) {
+        throw ArgumentError(
+            'Title must be 1-$maxTitleLength characters (received: ${title.length})');
+      }
+      if (description.length > maxDescriptionLength) {
+        throw ArgumentError(
+            'Description cannot exceed $maxDescriptionLength characters (received: ${description.length})');
+      }
+
+      // Sanitize inputs to prevent XSS and injection attacks
+      final sanitizedTitle = _sanitizer.sanitizeInput(title);
+      final sanitizedDescription = _sanitizer.sanitizeInput(description);
+      final sanitizedSubject = _sanitizer.sanitizeInput(subject);
+      final sanitizedTags =
+          tags?.map((t) => _sanitizer.sanitizeInput(t)).toList();
+
+      // Check for malicious content patterns
+      if (!_sanitizer.isSafeInput(title) ||
+          !_sanitizer.isSafeInput(description)) {
+        Logger.warning(
+            'Potentially malicious content detected in marketplace listing from $creatorId');
+        throw ArgumentError('Content contains invalid characters or patterns');
       }
 
       // Get creator name
@@ -1550,20 +1497,20 @@ class MarketplaceService {
         contentForScoring = _extractDeckContent(cards);
       }
 
-      // Calculate quality score using AI
+      // Calculate quality score using AI (use sanitized values)
       final qualityMetrics = await _safetyService.calculateQualityScore(
-        title: title,
-        description: description,
+        title: sanitizedTitle,
+        description: sanitizedDescription,
         fileContent: contentForScoring,
       );
 
-      // Check for safety issues
+      // Check for safety issues (use original for accurate detection)
       final safetyCheck = await _safetyService.checkContentSafety(
         title: title,
         description: description,
       );
 
-      // Check for plagiarism
+      // Check for plagiarism (use original for accurate detection)
       final plagiarismCheck = await _safetyService.checkPlagiarism(
         title: title,
         description: description,
@@ -1600,10 +1547,10 @@ class MarketplaceService {
           type: MarketplaceItemType.note,
           creatorId: creatorId,
           creatorName: creatorName,
-          title: title,
-          description: description,
-          subject: subject,
-          tags: tags ?? [],
+          title: sanitizedTitle,
+          description: sanitizedDescription,
+          subject: sanitizedSubject,
+          tags: sanitizedTags ?? [],
           priceLP: priceLp,
           suggestedPriceLP: priceLp,
           qualityScore: qualityMetrics['overallScore'] ?? 0.5,
@@ -1654,10 +1601,10 @@ class MarketplaceService {
           type: MarketplaceItemType.deck,
           creatorId: creatorId,
           creatorName: creatorName,
-          title: title,
-          description: description,
-          subject: subject,
-          tags: tags ?? [],
+          title: sanitizedTitle,
+          description: sanitizedDescription,
+          subject: sanitizedSubject,
+          tags: sanitizedTags ?? [],
           priceLP: priceLp,
           suggestedPriceLP: priceLp,
           qualityScore: qualityMetrics['overallScore'] ?? 0.5,
@@ -2134,12 +2081,12 @@ class MarketplaceService {
 
       // Get note details
       final noteDoc =
-          await _firestore.collection('marketplace_notes').doc(noteId).get();
+          await _firestore.collection('marketplace_items').doc(noteId).get();
       if (!noteDoc.exists) {
         throw Exception('Note not found');
       }
 
-      final note = MarketplaceNote.fromFirestore(noteDoc);
+      final note = MarketplaceItem.fromFirestore(noteDoc);
 
       // Check if already unlocked
       final existingUnlock = await _firestore
@@ -2223,7 +2170,7 @@ class MarketplaceService {
   }
 
   /// Search marketplace notes
-  Future<List<MarketplaceNote>> searchNotes({
+  Future<List<MarketplaceItem>> searchNotes({
     String? query,
     String? subject,
     String? level,
@@ -2232,10 +2179,12 @@ class MarketplaceService {
     int limit = 20,
   }) async {
     try {
-      Query notesQuery = _firestore.collection('marketplace_notes').where(
-          'status',
-          isEqualTo:
-              MarketplaceNoteStatus.published.toString().split('.').last);
+      Query notesQuery = _firestore
+          .collection('marketplace_items')
+          .where('type', isEqualTo: 'note')
+          .where('status',
+              isEqualTo:
+                  MarketplaceItemStatus.published.toString().split('.').last);
 
       if (subject != null) {
         notesQuery = notesQuery.where('subject', isEqualTo: subject);
@@ -2246,7 +2195,7 @@ class MarketplaceService {
       }
 
       if (maxPrice != null) {
-        notesQuery = notesQuery.where('priceLp', isLessThanOrEqualTo: maxPrice);
+        notesQuery = notesQuery.where('priceLP', isLessThanOrEqualTo: maxPrice);
       }
 
       if (minQuality != null) {
@@ -2259,7 +2208,7 @@ class MarketplaceService {
 
       final snapshot = await notesQuery.get();
       var notes = snapshot.docs
-          .map((doc) => MarketplaceNote.fromFirestore(doc))
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
           .toList();
 
       // Client-side text search if query provided
@@ -2280,7 +2229,7 @@ class MarketplaceService {
   }
 
   /// Get user's unlocked notes
-  Future<List<MarketplaceNote>> getUnlockedNotes(String userId) async {
+  Future<List<MarketplaceItem>> getUnlockedNotes(String userId) async {
     try {
       // Get unlock records
       final unlocks = await _firestore
@@ -2296,15 +2245,16 @@ class MarketplaceService {
           unlocks.docs.map((doc) => doc['noteId'] as String).toList();
 
       // Fetch notes (Firestore 'in' query limit is 10, so batch if needed)
-      final List<MarketplaceNote> notes = [];
+      final List<MarketplaceItem> notes = [];
       for (int i = 0; i < noteIds.length; i += 10) {
         final batch = noteIds.skip(i).take(10).toList();
         final noteDocs = await _firestore
-            .collection('marketplace_notes')
+            .collection('marketplace_items')
             .where(FieldPath.documentId, whereIn: batch)
+            .where('type', isEqualTo: 'note')
             .get();
         notes.addAll(
-            noteDocs.docs.map((doc) => MarketplaceNote.fromFirestore(doc)));
+            noteDocs.docs.map((doc) => MarketplaceItem.fromFirestore(doc)));
       }
 
       return notes;
@@ -2315,16 +2265,17 @@ class MarketplaceService {
   }
 
   /// Get user's published notes
-  Future<List<MarketplaceNote>> getMyNotes(String creatorId) async {
+  Future<List<MarketplaceItem>> getMyNotes(String creatorId) async {
     try {
       final snapshot = await _firestore
-          .collection('marketplace_notes')
+          .collection('marketplace_items')
           .where('creatorId', isEqualTo: creatorId)
+          .where('type', isEqualTo: 'note')
           .orderBy('publishedAt', descending: true)
           .get();
 
       return snapshot.docs
-          .map((doc) => MarketplaceNote.fromFirestore(doc))
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
           .toList();
     } catch (e) {
       Logger.error('Error getting my notes: $e');
@@ -2381,9 +2332,9 @@ class MarketplaceService {
       // 🔔 Notify creator of new rating (only for new ratings, not updates)
       if (existingRating.docs.isEmpty) {
         final noteDoc =
-            await _firestore.collection('marketplace_notes').doc(noteId).get();
+            await _firestore.collection('marketplace_items').doc(noteId).get();
         if (noteDoc.exists) {
-          final note = MarketplaceNote.fromFirestore(noteDoc);
+          final note = MarketplaceItem.fromFirestore(noteDoc);
           final reviewerName = await _getCreatorName(userId);
           await NotificationIntegration.itemRating(
             creatorId: note.creatorId,
@@ -2452,8 +2403,8 @@ class MarketplaceService {
           .get();
 
       if ((reportCount.count ?? 0) >= 3) {
-        await _firestore.collection('marketplace_notes').doc(noteId).update({
-          'status': MarketplaceNoteStatus.pending.toString().split('.').last,
+        await _firestore.collection('marketplace_items').doc(noteId).update({
+          'status': MarketplaceItemStatus.pending.toString().split('.').last,
         });
       }
 
@@ -2485,15 +2436,16 @@ class MarketplaceService {
   }
 
   /// Get trending notes (most unlocked in last 7 days)
-  Future<List<MarketplaceNote>> getTrendingNotes({int limit = 10}) async {
+  Future<List<MarketplaceItem>> getTrendingNotes({int limit = 10}) async {
     try {
       final weekAgo = DateTime.now().subtract(const Duration(days: 7));
 
       final snapshot = await _firestore
-          .collection('marketplace_notes')
+          .collection('marketplace_items')
+          .where('type', isEqualTo: 'note')
           .where('status',
               isEqualTo:
-                  MarketplaceNoteStatus.published.toString().split('.').last)
+                  MarketplaceItemStatus.published.toString().split('.').last)
           .where('publishedAt',
               isGreaterThanOrEqualTo: Timestamp.fromDate(weekAgo))
           .orderBy('unlockCount', descending: true)
@@ -2502,7 +2454,7 @@ class MarketplaceService {
           .get();
 
       return snapshot.docs
-          .map((doc) => MarketplaceNote.fromFirestore(doc))
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
           .toList();
     } catch (e) {
       Logger.error('Error getting trending notes: $e');
@@ -2522,7 +2474,7 @@ class MarketplaceService {
       int publishedNotes = 0;
 
       for (final note in notes) {
-        if (note.status == MarketplaceNoteStatus.published) {
+        if (note.status == MarketplaceItemStatus.published) {
           publishedNotes++;
         }
         totalUnlocks += note.unlockCount;
@@ -2547,18 +2499,18 @@ class MarketplaceService {
   }
 
   /// Get ratings for a specific note
-  Future<List<NoteRating>> getNoteRatings(String noteId) async {
+  Future<List<ItemRating>> getNoteRatings(String noteId) async {
     try {
       Logger.info('Loading ratings for note: $noteId');
 
       final snapshot = await _firestore
-          .collection('note_ratings')
-          .where('noteId', isEqualTo: noteId)
+          .collection('item_ratings')
+          .where('itemId', isEqualTo: noteId)
           .orderBy('createdAt', descending: true)
           .limit(50)
           .get();
 
-      return snapshot.docs.map((doc) => NoteRating.fromFirestore(doc)).toList();
+      return snapshot.docs.map((doc) => ItemRating.fromFirestore(doc)).toList();
     } catch (e) {
       Logger.error('Error loading note ratings: $e');
       return [];
@@ -3047,6 +2999,204 @@ class MarketplaceService {
       return doc.docs.isNotEmpty;
     } catch (e) {
       return false;
+    }
+  }
+
+  /// Get creator profile
+  Future<CreatorProfile?> getCreatorProfile(String creatorId) async {
+    try {
+      // First try creator_profiles collection
+      final profileDoc =
+          await _firestore.collection('creator_profiles').doc(creatorId).get();
+
+      if (profileDoc.exists) {
+        return CreatorProfile.fromFirestore(profileDoc);
+      }
+
+      // Fallback: construct from user data
+      final userDoc = await _firestore.collection('users').doc(creatorId).get();
+
+      if (!userDoc.exists) return null;
+
+      final userData = userDoc.data()!;
+
+      // Get creator stats
+      final itemsQuery = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId)
+          .where('status', isEqualTo: 'published')
+          .get();
+
+      final totalSales = itemsQuery.docs.fold<int>(
+          0,
+          (total, doc) =>
+              total + ((doc.data()['unlockCount'] as num?)?.toInt() ?? 0));
+      final totalRevenue = itemsQuery.docs.fold<int>(
+          0,
+          (total, doc) =>
+              total + ((doc.data()['totalRevenue'] as num?)?.toInt() ?? 0));
+      final avgRating = itemsQuery.docs.isNotEmpty
+          ? itemsQuery.docs.fold<double>(
+                  0,
+                  (total, doc) =>
+                      total +
+                      ((doc.data()['avgRating'] as num?)?.toDouble() ?? 0)) /
+              itemsQuery.docs.length
+          : 0.0;
+
+      return CreatorProfile(
+        userId: creatorId,
+        displayName: userData['displayName'] ?? 'Unknown Creator',
+        bio: userData['bio'] ?? '',
+        avatarUrl: userData['profilePhoto'] ?? '',
+        bannerUrl: null,
+        followerCount: 0,
+        tier: CreatorTier.rookie,
+        badges: [],
+        stats: CreatorStats(
+          totalItems: itemsQuery.docs.length,
+          totalSales: totalSales,
+          totalRevenue: totalRevenue,
+          avgRating: avgRating,
+          totalReviews: 0,
+          responseRate: 0.0,
+          avgResponseTime: Duration.zero,
+        ),
+        memberSince:
+            (userData['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
+      );
+    } catch (e) {
+      Logger.error('Error getting creator profile: $e');
+      return null;
+    }
+  }
+
+  /// Get creator stats
+  Future<CreatorStats> getCreatorStats(String creatorId) async {
+    try {
+      final itemsQuery = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId)
+          .where('status', isEqualTo: 'published')
+          .get();
+
+      final totalItems = itemsQuery.docs.length;
+      var totalSales = 0;
+      var totalRevenue = 0;
+      var totalRating = 0.0;
+      var totalReviews = 0;
+
+      for (final doc in itemsQuery.docs) {
+        final data = doc.data();
+        totalSales += (data['unlockCount'] as num?)?.toInt() ?? 0;
+        totalRevenue += (data['totalRevenue'] as num?)?.toInt() ?? 0;
+        totalRating += (data['avgRating'] as num?)?.toDouble() ?? 0.0;
+        totalReviews += (data['ratingCount'] as num?)?.toInt() ?? 0;
+      }
+
+      return CreatorStats(
+        totalItems: totalItems,
+        totalSales: totalSales,
+        totalRevenue: totalRevenue,
+        avgRating: totalItems > 0 ? totalRating / totalItems : 0.0,
+        totalReviews: totalReviews,
+        responseRate: 0.0,
+        avgResponseTime: Duration.zero,
+      );
+    } catch (e) {
+      Logger.error('Error getting creator stats: $e');
+      return CreatorStats(
+        totalItems: 0,
+        totalSales: 0,
+        totalRevenue: 0,
+        avgRating: 0.0,
+        totalReviews: 0,
+        responseRate: 0.0,
+        avgResponseTime: Duration.zero,
+      );
+    }
+  }
+
+  /// Get creator items
+  Future<List<MarketplaceItem>> getCreatorPublishedItems(
+      String creatorId) async {
+    try {
+      final query = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId)
+          .where('status', isEqualTo: 'published')
+          .orderBy('publishedAt', descending: true)
+          .limit(100)
+          .get();
+
+      return query.docs
+          .map((doc) => MarketplaceItem.fromFirestore(doc))
+          .toList();
+    } catch (e) {
+      Logger.error('Error getting creator items: $e');
+      return [];
+    }
+  }
+
+  /// Get creator category stats
+  Future<Map<String, int>> getCreatorCategoryStats(String creatorId) async {
+    try {
+      final itemsQuery = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId)
+          .where('status', isEqualTo: 'published')
+          .get();
+
+      final stats = <String, int>{};
+      for (final doc in itemsQuery.docs) {
+        final subject = doc.data()['subject'] as String? ?? 'Other';
+        stats[subject] = (stats[subject] ?? 0) + 1;
+      }
+
+      return stats;
+    } catch (e) {
+      Logger.error('Error getting creator category stats: $e');
+      return {};
+    }
+  }
+
+  /// Get reviews for a creator's items
+  Future<List<ItemRating>> getCreatorReviews(String creatorId) async {
+    try {
+      // First get all item IDs for this creator
+      final itemsQuery = await _firestore
+          .collection('marketplace_items')
+          .where('creatorId', isEqualTo: creatorId)
+          .get();
+
+      final itemIds = itemsQuery.docs.map((doc) => doc.id).toList();
+
+      if (itemIds.isEmpty) return [];
+
+      // Get reviews for these items (batch if needed)
+      final reviews = <ItemRating>[];
+
+      // Firestore whereIn limit is 10, so batch
+      for (var i = 0; i < itemIds.length; i += 10) {
+        final batch = itemIds.skip(i).take(10).toList();
+        final reviewsQuery = await _firestore
+            .collection('item_ratings')
+            .where('itemId', whereIn: batch)
+            .orderBy('createdAt', descending: true)
+            .limit(50)
+            .get();
+
+        reviews.addAll(
+          reviewsQuery.docs.map((doc) => ItemRating.fromFirestore(doc)),
+        );
+      }
+
+      // Sort by date and limit
+      reviews.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+      return reviews.take(100).toList();
+    } catch (e) {
+      Logger.error('Error getting creator reviews: $e');
+      return [];
     }
   }
 

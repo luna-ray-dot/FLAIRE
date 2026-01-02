@@ -1476,10 +1476,13 @@ Output JSON:
   }
 
   /// Delete all course-related data in batches
+  ///
+  /// COMPREHENSIVE CASCADE: Covers all related collections to prevent orphaned data
   Future<void> _deleteCourseDataInBatches(
       String courseId, String userId) async {
-    // Collection names to clean up
+    // Collection names to clean up - EXHAUSTIVE LIST
     final collections = [
+      // Core content data
       {'name': 'flashcards', 'field': 'subjectId'},
       {'name': 'adaptive_flashcards', 'field': 'subjectId'},
       {'name': 'userProgress', 'field': 'subjectId'},
@@ -1492,10 +1495,28 @@ Output JSON:
       {'name': 'spaced_repetition', 'field': 'subjectId'},
       {'name': 'weak_spot_progress', 'field': 'subjectId'},
       {'name': 'exam_submissions', 'field': 'subjectId'},
-      // NEW: Additional collections to prevent orphaned data
+      // Course-specific collections
       {'name': 'exams', 'field': 'courseId'},
       {'name': 'lesson_completions', 'field': 'courseId'},
       {'name': 'timetable_completions', 'field': 'courseId'},
+      // User interaction data (often missed)
+      {'name': 'bookmarks', 'field': 'subjectId'},
+      {'name': 'flashcard_bookmarks', 'field': 'subjectId'},
+      {'name': 'reviews', 'field': 'subjectId'},
+      // AI/Analytics data
+      {'name': 'adaptation_history', 'field': 'subjectId'},
+      {'name': 'performance_analytics', 'field': 'subjectId'},
+      {'name': 'ai_generated_content', 'field': 'courseId'},
+      // Proctoring and exam data
+      {'name': 'proctoring_data', 'field': 'courseId'},
+      {'name': 'exam_proctoring_events', 'field': 'courseId'},
+      // Weak spot detection
+      {'name': 'weak_spots', 'field': 'subjectId'},
+      {'name': 'weak_spot_analysis', 'field': 'subjectId'},
+      // Gamification data
+      {'name': 'xp_events', 'field': 'subjectId'},
+      // Session tracking
+      {'name': 'flashcard_sessions', 'field': 'subjectId'},
     ];
 
     for (final collection in collections) {

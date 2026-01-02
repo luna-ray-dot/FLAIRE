@@ -35,11 +35,13 @@ class FlashcardSessionScreen extends StatefulWidget {
   const FlashcardSessionScreen({
     super.key,
     required this.sessionId,
+    required this.subjectId,
     required this.subject,
     required this.topic,
   });
   final String sessionId;
-  final String subject;
+  final String subjectId; // The actual subject/course ID for loading flashcards
+  final String subject;   // The display name of the subject
   final String topic;
 
   @override
@@ -131,11 +133,10 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       return;
     }
 
-    // Get subject ID from the subject name (need to look it up)
-    // For now, use sessionId as a fallback - the session should have subject info
+    // Use the correct subjectId (courseId) to load flashcards
     await studyProvider.loadFlashcardsForSession(
       userId: userId,
-      subjectId: widget.sessionId, // Session ID contains subject context
+      subjectId: widget.subjectId, // Use the actual subject/course ID
       topic: widget.topic,
     );
   }

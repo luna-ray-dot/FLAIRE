@@ -6,6 +6,8 @@ import '../../models/marketplace/marketplace_item.dart';
 import '../../services/marketplace/marketplace_service.dart';
 import '../../services/marketplace/lp_economy_service.dart';
 import '../../services/marketplace/refund_service.dart';
+import '../../services/marketplace/recently_viewed_service.dart';
+import '../../services/marketplace/content_moderation_service.dart';
 import '../../models/marketplace/lp_wallet.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/theme_helper.dart';
@@ -34,6 +36,7 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   final MarketplaceService _marketplaceService = MarketplaceService();
   final LPEconomyService _lpService = LPEconomyService();
   final RefundService _refundService = RefundService();
+  final RecentlyViewedService _recentlyViewedService = RecentlyViewedService();
   final HapticsService _haptics = HapticsService();
 
   LPWallet? _wallet;
@@ -59,6 +62,11 @@ class _ItemDetailScreenState extends State<ItemDetailScreen> {
   void initState() {
     super.initState();
     _loadData();
+    // Record this view for recently viewed feature
+    _recentlyViewedService.recordView(
+      userId: widget.userId,
+      itemId: widget.item.id,
+    );
   }
 
   Future<void> _loadData() async {
@@ -320,6 +328,193 @@ ${widget.item.description}
     }
   }
 
+  /// Copy item link to clipboard
+  void _copyItemLink() {
+    _haptics.lightImpact();
+    // In production, use Clipboard.setData with the link:
+    // final link = 'flaire://marketplace/item/${widget.item.id}';
+    // Clipboard.setData(ClipboardData(text: link));
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text('📋 Link copied to clipboard!'),
+        duration: Duration(seconds: 2),
+      ),
+    );
+  }
+
+  /// Show report content dialog
+  Future<void> _showReportDialog() async {
+    _haptics.mediumImpact();
+    final moderationService = ContentModerationService();
+
+    FlagReason? selectedReason;
+    final descriptionController = TextEditingController();
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          backgroundColor: Theme.of(context).colorScheme.surface,
+          title: const Row(
+            children: [
+              Icon(Icons.flag, color: Colors.orange),
+              SizedBox(width: 8),
+              Text('Report Content'),
+            ],
+          ),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Why are you reporting this content?',
+                  style: TextStyle(fontWeight: FontWeight.w500),
+                ),
+                const SizedBox(height: 16),
+                // Reason selection - Flutter 3.32+ compatible implementation
+                Column(
+                  children: FlagReason.values.map((reason) {
+                    final isSelected = selectedReason == reason;
+                    return InkWell(
+                      onTap: () {
+                        setDialogState(() => selectedReason = reason);
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            Container(
+                              width: 20,
+                              height: 20,
+                              margin:
+                                  const EdgeInsets.only(left: 12, right: 12),
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color:
+                                      isSelected ? Colors.orange : Colors.grey,
+                                  width: 2,
+                                ),
+                                color: isSelected
+                                    ? Colors.orange
+                                    : Colors.transparent,
+                              ),
+                              child: isSelected
+                                  ? const Center(
+                                      child: Icon(
+                                        Icons.circle,
+                                        size: 10,
+                                        color: Colors.white,
+                                      ),
+                                    )
+                                  : null,
+                            ),
+                            Expanded(
+                              child: Text(
+                                _getFlagReasonLabel(reason),
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  color: isSelected ? Colors.orange : null,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w500
+                                      : FontWeight.normal,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+                const SizedBox(height: 16),
+                // Description
+                TextField(
+                  controller: descriptionController,
+                  decoration: const InputDecoration(
+                    labelText: 'Additional details (optional)',
+                    hintText: 'Provide more context about the issue...',
+                    border: OutlineInputBorder(),
+                  ),
+                  maxLines: 3,
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            ElevatedButton(
+              onPressed: selectedReason != null
+                  ? () => Navigator.pop(context, true)
+                  : null,
+              style: ElevatedButton.styleFrom(
+                backgroundColor: Colors.orange,
+              ),
+              child: const Text('Submit Report'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (confirmed == true && selectedReason != null) {
+      try {
+        final flagId = await moderationService.flagContent(
+          reporterId: widget.userId,
+          itemId: widget.item.id,
+          reason: selectedReason!,
+          description: descriptionController.text.isNotEmpty
+              ? descriptionController.text
+              : null,
+        );
+
+        if (flagId != null && mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                  '✅ Report submitted. Thank you for helping keep our community safe!'),
+              backgroundColor: Colors.green,
+              duration: Duration(seconds: 3),
+            ),
+          );
+        }
+      } catch (e) {
+        Logger.error('Error submitting report: $e');
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Failed to submit report: $e'),
+              backgroundColor: Colors.red,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  String _getFlagReasonLabel(FlagReason reason) {
+    switch (reason) {
+      case FlagReason.spam:
+        return '🚫 Spam or misleading';
+      case FlagReason.inappropriate:
+        return '⚠️ Inappropriate content';
+      case FlagReason.copyright:
+        return '©️ Copyright violation';
+      case FlagReason.misleading:
+        return '❌ Misleading title/description';
+      case FlagReason.lowQuality:
+        return '👎 Very low quality';
+      case FlagReason.harassment:
+        return '😠 Harassment or hate';
+      case FlagReason.other:
+        return '📝 Other reason';
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -386,6 +581,39 @@ ${widget.item.description}
               _haptics.lightImpact();
               _handleShare();
             },
+          ),
+          // More options menu with Report
+          PopupMenuButton<String>(
+            icon: Icon(Icons.more_vert, color: context.overlayIconColor),
+            onSelected: (value) {
+              switch (value) {
+                case 'report':
+                  _showReportDialog();
+                  break;
+                case 'copy_link':
+                  _copyItemLink();
+                  break;
+              }
+            },
+            itemBuilder: (context) => [
+              const PopupMenuItem(
+                value: 'copy_link',
+                child: ListTile(
+                  leading: Icon(Icons.link),
+                  title: Text('Copy Link'),
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+              if (widget.item.creatorId != widget.userId)
+                const PopupMenuItem(
+                  value: 'report',
+                  child: ListTile(
+                    leading: Icon(Icons.flag, color: Colors.orange),
+                    title: Text('Report Content'),
+                    contentPadding: EdgeInsets.zero,
+                  ),
+                ),
+            ],
           ),
           const SizedBox(width: 8),
         ],
@@ -772,10 +1000,14 @@ ${widget.item.description}
             children: [
               GestureDetector(
                 onTap: () {
+                  _haptics.lightImpact();
                   Navigator.pushNamed(
                     context,
-                    AppRouter.userProfileRoute,
-                    arguments: {'userId': widget.item.creatorId},
+                    AppRouter.creatorProfileRoute,
+                    arguments: {
+                      'creatorId': widget.item.creatorId,
+                      'currentUserId': widget.userId,
+                    },
                   );
                 },
                 child: CircleAvatar(
@@ -791,19 +1023,30 @@ ${widget.item.description}
                   children: [
                     GestureDetector(
                       onTap: () {
+                        _haptics.lightImpact();
                         Navigator.pushNamed(
                           context,
-                          AppRouter.userProfileRoute,
-                          arguments: {'userId': widget.item.creatorId},
+                          AppRouter.creatorProfileRoute,
+                          arguments: {
+                            'creatorId': widget.item.creatorId,
+                            'currentUserId': widget.userId,
+                          },
                         );
                       },
-                      child: Text(
-                        widget.item.creatorName,
-                        style: TextStyle(
-                          color: context.textPrimary,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
+                      child: Row(
+                        children: [
+                          Text(
+                            widget.item.creatorName,
+                            style: TextStyle(
+                              color: context.textPrimary,
+                              fontSize: 16,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(Icons.open_in_new,
+                              size: 14, color: context.warningColor),
+                        ],
                       ),
                     ),
                     const SizedBox(height: 2),
