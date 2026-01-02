@@ -153,6 +153,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     }
   }
 
+  // Flag to prevent multiple default subject creations
+  bool _isCreatingDefaultSubject = false;
+
   Future<void> _loadSubjects() async {
     try {
       final documentProvider = context.read<DocumentProvider>();
@@ -174,7 +177,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         });
 
         // Auto-create default subject if none exist (OUTSIDE setState)
-        if (_availableSubjects.isEmpty) {
+        // Only create if not already creating to prevent infinite loop
+        if (_availableSubjects.isEmpty && !_isCreatingDefaultSubject) {
           await _createDefaultSubject();
         }
       }
@@ -185,12 +189,34 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
 
   /// Create a default "My Documents" subject if none exist
   Future<void> _createDefaultSubject() async {
+    // Set flag to prevent recursive creation
+    _isCreatingDefaultSubject = true;
+
     try {
       final authProvider = context.read<AuthProvider>();
       final userId = authProvider.user?.id;
 
       if (userId == null) {
         debugPrint('Cannot create default subject: User not authenticated');
+        _isCreatingDefaultSubject = false;
+        return;
+      }
+
+      // Check if "My Documents" already exists to prevent duplicates
+      final existingDocs = await FirebaseFirestore.instance
+          .collection('courses')
+          .where('userId', isEqualTo: userId)
+          .where('title', isEqualTo: 'My Documents')
+          .limit(1)
+          .get();
+
+      if (existingDocs.docs.isNotEmpty) {
+        debugPrint('My Documents course already exists, skipping creation');
+        _isCreatingDefaultSubject = false;
+        // Reload to get the existing course
+        if (mounted) {
+          await _loadSubjects();
+        }
         return;
       }
 
@@ -206,6 +232,8 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         'isActive': true,
       });
 
+      debugPrint('✅ Created default "My Documents" course');
+
       // Reload courses to get the newly created one
       if (mounted) {
         await _loadSubjects();
@@ -220,6 +248,9 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
           ),
         );
       }
+    } finally {
+      // Reset flag after operation completes
+      _isCreatingDefaultSubject = false;
     }
   }
 
