@@ -41,7 +41,7 @@ class FlashcardSessionScreen extends StatefulWidget {
   });
   final String sessionId;
   final String subjectId; // The actual subject/course ID for loading flashcards
-  final String subject;   // The display name of the subject
+  final String subject; // The display name of the subject
   final String topic;
 
   @override
@@ -244,16 +244,23 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
               return _buildResponsiveContainer(
                 GlassCard(
                   child: Padding(
-                    padding: const EdgeInsets.all(AppTheme.spacingM),
+                    padding: const EdgeInsets.fromLTRB(
+                      AppTheme.spacingM,
+                      AppTheme.spacingS, // Reduced top padding
+                      AppTheme.spacingM,
+                      AppTheme.spacingM,
+                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        // Lesson progress indicator
+                        // Lesson progress indicator (with reduced padding to prevent overflow)
                         const LessonProgressIndicator(),
+                        const SizedBox(height: AppTheme.spacingS),
                         _buildSessionHeader(
                           total: studyProvider.currentFlashcards.length,
                         ),
-                        const SizedBox(height: AppTheme.spacingM),
+                        const SizedBox(height: AppTheme.spacingS),
                         Expanded(
                           child: UniversalFlashcardDeck(
                             controller: _deckController,

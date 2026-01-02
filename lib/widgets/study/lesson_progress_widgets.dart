@@ -10,62 +10,68 @@ class LessonProgressIndicator extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Consumer<LessonProgressProvider>(
-      builder: (context, progressProvider, child) {
-        if (!progressProvider.isLessonInProgress) {
-          return const SizedBox.shrink();
-        }
+    // Try to get the provider, but don't fail if it's not available
+    try {
+      return Consumer<LessonProgressProvider>(
+        builder: (context, progressProvider, child) {
+          if (!progressProvider.isLessonInProgress) {
+            return const SizedBox.shrink();
+          }
 
-        final percent = progressProvider.progressPercent;
-        final completed = progressProvider.flashcardsCompleted;
-        final total = progressProvider.totalFlashcards;
-        final score = progressProvider.currentScore;
+          final percent = progressProvider.progressPercent;
+          final completed = progressProvider.flashcardsCompleted;
+          final total = progressProvider.totalFlashcards;
+          final score = progressProvider.currentScore;
 
-        return Container(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              // Progress bar
-              ClipRRect(
-                borderRadius: BorderRadius.circular(4),
-                child: LinearProgressIndicator(
-                  value: percent / 100,
-                  backgroundColor: Colors.grey.withOpacity(0.2),
-                  valueColor: AlwaysStoppedAnimation<Color>(
-                    _getProgressColor(percent),
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Progress bar
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(4),
+                  child: LinearProgressIndicator(
+                    value: percent / 100,
+                    backgroundColor: Colors.grey.withOpacity(0.2),
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                      _getProgressColor(percent),
+                    ),
+                    minHeight: 6,
                   ),
-                  minHeight: 6,
                 ),
-              ),
-              const SizedBox(height: 4),
-              // Stats row
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    '$completed/$total cards',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: Colors.grey[600],
-                      fontWeight: FontWeight.w500,
+                const SizedBox(height: 4),
+                // Stats row
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      '$completed/$total cards',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.grey[600],
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '${score.toStringAsFixed(0)}% correct',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: _getScoreColor(score),
-                      fontWeight: FontWeight.w600,
+                    Text(
+                      '${score.toStringAsFixed(0)}% correct',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: _getScoreColor(score),
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-        );
-      },
-    );
+                  ],
+                ),
+              ],
+            ),
+          );
+        },
+      );
+    } catch (e) {
+      // Provider not available, return empty widget
+      return const SizedBox.shrink();
+    }
   }
 
   Color _getProgressColor(double percent) {
