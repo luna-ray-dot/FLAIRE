@@ -125,7 +125,12 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     );
     _fadeController.forward();
 
-    _loadSubjects();
+    // ✅ FIX: Defer loading to avoid setState during build
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _loadSubjects();
+      }
+    });
   }
 
   @override
