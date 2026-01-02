@@ -17,6 +17,7 @@ import '../../widgets/common/glassmorphic_background.dart';
 import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../l10n/app_localizations.dart';
+import '../../utils/duplicate_course_cleanup.dart';
 
 /// Study Screen for flashcard sessions
 class StudyScreen extends StatefulWidget {
@@ -27,6 +28,8 @@ class StudyScreen extends StatefulWidget {
 }
 
 class _StudyScreenState extends State<StudyScreen> {
+  bool _cleanupDone = false;
+
   @override
   void initState() {
     super.initState();
@@ -34,10 +37,44 @@ class _StudyScreenState extends State<StudyScreen> {
   }
 
   Future<void> _loadData() async {
+    // Run cleanup ONCE on first load
+    if (!_cleanupDone) {
+      await _cleanupDuplicateCourses();
+      _cleanupDone = true;
+    }
+
     await Future.wait([
       context.read<StudyProvider>().loadRecentSessions(),
       context.read<DocumentProvider>().loadCourses(),
     ]);
+  }
+
+  /// Cleanup duplicate "My Documents" courses created by the bug
+  Future<void> _cleanupDuplicateCourses() async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+      if (userId == null) return;
+
+      // Check if there are duplicates
+      final duplicateCount =
+          await DuplicateCourseCleanup.countDuplicateMyDocuments(userId);
+      if (duplicateCount > 1) {
+        debugPrint(
+            '🚨 Found $duplicateCount duplicate "My Documents" courses - cleaning up...');
+
+        // First cleanup duplicates
+        await DuplicateCourseCleanup.cleanupDuplicateMyDocuments(
+            userId: userId);
+
+        // Then cleanup any empty courses
+        await DuplicateCourseCleanup.cleanupEmptyCourses(userId: userId);
+
+        debugPrint('✅ Cleanup complete!');
+      }
+    } catch (e) {
+      debugPrint('Error during cleanup: $e');
+    }
   }
 
   @override
@@ -188,6 +225,16 @@ class _StudyScreenState extends State<StudyScreen> {
           return _buildNoCoursesCard();
         }
 
+        // Deduplicate courses by title - keep only the first occurrence
+        final seenTitles = <String>{};
+        final uniqueCourses = documentProvider.courses.where((course) {
+          if (seenTitles.contains(course.title)) {
+            return false; // Skip duplicate
+          }
+          seenTitles.add(course.title);
+          return true;
+        }).toList();
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -205,11 +252,11 @@ class _StudyScreenState extends State<StudyScreen> {
                 crossAxisCount: 2,
                 crossAxisSpacing: AppTheme.spacingM,
                 mainAxisSpacing: AppTheme.spacingM,
-                childAspectRatio: 1.2,
+                childAspectRatio: 1.0, // Changed from 1.2 to give more height
               ),
-              itemCount: documentProvider.courses.length,
+              itemCount: uniqueCourses.length,
               itemBuilder: (context, index) {
-                final course = documentProvider.courses[index];
+                final course = uniqueCourses[index];
                 return SubjectSelectionCard(
                   course: course,
                   onTap: () {
@@ -385,7 +432,8 @@ class _StudyScreenState extends State<StudyScreen> {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(l10n?.pleaseSignInToContinue ?? 'Please sign in to start a study session'),
+            content: Text(l10n?.pleaseSignInToContinue ??
+                'Please sign in to start a study session'),
             backgroundColor: AppTheme.warningColor,
           ),
         );
@@ -402,10 +450,10 @@ class _StudyScreenState extends State<StudyScreen> {
     if (result.isSuccess && result.data != null && mounted) {
       // Safely extract sessionId from result data (Map<String, dynamic>)
       final data = result.data!;
-      final sessionId = data['id']?.toString() ?? 
-                  data['sessionId']?.toString() ?? 
-                  'session_${DateTime.now().millisecondsSinceEpoch}';
-      
+      final sessionId = data['id']?.toString() ??
+          data['sessionId']?.toString() ??
+          'session_${DateTime.now().millisecondsSinceEpoch}';
+
       AppRouter.pushNamed(
         context,
         AppRouter.flashcardSessionRoute,
