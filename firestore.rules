@@ -63,6 +63,16 @@ service cloud.firestore {
       // Never allow delete (keep user records)
       allow delete: if false;
       
+      // User courses subcollection - for user-specific courses
+      match /courses/{courseId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
+      // User flashcard decks subcollection - for user-specific flashcard decks
+      match /flashcard_decks/{deckId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
       // User profile subcollection (for onboarding learning profile)
       match /profile/{documentId} {
         allow read, write: if isAuthenticated() && request.auth.uid == userId;

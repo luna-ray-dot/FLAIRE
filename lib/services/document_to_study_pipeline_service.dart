@@ -1001,7 +1001,31 @@ class DocumentToStudyPipelineService {
       // NEW (CRITICAL #8): Track timetable for rollback
       transaction.timetableId = timetable['id'] as String;
 
-      final lessons = timetable['dailyLessons'] as List? ?? [];
+      // FIX: dailyLessons is a list of days, each containing a 'lessons' array
+      // We need to flatten this to get actual lesson objects and attach document content
+      final dailyLessons = timetable['dailyLessons'] as List? ?? [];
+      final lessons = <Map<String, dynamic>>[];
+
+      for (final day in dailyLessons) {
+        if (day is Map<String, dynamic>) {
+          final dayLessons = day['lessons'] as List? ?? [];
+          for (final lesson in dayLessons) {
+            if (lesson is Map<String, dynamic>) {
+              // CRITICAL FIX: Attach document content to each lesson for flashcard generation
+              // This ensures flashcards are generated from the original uploaded PDF content
+              final lessonWithContent = Map<String, dynamic>.from(lesson);
+              lessonWithContent['studyMaterials'] = {
+                'content': processedDoc.extractedText,
+                'wordCount': processedDoc.wordCount,
+                'originalFileName': processedDoc.originalFileName,
+              };
+              lessons.add(lessonWithContent);
+            }
+          }
+        }
+      }
+
+      print('   - Total Days: ${dailyLessons.length}');
       print('   - Total Lessons: ${lessons.length}');
       print(
           '   - Study Period: ${_formatDate(DateTime.now())} to ${_formatDate(effectiveExamDate)}');

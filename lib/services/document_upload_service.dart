@@ -225,30 +225,82 @@ class DocumentUploadService {
   /// Extract text from PDF using PDF.co API
   Future<Map<String, dynamic>> _extractTextFromPdf(File pdfFile) async {
     Logger.info('🔄 Extracting text from PDF using PDF.co...');
+    Logger.info('📄 PDF file size: ${await pdfFile.length()} bytes');
 
     try {
-      // Read file as bytes
+      // Check if API key is configured
+      if (_pdfCoApiKey == null || _pdfCoApiKey!.isEmpty) {
+        throw Exception(
+            'PDF.co API key not configured. Please set PDF_CO_API_KEY in .env.development');
+      }
+
+      // Step 1: Upload file to PDF.co to get a temporary URL
+      Logger.info('📤 PDF.co Step 1: Uploading PDF file...');
       final bytes = await pdfFile.readAsBytes();
       final base64Pdf = base64Encode(bytes);
+      final fileName = pdfFile.path.split('/').last;
+      Logger.info(
+          '📦 Base64 size: ${base64Pdf.length} chars, filename: $fileName');
 
-      // Call PDF.co text extraction API
+      final uploadResponse = await _dio.post(
+        '$_pdfCoBaseUrl/file/upload/base64',
+        options: Options(
+          headers: {
+            'x-api-key': _pdfCoApiKey!,
+            'Content-Type': 'application/json',
+          },
+          validateStatus: (status) => true,
+        ),
+        data: {
+          'file': 'data:application/pdf;base64,$base64Pdf',
+          'name': fileName,
+        },
+      );
+
+      Logger.info('📤 Upload response status: ${uploadResponse.statusCode}');
+      Logger.info('📤 Upload response data: ${uploadResponse.data}');
+
+      if (uploadResponse.statusCode != 200) {
+        Logger.error('❌ PDF.co upload error: ${uploadResponse.data}');
+        throw Exception(
+            'PDF.co upload error: ${uploadResponse.data['message'] ?? 'Unknown error'}');
+      }
+
+      final uploadResult = uploadResponse.data as Map<String, dynamic>;
+      if (uploadResult['error'] == true) {
+        throw Exception('PDF.co upload error: ${uploadResult['message']}');
+      }
+
+      final fileUrl = uploadResult['url'] as String;
+      Logger.info(
+          '✅ File uploaded successfully! URL: ${fileUrl.substring(0, 50)}...');
+
+      // Step 2: Extract text using the uploaded file URL
+      Logger.info('📝 PDF.co Step 2: Converting PDF to text...');
       final response = await _dio.post(
         '$_pdfCoBaseUrl/pdf/convert/to/text',
         options: Options(
           headers: {
-            'x-api-key': _pdfCoApiKey,
+            'x-api-key': _pdfCoApiKey!,
+            'Content-Type': 'application/json',
           },
+          validateStatus: (status) => true,
         ),
         data: {
-          'file': 'data:application/pdf;base64,$base64Pdf',
+          'url': fileUrl,
           'inline': true,
           'pages': '', // All pages
           'async': false,
         },
       );
 
+      Logger.info('📡 Convert response status: ${response.statusCode}');
+
       if (response.statusCode != 200) {
-        throw Exception('PDF.co API error: ${response.statusCode}');
+        final errorData = response.data;
+        Logger.error('❌ PDF.co API error response: $errorData');
+        throw Exception(
+            'PDF.co API error (${response.statusCode}): ${errorData['message'] ?? errorData['error'] ?? 'Unknown error'}');
       }
 
       final result = response.data as Map<String, dynamic>;
@@ -257,15 +309,19 @@ class DocumentUploadService {
         throw Exception('PDF.co error: ${result['message']}');
       }
 
-      final extractedText = result['text'] as String? ?? '';
+      final extractedText =
+          result['body'] as String? ?? result['text'] as String? ?? '';
       final pageCount = result['pageCount'] as int? ?? 1;
+
+      Logger.info(
+          '✅ Extracted ${extractedText.length} characters from $pageCount pages');
 
       return {
         'text': extractedText,
         'pageCount': pageCount,
       };
-    } catch (e) {
-      Logger.error('❌ PDF text extraction failed', null, e);
+    } catch (e, stackTrace) {
+      Logger.error('❌ PDF text extraction failed: $e', null, e, stackTrace);
       rethrow;
     }
   }

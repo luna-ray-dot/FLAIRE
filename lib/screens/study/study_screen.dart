@@ -1,6 +1,9 @@
 // ignore_for_file: duplicate_import
+import 'dart:ui';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/study_provider.dart';
 import '../../providers/document_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -75,6 +78,342 @@ class _StudyScreenState extends State<StudyScreen> {
     } catch (e) {
       debugPrint('Error during cleanup: $e');
     }
+  }
+
+  /// Show glassmorphic delete confirmation dialog
+  Future<void> _showDeleteConfirmation(
+      String courseId, String courseTitle) async {
+    final l10n = AppLocalizations.of(context);
+
+    final confirmed = await showGeneralDialog<bool>(
+      context: context,
+      barrierDismissible: true,
+      barrierLabel: 'Dismiss',
+      barrierColor: Colors.black.withValues(alpha: 0.5),
+      transitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (context, animation, secondaryAnimation) {
+        return Center(
+          child: Material(
+            color: Colors.transparent,
+            child: ScaleTransition(
+              scale: CurvedAnimation(
+                parent: animation,
+                curve: Curves.easeOutBack,
+              ),
+              child: Container(
+                width: MediaQuery.of(context).size.width * 0.85,
+                margin: const EdgeInsets.symmetric(horizontal: 24),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [
+                            Colors.white.withValues(alpha: 0.25),
+                            Colors.white.withValues(alpha: 0.1),
+                          ],
+                        ),
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.3),
+                          width: 1.5,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.red.withValues(alpha: 0.2),
+                            blurRadius: 30,
+                            spreadRadius: 0,
+                          ),
+                        ],
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.all(28),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            // Warning Icon with glow
+                            Container(
+                              width: 72,
+                              height: 72,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    Colors.red.withValues(alpha: 0.3),
+                                    Colors.orange.withValues(alpha: 0.2),
+                                  ],
+                                ),
+                                border: Border.all(
+                                  color: Colors.red.withValues(alpha: 0.4),
+                                  width: 2,
+                                ),
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.red.withValues(alpha: 0.3),
+                                    blurRadius: 20,
+                                    spreadRadius: 2,
+                                  ),
+                                ],
+                              ),
+                              child: const Icon(
+                                Icons.delete_forever_rounded,
+                                color: Colors.white,
+                                size: 36,
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+
+                            // Title
+                            const Text(
+                              'Delete Course?',
+                              style: TextStyle(
+                                fontSize: 24,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
+                                letterSpacing: -0.5,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 12),
+
+                            // Course name
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                                vertical: 8,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.white.withValues(alpha: 0.1),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.2),
+                                ),
+                              ),
+                              child: Text(
+                                courseTitle,
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w600,
+                                  color: Colors.white.withValues(alpha: 0.9),
+                                ),
+                                textAlign: TextAlign.center,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Warning message
+                            Text(
+                              'This will permanently delete all flashcards and study progress for this course. This action cannot be undone.',
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: Colors.white.withValues(alpha: 0.7),
+                                height: 1.5,
+                              ),
+                              textAlign: TextAlign.center,
+                            ),
+                            const SizedBox(height: 28),
+
+                            // Buttons
+                            Row(
+                              children: [
+                                // Cancel Button
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () =>
+                                        Navigator.of(context).pop(false),
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 16),
+                                      decoration: BoxDecoration(
+                                        color:
+                                            Colors.white.withValues(alpha: 0.1),
+                                        borderRadius: BorderRadius.circular(16),
+                                        border: Border.all(
+                                          color: Colors.white
+                                              .withValues(alpha: 0.2),
+                                        ),
+                                      ),
+                                      child: Text(
+                                        l10n?.cancel ?? 'Cancel',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.w600,
+                                          color: Colors.white,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                // Delete Button
+                                Expanded(
+                                  child: GestureDetector(
+                                    onTap: () {
+                                      HapticFeedback.mediumImpact();
+                                      Navigator.of(context).pop(true);
+                                    },
+                                    child: Container(
+                                      padding: const EdgeInsets.symmetric(
+                                          vertical: 16),
+                                      decoration: BoxDecoration(
+                                        gradient: LinearGradient(
+                                          colors: [
+                                            Colors.red.shade400,
+                                            Colors.red.shade600,
+                                          ],
+                                        ),
+                                        borderRadius: BorderRadius.circular(16),
+                                        boxShadow: [
+                                          BoxShadow(
+                                            color: Colors.red
+                                                .withValues(alpha: 0.4),
+                                            blurRadius: 12,
+                                            offset: const Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: Text(
+                                        l10n?.delete ?? 'Delete',
+                                        style: const TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                          color: Colors.white,
+                                        ),
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      await _deleteCourse(courseId, courseTitle);
+    }
+  }
+
+  /// Delete course from Firestore
+  Future<void> _deleteCourse(String courseId, String courseTitle) async {
+    try {
+      final authProvider = context.read<AuthProvider>();
+      final userId = authProvider.user?.id;
+
+      if (userId == null) {
+        _showSnackBar('Error: Not logged in', isError: true);
+        return;
+      }
+
+      // Show loading
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Row(
+              children: [
+                const SizedBox(
+                  width: 20,
+                  height: 20,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text('Deleting "$courseTitle"...'),
+              ],
+            ),
+            duration: const Duration(seconds: 10),
+            backgroundColor: Colors.orange.shade700,
+          ),
+        );
+      }
+
+      // Delete course from Firestore (top-level /courses collection)
+      await FirebaseFirestore.instance
+          .collection('courses')
+          .doc(courseId)
+          .delete();
+
+      // Also try to delete any flashcard decks associated with this course
+      try {
+        final flashcardDecks = await FirebaseFirestore.instance
+            .collection('flashcard_decks')
+            .where('courseId', isEqualTo: courseId)
+            .where('userId', isEqualTo: userId)
+            .get();
+
+        for (final deck in flashcardDecks.docs) {
+          await deck.reference.delete();
+        }
+      } catch (e) {
+        debugPrint('Note: Could not delete flashcard decks: $e');
+      }
+
+      // Also delete any flashcards in the top-level collection
+      try {
+        final flashcards = await FirebaseFirestore.instance
+            .collection('flashcards')
+            .where('courseId', isEqualTo: courseId)
+            .where('userId', isEqualTo: userId)
+            .get();
+
+        for (final card in flashcards.docs) {
+          await card.reference.delete();
+        }
+      } catch (e) {
+        debugPrint('Note: Could not delete flashcards: $e');
+      }
+
+      // Dismiss loading snackbar and show success
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        _showSnackBar('✅ "$courseTitle" deleted successfully');
+      }
+
+      // Reload data
+      await _loadData();
+    } catch (e) {
+      debugPrint('Error deleting course: $e');
+      if (mounted) {
+        ScaffoldMessenger.of(context).hideCurrentSnackBar();
+        _showSnackBar('Failed to delete course: $e', isError: true);
+      }
+    }
+  }
+
+  /// Show styled snackbar
+  void _showSnackBar(String message, {bool isError = false}) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(message),
+        backgroundColor: isError ? Colors.red.shade700 : Colors.green.shade700,
+        behavior: SnackBarBehavior.floating,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        margin: const EdgeInsets.all(16),
+      ),
+    );
   }
 
   @override
@@ -238,11 +577,27 @@ class _StudyScreenState extends State<StudyScreen> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              l10n?.studySubjects ?? 'Study Subjects',
-              style: ResponsiveTypography.headline2(context).copyWith(
-                fontWeight: FontWeight.bold,
-              ),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  l10n?.studySubjects ?? 'Study Subjects',
+                  style: ResponsiveTypography.headline2(context).copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                // Always-visible upload button
+                TextButton.icon(
+                  onPressed: () {
+                    AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
+                  },
+                  icon: const Icon(Icons.add, size: 18),
+                  label: Text(l10n?.uploadDocument ?? 'Upload'),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.primaryColor,
+                  ),
+                ),
+              ],
             ),
             const SizedBox(height: AppTheme.spacingM),
             GridView.builder(
@@ -254,13 +609,21 @@ class _StudyScreenState extends State<StudyScreen> {
                 mainAxisSpacing: AppTheme.spacingM,
                 childAspectRatio: 1.0, // Changed from 1.2 to give more height
               ),
-              itemCount: uniqueCourses.length,
+              // Add 1 for the "Upload More" card at the end
+              itemCount: uniqueCourses.length + 1,
               itemBuilder: (context, index) {
+                // Last item is the "Upload More" card
+                if (index == uniqueCourses.length) {
+                  return _buildUploadMoreCard();
+                }
                 final course = uniqueCourses[index];
                 return SubjectSelectionCard(
                   course: course,
                   onTap: () {
                     _startStudySession(course.id, course.title);
+                  },
+                  onLongPress: () {
+                    _showDeleteConfirmation(course.id, course.title);
                   },
                 );
               },
@@ -306,6 +669,62 @@ class _StudyScreenState extends State<StudyScreen> {
                 AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
               },
               child: Text(l10n?.uploadDocument ?? 'Upload Document'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Card shown in the grid to allow uploading more documents
+  Widget _buildUploadMoreCard() {
+    final l10n = AppLocalizations.of(context);
+
+    return GestureDetector(
+      onTap: () {
+        AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
+      },
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppTheme.primaryColor.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(AppTheme.radiusL),
+          border: Border.all(
+            color: AppTheme.primaryColor.withValues(alpha: 0.3),
+            width: 2,
+            strokeAlign: BorderSide.strokeAlignCenter,
+          ),
+        ),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(AppTheme.spacingM),
+              decoration: BoxDecoration(
+                color: AppTheme.primaryColor.withValues(alpha: 0.15),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.add_rounded,
+                size: 32,
+                color: AppTheme.primaryColor,
+              ),
+            ),
+            const SizedBox(height: AppTheme.spacingM),
+            Text(
+              l10n?.uploadDocument ?? 'Upload More',
+              style: ResponsiveTypography.body1(context).copyWith(
+                color: AppTheme.primaryColor,
+                fontWeight: FontWeight.w600,
+              ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: AppTheme.spacingXS),
+            Text(
+              'PDF, DOCX, TXT',
+              style: ResponsiveTypography.caption1(context).copyWith(
+                color: AppTheme.textTertiary,
+              ),
+              textAlign: TextAlign.center,
             ),
           ],
         ),

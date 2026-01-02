@@ -30,12 +30,15 @@ import '../../providers/gamification_provider.dart';
 import '../../providers/model_selection_provider.dart';
 import '../../providers/super_admin_provider.dart'; // 🔐 Super Admin
 import '../../providers/observer_mode_provider.dart'; // 👨‍👩‍👦 Observer Mode
+import '../../providers/lesson_progress_provider.dart'; // 📊 Lesson Progress
 
 // Service imports
 import '../../services/database_service.dart';
 import '../../services/auth_service.dart';
+import '../../services/chatgpt_service.dart';
 import '../../services/chatgpt_service_v2.dart';
 import '../../services/gemini_service.dart';
+import '../../config/environment_config.dart';
 import '../../services/pdf_processing_service.dart';
 import '../../services/integration_service.dart';
 import '../../services/ai_service.dart';
@@ -129,6 +132,9 @@ class OptimizedProviders {
           create: (_) => ServiceRegistry().get<DatabaseService>()),
       Provider<AuthService>(
           create: (_) => ServiceRegistry().get<AuthService>()),
+      Provider<ChatGPTService>(
+        create: (_) => ChatGPTService(apiKey: EnvironmentConfig.openAIApiKey),
+      ),
       Provider<ChatGPTServiceV2>(
         create: (_) => ServiceRegistry().get<ChatGPTServiceV2>(),
       ),
@@ -156,6 +162,12 @@ class OptimizedProviders {
       ),
       ChangeNotifierProvider<FlashcardsProvider>(
         create: (_) => FlashcardsProvider(),
+        lazy: true,
+      ),
+      ChangeNotifierProvider<LessonProgressProvider>(
+        create: (_) => LessonProgressProvider(
+          integrationService: ServiceRegistry().get<IntegrationService>(),
+        ),
         lazy: true,
       ),
       ChangeNotifierProvider<ExamProvider>(

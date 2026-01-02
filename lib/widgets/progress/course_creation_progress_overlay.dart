@@ -95,40 +95,58 @@ class _CourseCreationProgressOverlayState
               // Main content
               SafeArea(
                 child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Column(
-                    children: [
-                      const SizedBox(height: 20),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      return SingleChildScrollView(
+                        physics: const BouncingScrollPhysics(),
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            minHeight: constraints.maxHeight,
+                          ),
+                          child: IntrinsicHeight(
+                            child: Column(
+                              children: [
+                                const SizedBox(height: 12),
 
-                      // Header with animated icon
-                      _buildHeader(),
+                                // Header with animated icon
+                                _buildHeader(),
 
-                      const SizedBox(height: 32),
+                                const SizedBox(height: 24),
 
-                      // Main progress circle
-                      _buildProgressCircle(),
+                                // Main progress circle
+                                _buildProgressCircle(),
 
-                      const SizedBox(height: 32),
+                                const SizedBox(height: 24),
 
-                      // Current stage info
-                      _buildCurrentStageInfo(),
+                                // Current stage info
+                                _buildCurrentStageInfo(),
 
-                      const SizedBox(height: 24),
+                                const SizedBox(height: 16),
 
-                      // Stats cards
-                      if (widget.progress.currentStageIndex >= 4)
-                        _buildStatsCards(),
+                                // Stats cards
+                                if (widget.progress.currentStageIndex >= 4)
+                                  _buildStatsCards(),
 
-                      const Spacer(),
+                                const Spacer(),
 
-                      // Stage timeline
-                      _buildStageTimeline(),
+                                // Stage timeline
+                                _buildStageTimeline(),
 
-                      const SizedBox(height: 24),
+                                const SizedBox(height: 16),
 
-                      // Cancel button
-                      if (widget.onCancel != null) _buildCancelButton(),
-                    ],
+                                // Cancel button
+                                if (widget.onCancel != null)
+                                  _buildCancelButton(),
+
+                                const SizedBox(height: 8),
+                              ],
+                            ),
+                          ),
+                        ),
+                      );
+                    },
                   ),
                 ),
               ),
@@ -151,22 +169,22 @@ class _CourseCreationProgressOverlayState
               scale: scale,
               child: Text(
                 widget.progress.currentStage.emoji,
-                style: const TextStyle(fontSize: 56),
+                style: const TextStyle(fontSize: 44),
               ),
             );
           },
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 12),
         Text(
           'Creating Your Study Plan',
           style: TextStyle(
             color: Colors.white,
-            fontSize: 24,
+            fontSize: 20,
             fontWeight: FontWeight.bold,
             letterSpacing: 0.5,
           ),
         ),
-        const SizedBox(height: 8),
+        const SizedBox(height: 6),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -193,8 +211,8 @@ class _CourseCreationProgressOverlayState
     final percent = widget.progress.progressPercent;
 
     return SizedBox(
-      width: 200,
-      height: 200,
+      width: 160,
+      height: 160,
       child: Stack(
         alignment: Alignment.center,
         children: [
@@ -203,7 +221,7 @@ class _CourseCreationProgressOverlayState
             animation: _waveController,
             builder: (context, _) {
               return CustomPaint(
-                size: const Size(200, 200),
+                size: const Size(160, 160),
                 painter: _ProgressRingPainter(
                   progress: progress,
                   wavePhase: _waveController.value * 2 * math.pi,
@@ -215,8 +233,8 @@ class _CourseCreationProgressOverlayState
 
           // Inner content
           Container(
-            width: 160,
-            height: 160,
+            width: 130,
+            height: 130,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: Colors.black.withValues(alpha: 0.5),
@@ -237,7 +255,7 @@ class _CourseCreationProgressOverlayState
                       '$value%',
                       style: TextStyle(
                         color: Colors.white,
-                        fontSize: 48,
+                        fontSize: 38,
                         fontWeight: FontWeight.bold,
                         fontFeatures: const [FontFeature.tabularFigures()],
                       ),
@@ -248,7 +266,7 @@ class _CourseCreationProgressOverlayState
                   'Complete',
                   style: TextStyle(
                     color: Colors.white60,
-                    fontSize: 14,
+                    fontSize: 12,
                   ),
                 ),
               ],
@@ -270,10 +288,10 @@ class _CourseCreationProgressOverlayState
     final subStage = widget.progress.currentSubStage;
 
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.1),
-        borderRadius: BorderRadius.circular(20),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: AppTheme.primaryColor.withValues(alpha: 0.3),
           width: 1,
@@ -286,14 +304,14 @@ class _CourseCreationProgressOverlayState
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Container(
-                padding: const EdgeInsets.all(8),
+                padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
                   color: AppTheme.primaryColor.withValues(alpha: 0.2),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(8),
                 ),
-                child: Text(stage.emoji, style: const TextStyle(fontSize: 24)),
+                child: Text(stage.emoji, style: const TextStyle(fontSize: 20)),
               ),
-              const SizedBox(width: 12),
+              const SizedBox(width: 10),
               Flexible(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -302,7 +320,7 @@ class _CourseCreationProgressOverlayState
                       stage.title,
                       style: const TextStyle(
                         color: Colors.white,
-                        fontSize: 18,
+                        fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
@@ -310,7 +328,7 @@ class _CourseCreationProgressOverlayState
                       stage.description,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.7),
-                        fontSize: 13,
+                        fontSize: 12,
                       ),
                     ),
                   ],
@@ -320,9 +338,9 @@ class _CourseCreationProgressOverlayState
           ),
 
           if (subStage.isNotEmpty || detail.isNotEmpty) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
             const Divider(color: Colors.white24, height: 1),
-            const SizedBox(height: 16),
+            const SizedBox(height: 12),
 
             // Current action
             Row(
@@ -402,7 +420,7 @@ class _CourseCreationProgressOverlayState
     final stages = widget.progress.trackedStages;
 
     return SizedBox(
-      height: 80,
+      height: 65,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: stages.length,
@@ -413,15 +431,15 @@ class _CourseCreationProgressOverlayState
           final isPending = tracked.status == StageStatus.pending;
 
           return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 6),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 // Stage indicator
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
-                  width: 44,
-                  height: 44,
+                  width: 36,
+                  height: 36,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: isCompleted
@@ -442,28 +460,28 @@ class _CourseCreationProgressOverlayState
                             BoxShadow(
                               color:
                                   AppTheme.primaryColor.withValues(alpha: 0.5),
-                              blurRadius: 12,
-                              spreadRadius: 2,
+                              blurRadius: 8,
+                              spreadRadius: 1,
                             ),
                           ]
                         : null,
                   ),
                   child: Center(
                     child: isCompleted
-                        ? const Icon(Icons.check, color: Colors.white, size: 20)
+                        ? const Icon(Icons.check, color: Colors.white, size: 16)
                         : Text(
                             tracked.stage.emoji,
                             style: TextStyle(
-                              fontSize: 18,
+                              fontSize: 14,
                               color: isPending ? Colors.white38 : null,
                             ),
                           ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 // Stage name
                 SizedBox(
-                  width: 60,
+                  width: 50,
                   child: Text(
                     tracked.stage.title,
                     textAlign: TextAlign.center,
@@ -475,7 +493,7 @@ class _CourseCreationProgressOverlayState
                           : isPending
                               ? Colors.white38
                               : Colors.white70,
-                      fontSize: 10,
+                      fontSize: 9,
                       fontWeight:
                           isActive ? FontWeight.bold : FontWeight.normal,
                     ),
