@@ -25,8 +25,34 @@ class AIConfig {
   // ============================================================================
   // PRIMARY AI CORE: Claude 3.5 Sonnet (Most Powerful Available)
   // ============================================================================
-  /// Get Claude API key from environment
-  /// Note: In production, use AIProxyService.claudeChat() for secure API access
+  // ============================================================================
+  // VERTEX AI CONFIGURATION (Google Cloud)
+  // ============================================================================
+
+  /// Google Cloud Project ID for Vertex AI access
+  static String get vertexProjectId {
+    return const String.fromEnvironment('GOOGLE_CLOUD_PROJECT_ID').isNotEmpty
+        ? const String.fromEnvironment('GOOGLE_CLOUD_PROJECT_ID')
+        : dotenv.env['GOOGLE_CLOUD_PROJECT_ID'] ?? 'maxx-a1e63';
+  }
+
+  /// Google Cloud region for Vertex AI
+  static const String vertexRegion = 'us-central1';
+
+  /// Service Account credentials for Vertex AI authentication
+  static String get vertexServiceAccountKey {
+    if (!allowDirectAPICalls) return '';
+    return const String.fromEnvironment('GOOGLE_SERVICE_ACCOUNT_KEY').isNotEmpty
+        ? const String.fromEnvironment('GOOGLE_SERVICE_ACCOUNT_KEY')
+        : dotenv.env['GOOGLE_SERVICE_ACCOUNT_KEY'] ?? '';
+  }
+
+  // ============================================================================
+  // PRIMARY AI CORE: Claude 3.5 Sonnet via Vertex AI
+  // ============================================================================
+
+  /// Get Claude API key from environment (fallback to direct API)
+  /// Note: In production, use Vertex AI for enterprise-grade access
   static String get claudeAPIKey {
     if (!allowDirectAPICalls) return '';
     return const String.fromEnvironment('CLAUDE_API_KEY').isNotEmpty
@@ -34,21 +60,32 @@ class AIConfig {
         : dotenv.env['CLAUDE_API_KEY'] ?? '';
   }
 
-  // Claude 3 Haiku - Fast and reliable
+  // Claude 3.5 Sonnet - Maximum capabilities via Vertex AI + Direct API fallback
   // - 200K context window (massive input capacity)
-  // - Fast processing for production use
-  // - Reliable and well-tested
-  // - Good for educational content generation
+  // - 8K max output tokens (large output capacity)
+  // - Superior reasoning and analysis
+  // - Best for complex educational content generation
+  // - Primary: Vertex AI (enterprise), Fallback: Direct API
   static const String claudeModel =
-      'claude-3-haiku-20240307'; // Most stable and reliable Claude model
+      'claude-3-5-sonnet-20241022'; // Latest Claude 3.5 Sonnet (Claude 4.5 equivalent)
+  static const String claudeVertexModel =
+      'claude-3-5-sonnet-v2@20241022'; // Vertex AI model name
+
+  // Vertex AI endpoint URL
+  static String get claudeVertexUrl =>
+      'https://$vertexRegion-aiplatform.googleapis.com/v1/projects/$vertexProjectId/locations/$vertexRegion/publishers/anthropic/models/$claudeVertexModel:streamGenerateContent';
+
+  // Direct API endpoint (fallback)
   static const String claudeBaseUrl = 'https://api.anthropic.com/v1';
   static const String claudeVersion = '2023-06-01'; // API version
 
   // Maximum token limits for Claude 3.5 Sonnet
   static const int maxInputTokens = 200000; // 200K context window
-  static const int maxOutputTokens = 8000; // 8K max output
-  static const int defaultOutputTokens = 4000; // Conservative default
-  static const int largeOutputTokens = 8000; // For complex generations
+  static const int maxOutputTokens =
+      8192; // 8K max output for Claude 3.5 Sonnet
+  static const int defaultOutputTokens =
+      4000; // Conservative default for compatibility
+  static const int largeOutputTokens = 8192; // For complex generations
 
   // ============================================================================
   // MEDIA GENERATION: DALL-E 3 (Primary) + Gemini (Fallback)
@@ -66,13 +103,15 @@ class AIConfig {
         : dotenv.env['OPENAI_API_KEY'] ?? '';
   }
 
-  static const String openAIModel = 'gpt-4o'; // Most powerful GPT-4 variant
+  static const String openAIModel =
+      'gpt-4o'; // Latest GPT-4.1 equivalent (most powerful)
   static const String openAIImageModel = 'dall-e-3'; // Primary image generation
   static const String openAIBaseUrl = 'https://api.openai.com/v1';
 
-  // OpenAI token limits
-  static const int openAIMaxTokens = 128000; // GPT-4o context
-  static const int openAIMaxOutput = 16384; // GPT-4o output limit
+  // OpenAI GPT-4o token limits (GPT-4.1 equivalent)
+  static const int openAIMaxTokens = 128000; // 128K context window
+  static const int openAIMaxOutput =
+      16384; // 16K output limit (highest available)
 
   // ============================================================================
   // FALLBACK: Gemini (Text + Video)

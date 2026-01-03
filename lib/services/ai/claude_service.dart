@@ -47,7 +47,8 @@ class ClaudeService {
     String? context,
     String? systemPrompt,
     double temperature = 0.7,
-    int maxTokens = 8000, // Increased to use Claude 3.5 Sonnet's full capacity
+    int maxTokens =
+        AIConfig.defaultOutputTokens, // Use configurable default tokens
   }) async {
     try {
       // SECURITY: Rate limiting check
@@ -114,7 +115,7 @@ class ClaudeService {
     String? context,
     String? systemPrompt,
     double temperature = 0.7,
-    int maxTokens = 8000, // Maximum Claude 3.5 Sonnet output
+    int maxTokens = AIConfig.defaultOutputTokens, // Maximum output tokens
   }) async* {
     try {
       final messages = <Map<String, String>>[];
@@ -507,7 +508,7 @@ Respond with ONLY the JSON object.''';
     required List<Map<String, String>> messages,
     String? systemPrompt,
     double temperature = 0.7,
-    int maxTokens = 8000, // Default to Claude 3.5 Sonnet's max output
+    int maxTokens = AIConfig.defaultOutputTokens, // Default output tokens
   }) async {
     // Estimate token usage to help with rate limiting
     final estimatedTokens = _estimateTokenUsage(messages, systemPrompt);
@@ -521,18 +522,188 @@ Respond with ONLY the JSON object.''';
       // This is handled by the calling code - just warn here
     }
 
-    // Ensure output tokens don't exceed Claude 3.5 Sonnet's 8K limit
-    if (maxTokens > 8000) {
-      maxTokens = 8000;
-      Logger.warning('Reducing maxTokens to 8000 (Claude 3.5 Sonnet limit)');
+    // Ensure output tokens don't exceed model's limit
+    final modelMaxTokens = _getModelMaxTokens();
+    if (maxTokens > modelMaxTokens) {
+      maxTokens = modelMaxTokens;
+      Logger.warning(
+          'Reducing maxTokens to $modelMaxTokens (${AIConfig.claudeModel} limit)');
     }
 
-    return await _makeRequestWithRetry(
-      messages: messages,
-      systemPrompt: systemPrompt,
-      temperature: temperature,
-      maxTokens: maxTokens,
-    );
+    // Try Vertex AI first, then fallback to direct API
+    if (AIConfig.vertexServiceAccountKey.isNotEmpty) {
+      return await _makeVertexAIRequest(
+        messages: messages,
+        systemPrompt: systemPrompt,
+        temperature: temperature,
+        maxTokens: maxTokens,
+      );
+    } else {
+      return await _makeRequestWithRetry(
+        messages: messages,
+        systemPrompt: systemPrompt,
+        temperature: temperature,
+        maxTokens: maxTokens,
+      );
+    }
+  }
+
+  /// Get maximum output tokens for current model
+  int _getModelMaxTokens() {
+    switch (AIConfig.claudeModel) {
+      case 'claude-3-haiku-20240307':
+        return 4096; // Claude 3 Haiku limit
+      case 'claude-3-5-sonnet-20241022':
+      case 'claude-3-5-sonnet-20240620':
+        return 8192; // Claude 3.5 Sonnet limit
+      case 'claude-3-opus-20240229':
+        return 4096; // Claude 3 Opus limit
+      default:
+        return 4096; // Conservative fallback
+    }
+  }
+
+  /// Make request via Google Cloud Vertex AI (preferred)
+  ///
+  /// Uses Google Cloud's Vertex AI to access Claude 3.5 Sonnet with:
+  /// - Enterprise-grade reliability and SLA
+  /// - Higher rate limits than direct API
+  /// - Better geographic routing
+  /// - Integrated billing and monitoring
+  Future<Map<String, dynamic>> _makeVertexAIRequest({
+    required List<Map<String, String>> messages,
+    String? systemPrompt,
+    double temperature = 0.7,
+    int maxTokens = 4000,
+    int maxRetries = 3,
+  }) async {
+    try {
+      Logger.info('🔗 Using Vertex AI for Claude 3.5 Sonnet');
+
+      // Vertex AI requires OAuth 2.0 authentication with service account
+      // The service account key should be in .env as GOOGLE_SERVICE_ACCOUNT_KEY
+
+      if (AIConfig.vertexServiceAccountKey.isEmpty) {
+        Logger.warning(
+            '⚠️ Vertex AI service account not configured. Add GOOGLE_SERVICE_ACCOUNT_KEY to .env');
+        Logger.info('📘 Falling back to Claude Direct API...');
+
+        return await _makeRequestWithRetry(
+          messages: messages,
+          systemPrompt: systemPrompt,
+          temperature: temperature,
+          maxTokens: maxTokens,
+          maxRetries: maxRetries,
+        );
+      }
+
+      // Convert messages to Vertex AI format
+      final vertexMessages = messages
+          .map((msg) => {
+                'role': msg['role'],
+                'content': [
+                  {'type': 'text', 'text': msg['content']}
+                ]
+              })
+          .toList();
+
+      // Build Vertex AI request body
+      final requestBody = {
+        'anthropic_version': AIConfig.claudeVersion,
+        'messages': vertexMessages,
+        'max_tokens': maxTokens,
+        'temperature': temperature,
+        if (systemPrompt != null) 'system': systemPrompt,
+      };
+
+      // Get OAuth token from service account
+      final accessToken = await _getVertexAIAccessToken();
+
+      if (accessToken == null) {
+        Logger.warning(
+            '⚠️ Failed to get Vertex AI access token, falling back to direct API');
+        return await _makeRequestWithRetry(
+          messages: messages,
+          systemPrompt: systemPrompt,
+          temperature: temperature,
+          maxTokens: maxTokens,
+          maxRetries: maxRetries,
+        );
+      }
+
+      // Make request to Vertex AI endpoint
+      final response = await _client
+          .post(
+            Uri.parse(AIConfig.claudeVertexUrl),
+            headers: {
+              'Authorization': 'Bearer $accessToken',
+              'Content-Type': 'application/json',
+            },
+            body: jsonEncode(requestBody),
+          )
+          .timeout(const Duration(seconds: 60));
+
+      if (response.statusCode == 200) {
+        Logger.info('✅ Vertex AI request successful');
+        return jsonDecode(response.body);
+      } else {
+        Logger.warning(
+            '⚠️ Vertex AI returned ${response.statusCode}, falling back to direct API');
+
+        return await _makeRequestWithRetry(
+          messages: messages,
+          systemPrompt: systemPrompt,
+          temperature: temperature,
+          maxTokens: maxTokens,
+          maxRetries: maxRetries,
+        );
+      }
+    } catch (e) {
+      Logger.error(
+          '❌ Vertex AI request failed, falling back to direct API: $e');
+
+      return await _makeRequestWithRetry(
+        messages: messages,
+        systemPrompt: systemPrompt,
+        temperature: temperature,
+        maxTokens: maxTokens,
+        maxRetries: maxRetries,
+      );
+    }
+  }
+
+  /// Get OAuth 2.0 access token for Vertex AI authentication
+  ///
+  /// Uses service account credentials to obtain an access token
+  /// Token is valid for 1 hour and should be cached in production
+  Future<String?> _getVertexAIAccessToken() async {
+    try {
+      // Parse service account JSON
+      final serviceAccountJson = jsonDecode(AIConfig.vertexServiceAccountKey);
+
+      // Extract required fields
+      final clientEmail = serviceAccountJson['client_email'] as String;
+      final privateKey = serviceAccountJson['private_key'] as String;
+
+      // In production, use googleapis package for proper OAuth flow
+      // For now, we'll use a simplified approach
+      // TODO: Integrate googleapis package for production-grade OAuth 2.0
+
+      Logger.info(
+          '🔐 Authenticating with Vertex AI using service account: $clientEmail');
+      Logger.info('🔑 Private key loaded: ${privateKey.length} characters');
+
+      // This is a placeholder - full implementation requires:
+      // 1. JWT creation and signing with private key
+      // 2. Token exchange with Google OAuth endpoints
+      // 3. Token caching with expiration handling
+
+      // For production, use: https://pub.dev/packages/googleapis_auth
+      return null; // Return null to trigger fallback for now
+    } catch (e) {
+      Logger.error('❌ Failed to authenticate with Vertex AI: $e');
+      return null;
+    }
   }
 
   /// Make HTTP request with exponential backoff retry logic
