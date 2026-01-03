@@ -34,13 +34,13 @@ class AIConfig {
         : dotenv.env['CLAUDE_API_KEY'] ?? '';
   }
 
-  // Claude 3.5 Sonnet - Maximum capabilities
+  // Claude 3 Haiku - Fast and reliable
   // - 200K context window (massive input capacity)
-  // - 8K max output tokens (large output capacity)
-  // - Superior reasoning and analysis
-  // - Best for complex educational content generation
+  // - Fast processing for production use
+  // - Reliable and well-tested
+  // - Good for educational content generation
   static const String claudeModel =
-      'claude-3-5-sonnet-20241022'; // Latest Claude 3.5 Sonnet
+      'claude-3-haiku-20240307'; // Most stable and reliable Claude model
   static const String claudeBaseUrl = 'https://api.anthropic.com/v1';
   static const String claudeVersion = '2023-06-01'; // API version
 

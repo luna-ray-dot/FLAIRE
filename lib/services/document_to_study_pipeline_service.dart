@@ -804,8 +804,9 @@ class DocumentToStudyPipelineService {
 
           // Delete spaced repetition data
           final spacedRepQuery = await _firestore
+              .collection('users')
+              .doc(transaction.userId)
               .collection('spaced_repetition')
-              .where('userId', isEqualTo: transaction.userId)
               .where('courseId', isEqualTo: transaction.courseId)
               .limit(500)
               .get();
