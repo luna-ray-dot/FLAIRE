@@ -10,16 +10,26 @@ class RateLimitingService {
 
   // Rate limit configurations per operation type
   final Map<String, RateLimitConfig> _configs = {
-    // AI API calls - expensive operations
+    // AI API calls - expensive operations with strict Claude limits
     'ai_chat': RateLimitConfig(
-      maxRequests: 30,
+      maxRequests: 8, // Much more conservative for 8000 token/min limit
       windowDuration: Duration(minutes: 1),
       cooldownDuration: Duration(seconds: 30),
     ),
     'ai_generation': RateLimitConfig(
-      maxRequests: 10,
+      maxRequests: 4, // Very conservative for large generation tasks
       windowDuration: Duration(minutes: 1),
       cooldownDuration: Duration(minutes: 1),
+    ),
+    'claude_lesson_generation': RateLimitConfig(
+      maxRequests: 3, // Lessons use a lot of tokens
+      windowDuration: Duration(minutes: 1),
+      cooldownDuration: Duration(minutes: 1),
+    ),
+    'claude_flashcard_generation': RateLimitConfig(
+      maxRequests: 5, // Flashcards are smaller
+      windowDuration: Duration(minutes: 1),
+      cooldownDuration: Duration(seconds: 45),
     ),
     'podcast_generation': RateLimitConfig(
       maxRequests: 3,
@@ -396,4 +406,3 @@ class RateLimitException implements Exception {
   @override
   String toString() => 'RateLimitException: $message';
 }
-

@@ -23,7 +23,7 @@ class AIConfig {
   static bool allowDirectAPICalls = true; // Set to false for production
 
   // ============================================================================
-  // PRIMARY AI CORE: Claude Sonnet 4.5
+  // PRIMARY AI CORE: Claude 3.5 Sonnet (Most Powerful Available)
   // ============================================================================
   /// Get Claude API key from environment
   /// Note: In production, use AIProxyService.claudeChat() for secure API access
@@ -34,10 +34,21 @@ class AIConfig {
         : dotenv.env['CLAUDE_API_KEY'] ?? '';
   }
 
+  // Claude 3.5 Sonnet - Maximum capabilities
+  // - 200K context window (massive input capacity)
+  // - 8K max output tokens (large output capacity)
+  // - Superior reasoning and analysis
+  // - Best for complex educational content generation
   static const String claudeModel =
-      'claude-sonnet-4-20250514'; // Latest Sonnet 4.5
+      'claude-3-5-sonnet-20241022'; // Latest Claude 3.5 Sonnet
   static const String claudeBaseUrl = 'https://api.anthropic.com/v1';
   static const String claudeVersion = '2023-06-01'; // API version
+
+  // Maximum token limits for Claude 3.5 Sonnet
+  static const int maxInputTokens = 200000; // 200K context window
+  static const int maxOutputTokens = 8000; // 8K max output
+  static const int defaultOutputTokens = 4000; // Conservative default
+  static const int largeOutputTokens = 8000; // For complex generations
 
   // ============================================================================
   // MEDIA GENERATION: DALL-E 3 (Primary) + Gemini (Fallback)
@@ -55,9 +66,13 @@ class AIConfig {
         : dotenv.env['OPENAI_API_KEY'] ?? '';
   }
 
-  static const String openAIModel = 'gpt-4-turbo-2024-04-09';
+  static const String openAIModel = 'gpt-4o'; // Most powerful GPT-4 variant
   static const String openAIImageModel = 'dall-e-3'; // Primary image generation
   static const String openAIBaseUrl = 'https://api.openai.com/v1';
+
+  // OpenAI token limits
+  static const int openAIMaxTokens = 128000; // GPT-4o context
+  static const int openAIMaxOutput = 16384; // GPT-4o output limit
 
   // ============================================================================
   // FALLBACK: Gemini (Text + Video)

@@ -15,6 +15,7 @@ import 'gemini_service.dart';
 import 'diagram_type_service.dart';
 import 'cache_service.dart';
 import 'pipeline_state_service.dart';
+import '../config/environment_config.dart';
 
 // Import utilities
 import '../utils/ai_validation.dart';
@@ -107,7 +108,8 @@ class DocumentToStudyPipelineService {
     PipelineStateService? stateService,
     Connectivity? connectivity,
   })  : _docUpload = docUpload ?? DocumentUploadService(),
-        _adaptive = adaptive ?? AdaptiveLearningService(apiKey: ''),
+        _adaptive = adaptive ??
+            AdaptiveLearningService(apiKey: EnvironmentConfig.openAIApiKey),
         _timetable = timetable,
         _queueService = queueService ?? FlashcardQueueService(),
         _claudeService = claudeService ?? ClaudeService(),

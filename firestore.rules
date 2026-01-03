@@ -209,6 +209,12 @@ service cloud.firestore {
       allow update, delete: if isOwner(resource.data.userId);
       allow create: if isCreatingOwnResource() && hasValidUserData();
     }
+
+    // ✅ NEW: Flashcards organized by user ID (structure: flashcards/{userId}/cards/{cardId})
+    match /flashcards/{userId}/cards/{cardId} {
+      allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      allow list: if isAuthenticated() && request.auth.uid == userId;
+    }
     
     // Flashcard reviews
     match /flashcard_reviews/{reviewId} {
@@ -287,6 +293,25 @@ service cloud.firestore {
       allow create: if false;
     }
     
+    // ✅ NEW: Background Study Material Processing
+    // Tracks the state of study material processing jobs
+    match /study_material_processing/{processingId} {
+      allow read: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow delete: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow list: if isAuthenticated();
+    }
+
+    // ✅ NEW: Processing Progress tracking
+    // Real-time updates for background processing status
+    match /processing_progress/{progressId} {
+      allow read: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow create: if isAuthenticated() && request.resource.data.userId == request.auth.uid;
+      allow update: if isAuthenticated() && request.auth.uid == resource.data.userId;
+      allow list: if isAuthenticated();
+    }
+
     // ============================================================================
     // STUDY GROUPS
     // ============================================================================

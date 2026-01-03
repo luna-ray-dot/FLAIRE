@@ -420,7 +420,7 @@ class _CourseCreationProgressOverlayState
     final stages = widget.progress.trackedStages;
 
     return SizedBox(
-      height: 65,
+      height: 70,
       child: ListView.builder(
         scrollDirection: Axis.horizontal,
         itemCount: stages.length,
@@ -438,8 +438,8 @@ class _CourseCreationProgressOverlayState
                 // Stage indicator
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 300),
-                  width: 36,
-                  height: 36,
+                  width: 34,
+                  height: 34,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: isCompleted

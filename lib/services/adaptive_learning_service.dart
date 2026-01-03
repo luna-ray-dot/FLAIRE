@@ -12,6 +12,7 @@ import 'gemini_service.dart';
 import 'cache_service.dart';
 import 'user_preferences_service.dart';
 import 'diagram_type_service.dart';
+import 'background_study_material_processor.dart';
 
 class AdaptiveLearningService {
   AdaptiveLearningService({required String apiKey}) : _apiKey = apiKey;
@@ -255,7 +256,7 @@ Focus on:
 
         // Make request to OpenAI
         final response = await _makeRequest('/chat/completions', {
-          'model': 'gpt-3.5-turbo',
+          'model': 'gpt-4.1',
           'messages': [
             {
               'role': 'system',
@@ -265,7 +266,7 @@ Focus on:
             {'role': 'user', 'content': topicPrompt}
           ],
           'temperature': 0.7,
-          'max_tokens': 2000,
+          'max_tokens': 31000,
         });
 
         final content = response['choices'][0]['message']['content'];
@@ -523,7 +524,7 @@ Output structured JSON with complete course map:
   ) async {
     final prompt = _buildCourseAnalysisPrompt(documents, subjectName);
     final response = await _makeRequest('/chat/completions', {
-      'model': 'gpt-4-turbo',
+      'model': 'gpt-4.1',
       'messages': [
         {
           'role': 'system',
@@ -533,7 +534,7 @@ Output structured JSON with complete course map:
         {'role': 'user', 'content': prompt}
       ],
       'temperature': 0.3,
-      'max_tokens': 12000, // Increased for better output
+      'max_tokens': 31000, // Increased for GPT-4.1's higher token limit
     });
 
     final content = response['choices'][0]['message']['content'];
@@ -1015,7 +1016,7 @@ Return ONLY valid JSON:
     final prompt = _buildDailyContentPrompt(course, topic, performanceProfile);
 
     final response = await _makeRequest('/chat/completions', {
-      'model': 'gpt-4-turbo',
+      'model': 'gpt-4.1',
       'messages': [
         {
           'role': 'system',
@@ -1025,7 +1026,7 @@ Return ONLY valid JSON:
         {'role': 'user', 'content': prompt}
       ],
       'temperature': 0.7,
-      'max_tokens': 4000,
+      'max_tokens': 31000, // Increased for GPT-4.1's higher token limit
     });
 
     final content = response['choices'][0]['message']['content'];
@@ -1265,6 +1266,99 @@ Output JSON:
     return objectives.toList();
   }
 
+  /// **PRODUCTION IMPLEMENTATION**: Complete unified pipeline with background processing and resume capability
+  ///
+  /// This method now supports:
+  /// - Background processing that continues even if app is closed
+  /// - Resume from any failed stage
+  /// - Real-time progress notifications (in-app and push)
+  /// - Persistent state tracking in Firestore
+  /// - Multi-stage progress updates
+  ///
+  /// Returns: Processing ID for tracking (not the final course)
+  Future<String> processDocumentToStudyPipelineBackground({
+    required String userId,
+    required String documentPath,
+    required String courseTitle,
+    required Map<String, dynamic> courseMetadata,
+  }) async {
+    try {
+      Logger.adaptive(
+          '🚀 Starting BACKGROUND study material pipeline for: $courseTitle');
+
+      // Import and use background processor
+      final backgroundProcessor = BackgroundStudyMaterialProcessor();
+
+      // Start background processing - returns immediately with tracking ID
+      final processingId = await backgroundProcessor.startProcessing(
+        userId: userId,
+        documentPath: documentPath,
+        courseTitle: courseTitle,
+        courseMetadata: courseMetadata,
+      );
+
+      Logger.adaptive('✅ Background processing started with ID: $processingId');
+      Logger.adaptive('📱 User will receive notifications at each stage');
+      Logger.adaptive('🔄 Processing continues even if app is closed');
+
+      return processingId;
+    } catch (e, stackTrace) {
+      Logger.error('Failed to start background pipeline',
+          'courseTitle: $courseTitle', e, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// Resume failed processing from where it left off
+  Future<void> resumeFailedProcessing(String processingId) async {
+    try {
+      Logger.adaptive('🔄 Resuming failed processing: $processingId');
+
+      final backgroundProcessor = BackgroundStudyMaterialProcessor();
+      await backgroundProcessor.resumeProcessing(processingId);
+
+      Logger.adaptive('✅ Processing resumed successfully');
+    } catch (e, stackTrace) {
+      Logger.error('Failed to resume processing', 'processingId: $processingId',
+          e, stackTrace);
+      rethrow;
+    }
+  }
+
+  /// Get processing status and progress
+  Future<Map<String, dynamic>> getProcessingStatus(String processingId) async {
+    try {
+      final backgroundProcessor = BackgroundStudyMaterialProcessor();
+      return await backgroundProcessor.getProcessingStatus(processingId);
+    } catch (e, stackTrace) {
+      Logger.error('Failed to get processing status',
+          'processingId: $processingId', e, stackTrace);
+      return {
+        'exists': false,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  /// Get all processing jobs for a user
+  Future<List<Map<String, dynamic>>> getUserProcessingJobs(
+      String userId) async {
+    try {
+      final backgroundProcessor = BackgroundStudyMaterialProcessor();
+      return await backgroundProcessor.getUserProcessingJobs(userId);
+    } catch (e, stackTrace) {
+      Logger.error('Failed to get user processing jobs', 'userId: $userId', e,
+          stackTrace);
+      return [];
+    }
+  }
+
+  /// Listen to real-time processing progress
+  Stream<Map<String, dynamic>> listenToProcessingProgress(String processingId) {
+    final backgroundProcessor = BackgroundStudyMaterialProcessor();
+    return backgroundProcessor.listenToProcessingProgress(processingId);
+  }
+
   /// **PRODUCTION IMPLEMENTATION**: Create course from uploaded file
   /// Replaces _createMockCourse in create_course_screen.dart
   Future<Course> createCourseFromFile({
@@ -1300,7 +1394,7 @@ Output JSON:
       // Use existing analysis but with provided metadata
       final prompt = _buildCourseAnalysisPrompt(documents, title);
       final response = await _makeRequest('/chat/completions', {
-        'model': 'gpt-4-turbo',
+        'model': 'gpt-4.1',
         'messages': [
           {
             'role': 'system',
@@ -1310,7 +1404,7 @@ Output JSON:
           {'role': 'user', 'content': prompt}
         ],
         'temperature': 0.3,
-        'max_tokens': 8000,
+        'max_tokens': 31000, // Increased for GPT-4.1's higher token limit
       });
 
       final content = response['choices'][0]['message']['content'];

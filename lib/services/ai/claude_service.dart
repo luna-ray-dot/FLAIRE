@@ -38,7 +38,7 @@ class ClaudeService {
     http.Client? client,
   }) : _client = client ?? http.Client();
 
-  /// Chat with Claude Sonnet 4.5
+  /// Chat with Claude 3.5 Sonnet (200K context, 8K output)
   ///
   /// Returns AI-generated response as plain text
   /// User input is automatically sanitized against prompt injection
@@ -47,7 +47,7 @@ class ClaudeService {
     String? context,
     String? systemPrompt,
     double temperature = 0.7,
-    int maxTokens = 4096,
+    int maxTokens = 8000, // Increased to use Claude 3.5 Sonnet's full capacity
   }) async {
     try {
       // SECURITY: Rate limiting check
@@ -66,15 +66,14 @@ class ClaudeService {
 
       // Sanitize user input against prompt injection attacks
       final sanitizedMessage = _sanitizer.sanitizeForAI(message);
-      final sanitizedContext = context != null 
-          ? _sanitizer.sanitizeForAI(context) 
-          : null;
-      
+      final sanitizedContext =
+          context != null ? _sanitizer.sanitizeForAI(context) : null;
+
       // Log if input was modified (potential attack detected)
       if (sanitizedMessage != message) {
         Logger.warning('User input was sanitized for AI safety');
       }
-      
+
       final messages = <Map<String, String>>[];
 
       if (sanitizedContext != null && sanitizedContext.isNotEmpty) {
@@ -115,7 +114,7 @@ class ClaudeService {
     String? context,
     String? systemPrompt,
     double temperature = 0.7,
-    int maxTokens = 4096,
+    int maxTokens = 8000, // Maximum Claude 3.5 Sonnet output
   }) async* {
     try {
       final messages = <Map<String, String>>[];
@@ -246,7 +245,7 @@ Important:
         prompt,
         systemPrompt: systemPrompt,
         temperature: 0.3, // Lower temperature for structured output
-        maxTokens: 8000,
+        maxTokens: 8000, // Use full Claude 3.5 Sonnet capacity
       );
 
       // Extract JSON from response (handle potential markdown formatting)
@@ -334,7 +333,8 @@ Respond with a JSON array of $count question objects, nothing else:
         prompt,
         systemPrompt: systemPrompt,
         temperature: 0.4, // Slightly creative but still structured
-        maxTokens: count * 400, // ~400 tokens per question
+        maxTokens: count *
+            500, // Increased token allocation per question (500 per question)
       );
 
       // Extract JSON from response
@@ -372,6 +372,20 @@ Respond with a JSON array of $count question objects, nothing else:
     required int durationMinutes,
     required String difficulty,
   }) async {
+    // SECURITY: Rate limiting check for lesson generation
+    if (currentUserId != null) {
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: currentUserId!,
+        operationType: 'claude_lesson_generation',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Rate limit exceeded for lesson generation. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+    }
+
     final systemPrompt =
         '''You are an expert curriculum designer and educational planner.
 Create engaging, pedagogically sound lesson plans that promote active learning.
@@ -451,7 +465,7 @@ Respond with ONLY the JSON object.''';
         prompt,
         systemPrompt: systemPrompt,
         temperature: 0.5,
-        maxTokens: 6000,
+        maxTokens: 8000, // Use Claude 3.5 Sonnet's full output capacity
       );
 
       // Extract JSON
@@ -488,38 +502,183 @@ Respond with ONLY the JSON object.''';
     }
   }
 
-  /// Make HTTP request to Claude API
+  /// Make HTTP request to Claude 3.5 Sonnet with massive context support
   Future<Map<String, dynamic>> _makeRequest({
     required List<Map<String, String>> messages,
     String? systemPrompt,
     double temperature = 0.7,
-    int maxTokens = 4096,
+    int maxTokens = 8000, // Default to Claude 3.5 Sonnet's max output
   }) async {
-    final response = await _client.post(
-      Uri.parse('${AIConfig.claudeBaseUrl}/messages'),
-      headers: {
-        'x-api-key': AIConfig.claudeAPIKey,
-        'anthropic-version': AIConfig.claudeVersion,
-        'content-type': 'application/json',
-      },
-      body: jsonEncode({
-        'model': AIConfig.claudeModel,
-        'max_tokens': maxTokens,
-        'temperature': temperature,
-        'messages': messages,
-        if (systemPrompt != null) 'system': systemPrompt,
-      }),
-    );
+    // Estimate token usage to help with rate limiting
+    final estimatedTokens = _estimateTokenUsage(messages, systemPrompt);
+    Logger.info('Estimated token usage: $estimatedTokens (max: $maxTokens)');
 
-    if (response.statusCode == 200) {
-      return jsonDecode(response.body);
-    } else {
-      final error = jsonDecode(response.body);
-      throw ClaudeException(
-        error['error']['message'] ?? 'Unknown error occurred',
-        statusCode: response.statusCode,
-      );
+    // Claude 3.5 Sonnet has 200K context + 8K output = 208K total capacity
+    // Conservative limit: use 190K for input to leave buffer for response
+    if (estimatedTokens > 190000) {
+      Logger.warning(
+          'Input tokens ($estimatedTokens) exceed safe limit. Truncating...');
+      // This is handled by the calling code - just warn here
     }
+
+    // Ensure output tokens don't exceed Claude 3.5 Sonnet's 8K limit
+    if (maxTokens > 8000) {
+      maxTokens = 8000;
+      Logger.warning('Reducing maxTokens to 8000 (Claude 3.5 Sonnet limit)');
+    }
+
+    return await _makeRequestWithRetry(
+      messages: messages,
+      systemPrompt: systemPrompt,
+      temperature: temperature,
+      maxTokens: maxTokens,
+    );
+  }
+
+  /// Make HTTP request with exponential backoff retry logic
+  Future<Map<String, dynamic>> _makeRequestWithRetry({
+    required List<Map<String, String>> messages,
+    String? systemPrompt,
+    double temperature = 0.7,
+    int maxTokens = 8000, // Claude 3.5 Sonnet max output
+    int maxRetries = 3,
+  }) async {
+    int attempt = 0;
+
+    while (attempt <= maxRetries) {
+      try {
+        final response = await _client
+            .post(
+              Uri.parse('${AIConfig.claudeBaseUrl}/messages'),
+              headers: {
+                'x-api-key': AIConfig.claudeAPIKey,
+                'anthropic-version': AIConfig.claudeVersion,
+                'content-type': 'application/json',
+              },
+              body: jsonEncode({
+                'model': AIConfig.claudeModel,
+                'max_tokens': maxTokens,
+                'temperature': temperature,
+                'messages': messages,
+                if (systemPrompt != null) 'system': systemPrompt,
+              }),
+            )
+            .timeout(Duration(seconds: 60)); // Add timeout
+
+        if (response.statusCode == 200) {
+          return jsonDecode(response.body);
+        } else if (response.statusCode == 429) {
+          // Rate limit exceeded
+          final retryAfter = _parseRetryAfter(response.headers['retry-after']);
+
+          if (attempt < maxRetries) {
+            final backoffDelay = _calculateBackoffDelay(attempt, retryAfter);
+            Logger.warning(
+                'Rate limit exceeded (attempt ${attempt + 1}/${maxRetries + 1}). '
+                'Waiting ${backoffDelay.inSeconds}s before retry...');
+
+            await Future.delayed(backoffDelay);
+            attempt++;
+            continue;
+          } else {
+            throw ClaudeException(
+              'Rate limit exceeded. Please wait ${retryAfter?.inMinutes ?? 1} minutes before trying again.',
+              statusCode: response.statusCode,
+            );
+          }
+        } else if (response.statusCode >= 500 && response.statusCode < 600) {
+          // Server error - retry with exponential backoff
+          if (attempt < maxRetries) {
+            final backoffDelay = _calculateBackoffDelay(attempt);
+            Logger.warning(
+                'Server error ${response.statusCode} (attempt ${attempt + 1}/${maxRetries + 1}). '
+                'Retrying in ${backoffDelay.inSeconds}s...');
+
+            await Future.delayed(backoffDelay);
+            attempt++;
+            continue;
+          }
+        }
+
+        // Other errors or final attempt failed
+        final error = jsonDecode(response.body);
+        throw ClaudeException(
+          error['error']['message'] ?? 'Unknown error occurred',
+          statusCode: response.statusCode,
+        );
+      } catch (e) {
+        if (e is ClaudeException) {
+          rethrow;
+        }
+
+        // Network or timeout error
+        if (attempt < maxRetries) {
+          final backoffDelay = _calculateBackoffDelay(attempt);
+          Logger.warning(
+              'Network error (attempt ${attempt + 1}/${maxRetries + 1}): $e. '
+              'Retrying in ${backoffDelay.inSeconds}s...');
+
+          await Future.delayed(backoffDelay);
+          attempt++;
+          continue;
+        } else {
+          throw ClaudeException(
+            'Network error: Failed to connect to Claude API. Please check your internet connection.',
+            statusCode: 0,
+          );
+        }
+      }
+    }
+
+    throw ClaudeException(
+      'Maximum retry attempts exceeded',
+      statusCode: 0,
+    );
+  }
+
+  /// Estimate token usage for rate limiting
+  int _estimateTokenUsage(
+      List<Map<String, String>> messages, String? systemPrompt) {
+    int tokens = 0;
+
+    // Add system prompt tokens
+    if (systemPrompt != null) {
+      tokens +=
+          (systemPrompt.length / 4).ceil(); // Rough estimate: 1 token ≈ 4 chars
+    }
+
+    // Add message tokens
+    for (final message in messages) {
+      final content = message['content'] ?? '';
+      tokens += (content.length / 4).ceil();
+      tokens += 10; // Overhead per message
+    }
+
+    return tokens;
+  }
+
+  /// Parse retry-after header
+  Duration? _parseRetryAfter(String? retryAfterHeader) {
+    if (retryAfterHeader == null) return null;
+
+    final seconds = int.tryParse(retryAfterHeader);
+    if (seconds != null) {
+      return Duration(seconds: seconds);
+    }
+
+    // Try parsing as HTTP date (if needed)
+    return null;
+  }
+
+  /// Calculate exponential backoff delay
+  Duration _calculateBackoffDelay(int attempt, [Duration? baseDelay]) {
+    if (baseDelay != null) {
+      return baseDelay;
+    }
+
+    // Exponential backoff: 2^attempt seconds, max 60 seconds
+    final delaySeconds = (2 << attempt).clamp(1, 60);
+    return Duration(seconds: delaySeconds);
   }
 
   /// Extract text content from Claude API response
@@ -575,7 +734,7 @@ Important:
         systemPrompt:
             'You are an educational psychologist creating personalized learning profiles. Return only valid JSON.',
         temperature: 0.3, // Lower temperature for more consistent formatting
-        maxTokens: 2048,
+        maxTokens: 4000, // Increased for more detailed profiles
       );
 
       // Clean response and parse JSON
@@ -667,7 +826,7 @@ If the document doesn't have clear chapters, create logical groupings based on c
         systemPrompt:
             'You are an educational content analyzer. Extract document structure as accurate JSON.',
         temperature: 0.2, // Low temperature for consistent structured output
-        maxTokens: 4096,
+        maxTokens: 6000, // Increased for detailed structure analysis
       );
 
       // Clean and parse JSON response
@@ -1185,7 +1344,8 @@ Create EXACTLY $flashcardCount unique flashcards covering ALL aspects of this to
       final response = await chat(
         prompt,
         temperature: 0.7, // Balanced creativity for educational content
-        maxTokens: 16384, // Increased for more flashcards
+        maxTokens:
+            8000, // Maximum Claude 3.5 Sonnet output for comprehensive flashcards
       );
 
       // Use safe JSON parsing with validation
@@ -1416,6 +1576,20 @@ Generate EXACTLY $count flashcards focused on: $focusArea
     int? count, // Now optional - will be calculated if not provided
     String difficulty = 'medium',
   }) async {
+    // SECURITY: Rate limiting check for flashcard generation
+    if (currentUserId != null) {
+      final rateLimitResult = _rateLimiter.checkAndRecord(
+        userId: currentUserId!,
+        operationType: 'claude_flashcard_generation',
+      );
+      if (!rateLimitResult.allowed) {
+        throw RateLimitException(
+          'Rate limit exceeded for flashcard generation. ${rateLimitResult.message}',
+          retryAfter: rateLimitResult.retryAfter,
+        );
+      }
+    }
+
     try {
       // Calculate dynamic count based on content length
       final wordCount = content.split(RegExp(r'\s+')).length;
@@ -1519,7 +1693,7 @@ Create exactly $dynamicCount grounded, high-quality flashcards.
         prompt,
         systemPrompt: systemPrompt,
         temperature: 0.5, // Lower for more factual output
-        maxTokens: 8192,
+        maxTokens: 8000, // Maximum output for comprehensive flashcards
       );
 
       // Use safe JSON parsing with validation
