@@ -29,6 +29,7 @@ import 'flashcard_preview_screen.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../models/course_creation_progress.dart';
 import '../../widgets/progress/course_creation_progress_overlay.dart';
+import '../../widgets/dialogs/pipeline_retry_dialog.dart';
 import '../../widgets/animated_progress_indicator.dart';
 
 /// Document Upload Screen
@@ -85,6 +86,10 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
   // ✅ NEW: Detailed progress tracking for course creation
   final CourseCreationProgress _courseProgress = CourseCreationProgress();
   bool _useDetailedProgress = true; // Use the beautiful new progress UI
+
+  // ✅ Retry state - cached for resume capability
+  String? _lastUserId;
+  String? _lastSubjectName;
 
   // Subject selection
   String? _selectedSubjectId;
@@ -2625,6 +2630,10 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
         subjectName = _useUnifiedPipeline ? 'My Documents' : 'General';
       }
 
+      // Cache for retry capability
+      _lastUserId = userId;
+      _lastSubjectName = subjectName;
+
       // Process based on import source
       switch (_selectedSource) {
         case ImportSource.file:
@@ -2650,8 +2659,127 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
     } catch (e) {
       Logger.error('Processing error: $e');
       if (mounted) {
-        _showError('Processing failed: $e');
         setState(() => _isProcessing = false);
+
+        // Show beautiful retry dialog if using unified pipeline and has progress
+        if (_useUnifiedPipeline &&
+            _courseProgress.hasError &&
+            _lastUserId != null) {
+          await _showRetryDialog(
+              _lastUserId!, _lastSubjectName ?? 'My Documents');
+        } else {
+          _showError('Processing failed: $e');
+        }
+      }
+    }
+  }
+
+  /// Show beautiful retry dialog for pipeline failures
+  Future<void> _showRetryDialog(String userId, String subjectName) async {
+    final failureInfo = PipelineFailureInfo.fromProgress(_courseProgress);
+
+    await PipelineRetryDialog.show(
+      context: context,
+      failureInfo: failureInfo,
+      onRetry: () {
+        // Resume from failed stage
+        _courseProgress.prepareForRetry();
+        setState(() => _isProcessing = true);
+        _retryPipeline(userId, subjectName);
+      },
+      onStartFresh: () {
+        // Start completely fresh
+        _courseProgress.reset();
+        setState(() => _isProcessing = true);
+        _processFileImport(userId, subjectName);
+      },
+      onCancel: () {
+        // User cancelled - reset state
+        _courseProgress.reset();
+        setState(() => _isProcessing = false);
+      },
+    );
+  }
+
+  /// Retry pipeline from last checkpoint
+  Future<void> _retryPipeline(String userId, String subjectName) async {
+    final claudeService = ClaudeService();
+    final documentService =
+        DocumentService(chatGPTService: context.read<ChatGPTService>());
+    final aiTimetableService = AITimetableService(
+      claudeService: claudeService,
+      documentService: documentService,
+    );
+
+    final pipelineService = DocumentToStudyPipelineService(
+      timetable: aiTimetableService,
+      claudeService: claudeService,
+    );
+
+    try {
+      final result = await pipelineService.processDocumentToStudy(
+        userId: userId,
+        documentFile: _selectedFile!,
+        examDate: _examDate,
+        examSubject: subjectName,
+        studyHoursPerDay: _studyHoursPerDay,
+        // Note: Pipeline service handles checkpointing internally
+        onProgress: (progress, stage) {
+          if (mounted) {
+            setState(() {
+              _progress = progress;
+              _progressStage = stage;
+              _progressDetail = _getProgressDetail(progress);
+            });
+          }
+        },
+        onDetailedProgress: (progress, stageId, subStage, detail, stats) {
+          if (mounted) {
+            _courseProgress.updateProgress(
+              progress: progress,
+              stageId: stageId,
+              subStage: subStage,
+              detail: detail,
+            );
+            if (stats != null) {
+              _courseProgress.updateFlashcardProgress(
+                totalLessons: stats['totalLessons'],
+                completedLessons: stats['completedLessons'],
+                totalFlashcards: stats['totalFlashcards'],
+                generatedFlashcards: stats['generatedFlashcards'],
+                totalDiagrams: stats['totalDiagrams'],
+                generatedDiagrams: stats['generatedDiagrams'],
+              );
+            }
+          }
+        },
+      );
+
+      if (!mounted) return;
+
+      if (result.success) {
+        _courseProgress.complete();
+        HapticFeedbackService().success();
+
+        await Future.delayed(const Duration(milliseconds: 800));
+
+        await _showSuccessDialog(
+          'Study Plan Created!',
+          'Course: ${result.courseName}\nLessons: ${result.lessonsCreated}\nFlashcards: ${result.flashcardsGenerated}',
+        );
+      } else {
+        _courseProgress.setError(result.error ?? 'Pipeline failed');
+        // Show retry dialog again for the new failure
+        if (mounted) {
+          setState(() => _isProcessing = false);
+          await _showRetryDialog(userId, subjectName);
+        }
+      }
+    } catch (e) {
+      _courseProgress.setError(e.toString());
+      if (mounted) {
+        setState(() => _isProcessing = false);
+        await _showRetryDialog(userId, subjectName);
       }
     }
   }

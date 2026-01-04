@@ -182,6 +182,11 @@ class CourseCreationProgress extends ChangeNotifier {
   String? _errorMessage;
   DateTime? _startTime;
 
+  // Retry state tracking
+  String? _failedStageId;
+  int _retryCount = 0;
+  List<String> _completedStageIds = [];
+
   // Flashcard generation specific tracking
   int _totalLessons = 0;
   int _completedLessons = 0;
@@ -209,6 +214,12 @@ class CourseCreationProgress extends ChangeNotifier {
   String? get errorMessage => _errorMessage;
   List<TrackedStage> get trackedStages => _trackedStages;
   DateTime? get startTime => _startTime;
+
+  // Retry state getters
+  String? get failedStageId => _failedStageId;
+  int get retryCount => _retryCount;
+  List<String> get completedStageIds => List.unmodifiable(_completedStageIds);
+  bool get canRetry => _hasError && _failedStageId != null;
 
   // Flashcard tracking getters
   int get totalLessons => _totalLessons;
@@ -322,9 +333,47 @@ class CourseCreationProgress extends ChangeNotifier {
     _errorMessage = message;
     _isActive = false;
 
+    // Track the failed stage for retry capability
+    _failedStageId = allStages[_currentStageIndex].id;
+
+    // Build list of completed stages
+    _completedStageIds = [];
+    for (int i = 0; i < _currentStageIndex; i++) {
+      if (_trackedStages[i].status == StageStatus.completed) {
+        _completedStageIds.add(allStages[i].id);
+      }
+    }
+
     // Mark current stage as error
     if (_currentStageIndex < _trackedStages.length) {
       _trackedStages[_currentStageIndex].status = StageStatus.error;
+    }
+
+    notifyListeners();
+  }
+
+  /// Prepare for retry - preserves completed stages
+  void prepareForRetry() {
+    _retryCount++;
+    _hasError = false;
+    _errorMessage = null;
+    _isActive = true;
+
+    // Keep completed stages, reset failed and pending stages
+    if (_failedStageId != null) {
+      final failedIndex = allStages.indexWhere((s) => s.id == _failedStageId);
+      if (failedIndex >= 0) {
+        _currentStageIndex = failedIndex;
+        _trackedStages[failedIndex].status = StageStatus.inProgress;
+        _trackedStages[failedIndex].startTime = DateTime.now();
+
+        // Reset pending stages after failed stage
+        for (int i = failedIndex + 1; i < _trackedStages.length; i++) {
+          _trackedStages[i].status = StageStatus.pending;
+          _trackedStages[i].startTime = null;
+          _trackedStages[i].endTime = null;
+        }
+      }
     }
 
     notifyListeners();
@@ -346,6 +395,10 @@ class CourseCreationProgress extends ChangeNotifier {
     _generatedFlashcards = 0;
     _totalDiagrams = 0;
     _generatedDiagrams = 0;
+    // Reset retry state
+    _failedStageId = null;
+    _retryCount = 0;
+    _completedStageIds = [];
     _trackedStages = allStages.map((s) => TrackedStage(stage: s)).toList();
     notifyListeners();
   }
