@@ -1535,7 +1535,8 @@ class DocumentToStudyPipelineService {
           'diagramLabelMode': diagramLabelMode,
           // Spaced repetition fields
           'nextReviewDate': Timestamp.fromDate(
-            DateTime.parse(lesson['day'] as String),
+            DateTime.tryParse(lesson['day']?.toString() ?? '') ??
+                DateTime.now(),
           ),
           'attempts': 0,
           'correctAttempts': 0,
@@ -1576,12 +1577,22 @@ class DocumentToStudyPipelineService {
 
       // ✅ CRITICAL: Initialize spaced_repetition record for this LESSON
       // This enables ExamGenerationService and Dashboard to query lesson-level data
-      final lessonDay = DateTime.parse(lesson['day'] as String);
+      final lessonDay =
+          DateTime.tryParse(lesson['day']?.toString() ?? '') ?? DateTime.now();
+      final lessonId = lesson['id']?.toString() ?? '';
+      if (lessonId.isEmpty) {
+        print('⚠️  Lesson ID is null, skipping spaced_repetition record');
+        return FlashcardGenerationResult(
+          flashcardIds: flashcardIds,
+          totalDiagrams: diagramCount,
+          generatedDiagrams: diagramsGenerated,
+        );
+      }
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('spaced_repetition')
-          .doc(lesson['id'] as String)
+          .doc(lessonId)
           .set({
         'lessonId': lesson['id'],
         'courseId': courseId,
