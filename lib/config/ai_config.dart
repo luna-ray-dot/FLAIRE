@@ -60,16 +60,16 @@ class AIConfig {
         : dotenv.env['CLAUDE_API_KEY'] ?? '';
   }
 
-  // Claude 3.5 Sonnet - Maximum capabilities via Vertex AI + Direct API fallback
+  // Claude Sonnet 4 - Latest and most capable Claude model (May 2025)
   // - 200K context window (massive input capacity)
   // - 8K max output tokens (large output capacity)
   // - Superior reasoning and analysis
   // - Best for complex educational content generation
   // - Primary: Vertex AI (enterprise), Fallback: Direct API
   static const String claudeModel =
-      'claude-3-5-sonnet-20240620'; // Latest stable Claude 3.5 Sonnet
+      'claude-sonnet-4-20250514'; // Claude Sonnet 4 (May 2025 release)
   static const String claudeVertexModel =
-      'claude-3-5-sonnet-v2@20241022'; // Vertex AI model name
+      'claude-sonnet-4@20250514'; // Vertex AI model name
 
   // Vertex AI endpoint URL
   static String get claudeVertexUrl =>
