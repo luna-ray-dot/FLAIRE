@@ -73,3 +73,5 @@ functions/keys/
 *.keystore
 google-services.json
 GoogleService-Info.plist
+.env.backup
+.env.bak
