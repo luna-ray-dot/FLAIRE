@@ -5,6 +5,7 @@ import '../config/weekly_schedule_config.dart';
 import '../models/exam.dart';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
+import 'algorithmic_flashcard_generator.dart';
 import 'algorithmic_timetable_generator.dart';
 import 'document_service.dart';
 import 'gemini_service.dart';
@@ -770,13 +771,16 @@ class AITimetableService {
       final flashcardCount =
           dynamicCount < 40 ? 40 : (dynamicCount > 100 ? 100 : dynamicCount);
 
-      // Generate flashcards using Claude with DYNAMIC COUNT
+      // ⚡ Generate flashcards ALGORITHMICALLY for instant generation
+      // This replaces Claude AI calls for massive speed improvement
       Logger.info(
-          'Auto-generating $flashcardCount flashcards for lesson: $topic ($wordCount words)...');
-      final flashcards = await _claudeService.generateFlashcardsFromContent(
+          '⚡ Generating $flashcardCount flashcards ALGORITHMICALLY for lesson: $topic ($wordCount words)...');
+
+      final flashcardGenerator = AlgorithmicFlashcardGenerator();
+      final flashcards = flashcardGenerator.generateFlashcardsFromContent(
         content: lessonContent,
         title: topic,
-        // count is now dynamic - minimum 40, scales with content
+        count: flashcardCount,
         difficulty: difficulty,
       );
 

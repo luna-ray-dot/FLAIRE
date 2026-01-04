@@ -2661,10 +2661,21 @@ class _DocumentUploadScreenState extends State<DocumentUploadScreen>
       if (mounted) {
         setState(() => _isProcessing = false);
 
-        // Show beautiful retry dialog if using unified pipeline and has progress
-        if (_useUnifiedPipeline &&
-            _courseProgress.hasError &&
-            _lastUserId != null) {
+        // Ensure error is set in progress tracker
+        if (!_courseProgress.hasError) {
+          _courseProgress.setError(e.toString());
+        }
+
+        // Show beautiful retry dialog if we have any progress to preserve
+        // OR if using unified pipeline
+        final hasProgressToPreserve = _courseProgress.currentStageIndex > 0;
+        final shouldShowRetryDialog =
+            (_useUnifiedPipeline || hasProgressToPreserve) &&
+                _lastUserId != null;
+
+        if (shouldShowRetryDialog) {
+          Logger.info(
+              '⚡ Showing retry dialog for pipeline failure at stage: ${_courseProgress.currentStageIndex}');
           await _showRetryDialog(
               _lastUserId!, _lastSubjectName ?? 'My Documents');
         } else {

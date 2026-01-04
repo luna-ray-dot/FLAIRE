@@ -7,6 +7,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'document_upload_service.dart';
 import 'adaptive_learning_service.dart';
 import 'ai_timetable_service.dart';
+import 'algorithmic_flashcard_generator.dart';
 import 'content_to_flashcard_pipeline_service.dart' hide PipelineStatus;
 import 'flashcard_queue_service.dart';
 import 'ai/claude_service.dart';
@@ -86,6 +87,8 @@ class DocumentToStudyPipelineService {
   final AdaptiveLearningService _adaptive;
   final AITimetableService _timetable;
   final FlashcardQueueService _queueService;
+  // ClaudeService kept for future AI features (grading, tutoring, etc.)
+  // ignore: unused_field
   final ClaudeService _claudeService;
   final FirebaseFirestore _firestore;
   final GeminiService _geminiService;
@@ -1345,11 +1348,13 @@ class DocumentToStudyPipelineService {
         );
       }
 
-      // Use Claude to generate concept-test flashcards
+      // ⚡ Generate flashcards ALGORITHMICALLY for instant generation
+      // Replaces Claude AI for massive speed improvement in Stage 5
       print(
-          '   🤖 Asking Claude to generate $_flashcardsPerLesson flashcards...');
+          '   ⚡ Generating $_flashcardsPerLesson flashcards ALGORITHMICALLY...');
 
-      final flashcardsData = await _claudeService.generateFlashcardsFromContent(
+      final flashcardGenerator = AlgorithmicFlashcardGenerator();
+      final flashcardsData = flashcardGenerator.generateFlashcardsFromContent(
         content: content,
         title: lesson['topic'] ?? 'Lesson',
         count: _flashcardsPerLesson, // Configurable flashcards per lesson

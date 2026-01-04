@@ -214,22 +214,42 @@ class _PipelineRetryDialogState extends State<PipelineRetryDialog>
   @override
   Widget build(BuildContext context) {
     final info = widget.failureInfo;
+    final colorScheme = Theme.of(context).colorScheme;
 
     return Material(
       color: Colors.transparent,
       child: Stack(
         children: [
-          // Blurred background
+          // Dark gradient background matching onboarding theme
           Positioned.fill(
-            child: BackdropFilter(
-              filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-              child: Container(
-                color: Colors.black.withValues(alpha: 0.85),
+            child: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    const Color(0xFF0F172A), // Deep dark blue
+                    const Color(0xFF1E293B), // Slate dark
+                    colorScheme.primary.withValues(alpha: 0.15),
+                    const Color(0xFF0F172A), // Deep dark blue
+                  ],
+                  stops: const [0.0, 0.3, 0.7, 1.0],
+                ),
               ),
             ),
           ),
 
-          // Animated gradient background
+          // Blurred overlay for depth
+          Positioned.fill(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+              child: Container(
+                color: Colors.black.withValues(alpha: 0.3),
+              ),
+            ),
+          ),
+
+          // Animated gradient accents
           Positioned.fill(
             child: AnimatedBuilder(
               animation: _pulseController,
@@ -237,6 +257,7 @@ class _PipelineRetryDialogState extends State<PipelineRetryDialog>
                 return CustomPaint(
                   painter: _ErrorGradientPainter(
                     pulse: _pulseController.value,
+                    primaryColor: colorScheme.primary,
                   ),
                 );
               },
@@ -724,21 +745,26 @@ class _PipelineRetryDialogState extends State<PipelineRetryDialog>
   }
 }
 
-/// Custom painter for error gradient background
+/// Custom painter for error gradient background with theme colors
 class _ErrorGradientPainter extends CustomPainter {
   final double pulse;
+  final Color primaryColor;
 
-  _ErrorGradientPainter({required this.pulse});
+  _ErrorGradientPainter({
+    required this.pulse,
+    this.primaryColor = Colors.teal,
+  });
 
   @override
   void paint(Canvas canvas, Size size) {
     final center = Offset(size.width / 2, size.height * 0.3);
     final radius = size.width * 0.6 + (pulse * 50);
 
+    // Use a blend of error red with primary theme color for visual continuity
     final gradient = RadialGradient(
       colors: [
-        Colors.red.withValues(alpha: 0.15 + (pulse * 0.1)),
-        Colors.orange.withValues(alpha: 0.08),
+        Colors.red.withValues(alpha: 0.12 + (pulse * 0.08)),
+        primaryColor.withValues(alpha: 0.06),
         Colors.transparent,
       ],
       stops: const [0.0, 0.5, 1.0],
@@ -750,9 +776,28 @@ class _ErrorGradientPainter extends CustomPainter {
       );
 
     canvas.drawCircle(center, radius, paint);
+
+    // Add subtle secondary accent glow
+    final bottomCenter = Offset(size.width * 0.7, size.height * 0.8);
+    final bottomRadius = size.width * 0.4 + (pulse * 30);
+
+    final bottomGradient = RadialGradient(
+      colors: [
+        primaryColor.withValues(alpha: 0.08 + (pulse * 0.05)),
+        Colors.transparent,
+      ],
+      stops: const [0.0, 1.0],
+    );
+
+    final bottomPaint = Paint()
+      ..shader = bottomGradient.createShader(
+        Rect.fromCircle(center: bottomCenter, radius: bottomRadius),
+      );
+
+    canvas.drawCircle(bottomCenter, bottomRadius, bottomPaint);
   }
 
   @override
   bool shouldRepaint(_ErrorGradientPainter oldDelegate) =>
-      oldDelegate.pulse != pulse;
+      oldDelegate.pulse != pulse || oldDelegate.primaryColor != primaryColor;
 }
