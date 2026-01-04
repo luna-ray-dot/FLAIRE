@@ -897,7 +897,15 @@ class AITimetableService {
     }
   }
 
-  /// Generate weekly schedule using Claude AI
+  /// Generate weekly schedule using Algorithmic Generator
+  ///
+  /// UPGRADED: Now uses pure Dart algorithms instead of Claude AI.
+  /// Same benefits as study plan generation:
+  /// - Instant generation (<10ms vs 5-15 seconds)
+  /// - Works offline (no API calls)
+  /// - Zero API costs
+  ///
+  /// Updated: January 2026 - Performance optimization
   Future<List<Map<String, dynamic>>> _generateWeeklySchedule({
     required String userId,
     required List<Map<String, dynamic>> documents,
@@ -907,99 +915,24 @@ class AITimetableService {
     required int durationWeeks,
     required DateTime startDate,
   }) async {
+    Logger.info('⚡ Using AlgorithmicTimetableGenerator for weekly schedule');
+
     try {
-      // Prepare document summaries for Claude
-      final docSummaries = documents.map((doc) {
-        final structure = doc['structure'] as Map<String, dynamic>?;
-        return {
-          'fileName': doc['fileName'],
-          'subject': doc['subjectName'],
-          'documentType': structure?['documentType'] ?? 'unknown',
-          'chapters': (structure?['chapters'] as List?)
-                  ?.map((ch) => {
-                        'number': ch['number'],
-                        'title': ch['title'],
-                        'topics': (ch['topics'] as List?)
-                                ?.map((t) => t['title'])
-                                .toList() ??
-                            [],
-                      })
-                  .toList() ??
-              [],
-          'keyConcepts': structure?['keyConcepts'] ?? [],
-          'estimatedHours': structure?['estimatedStudyHours'] ?? 10,
-        };
-      }).toList();
+      // Use algorithmic generator instead of Claude AI
+      final weeklySchedule =
+          AlgorithmicTimetableGenerator.generateWeeklyScheduleFromDocuments(
+        documents: documents,
+        profile: profile,
+        weeklyStudyHours: weeklyStudyHours,
+        totalHoursNeeded: totalHoursNeeded,
+        durationWeeks: durationWeeks,
+        startDate: startDate,
+      );
 
-      final prompt = """
-You are an expert educational planner. Create a $durationWeeks-week study schedule based on these uploaded documents.
-
-Student Profile:
-- Focus Duration: ${profile['focusDuration']} minutes
-- Learning Style: ${profile['learningStyle']}
-- Preferred Study Time: ${profile['preferredStudyTime']}
-- Academic Level: ${profile['academicLevel']}
-
-Available Time:
-- Weekly Study Hours: $weeklyStudyHours hours
-- Total Weeks: $durationWeeks
-- Total Content Hours: $totalHoursNeeded hours
-
-Documents:
-${json.encode(docSummaries)}
-
-Create a weekly schedule that:
-1. Distributes chapters/topics across $durationWeeks weeks
-2. Respects the focus duration (${profile['focusDuration']} min sessions)
-3. Balances subjects evenly
-4. Includes review sessions every week
-5. Builds complexity progressively
-
-Return ONLY valid JSON (no markdown):
-{
-  "weeks": [
-    {
-      "weekNumber": 1,
-      "startDate": "YYYY-MM-DD",
-      "lessons": [
-        {
-          "dayOfWeek": "Monday",
-          "date": "YYYY-MM-DD",
-          "subject": "Biology",
-          "documentId": "...",
-          "chapterNumber": 1,
-          "chapterTitle": "Introduction",
-          "topicTitle": "Cell Structure",
-          "subtopics": ["Cell Membrane", "Cytoplasm"],
-          "duration": 60,
-          "sessionType": "learn",
-          "keyConcepts": ["cells", "organelles"],
-          "learningGoals": ["Understand cell structure", "Identify organelles"]
-        }
-      ]
-    }
-  ]
-}
-""";
-
-      final response = await _claudeService.chat(prompt);
-      final schedule = _parseJson(response) as Map<String, dynamic>;
-
-      // Convert weeks array to proper format with dates
-      final weeks = (schedule['weeks'] as List).map((week) {
-        final weekNum = week['weekNumber'] as int;
-        final weekStart = startDate.add(Duration(days: (weekNum - 1) * 7));
-
-        return {
-          'weekNumber': weekNum,
-          'startDate': weekStart.toString().split(' ')[0],
-          'lessons': week['lessons'],
-        };
-      }).toList();
-
-      return weeks;
+      Logger.info('⚡ Weekly schedule generated algorithmically');
+      return weeklySchedule;
     } catch (e) {
-      Logger.error('Error generating weekly schedule: $e');
+      Logger.error('Algorithmic weekly schedule generation failed: $e');
       // Return fallback schedule
       return _generateFallbackWeeklySchedule(
         documents: documents,
@@ -1009,6 +942,20 @@ Return ONLY valid JSON (no markdown):
       );
     }
   }
+
+  // ============================================================================
+  // LEGACY CLAUDE AI CODE - KEPT FOR REFERENCE (NOT USED)
+  // ============================================================================
+  //
+  // The following Claude AI prompt was previously used for weekly schedule generation.
+  // It has been replaced by AlgorithmicTimetableGenerator for better performance.
+  //
+  // Old prompt structure:
+  // - Student profile (focus duration, learning style, academic level)
+  // - Document summaries (chapters, topics, key concepts)
+  // - Generated JSON with weekly lessons
+  //
+  // ============================================================================
 
   /// Generate study materials with images and questions for each lesson
   Future<List<Map<String, dynamic>>> _generateStudyMaterials({

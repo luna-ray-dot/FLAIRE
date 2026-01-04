@@ -534,4 +534,320 @@ class AlgorithmicTimetableGenerator {
       (total, day) => total + ((day['subjects'] as List?)?.length ?? 0),
     );
   }
+
+  // ============================================================================
+  // DOCUMENT-BASED SCHEDULE GENERATION
+  // ============================================================================
+
+  /// Generate weekly schedule from uploaded documents (no exams needed)
+  ///
+  /// This replaces Claude AI for document-based timetable generation.
+  /// Used by AITimetableService.generateTimetableFromDocuments()
+  static List<Map<String, dynamic>> generateWeeklyScheduleFromDocuments({
+    required List<Map<String, dynamic>> documents,
+    required Map<String, dynamic> profile,
+    required int weeklyStudyHours,
+    required int totalHoursNeeded,
+    required int durationWeeks,
+    required DateTime startDate,
+  }) {
+    Logger.info(
+        '⚡ Generating weekly schedule from ${documents.length} documents');
+    final stopwatch = Stopwatch()..start();
+
+    final weeks = <Map<String, dynamic>>[];
+    final focusDuration = (profile['focusDuration'] as int?) ?? 60;
+
+    // Step 1: Extract all chapters/topics from all documents
+    final allLessons = _extractLessonsFromDocuments(documents);
+    Logger.info('⚡ Extracted ${allLessons.length} lessons from documents');
+
+    // Step 2: Distribute lessons across weeks
+    // lessonsPerWeek helps pace content, dailyStudyMinutes determines session lengths
+    final lessonsPerWeek = (allLessons.length / durationWeeks).ceil();
+    Logger.info('⚡ Targeting ~$lessonsPerWeek lessons per week');
+
+    int lessonIndex = 0;
+    for (int weekNum = 1; weekNum <= durationWeeks; weekNum++) {
+      final weekStart = startDate.add(Duration(days: (weekNum - 1) * 7));
+      final weekLessons = <Map<String, dynamic>>[];
+
+      // Generate lessons for each weekday (Monday-Friday)
+      for (int dayOffset = 0;
+          dayOffset < 5 && lessonIndex < allLessons.length;
+          dayOffset++) {
+        final dayDate = weekStart.add(Duration(days: dayOffset));
+
+        // Skip weekends
+        if (dayDate.weekday > 5) continue;
+
+        final dayName = _getWeekdayName(dayDate);
+
+        // Get lesson for this day
+        if (lessonIndex < allLessons.length) {
+          final lesson = allLessons[lessonIndex];
+
+          // Determine session type based on week position
+          String sessionType;
+          if (weekNum == 1) {
+            sessionType = 'learn';
+          } else if (weekNum == durationWeeks) {
+            sessionType = 'review';
+          } else if (dayOffset == 4) {
+            // Friday
+            sessionType = 'review';
+          } else {
+            sessionType = lessonIndex % 3 == 2 ? 'practice' : 'learn';
+          }
+
+          weekLessons.add({
+            'dayOfWeek': dayName,
+            'date': dayDate.toString().split(' ')[0],
+            'subject': lesson['subject'],
+            'documentId': lesson['documentId'],
+            'chapterNumber': lesson['chapterNumber'],
+            'chapterTitle': lesson['chapterTitle'],
+            'topicTitle': lesson['topicTitle'],
+            'subtopics': lesson['subtopics'],
+            'duration': focusDuration.clamp(30, 90),
+            'sessionType': sessionType,
+            'keyConcepts': lesson['keyConcepts'],
+            'learningGoals': _generateLearningGoals(
+              lesson['topicTitle'] as String,
+              sessionType,
+            ),
+          });
+
+          lessonIndex++;
+        }
+      }
+
+      // Add a review lesson on Friday if not already included
+      if (weekLessons.isNotEmpty && weekNum > 1) {
+        final fridayDate = weekStart.add(const Duration(days: 4));
+        final hasReview = weekLessons.any((l) => l['sessionType'] == 'review');
+
+        if (!hasReview && lessonIndex < allLessons.length) {
+          final reviewLesson = allLessons[0]; // Review first topic
+          weekLessons.add({
+            'dayOfWeek': 'Friday',
+            'date': fridayDate.toString().split(' ')[0],
+            'subject': reviewLesson['subject'],
+            'documentId': reviewLesson['documentId'],
+            'chapterNumber': reviewLesson['chapterNumber'],
+            'chapterTitle': 'Weekly Review',
+            'topicTitle': 'Review: Week $weekNum Topics',
+            'subtopics': weekLessons.map((l) => l['topicTitle']).toList(),
+            'duration': focusDuration,
+            'sessionType': 'review',
+            'keyConcepts': weekLessons
+                .expand((l) => l['keyConcepts'] as List)
+                .take(5)
+                .toList(),
+            'learningGoals': [
+              'Review key concepts from this week',
+              'Prepare for Saturday assessment'
+            ],
+          });
+        }
+      }
+
+      weeks.add({
+        'weekNumber': weekNum,
+        'startDate': weekStart.toString().split(' ')[0],
+        'lessons': weekLessons,
+      });
+    }
+
+    stopwatch.stop();
+    Logger.info(
+        '⚡ Weekly schedule generated in ${stopwatch.elapsedMilliseconds}ms');
+    Logger.info(
+        '⚡ Created $durationWeeks weeks with ${weeks.fold<int>(0, (t, w) => t + ((w['lessons'] as List).length))} total lessons');
+
+    return weeks;
+  }
+
+  /// Extract individual lessons from document structures
+  static List<Map<String, dynamic>> _extractLessonsFromDocuments(
+    List<Map<String, dynamic>> documents,
+  ) {
+    final lessons = <Map<String, dynamic>>[];
+
+    for (final doc in documents) {
+      final structure = doc['structure'] as Map<String, dynamic>?;
+      final chapters = (structure?['chapters'] as List<dynamic>?) ?? [];
+      final subject = doc['subjectName'] as String? ?? 'General';
+      final docId = doc['id'] as String;
+
+      for (final chapter in chapters) {
+        final chapterMap = chapter as Map<String, dynamic>;
+        final chapterNum = chapterMap['number'] ?? lessons.length + 1;
+        final chapterTitle =
+            chapterMap['title'] as String? ?? 'Chapter $chapterNum';
+        final topics = (chapterMap['topics'] as List<dynamic>?) ?? [];
+
+        if (topics.isEmpty) {
+          // No topics - create one lesson for the chapter
+          lessons.add({
+            'subject': subject,
+            'documentId': docId,
+            'chapterNumber': chapterNum,
+            'chapterTitle': chapterTitle,
+            'topicTitle': chapterTitle,
+            'subtopics': [],
+            'keyConcepts': structure?['keyConcepts'] ?? [],
+          });
+        } else {
+          // Create lesson for each topic
+          for (final topic in topics) {
+            final topicMap = topic as Map<String, dynamic>;
+            lessons.add({
+              'subject': subject,
+              'documentId': docId,
+              'chapterNumber': chapterNum,
+              'chapterTitle': chapterTitle,
+              'topicTitle': topicMap['title'] as String? ?? 'Topic',
+              'subtopics':
+                  (topicMap['subtopics'] as List<dynamic>?)?.cast<String>() ??
+                      [],
+              'keyConcepts':
+                  (topicMap['keyConcepts'] as List<dynamic>?)?.cast<String>() ??
+                      structure?['keyConcepts'] ??
+                      [],
+            });
+          }
+        }
+      }
+    }
+
+    return lessons;
+  }
+
+  /// Generate learning goals based on topic and session type
+  static List<String> _generateLearningGoals(String topic, String sessionType) {
+    switch (sessionType) {
+      case 'learn':
+        return [
+          'Understand the fundamentals of $topic',
+          'Identify key concepts and definitions',
+          'Create notes for future reference',
+        ];
+      case 'practice':
+        return [
+          'Apply concepts from $topic to problems',
+          'Complete practice exercises',
+          'Identify areas needing more study',
+        ];
+      case 'review':
+        return [
+          'Review and consolidate $topic knowledge',
+          'Complete flashcard review session',
+          'Prepare for upcoming assessment',
+        ];
+      default:
+        return ['Study $topic thoroughly'];
+    }
+  }
+
+  /// Get weekday name from date
+  static String _getWeekdayName(DateTime date) {
+    const days = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday'
+    ];
+    return days[date.weekday - 1];
+  }
+
+  // ============================================================================
+  // TIMETABLE ADAPTATION (Performance-Based)
+  // ============================================================================
+
+  /// Analyze performance and suggest timetable adjustments
+  ///
+  /// This replaces Claude AI for performance analysis.
+  /// Returns adjustments to make to the study plan.
+  static Map<String, dynamic> analyzePerformanceForAdaptation({
+    required List<Map<String, dynamic>> flashcardPerformance,
+    required Map<String, dynamic> currentTimetable,
+  }) {
+    Logger.info('⚡ Analyzing performance for timetable adaptation');
+
+    // Calculate per-subject performance
+    final subjectStats = <String, Map<String, dynamic>>{};
+
+    for (final card in flashcardPerformance) {
+      final subject = card['subject'] as String? ?? 'Unknown';
+      final isCorrect = card['lastResult'] as bool? ?? false;
+      final difficulty = card['difficulty'] as String? ?? 'medium';
+
+      subjectStats.putIfAbsent(
+          subject,
+          () => {
+                'correct': 0,
+                'total': 0,
+                'hardCount': 0,
+                'easyCount': 0,
+              });
+
+      subjectStats[subject]!['total'] =
+          (subjectStats[subject]!['total'] as int) + 1;
+      if (isCorrect) {
+        subjectStats[subject]!['correct'] =
+            (subjectStats[subject]!['correct'] as int) + 1;
+      }
+      if (difficulty == 'hard') {
+        subjectStats[subject]!['hardCount'] =
+            (subjectStats[subject]!['hardCount'] as int) + 1;
+      } else if (difficulty == 'easy') {
+        subjectStats[subject]!['easyCount'] =
+            (subjectStats[subject]!['easyCount'] as int) + 1;
+      }
+    }
+
+    // Generate adjustments
+    final adjustments = <Map<String, dynamic>>[];
+
+    for (final entry in subjectStats.entries) {
+      final subject = entry.key;
+      final stats = entry.value;
+      final total = stats['total'] as int;
+      final correct = stats['correct'] as int;
+      final accuracy = total > 0 ? (correct / total * 100) : 0.0;
+
+      if (accuracy < 60) {
+        // Struggling subject - increase study time
+        adjustments.add({
+          'type': 'increase_time',
+          'subject': subject,
+          'reason': 'Accuracy below 60% ($accuracy%)',
+          'suggestedChange': '+30 minutes daily',
+          'priority': 'high',
+        });
+      } else if (accuracy > 90 && total >= 10) {
+        // Mastered subject - can reduce time
+        adjustments.add({
+          'type': 'reduce_time',
+          'subject': subject,
+          'reason': 'Mastery demonstrated ($accuracy% accuracy)',
+          'suggestedChange': '-15 minutes daily',
+          'priority': 'low',
+        });
+      }
+    }
+
+    return {
+      'subjectStats': subjectStats,
+      'adjustments': adjustments,
+      'needsAdaptation': adjustments.isNotEmpty,
+      'summary': adjustments.isEmpty
+          ? 'Timetable is well-balanced based on current performance'
+          : 'Found ${adjustments.length} suggested adjustments',
+    };
+  }
 }
