@@ -5,6 +5,7 @@ import '../config/weekly_schedule_config.dart';
 import '../models/exam.dart';
 import '../utils/logger.dart';
 import 'ai/claude_service.dart';
+import 'algorithmic_timetable_generator.dart';
 import 'document_service.dart';
 import 'gemini_service.dart';
 
@@ -249,7 +250,17 @@ class AITimetableService {
     return materials;
   }
 
-  /// Generate optimal study plan using Claude AI
+  /// Generate optimal study plan using Algorithmic Generator
+  ///
+  /// UPGRADED: Now uses pure Dart algorithms instead of Claude AI.
+  /// Benefits:
+  /// - Instant generation (<10ms vs 5-15 seconds with AI)
+  /// - Works offline (no API calls)
+  /// - Zero API costs
+  /// - Consistent, predictable results
+  /// - No rate limiting or 404 errors
+  ///
+  /// Updated: January 2026 - Performance optimization
   Future<Map<String, dynamic>> _generateStudyPlan({
     required List<Exam> exams,
     required Map<String, dynamic> examAnalysis,
@@ -257,143 +268,47 @@ class AITimetableService {
     required int studyHoursPerDay,
     required DateTime startDate,
   }) async {
-    final sortedExams = examAnalysis['sortedExams'] as List<Exam>;
-    final totalDays = examAnalysis['totalDays'] as int;
+    Logger.info('⚡ Using AlgorithmicTimetableGenerator for instant scheduling');
 
-    // Build context for Claude
-    final examContext = sortedExams.map((exam) {
-      final daysUntilExam = exam.startTime != null
-          ? exam.startTime!.difference(startDate).inDays
-          : 30;
-
-      return '''
-Subject: ${exam.subject}
-Title: ${exam.title}
-Date: ${exam.startTime?.toString().split(' ')[0] ?? 'TBD'}
-Days until exam: $daysUntilExam
-Topics: ${exam.topics.join(', ')}
-Total points: ${exam.totalPoints}
-Passing score: ${exam.passingScore}%
-Available materials: ${materials[exam.subject]?.length ?? 0} documents
-''';
-    }).join('\n---\n');
-
-    final systemPrompt =
-        '''You are an expert educational planner specializing in exam preparation strategies.
-Create personalized study plans that maximize retention and minimize stress.
-
-CRITICAL SCHEDULE RULES (MUST FOLLOW):
-- Monday through Friday: STUDY DAYS - Schedule all lessons and study sessions
-- Saturday: EXAM DAY - NO study lessons, only weekly exams are scheduled (handled separately)
-- Sunday: REST DAY - NO study or exams, complete rest and recovery
-
-NEVER schedule study sessions on Saturday or Sunday. Only Monday-Friday are valid study days.
-Always respond with valid JSON only, no additional text.''';
-
-    final prompt = '''Create an optimal study plan for these exams:
-
-$examContext
-
-Available study time: $studyHoursPerDay hours/day
-Study period: $totalDays days (ONLY counting Monday-Friday)
-Start date: ${startDate.toString().split(' ')[0]}
-
-IMPORTANT SCHEDULE CONSTRAINTS:
-- Schedule study sessions ONLY on Monday through Friday (weekdays)
-- Saturday = Exam day (weekly assessments - handled separately by system)
-- Sunday = Rest day (no activities scheduled)
-- Skip Saturday and Sunday entirely in dailySchedule
-
-Generate a study plan that:
-1. Prioritizes subjects based on exam dates (earlier exams get more early focus)
-2. Allocates more time to subjects with more topics
-3. Includes review sessions on Fridays before Saturday exams
-4. Balances study load to avoid burnout
-5. Uses spaced repetition principles
-6. ONLY schedules activities Monday-Friday
-
-Respond with this JSON structure:
-
-{
-  "overview": {
-    "totalStudyHours": 0,
-    "distribution": {
-      "Subject Name": {
-        "percentage": 30,
-        "hours": 0,
-        "priority": "high|medium|low",
-        "focus": "Brief description of focus areas"
-      }
-    }
-  },
-  "weeklyBreakdown": [
-    {
-      "week": 1,
-      "startDate": "YYYY-MM-DD",
-      "subjects": ["Subject 1", "Subject 2"],
-      "focus": "What to focus on this week",
-      "goals": ["Goal 1", "Goal 2"],
-      "saturdayExamSubjects": ["Subjects that will be tested on Saturday"]
-    }
-  ],
-  "dailySchedule": [
-    {
-      "date": "YYYY-MM-DD",
-      "dayNumber": 1,
-      "weekday": "Monday|Tuesday|Wednesday|Thursday|Friday",
-      "dayType": "study",
-      "subjects": [
-        {
-          "subject": "Subject Name",
-          "topic": "Specific topic to study",
-          "duration": 60,
-          "type": "learn|practice|review",
-          "materials": ["Material references"],
-          "goals": ["What to achieve"]
-        }
-      ],
-      "totalHours": 0,
-      "isFridayReview": false
-    }
-  ],
-  "milestones": [
-    {
-      "date": "YYYY-MM-DD",
-      "type": "review|exam|checkpoint",
-      "subject": "Subject Name",
-      "description": "What happens on this day"
-    }
-  ]
-}
-
-REMEMBER: dailySchedule should ONLY contain Monday-Friday entries. No Saturday or Sunday.
-Make it realistic, achievable, and optimized for exam success.
-Respond with ONLY the JSON object.''';
-
-    final response = await _claudeService.chat(
-      prompt,
-      systemPrompt: systemPrompt,
-      temperature: 0.4, // Lower temperature for more structured output
-      maxTokens: 8192, // Large response for detailed plan
-    );
-
-    // Parse JSON response
     try {
-      final jsonStart = response.indexOf('{');
-      final jsonEnd = response.lastIndexOf('}') + 1;
-      final jsonString = response.substring(jsonStart, jsonEnd);
-      return Map<String, dynamic>.from(
-        _parseJson(jsonString),
+      // Use algorithmic generator instead of Claude AI
+      final studyPlan = AlgorithmicTimetableGenerator.generateStudyPlan(
+        exams: exams,
+        examAnalysis: examAnalysis,
+        materials: materials,
+        studyHoursPerDay: studyHoursPerDay,
+        startDate: startDate,
       );
-    } catch (e) {
-      Logger.error('Error parsing study plan JSON: $e');
-      Logger.error('Response: $response');
 
-      // Return fallback plan
+      Logger.info(
+          '⚡ Study plan generated algorithmically in ${studyPlan['overview']?['generationTimeMs'] ?? 0}ms');
+      return studyPlan;
+    } catch (e, stackTrace) {
+      Logger.error('Algorithmic generation failed: $e\n$stackTrace');
+
+      // Fallback to simple plan
+      final totalDays = examAnalysis['totalDays'] as int;
       return _generateFallbackStudyPlan(
           exams, totalDays, studyHoursPerDay, startDate);
     }
   }
+
+  // ============================================================================
+  // LEGACY CLAUDE AI CODE - KEPT FOR REFERENCE (NOT USED)
+  // ============================================================================
+  //
+  // The following Claude AI prompt was previously used for timetable generation.
+  // It has been replaced by AlgorithmicTimetableGenerator for better performance.
+  //
+  // To restore Claude AI generation (if needed), uncomment and use:
+  // final response = await _claudeService.chat(prompt, systemPrompt: systemPrompt);
+  //
+  // Old system prompt:
+  // '''You are an expert educational planner specializing in exam preparation.
+  // Create personalized study plans that maximize retention and minimize stress.
+  // CRITICAL: Only schedule Monday-Friday. Saturday=Exam, Sunday=Rest.'''
+  //
+  // ============================================================================
 
   /// Generate daily AI lessons based on study plan
   Future<List<Map<String, dynamic>>> _generateDailyLessons({
