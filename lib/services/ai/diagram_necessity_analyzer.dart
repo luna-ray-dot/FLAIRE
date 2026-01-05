@@ -541,6 +541,287 @@ class DiagramNecessityAnalyzer {
     return rankedResults;
   }
 
+  // ═══════════════════════════════════════════════════════════════════════
+  // DOCUMENT-AWARE, SEMANTIC, DEMONSTRATION vs EXPLANATION ANALYSIS
+  // This method performs a deeper analysis that considers the whole
+  // document context, semantic similarity between the document and each
+  // flashcard, whether the passage calls for a demonstration vs an
+  // explanation, and simple concept clustering/co-occurrence to pick
+  // the most pedagogically valuable diagrams.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Analyze flashcards with full document context
+  static List<DiagramNecessityResult> analyzeWithDocument({
+    required String documentText,
+    required List<Map<String, dynamic>> flashcardsData,
+    required String subject,
+    required int maxDiagrams,
+    double minScore = 35.0,
+  }) {
+    // Normalize
+    final doc = documentText.toLowerCase();
+
+    // Extract top document terms (lightweight TF extraction)
+    final docTopTerms = _extractTopTerms(doc, limit: 80);
+
+    // Build simple co-occurrence map across document (for centrality)
+    final cooccurrence = _buildCooccurrenceMap(doc, docTopTerms);
+
+    // First pass: score using the per-card heuristic
+    final baseResults = <DiagramNecessityResult>[];
+    for (int i = 0; i < flashcardsData.length; i++) {
+      final card = flashcardsData[i];
+      final base = _analyzeCard(
+        cardIndex: i,
+        cardData: card,
+        subject: subject,
+      );
+      baseResults.add(base);
+    }
+
+    // Enhance per-card scores with document-aware signals
+    final enhanced = <DiagramNecessityResult>[];
+    for (final base in baseResults) {
+      final card = flashcardsData[base.cardIndex];
+      final fullContent = ((card['concept'] ?? '') +
+              ' ' +
+              (card['conceptNotes'] ?? '') +
+              ' ' +
+              (card['question'] ?? '') +
+              ' ' +
+              (card['explanation'] ?? ''))
+          .toLowerCase();
+
+      // 1) Semantic similarity to document core (0-12 pts)
+      final semanticScore =
+          (_semanticSimilarityScore(fullContent, docTopTerms) * 12.0)
+              .clamp(0.0, 12.0);
+
+      // 2) Demonstration vs explanation detection (0-10 pts)
+      final demoExplain = _detectDemonstrationVsExplanation(fullContent, doc);
+      // If content calls for demonstration (show how to assemble), boost structural/apparatus/process types
+      double demoBoost = 0.0;
+      double explainBoost = 0.0;
+      if (demoExplain.demoScore > demoExplain.explainScore) {
+        demoBoost = demoExplain.demoScore * 6.0; // up to 6 pts
+      } else {
+        explainBoost = demoExplain.explainScore * 4.0; // up to 4 pts
+      }
+
+      // 3) Centrality from co-occurrence (0-8 pts)
+      final centrality =
+          _termCentrality(fullContent, cooccurrence, docTopTerms);
+      final centralityScore = (centrality * 8.0).clamp(0.0, 8.0);
+
+      // 4) Concept cluster boost if concept is part of a cluster (0-6 pts)
+      final clusterBoost = _clusterInfluence(fullContent, docTopTerms) * 6.0;
+
+      // Compose an adjusted necessity score
+      final adjusted = (base.necessityScore +
+              semanticScore +
+              demoBoost +
+              explainBoost +
+              centralityScore +
+              clusterBoost)
+          .clamp(0.0, 100.0);
+
+      // Recalculate a slightly improved confidence taking document signals into account
+      final enhancedConfidence =
+          ((base.confidence * 0.6) + ((semanticScore / 12.0) * 0.4))
+              .clamp(0.3, 0.99);
+
+      // Build reasoning augmentation
+      final augmentedReasoning = base.reasoning +
+          (semanticScore > 4 ? ', strongly referenced in document' : '') +
+          (centralityScore > 3 ? ', central topic in section' : '') +
+          (demoBoost > 0 ? ', requires demonstration' : '') +
+          (explainBoost > 0 ? ', benefits from explanatory visual' : '');
+
+      enhanced.add(DiagramNecessityResult(
+        cardIndex: base.cardIndex,
+        necessityScore: adjusted,
+        breakdown: base.breakdown,
+        shouldHaveDiagram: false,
+        priorityRank: 0,
+        confidence: enhancedConfidence,
+        recommendedType: base.recommendedType,
+        reasoning: augmentedReasoning,
+      ));
+    }
+
+    // Prioritize and choose top N based on maxDiagrams and minScore
+    enhanced.sort((a, b) => b.necessityScore.compareTo(a.necessityScore));
+    final selected = <DiagramNecessityResult>[];
+    int assigned = 0;
+    for (int rank = 0; rank < enhanced.length; rank++) {
+      final orig = enhanced[rank];
+      final should = assigned < maxDiagrams && orig.necessityScore >= minScore;
+      if (should) assigned++;
+      selected.add(DiagramNecessityResult(
+        cardIndex: orig.cardIndex,
+        necessityScore: orig.necessityScore,
+        breakdown: orig.breakdown,
+        shouldHaveDiagram: should,
+        priorityRank: rank + 1,
+        confidence: orig.confidence,
+        recommendedType: orig.recommendedType,
+        reasoning: orig.reasoning,
+      ));
+    }
+
+    // Return in original order for downstream processing
+    selected.sort((a, b) => a.cardIndex.compareTo(b.cardIndex));
+    return selected;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // DOCUMENT-LEVEL AND SEMANTIC HELPERS
+  // These helpers are intentionally lightweight, deterministic, and
+  // implementable without external ML services. They combine lexical
+  // heuristics, TF-like scores and co-occurrence statistics to approximate
+  // semantic relevance and pedagogical signals.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  static List<String> _extractTopTerms(String text, {int limit = 80}) {
+    final stopwords = {
+      'the',
+      'and',
+      'is',
+      'in',
+      'of',
+      'to',
+      'a',
+      'an',
+      'for',
+      'with',
+      'on',
+      'by',
+      'that',
+      'this',
+      'these',
+      'those',
+      'it',
+      'as',
+      'are',
+      'be',
+      'from',
+      'or',
+      'which',
+      'at',
+      'we'
+    };
+    final words = <String, int>{};
+    final tokens = text.split(RegExp(r"[^a-z0-9']+"));
+    for (final t in tokens) {
+      final w = t.trim();
+      if (w.length < 3) continue;
+      if (stopwords.contains(w)) continue;
+      words[w] = (words[w] ?? 0) + 1;
+    }
+    final sorted = words.entries.toList()
+      ..sort((a, b) => b.value.compareTo(a.value));
+    return sorted.take(limit).map((e) => e.key).toList();
+  }
+
+  static Map<String, int> _buildCooccurrenceMap(
+      String doc, List<String> terms) {
+    final map = <String, int>{};
+    final sentences = doc.split(RegExp(r'[\.\n]'));
+    for (final s in sentences) {
+      final lower = s.toLowerCase();
+      final present = <String>[];
+      for (final t in terms) {
+        if (lower.contains(t)) present.add(t);
+      }
+      for (final a in present) {
+        for (final b in present) {
+          if (a == b) continue;
+          final key = '\$a| | |\$b';
+          map[key] = (map[key] ?? 0) + 1;
+        }
+      }
+    }
+    return map;
+  }
+
+  static double _semanticSimilarityScore(
+      String content, List<String> docTerms) {
+    // Simple Jaccard-style overlap over tokens and docTopTerms
+    final contentTerms = <String>{};
+    for (final t in content.split(RegExp(r"[^a-z0-9']+"))) {
+      final w = t.trim();
+      if (w.length < 3) continue;
+      contentTerms.add(w);
+    }
+    final docSet = docTerms.toSet();
+    final intersection = contentTerms.intersection(docSet).length.toDouble();
+    final union = contentTerms.union(docSet).length.toDouble();
+    if (union == 0) return 0.0;
+    return (intersection / union).clamp(0.0, 1.0);
+  }
+
+  /// Return demo/explain scores (0-1)
+  static _DemoExplainResult _detectDemonstrationVsExplanation(
+      String cardContent, String doc) {
+    final demoIndicators = [
+      r'\b(show|demonstrate|illustrate|display|visualize|draw|diagram)\b',
+      r'\b(assemble|build|construct|connect|attach|insert|place)\b',
+      r'\b(setup|setup|configure|install)\b',
+    ];
+    final explainIndicators = [
+      r'\b(explain|describe|why|how|because|understand|meaning)\b',
+      r'\b(importance|reason|purpose|function|role)\b',
+    ];
+
+    double demoScore = 0.0;
+    double explainScore = 0.0;
+
+    for (final p in demoIndicators) {
+      demoScore += RegExp(p, caseSensitive: false)
+          .allMatches(cardContent)
+          .length
+          .toDouble();
+      demoScore +=
+          RegExp(p, caseSensitive: false).allMatches(doc).length.toDouble() *
+              0.25;
+    }
+    for (final p in explainIndicators) {
+      explainScore += RegExp(p, caseSensitive: false)
+          .allMatches(cardContent)
+          .length
+          .toDouble();
+      explainScore +=
+          RegExp(p, caseSensitive: false).allMatches(doc).length.toDouble() *
+              0.25;
+    }
+
+    // Normalize heuristically
+    final maxSignal = max(1.0, max(demoScore, explainScore));
+    return _DemoExplainResult(
+        demoScore / (maxSignal + 0.0001), explainScore / (maxSignal + 0.0001));
+  }
+
+  static double _termCentrality(
+      String content, Map<String, int> cooccurrence, List<String> docTerms) {
+    double score = 0.0;
+    for (final term in docTerms.take(40)) {
+      if (content.contains(term)) score += 1.0;
+    }
+    // Higher if many top terms present
+    final denom = min(docTerms.length.toDouble(), 40.0);
+    return (score / (denom == 0 ? 1.0 : denom)).clamp(0.0, 1.0);
+  }
+
+  static double _clusterInfluence(String content, List<String> docTerms) {
+    // If content contains several top terms within the top-10 doc terms,
+    // treat it as part of a cluster
+    int found = 0;
+    for (final t in docTerms.take(10)) {
+      if (content.contains(t)) found++;
+    }
+    return (found / 10.0).clamp(0.0, 1.0);
+  }
+
   /// Analyze a single flashcard for diagram necessity
   static DiagramNecessityResult _analyzeCard({
     required int cardIndex,
@@ -906,6 +1187,13 @@ class _ConceptTypeResult {
   final RecommendedDiagramType type;
 
   const _ConceptTypeResult({required this.score, required this.type});
+}
+
+/// Small result holder for demonstration vs explanation detector
+class _DemoExplainResult {
+  final double demoScore;
+  final double explainScore;
+  const _DemoExplainResult(this.demoScore, this.explainScore);
 }
 
 /// Statistics about diagram distribution in a batch
