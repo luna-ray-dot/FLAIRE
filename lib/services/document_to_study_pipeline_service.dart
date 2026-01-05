@@ -1381,9 +1381,15 @@ class DocumentToStudyPipelineService {
 
       print(
           '   🧠 Analyzing ${flashcardsData.length} flashcards for diagram necessity...');
+      print('   📄 Using document-aware semantic analysis...');
 
-      // Run intelligent analysis on all flashcards
-      final diagramAnalysis = DiagramNecessityAnalyzer.analyzeFlashcards(
+      // Run DOCUMENT-AWARE intelligent analysis on all flashcards
+      // This uses the full document context to determine:
+      // - Semantic similarity between flashcard and document core concepts
+      // - Whether content needs DEMONSTRATION vs EXPLANATION visuals
+      // - Concept centrality and clustering for pedagogical value
+      final diagramAnalysis = DiagramNecessityAnalyzer.analyzeWithDocument(
+        documentText: content,
         flashcardsData: flashcardsData,
         subject: subject,
         maxDiagrams: maxDiagramsForLesson,
