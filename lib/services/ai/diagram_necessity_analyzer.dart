@@ -17,6 +17,7 @@
 ///
 /// The system produces a priority-ranked list ensuring diagrams are generated
 /// for the concepts that will benefit students the most.
+library diagram_necessity_analyzer;
 
 import 'dart:convert';
 import 'dart:math';
@@ -816,14 +817,9 @@ class DiagramNecessityAnalyzer {
     final enhanced = <DiagramNecessityResult>[];
     for (final base in baseResults) {
       final card = flashcardsData[base.cardIndex];
-      final fullContent = ((card['concept'] ?? '') +
-              ' ' +
-              (card['conceptNotes'] ?? '') +
-              ' ' +
-              (card['question'] ?? '') +
-              ' ' +
-              (card['explanation'] ?? ''))
-          .toLowerCase();
+      final fullContent =
+          '${card['concept'] ?? ''} ${card['conceptNotes'] ?? ''} ${card['question'] ?? ''} ${card['explanation'] ?? ''}'
+              .toLowerCase();
 
       // 1) Semantic similarity to document core (0-maxSemantic pts)
       final semanticScore =
@@ -1359,14 +1355,14 @@ Be SELECTIVE - only recommend visuals when they genuinely help learning.''';
           // LLM says it needs visual - boost score
           finalScore = (finalScore + (llm.confidence * 30)).clamp(0.0, 100.0);
           finalConfidence = (finalConfidence + llm.confidence) / 2;
-          reasoning = '${reasoning}, LLM confirms: ${llm.reasoning}';
+          reasoning = '$reasoning, LLM confirms: ${llm.reasoning}';
 
           // Update recommended type based on LLM
           recommendedType = _mapLLMTypeToEnum(llm.recommendedVisualType);
         } else if (!llm.needsVisual && llm.confidence > 0.8) {
           // LLM confidently says no visual needed - reduce score
           finalScore = (finalScore * 0.5).clamp(0.0, 100.0);
-          reasoning = '${reasoning}, LLM: visual not needed';
+          reasoning = '$reasoning, LLM: visual not needed';
         }
       }
 
