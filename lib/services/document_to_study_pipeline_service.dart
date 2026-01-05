@@ -1281,9 +1281,9 @@ class DocumentToStudyPipelineService {
   static const int _flashcardsPerLesson = 25;
 
   /// Percentage of flashcards that should have diagrams
-  /// Reduced from 30% to 10% to avoid excessive image generation
-  /// For 25 flashcards/lesson × 30 lessons = 750 cards × 10% = ~75 diagrams total
-  static const double _diagramPercentage = 0.10;
+  /// Set to 3% for minimal image generation (~1 diagram per lesson max)
+  /// For 25 flashcards/lesson × 30 lessons = 750 cards × 3% = ~22 diagrams total
+  static const double _diagramPercentage = 0.03;
 
   // ==========================================================================
 
@@ -1291,7 +1291,7 @@ class DocumentToStudyPipelineService {
   ///
   /// Creates $_flashcardsPerLesson concept-test flashcards per lesson algorithmically.
   /// Each flashcard is linked to the lesson and timetable day.
-  /// 10% of flashcards will have diagrams auto-generated (configurable via _diagramPercentage).
+  /// ~3% of flashcards will have diagrams auto-generated (configurable via _diagramPercentage).
 
   /// Extract topics from course structure for exam creation
   ///
