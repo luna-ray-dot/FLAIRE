@@ -1588,12 +1588,17 @@ class DocumentToStudyPipelineService {
 
       // ✅ CRITICAL: Initialize spaced_repetition record for this LESSON
       // This enables ExamGenerationService and Dashboard to query lesson-level data
-      final lessonDay = DateTime.parse(lesson['day'] as String);
+      final lessonDayStr = lesson['day']?.toString();
+      final lessonDay = lessonDayStr != null
+          ? (DateTime.tryParse(lessonDayStr) ?? DateTime.now())
+          : DateTime.now();
+      final lessonId = lesson['id']?.toString() ??
+          'lesson_${DateTime.now().millisecondsSinceEpoch}';
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('spaced_repetition')
-          .doc(lesson['id'] as String)
+          .doc(lessonId)
           .set({
         'lessonId': lesson['id'],
         'courseId': courseId,
