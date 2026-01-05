@@ -690,10 +690,74 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
     );
   }
 
-  /// Build diagram display widget (shows Imagen 3 generated illustrations)
+  /// Build diagram display widget (shows generated illustrations)
+  /// Handles both base64 data and Firebase Storage URLs
   Widget _buildDiagramDisplay() {
     try {
-      final imageBytes = base64Decode(widget.diagramData!);
+      final data = widget.diagramData!;
+      final mimeType = widget.diagramMimeType;
+
+      // Check if this is a URL (from Firebase Storage) or base64 data
+      final isUrl = mimeType == 'image/url' || data.startsWith('http');
+
+      Widget imageWidget;
+      if (isUrl) {
+        // Load from Firebase Storage URL
+        imageWidget = Image.network(
+          data,
+          fit: BoxFit.contain,
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return Container(
+              height: 100,
+              color: Colors.white.withValues(alpha: 0.1),
+              child: Center(
+                child: CircularProgressIndicator(
+                  value: loadingProgress.expectedTotalBytes != null
+                      ? loadingProgress.cumulativeBytesLoaded /
+                          loadingProgress.expectedTotalBytes!
+                      : null,
+                  color: Colors.white54,
+                ),
+              ),
+            );
+          },
+          errorBuilder: (context, error, stackTrace) {
+            return Container(
+              height: 100,
+              color: Colors.white.withValues(alpha: 0.1),
+              child: const Center(
+                child: Icon(
+                  Icons.image_not_supported_outlined,
+                  color: Colors.white54,
+                  size: 32,
+                ),
+              ),
+            );
+          },
+        );
+      } else {
+        // Decode base64 data (legacy or cached diagrams)
+        final imageBytes = base64Decode(data);
+        imageWidget = Image.memory(
+          imageBytes,
+          fit: BoxFit.contain,
+          errorBuilder: (context, error, stackTrace) {
+            return Container(
+              height: 100,
+              color: Colors.white.withValues(alpha: 0.1),
+              child: const Center(
+                child: Icon(
+                  Icons.image_not_supported_outlined,
+                  color: Colors.white54,
+                  size: 32,
+                ),
+              ),
+            );
+          },
+        );
+      }
+
       return Column(
         children: [
           Container(
@@ -710,23 +774,7 @@ class _UniversalQuestionFlashcardState extends State<UniversalQuestionFlashcard>
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(11),
-              child: Image.memory(
-                imageBytes,
-                fit: BoxFit.contain,
-                errorBuilder: (context, error, stackTrace) {
-                  return Container(
-                    height: 100,
-                    color: Colors.white.withValues(alpha: 0.1),
-                    child: const Center(
-                      child: Icon(
-                        Icons.image_not_supported_outlined,
-                        color: Colors.white54,
-                        size: 32,
-                      ),
-                    ),
-                  );
-                },
-              ),
+              child: imageWidget,
             ),
           ),
           const SizedBox(height: 16),

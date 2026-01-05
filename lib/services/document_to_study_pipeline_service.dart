@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:firebase_storage/firebase_storage.dart';
 
 // Import required services
 import 'document_upload_service.dart';
@@ -1484,24 +1484,49 @@ class DocumentToStudyPipelineService {
               );
 
               if (imagePath != null && imagePath.isNotEmpty) {
-                // Read the generated image and convert to base64
+                // Upload generated image to Firebase Storage instead of storing base64 in Firestore
+                // (Firestore has 1MB document limit, images exceed this)
                 final imageFile = File(imagePath);
                 if (await imageFile.exists()) {
-                  final imageBytes = await imageFile.readAsBytes();
-                  diagramBase64 = base64Encode(imageBytes);
-                  diagramMimeType = 'image/png';
-                  diagramsGenerated++;
-                  print(
-                      '   🎨 Generated diagram $diagramsGenerated/$diagramCount: $concept (confidence: ${promptValidation.confidenceScore.toInt()}%)');
+                  try {
+                    // Upload to Firebase Storage
+                    final timestamp = DateTime.now().millisecondsSinceEpoch;
+                    final storagePath =
+                        'course_diagrams/$userId/$courseId/${timestamp}_$i.png';
+                    final storageRef =
+                        FirebaseStorage.instance.ref().child(storagePath);
 
-                  // Cache for future use
-                  await _cacheService.cacheDiagram(
-                    prompt: diagramPrompt,
-                    base64Data: diagramBase64,
-                    subject: subject,
-                    topic: topic,
-                    mimeType: diagramMimeType,
-                  );
+                    final metadata = SettableMetadata(
+                      contentType: 'image/png',
+                      customMetadata: {
+                        'uploadedBy': userId,
+                        'uploadedAt': timestamp.toString(),
+                        'source': 'course_diagram',
+                        'concept': concept,
+                        'subject': subject,
+                      },
+                    );
+
+                    final uploadTask = storageRef.putFile(imageFile, metadata);
+                    final taskSnapshot = await uploadTask;
+                    diagramBase64 = await taskSnapshot.ref.getDownloadURL();
+                    diagramMimeType = 'image/url'; // Mark as URL, not base64
+                    diagramsGenerated++;
+                    print(
+                        '   🎨 Generated diagram $diagramsGenerated/$diagramCount: $concept (uploaded to Storage)');
+
+                    // Cache the URL for future use
+                    await _cacheService.cacheDiagram(
+                      prompt: diagramPrompt,
+                      base64Data: diagramBase64, // Actually storing URL now
+                      subject: subject,
+                      topic: topic,
+                      mimeType: diagramMimeType,
+                    );
+                  } catch (uploadError) {
+                    print(
+                        '   ⚠️ Failed to upload diagram to Storage: $uploadError');
+                  }
                 }
               }
             }

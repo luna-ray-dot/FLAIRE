@@ -454,10 +454,50 @@ class FlashcardWidget extends StatelessWidget {
     );
   }
 
-  /// Build diagram display widget for Imagen 3 generated images
+  /// Build diagram display widget for generated images
+  /// Handles both base64 data and Firebase Storage URLs
   Widget _buildDiagramDisplay() {
     try {
-      final imageBytes = base64Decode(flashcard.diagramData!);
+      final data = flashcard.diagramData!;
+      final mimeType = flashcard.diagramMimeType;
+
+      // Check if this is a URL (from Firebase Storage) or base64 data
+      final isUrl = mimeType == 'image/url' || data.startsWith('http');
+
+      Widget imageWidget;
+      if (isUrl) {
+        // Load from Firebase Storage URL
+        imageWidget = Image.network(
+          data,
+          fit: BoxFit.contain,
+          semanticLabel: flashcard.diagramPrompt ?? 'Educational diagram',
+          loadingBuilder: (context, child, loadingProgress) {
+            if (loadingProgress == null) return child;
+            return Center(
+              child: CircularProgressIndicator(
+                value: loadingProgress.expectedTotalBytes != null
+                    ? loadingProgress.cumulativeBytesLoaded /
+                        loadingProgress.expectedTotalBytes!
+                    : null,
+              ),
+            );
+          },
+          errorBuilder: (context, error, stackTrace) {
+            return const Center(
+              child: Icon(Icons.broken_image, size: 48, color: Colors.grey),
+            );
+          },
+        );
+      } else {
+        // Decode base64 data (legacy or cached diagrams)
+        final imageBytes = base64Decode(data);
+        imageWidget = Image.memory(
+          imageBytes,
+          fit: BoxFit.contain,
+          semanticLabel: flashcard.diagramPrompt ?? 'Educational diagram',
+        );
+      }
+
       return Container(
         constraints: const BoxConstraints(
           maxHeight: 150,
@@ -472,11 +512,7 @@ class FlashcardWidget extends StatelessWidget {
         ),
         child: ClipRRect(
           borderRadius: BorderRadius.circular(AppTheme.radiusM),
-          child: Image.memory(
-            imageBytes,
-            fit: BoxFit.contain,
-            semanticLabel: flashcard.diagramPrompt ?? 'Educational diagram',
-          ),
+          child: imageWidget,
         ),
       );
     } catch (e) {
