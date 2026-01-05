@@ -13,12 +13,95 @@
 /// 7. Document-Aware Semantic Analysis - Understands document context
 /// 8. Demonstration vs Explanation Detection - Intent-based visual needs
 /// 9. Deep Semantic Embeddings (Optional) - Uses embedding vectors for true similarity
+/// 10. LLM-Powered Deep Understanding (NEW) - True AI comprehension for perfect accuracy
 ///
 /// The system produces a priority-ranked list ensuring diagrams are generated
 /// for the concepts that will benefit students the most.
 
+import 'dart:convert';
 import 'dart:math';
 import '../embedding_service.dart';
+import 'claude_service.dart';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// LLM-POWERED VISUAL ANALYSIS RESULT
+// Used by the deepest level of intelligent analysis
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Result from LLM-powered visual necessity analysis
+class LLMVisualAnalysisResult {
+  /// Whether a visual is absolutely needed (true/false from AI)
+  final bool needsVisual;
+
+  /// Confidence level (0.0 to 1.0)
+  final double confidence;
+
+  /// Type of visual recommended by AI
+  final String recommendedVisualType;
+
+  /// Whether this is for DEMONSTRATION (how-to, step-by-step)
+  final bool isDemonstration;
+
+  /// Whether this is for EXPLANATION (why, concepts)
+  final bool isExplanation;
+
+  /// Detailed prompt for image generation
+  final String optimizedPrompt;
+
+  /// AI reasoning for the decision
+  final String reasoning;
+
+  /// Educational priority (1-10)
+  final int educationalPriority;
+
+  /// Keywords that triggered visual need
+  final List<String> visualTriggers;
+
+  const LLMVisualAnalysisResult({
+    required this.needsVisual,
+    required this.confidence,
+    required this.recommendedVisualType,
+    required this.isDemonstration,
+    required this.isExplanation,
+    required this.optimizedPrompt,
+    required this.reasoning,
+    required this.educationalPriority,
+    required this.visualTriggers,
+  });
+
+  /// Create from JSON response
+  factory LLMVisualAnalysisResult.fromJson(Map<String, dynamic> json) {
+    return LLMVisualAnalysisResult(
+      needsVisual: json['needsVisual'] as bool? ?? false,
+      confidence: (json['confidence'] as num?)?.toDouble() ?? 0.5,
+      recommendedVisualType: json['recommendedVisualType'] as String? ?? 'none',
+      isDemonstration: json['isDemonstration'] as bool? ?? false,
+      isExplanation: json['isExplanation'] as bool? ?? false,
+      optimizedPrompt: json['optimizedPrompt'] as String? ?? '',
+      reasoning: json['reasoning'] as String? ?? '',
+      educationalPriority: json['educationalPriority'] as int? ?? 5,
+      visualTriggers: (json['visualTriggers'] as List<dynamic>?)
+              ?.map((e) => e.toString())
+              .toList() ??
+          [],
+    );
+  }
+
+  /// Fallback result when LLM fails
+  static LLMVisualAnalysisResult fallback() {
+    return const LLMVisualAnalysisResult(
+      needsVisual: false,
+      confidence: 0.0,
+      recommendedVisualType: 'none',
+      isDemonstration: false,
+      isExplanation: false,
+      optimizedPrompt: '',
+      reasoning: 'LLM analysis unavailable',
+      educationalPriority: 5,
+      visualTriggers: [],
+    );
+  }
+}
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TUNING CONFIGURATION - Adjust these for different educational contexts
@@ -994,6 +1077,364 @@ class DiagramNecessityAnalyzer {
       card['question'] ?? '',
       card['explanation'] ?? '',
     ].join(' ').toLowerCase().trim();
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // LLM-POWERED DEEP UNDERSTANDING ANALYSIS (ASYNC)
+  // This is the ULTIMATE level of intelligent analysis using Claude/GPT
+  // to achieve PERFECT understanding of when visuals are truly needed.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Analyze content using LLM for PERFECT visual necessity detection.
+  ///
+  /// This method uses Claude/GPT to deeply understand:
+  /// - Whether a visual would GENUINELY help learning (not just keyword matching)
+  /// - What TYPE of visual is needed (diagram, chart, illustration, etc.)
+  /// - Whether it's for DEMONSTRATION (how-to) or EXPLANATION (why/what)
+  /// - Generates an OPTIMIZED prompt for the best possible image
+  ///
+  /// This is the HIGHEST accuracy method - use for critical content.
+  ///
+  /// Usage:
+  /// ```dart
+  /// final result = await DiagramNecessityAnalyzer.analyzeWithLLM(
+  ///   content: 'The mitochondria has a double membrane...',
+  ///   subject: 'biology',
+  ///   context: 'Cell Biology chapter on organelles',
+  ///   claudeService: ClaudeService(...),
+  /// );
+  /// ```
+  static Future<LLMVisualAnalysisResult> analyzeWithLLM({
+    required String content,
+    required String subject,
+    String? context,
+    required ClaudeService claudeService,
+  }) async {
+    try {
+      final prompt =
+          '''You are an expert educational content analyst specializing in visual learning optimization.
+
+TASK: Analyze this educational content and determine if a visual aid (diagram, illustration, chart, etc.) would GENUINELY improve learning and comprehension.
+
+CONTENT TO ANALYZE:
+"""
+$content
+"""
+
+SUBJECT: $subject
+${context != null ? 'CONTEXT: $context' : ''}
+
+CRITICAL ANALYSIS CRITERIA:
+1. Does this content describe SPATIAL RELATIONSHIPS (parts, layers, positions)?
+2. Does it describe a PROCESS or SEQUENCE (steps, stages, flow)?
+3. Does it involve COMPARISONS (differences, similarities)?
+4. Does it describe STRUCTURES (anatomy, architecture, components)?
+5. Would a visual REDUCE COGNITIVE LOAD for the learner?
+6. Is this DEMONSTRATING HOW TO DO something (practical/hands-on)?
+7. Is this EXPLAINING WHY something works (theoretical/conceptual)?
+
+RESPOND WITH EXACTLY THIS JSON FORMAT:
+{
+  "needsVisual": true/false,
+  "confidence": 0.0-1.0,
+  "recommendedVisualType": "diagram|flowchart|illustration|chart|graph|comparison_table|anatomy_diagram|process_diagram|concept_map|apparatus|timeline|none",
+  "isDemonstration": true/false,
+  "isExplanation": true/false,
+  "optimizedPrompt": "Detailed prompt for generating the perfect educational image...",
+  "reasoning": "Why this content does/doesn't need a visual...",
+  "educationalPriority": 1-10,
+  "visualTriggers": ["keyword1", "keyword2"]
+}
+
+IMPORTANT: Only recommend visuals when they will GENUINELY enhance understanding. Abstract concepts, definitions, or simple facts often don't need visuals.''';
+
+      final response = await claudeService.chat(prompt);
+
+      // Parse JSON from response
+      final jsonMatch = RegExp(r'\{[\s\S]*\}').firstMatch(response);
+      if (jsonMatch != null) {
+        final jsonStr = jsonMatch.group(0)!;
+        final json = jsonDecode(jsonStr) as Map<String, dynamic>;
+        return LLMVisualAnalysisResult.fromJson(json);
+      }
+
+      return LLMVisualAnalysisResult.fallback();
+    } catch (e) {
+      return LLMVisualAnalysisResult.fallback();
+    }
+  }
+
+  /// Batch analyze multiple content items with LLM for efficiency.
+  ///
+  /// This method analyzes multiple items in a single LLM call for efficiency
+  /// while maintaining the same high-accuracy analysis as single-item analysis.
+  ///
+  /// Returns a map of content index to analysis result.
+  static Future<Map<int, LLMVisualAnalysisResult>> batchAnalyzeWithLLM({
+    required List<Map<String, dynamic>> contentItems,
+    required String subject,
+    String? documentContext,
+    required ClaudeService claudeService,
+    int maxItems = 20,
+  }) async {
+    final results = <int, LLMVisualAnalysisResult>{};
+
+    // Process in batches to avoid token limits
+    final batches = <List<MapEntry<int, Map<String, dynamic>>>>[];
+    final entries = contentItems.asMap().entries.toList();
+
+    for (var i = 0; i < entries.length; i += maxItems) {
+      batches.add(entries.sublist(i, min(i + maxItems, entries.length)));
+    }
+
+    for (final batch in batches) {
+      try {
+        final contentList = batch.map((e) {
+          final card = e.value;
+          return '''
+[ITEM ${e.key}]
+Concept: ${card['concept'] ?? 'N/A'}
+Notes: ${card['conceptNotes'] ?? 'N/A'}
+Question: ${card['question'] ?? 'N/A'}
+Explanation: ${card['explanation'] ?? 'N/A'}
+''';
+        }).join('\n');
+
+        final prompt =
+            '''You are an expert educational content analyst. Analyze EACH of these ${batch.length} educational items and determine visual necessity.
+
+SUBJECT: $subject
+${documentContext != null ? 'DOCUMENT CONTEXT: ${documentContext.substring(0, min(500, documentContext.length))}...' : ''}
+
+ITEMS TO ANALYZE:
+$contentList
+
+For EACH item, determine:
+1. Does it need a visual? (spatial, process, structure, comparison)
+2. What type of visual? (diagram, flowchart, illustration, chart, etc.)
+3. Is it demonstration (how-to) or explanation (why)?
+4. Educational priority (1-10)
+
+RESPOND WITH A JSON ARRAY - ONE OBJECT PER ITEM:
+[
+  {"index": 0, "needsVisual": true/false, "confidence": 0.8, "recommendedVisualType": "diagram", "isDemonstration": false, "isExplanation": true, "optimizedPrompt": "...", "reasoning": "...", "educationalPriority": 8, "visualTriggers": ["structure", "layers"]},
+  ...
+]
+
+Be SELECTIVE - only recommend visuals when they genuinely help learning.''';
+
+        final response = await claudeService.chat(prompt);
+
+        // Parse JSON array from response
+        final jsonMatch = RegExp(r'\[[\s\S]*\]').firstMatch(response);
+        if (jsonMatch != null) {
+          final jsonStr = jsonMatch.group(0)!;
+          final jsonList = jsonDecode(jsonStr) as List<dynamic>;
+
+          for (final item in jsonList) {
+            if (item is Map<String, dynamic>) {
+              final index = item['index'] as int?;
+              if (index != null) {
+                results[index] = LLMVisualAnalysisResult.fromJson(item);
+              }
+            }
+          }
+        }
+      } catch (e) {
+        // Fill missing with fallbacks
+        for (final entry in batch) {
+          if (!results.containsKey(entry.key)) {
+            results[entry.key] = LLMVisualAnalysisResult.fallback();
+          }
+        }
+      }
+    }
+
+    // Ensure all indices have results
+    for (var i = 0; i < contentItems.length; i++) {
+      results.putIfAbsent(i, () => LLMVisualAnalysisResult.fallback());
+    }
+
+    return results;
+  }
+
+  /// ULTIMATE analysis method combining ALL intelligence layers.
+  ///
+  /// This method uses a 3-tier approach:
+  /// 1. Fast heuristic scoring (filters obvious non-visual content)
+  /// 2. Embedding similarity (document relevance)
+  /// 3. LLM deep understanding (perfect accuracy for borderline cases)
+  ///
+  /// This achieves the HIGHEST possible accuracy while being cost-efficient
+  /// by only using expensive LLM analysis on content that passes initial filters.
+  static Future<List<DiagramNecessityResult>> analyzeWithFullIntelligence({
+    required String documentText,
+    required List<Map<String, dynamic>> flashcardsData,
+    required String subject,
+    required int maxDiagrams,
+    required ClaudeService claudeService,
+    EmbeddingService? embeddingService,
+    double minScore = 35.0,
+    double llmThreshold =
+        50.0, // Only use LLM for scores between minScore and this
+  }) async {
+    // TIER 1: Fast heuristic analysis
+    final heuristicResults = analyzeWithDocument(
+      documentText: documentText,
+      flashcardsData: flashcardsData,
+      subject: subject,
+      maxDiagrams: flashcardsData.length, // Don't limit yet
+      minScore: 0.0, // Get all scores
+    );
+
+    // TIER 2: Embedding enhancement (if available)
+    List<DiagramNecessityResult> tier2Results = heuristicResults;
+    if (embeddingService != null) {
+      try {
+        tier2Results = await analyzeWithEmbeddings(
+          documentText: documentText,
+          flashcardsData: flashcardsData,
+          subject: subject,
+          maxDiagrams: flashcardsData.length,
+          embeddingService: embeddingService,
+          minScore: 0.0,
+        );
+      } catch (_) {
+        // Continue with heuristic results
+      }
+    }
+
+    // TIER 3: LLM deep analysis for borderline cases
+    // Only analyze cards that are "maybe" (between minScore and llmThreshold)
+    final borderlineIndices = <int>[];
+    final highScoreIndices = <int>[]; // Already clearly need visuals
+
+    for (final result in tier2Results) {
+      if (result.necessityScore >= llmThreshold) {
+        highScoreIndices.add(result.cardIndex);
+      } else if (result.necessityScore >= minScore * 0.7) {
+        // Include slightly below threshold for LLM to reconsider
+        borderlineIndices.add(result.cardIndex);
+      }
+    }
+
+    // Get LLM analysis for borderline cases
+    Map<int, LLMVisualAnalysisResult> llmResults = {};
+    if (borderlineIndices.isNotEmpty) {
+      final borderlineCards =
+          borderlineIndices.map((i) => flashcardsData[i]).toList();
+
+      try {
+        final llmAnalysis = await batchAnalyzeWithLLM(
+          contentItems: borderlineCards,
+          subject: subject,
+          documentContext:
+              documentText.substring(0, min(1000, documentText.length)),
+          claudeService: claudeService,
+        );
+
+        // Map back to original indices
+        for (var i = 0; i < borderlineIndices.length; i++) {
+          llmResults[borderlineIndices[i]] =
+              llmAnalysis[i] ?? LLMVisualAnalysisResult.fallback();
+        }
+      } catch (_) {
+        // Continue without LLM results
+      }
+    }
+
+    // Combine all results
+    final enhanced = <DiagramNecessityResult>[];
+    for (final base in tier2Results) {
+      var finalScore = base.necessityScore;
+      var finalConfidence = base.confidence;
+      var reasoning = base.reasoning;
+      var recommendedType = base.recommendedType;
+
+      // Apply LLM boost/penalty
+      if (llmResults.containsKey(base.cardIndex)) {
+        final llm = llmResults[base.cardIndex]!;
+
+        if (llm.needsVisual && llm.confidence > 0.7) {
+          // LLM says it needs visual - boost score
+          finalScore = (finalScore + (llm.confidence * 30)).clamp(0.0, 100.0);
+          finalConfidence = (finalConfidence + llm.confidence) / 2;
+          reasoning = '${reasoning}, LLM confirms: ${llm.reasoning}';
+
+          // Update recommended type based on LLM
+          recommendedType = _mapLLMTypeToEnum(llm.recommendedVisualType);
+        } else if (!llm.needsVisual && llm.confidence > 0.8) {
+          // LLM confidently says no visual needed - reduce score
+          finalScore = (finalScore * 0.5).clamp(0.0, 100.0);
+          reasoning = '${reasoning}, LLM: visual not needed';
+        }
+      }
+
+      enhanced.add(DiagramNecessityResult(
+        cardIndex: base.cardIndex,
+        necessityScore: finalScore,
+        breakdown: base.breakdown,
+        shouldHaveDiagram: false, // Will be set in final selection
+        priorityRank: 0,
+        confidence: finalConfidence,
+        recommendedType: recommendedType,
+        reasoning: reasoning,
+      ));
+    }
+
+    // Final selection based on combined scores
+    enhanced.sort((a, b) => b.necessityScore.compareTo(a.necessityScore));
+
+    final finalResults = <DiagramNecessityResult>[];
+    int assigned = 0;
+
+    for (int rank = 0; rank < enhanced.length; rank++) {
+      final orig = enhanced[rank];
+      final should = assigned < maxDiagrams && orig.necessityScore >= minScore;
+      if (should) assigned++;
+
+      finalResults.add(DiagramNecessityResult(
+        cardIndex: orig.cardIndex,
+        necessityScore: orig.necessityScore,
+        breakdown: orig.breakdown,
+        shouldHaveDiagram: should,
+        priorityRank: rank + 1,
+        confidence: orig.confidence,
+        recommendedType: orig.recommendedType,
+        reasoning: orig.reasoning,
+      ));
+    }
+
+    // Return in original order
+    finalResults.sort((a, b) => a.cardIndex.compareTo(b.cardIndex));
+    return finalResults;
+  }
+
+  /// Map LLM visual type string to enum
+  static RecommendedDiagramType _mapLLMTypeToEnum(String type) {
+    switch (type.toLowerCase()) {
+      case 'diagram':
+      case 'anatomy_diagram':
+        return RecommendedDiagramType.structural;
+      case 'flowchart':
+      case 'process_diagram':
+        return RecommendedDiagramType.processFlow;
+      case 'comparison_table':
+        return RecommendedDiagramType.comparative;
+      case 'concept_map':
+        return RecommendedDiagramType.conceptMap;
+      case 'chart':
+      case 'graph':
+        return RecommendedDiagramType.chart;
+      case 'timeline':
+        return RecommendedDiagramType.timeline;
+      case 'apparatus':
+        return RecommendedDiagramType.apparatus;
+      case 'illustration':
+        return RecommendedDiagramType.illustration;
+      default:
+        return RecommendedDiagramType.structural;
+    }
   }
 
   // ═══════════════════════════════════════════════════════════════════════

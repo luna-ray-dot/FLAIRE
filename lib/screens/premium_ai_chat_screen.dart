@@ -15,6 +15,9 @@ import '../services/background_task_service.dart';
 import '../services/web_search_service.dart';
 import '../services/gmail_service.dart';
 import '../services/gemini_service.dart';
+import '../services/ai/diagram_necessity_analyzer.dart';
+import '../services/ai/claude_service.dart';
+import '../services/embedding_service.dart';
 import '../helpers/static_maps_helper.dart';
 import '../config/environment_config.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -221,6 +224,12 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
 
       await _historyService.saveMessage(_currentConversationId!, aiMessage);
       _scrollToBottom();
+
+      // 🧠 INTELLIGENT DIAGRAM SUGGESTION - Analyze if response would benefit from a visual
+      _analyzeForDiagramSuggestion(
+        userQuery: text,
+        responseContent: response,
+      );
     } catch (e) {
       Logger.error('Error sending message: $e');
 
@@ -237,6 +246,157 @@ class _PremiumAIChatScreenState extends State<PremiumAIChatScreen>
         _isLoading = false;
       });
     }
+  }
+
+  /// 🧠 Analyze AI response to determine if a diagram would enhance understanding
+  /// Uses intelligent DiagramNecessityAnalyzer for smart decisions
+  Future<void> _analyzeForDiagramSuggestion({
+    required String userQuery,
+    required String responseContent,
+  }) async {
+    // Don't analyze very short responses
+    if (responseContent.length < 100) return;
+
+    try {
+      final contentToAnalyze = '''
+User Question: $userQuery
+
+AI Response: $responseContent
+''';
+
+      final contentItem = {
+        'question': userQuery,
+        'answer': responseContent,
+        'subject': 'General',
+        'topic': 'Premium AI Response',
+      };
+
+      List<DiagramNecessityResult> results;
+
+      // Use the best available analysis method
+      if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+        final claudeService = ClaudeService();
+        EmbeddingService? embeddingService;
+
+        if (EnvironmentConfig.geminiApiKey.isNotEmpty) {
+          embeddingService = EmbeddingService();
+          embeddingService.initialize(EnvironmentConfig.geminiApiKey);
+        }
+
+        results = await DiagramNecessityAnalyzer.analyzeWithFullIntelligence(
+          documentText: contentToAnalyze,
+          flashcardsData: [contentItem],
+          subject: 'General',
+          maxDiagrams: 1,
+          claudeService: claudeService,
+          embeddingService: embeddingService,
+          minScore: 55.0, // Higher threshold for premium chat
+          llmThreshold: 65.0,
+        );
+      } else if (EnvironmentConfig.geminiApiKey.isNotEmpty) {
+        final embeddingService = EmbeddingService();
+        embeddingService.initialize(EnvironmentConfig.geminiApiKey);
+
+        results = await DiagramNecessityAnalyzer.analyzeWithEmbeddings(
+          documentText: contentToAnalyze,
+          flashcardsData: [contentItem],
+          subject: 'General',
+          maxDiagrams: 1,
+          embeddingService: embeddingService,
+          minScore: 55.0,
+        );
+      } else {
+        results = DiagramNecessityAnalyzer.analyzeWithDocument(
+          documentText: contentToAnalyze,
+          flashcardsData: [contentItem],
+          subject: 'General',
+          maxDiagrams: 1,
+          minScore: 55.0,
+        );
+      }
+
+      // Check if a diagram would be helpful
+      if (results.isNotEmpty && results.first.shouldHaveDiagram) {
+        final result = results.first;
+
+        // Only show suggestion if confidence is high
+        if (result.confidence >= 0.7 && mounted) {
+          Logger.info(
+              '🧠 DIAGRAM SUGGESTION: Response would benefit from ${result.recommendedType.name} '
+              '(score: ${result.necessityScore.toStringAsFixed(1)}%)');
+
+          _showDiagramSuggestionSnackbar(
+            diagramType: result.recommendedType.name,
+            responseContent: responseContent,
+            userQuery: userQuery,
+          );
+        }
+      }
+    } catch (e) {
+      Logger.warning('⚠️ Diagram analysis failed (non-critical): $e');
+    }
+  }
+
+  /// 🧠 Show diagram suggestion snackbar
+  void _showDiagramSuggestionSnackbar({
+    required String diagramType,
+    required String responseContent,
+    required String userQuery,
+  }) {
+    if (!mounted) return;
+
+    // Generate prompt for diagram
+    final keyContent = responseContent.length > 400
+        ? responseContent.substring(0, 400)
+        : responseContent;
+
+    final diagramPrompt = '''
+Educational $diagramType diagram for: $userQuery
+
+Key concepts to visualize: $keyContent
+
+Requirements:
+- Clean, professional educational style
+- Clear labels with readable text
+- Color-coded sections for clarity
+''';
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.auto_awesome, color: Colors.white, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '✨ Diagram suggestion',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    'A $diagramType would help explain this',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFF6366F1),
+        duration: const Duration(seconds: 6),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'Generate',
+          textColor: Colors.white,
+          onPressed: () {
+            _generateImageInBackground(diagramPrompt);
+          },
+        ),
+      ),
+    );
   }
 
   Future<bool> _handleSpecialCommands(String text) async {

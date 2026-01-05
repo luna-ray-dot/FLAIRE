@@ -274,6 +274,24 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
       enableSmartContext: true,
     );
 
+    // 🧠 Set up intelligent diagram suggestion callback
+    _chatController.setOnDiagramSuggested(({
+      required String conversationId,
+      required String diagramType,
+      required String reason,
+      required double confidence,
+      required String suggestedPrompt,
+    }) {
+      // Only show suggestion if confidence is high enough
+      if (confidence >= 0.7 && mounted) {
+        _showDiagramSuggestionSnackbar(
+          diagramType: diagramType,
+          reason: reason,
+          suggestedPrompt: suggestedPrompt,
+        );
+      }
+    });
+
     // Initialize mode TabController (2 modes: chat, practice) - Solve merged into Chat
     _modeTabController = TabController(length: 2, vsync: this);
     _modeTabController.addListener(_onModeChanged);
@@ -633,6 +651,53 @@ class _UnifiedAIChatScreenState extends State<UnifiedAIChatScreen>
     );
 
     debugPrint('✅ AI streaming stopped by user');
+  }
+
+  /// 🧠 Show diagram suggestion snackbar when AI detects content that would benefit from a visual
+  void _showDiagramSuggestionSnackbar({
+    required String diagramType,
+    required String reason,
+    required String suggestedPrompt,
+  }) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            const Icon(Icons.auto_awesome, color: Colors.white, size: 20),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '✨ Diagram suggestion',
+                    style: TextStyle(fontWeight: FontWeight.bold),
+                  ),
+                  Text(
+                    'A $diagramType would help explain this',
+                    style: const TextStyle(fontSize: 12),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: const Color(0xFF6366F1), // Purple accent
+        duration: const Duration(seconds: 6),
+        behavior: SnackBarBehavior.floating,
+        action: SnackBarAction(
+          label: 'Generate',
+          textColor: Colors.white,
+          onPressed: () {
+            // Trigger image generation with the suggested prompt
+            _generateImageInBackground(suggestedPrompt);
+          },
+        ),
+      ),
+    );
   }
 
   /// 📤 Send message using ChatController

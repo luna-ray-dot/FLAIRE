@@ -1382,23 +1382,41 @@ class DocumentToStudyPipelineService {
 
       print(
           '   🧠 Analyzing ${flashcardsData.length} flashcards for diagram necessity...');
-      print('   📄 Using document-aware semantic analysis...');
 
-      // Try to use embedding-enhanced analysis for best results
-      // Falls back to synchronous token-based analysis if embeddings unavailable
+      // Use the HIGHEST level of intelligent analysis available
+      // Priority: Full Intelligence (LLM) > Embeddings > Document-Aware > Heuristics
       List<DiagramNecessityResult> diagramAnalysis;
 
       try {
-        // Check if embedding service is available
-        final embeddingService = EmbeddingService();
-        // Initialize is idempotent - safe to call multiple times
+        // Initialize embedding service if available
+        EmbeddingService? embeddingService;
         if (EnvironmentConfig.geminiApiKey.isNotEmpty) {
+          embeddingService = EmbeddingService();
           embeddingService.initialize(EnvironmentConfig.geminiApiKey);
+        }
 
+        // Try FULL INTELLIGENCE mode with LLM (Claude) for PERFECT accuracy
+        if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+          print(
+              '   🧠 Using FULL INTELLIGENCE mode (LLM + Embeddings + Heuristics)...');
+          print(
+              '   📄 AI will deeply understand each concept for perfect visual selection...');
+
+          diagramAnalysis =
+              await DiagramNecessityAnalyzer.analyzeWithFullIntelligence(
+            documentText: content,
+            flashcardsData: flashcardsData,
+            subject: subject,
+            maxDiagrams: maxDiagramsForLesson,
+            claudeService: ClaudeService(),
+            embeddingService: embeddingService,
+            minScore: 35.0,
+            llmThreshold: 55.0, // Use LLM for borderline cases
+          );
+        } else if (embeddingService != null) {
           print(
               '   🔮 Using deep semantic embeddings for enhanced analysis...');
 
-          // Use async embedding-enhanced analysis for superior understanding
           diagramAnalysis =
               await DiagramNecessityAnalyzer.analyzeWithEmbeddings(
             documentText: content,
@@ -1409,12 +1427,12 @@ class DocumentToStudyPipelineService {
             minScore: 35.0,
           );
         } else {
-          throw Exception('Gemini API key not available');
+          throw Exception('No advanced analysis available');
         }
       } catch (e) {
         // Fallback to synchronous document-aware analysis
         print(
-            '   📊 Using token-based semantic analysis (embeddings unavailable)');
+            '   📊 Using document-aware semantic analysis (advanced unavailable)');
         diagramAnalysis = DiagramNecessityAnalyzer.analyzeWithDocument(
           documentText: content,
           flashcardsData: flashcardsData,

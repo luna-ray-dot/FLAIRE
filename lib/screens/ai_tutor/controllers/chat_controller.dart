@@ -6,6 +6,10 @@ import '../../../models/groups/group_message.dart'; // MessageType enum
 import '../../../providers/ai_tutor_provider.dart';
 import '../../../services/gemini_service.dart';
 import '../../../services/web_search_service.dart';
+import '../../../services/ai/diagram_necessity_analyzer.dart';
+import '../../../services/ai/claude_service.dart';
+import '../../../services/embedding_service.dart';
+import '../../../config/environment_config.dart';
 import '../../../core/result/result.dart'; // Result type
 import '../../../utils/logger.dart';
 import '../models/models.dart';
@@ -391,7 +395,16 @@ User Question: $trimmedMessage
         // Save final message to Firestore
         final messages = provider.getConversationMessages(conversationId);
         if (messages.isNotEmpty) {
-          await provider.saveMessageToFirestore(conversationId, messages.last);
+          final lastMessage = messages.last;
+          await provider.saveMessageToFirestore(conversationId, lastMessage);
+
+          // 🧠 INTELLIGENT DIAGRAM SUGGESTION - Analyze if response would benefit from a visual
+          // This runs in background and notifies via callback if diagram is recommended
+          _analyzeForDiagramSuggestion(
+            responseContent: lastMessage.content,
+            userQuery: contextualMessage,
+            conversationId: conversationId,
+          );
         }
         _streamSubscription = null;
       },
@@ -400,6 +413,172 @@ User Question: $trimmedMessage
         _streamSubscription = null;
       },
     );
+  }
+
+  /// 🧠 Analyze AI response to determine if a diagram would enhance understanding
+  /// This uses the intelligent DiagramNecessityAnalyzer to make smart decisions
+  Future<void> _analyzeForDiagramSuggestion({
+    required String responseContent,
+    required String userQuery,
+    required String conversationId,
+  }) async {
+    // Don't analyze very short responses
+    if (responseContent.length < 100) return;
+
+    try {
+      // Prepare content for analysis
+      final contentToAnalyze = '''
+User Question: $userQuery
+
+AI Response: $responseContent
+''';
+
+      // Create a flashcard-like structure for the analyzer
+      final contentItem = {
+        'question': userQuery,
+        'answer': responseContent,
+        'subject': 'General',
+        'topic': 'AI Tutor Response',
+      };
+
+      List<DiagramNecessityResult> results;
+
+      // Try to use the best available analysis method
+      if (EnvironmentConfig.claudeApiKey.isNotEmpty) {
+        // Full intelligence with LLM
+        final claudeService = ClaudeService();
+        EmbeddingService? embeddingService;
+
+        if (EnvironmentConfig.geminiApiKey.isNotEmpty) {
+          embeddingService = EmbeddingService();
+          embeddingService.initialize(EnvironmentConfig.geminiApiKey);
+        }
+
+        results = await DiagramNecessityAnalyzer.analyzeWithFullIntelligence(
+          documentText: contentToAnalyze,
+          flashcardsData: [contentItem],
+          subject: 'General',
+          maxDiagrams: 1,
+          claudeService: claudeService,
+          embeddingService: embeddingService,
+          minScore:
+              50.0, // Higher threshold for chat - only suggest when really helpful
+          llmThreshold: 60.0,
+        );
+      } else if (EnvironmentConfig.geminiApiKey.isNotEmpty) {
+        // Embedding-based analysis
+        final embeddingService = EmbeddingService();
+        embeddingService.initialize(EnvironmentConfig.geminiApiKey);
+
+        results = await DiagramNecessityAnalyzer.analyzeWithEmbeddings(
+          documentText: contentToAnalyze,
+          flashcardsData: [contentItem],
+          subject: 'General',
+          maxDiagrams: 1,
+          embeddingService: embeddingService,
+          minScore: 50.0,
+        );
+      } else {
+        // Token-based fallback
+        results = DiagramNecessityAnalyzer.analyzeWithDocument(
+          documentText: contentToAnalyze,
+          flashcardsData: [contentItem],
+          subject: 'General',
+          maxDiagrams: 1,
+          minScore: 50.0,
+        );
+      }
+
+      // Check if a diagram would be helpful
+      if (results.isNotEmpty && results.first.shouldHaveDiagram) {
+        final result = results.first;
+
+        // Log the suggestion (UI notification would be handled by the screen)
+        Logger.info(
+            '🧠 DIAGRAM SUGGESTION: Response would benefit from a ${result.recommendedType.name} diagram '
+            '(score: ${result.necessityScore.toStringAsFixed(1)}, confidence: ${(result.confidence * 100).toInt()}%)');
+
+        // Notify via provider that a diagram is suggested
+        // The UI can show a "Generate diagram?" button
+        _onDiagramSuggested?.call(
+          conversationId: conversationId,
+          diagramType: result.recommendedType.name,
+          reason: result.reasoning,
+          confidence: result.confidence,
+          suggestedPrompt: _generateDiagramPromptFromResponse(
+            responseContent: responseContent,
+            userQuery: userQuery,
+            diagramType: result.recommendedType.name,
+          ),
+        );
+      }
+    } catch (e) {
+      // Don't fail the chat flow if diagram analysis fails
+      Logger.warning('⚠️ Diagram analysis failed (non-critical): $e');
+    }
+  }
+
+  /// Generate a diagram prompt based on the AI response content
+  String _generateDiagramPromptFromResponse({
+    required String responseContent,
+    required String userQuery,
+    required String diagramType,
+  }) {
+    // Extract key concepts from response (first 500 chars for prompt)
+    final keyContent = responseContent.length > 500
+        ? responseContent.substring(0, 500)
+        : responseContent;
+
+    final typeDescriptions = {
+      'flowchart': 'Educational flowchart showing step-by-step process',
+      'labeled_diagram': 'Detailed labeled diagram with clear annotations',
+      'comparison': 'Side-by-side comparison chart',
+      'cycle': 'Circular cycle diagram showing continuous process',
+      'hierarchy': 'Hierarchical tree diagram showing relationships',
+      'timeline': 'Timeline showing sequence of events',
+      'concept_map': 'Concept map showing interconnected ideas',
+      'anatomical': 'Anatomical diagram with labeled parts',
+      'molecular': 'Molecular structure diagram',
+      'process': 'Process diagram with labeled steps',
+    };
+
+    final typeDescription =
+        typeDescriptions[diagramType] ?? 'Educational diagram';
+
+    return '''
+$typeDescription to illustrate the concept.
+
+Topic: $userQuery
+
+Key concepts to visualize: $keyContent
+
+Requirements:
+- Clean, professional educational style
+- Clear labels with readable text
+- Color-coded sections for clarity
+- White or light background
+''';
+  }
+
+  /// Callback for when a diagram is suggested
+  void Function({
+    required String conversationId,
+    required String diagramType,
+    required String reason,
+    required double confidence,
+    required String suggestedPrompt,
+  })? _onDiagramSuggested;
+
+  /// Set callback for diagram suggestions
+  void setOnDiagramSuggested(
+      void Function({
+        required String conversationId,
+        required String diagramType,
+        required String reason,
+        required double confidence,
+        required String suggestedPrompt,
+      }) callback) {
+    _onDiagramSuggested = callback;
   }
 
   /// ⏸️ Pause streaming
