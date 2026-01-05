@@ -23,6 +23,11 @@ class AppTheme {
   static const Color dividerColor = Color(0xFFE5E7EB);
   static const Color borderColor = Color(0xFFD1D5DB);
 
+  // Dark Theme Colors (for onboarding-style dialogs/overlays)
+  static const Color darkBackground = Color(0xFF1A1A2E);
+  static const Color darkSurface = Color(0xFF16213E);
+  static const Color darkCard = Color(0xFF0F3460);
+
   // Text Colors
   static const Color textPrimary = Color(0xFF111827);
   static const Color textSecondary = Color(0xFF6B7280);

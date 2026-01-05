@@ -1508,10 +1508,17 @@ class DocumentToStudyPipelineService {
           }
         }
 
+        // Parse lesson day safely, fallback to today if not available
+        final lessonDayString = lesson['day']?.toString();
+        final lessonDay = lessonDayString != null
+            ? (DateTime.tryParse(lessonDayString) ?? DateTime.now())
+            : DateTime.now();
+        final lessonId = lesson['id']?.toString() ?? '';
+
         await cardRef.set({
           'userId': userId,
           'courseId': courseId,
-          'lessonId': lesson['id'], // ✅ LINK TO LESSON
+          'lessonId': lessonId, // ✅ LINK TO LESSON
           'timetableDay': lesson['day'], // ✅ LINK TO DAY
           'type': 'concept_test',
           'concept': cardData['concept'],
@@ -1534,10 +1541,7 @@ class DocumentToStudyPipelineService {
           // - 'numbered': Numbers only for matching exercises
           'diagramLabelMode': diagramLabelMode,
           // Spaced repetition fields
-          'nextReviewDate': Timestamp.fromDate(
-            DateTime.tryParse(lesson['day']?.toString() ?? '') ??
-                DateTime.now(),
-          ),
+          'nextReviewDate': Timestamp.fromDate(lessonDay),
           'attempts': 0,
           'correctAttempts': 0,
           'lastResult': null,
@@ -1577,22 +1581,12 @@ class DocumentToStudyPipelineService {
 
       // ✅ CRITICAL: Initialize spaced_repetition record for this LESSON
       // This enables ExamGenerationService and Dashboard to query lesson-level data
-      final lessonDay =
-          DateTime.tryParse(lesson['day']?.toString() ?? '') ?? DateTime.now();
-      final lessonId = lesson['id']?.toString() ?? '';
-      if (lessonId.isEmpty) {
-        print('⚠️  Lesson ID is null, skipping spaced_repetition record');
-        return FlashcardGenerationResult(
-          flashcardIds: flashcardIds,
-          totalDiagrams: diagramCount,
-          generatedDiagrams: diagramsGenerated,
-        );
-      }
+      final lessonDay = DateTime.parse(lesson['day'] as String);
       await _firestore
           .collection('users')
           .doc(userId)
           .collection('spaced_repetition')
-          .doc(lessonId)
+          .doc(lesson['id'] as String)
           .set({
         'lessonId': lesson['id'],
         'courseId': courseId,

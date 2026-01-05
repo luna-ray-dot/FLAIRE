@@ -97,7 +97,7 @@ class AlgorithmicFlashcardGenerator {
         subject: subject,
         difficulty: difficulty,
         existingConcepts:
-            flashcards.map((f) => (f['concept'] as String?) ?? '').toList(),
+            flashcards.map((f) => f['concept'] as String).toList(),
       );
       if (fillerCard != null) {
         flashcards.add(fillerCard);
@@ -193,7 +193,7 @@ class AlgorithmicFlashcardGenerator {
 
     // Fill remaining with generated variations
     final existingConcepts =
-        flashcards.map((f) => (f['concept'] as String?) ?? '').toSet();
+        flashcards.map((f) => f['concept'] as String).toSet();
     int attempts = 0;
     while (flashcards.length < targetCount && attempts < 200) {
       attempts++;
@@ -206,7 +206,7 @@ class AlgorithmicFlashcardGenerator {
       );
       if (card != null && !existingConcepts.contains(card['concept'])) {
         flashcards.add(card);
-        existingConcepts.add((card['concept'] as String?) ?? '');
+        existingConcepts.add(card['concept'] as String);
       }
     }
 
