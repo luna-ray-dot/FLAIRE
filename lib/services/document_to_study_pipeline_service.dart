@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -12,7 +13,7 @@ import 'content_to_flashcard_pipeline_service.dart' hide PipelineStatus;
 import 'flashcard_queue_service.dart';
 import 'ai/claude_service.dart';
 import 'notifications/notification_service.dart';
-import 'gemini_service.dart';
+import 'image_generation_service.dart';
 import 'diagram_type_service.dart';
 import 'cache_service.dart';
 import 'pipeline_state_service.dart';
@@ -91,7 +92,7 @@ class DocumentToStudyPipelineService {
   // ignore: unused_field
   final ClaudeService _claudeService;
   final FirebaseFirestore _firestore;
-  final GeminiService _geminiService;
+  final ImageGenerationService _imageService;
   final DiagramTypeService _diagramTypeService;
   final CacheService _cacheService;
   final PipelineStateService _stateService;
@@ -105,7 +106,7 @@ class DocumentToStudyPipelineService {
     FlashcardQueueService? queueService,
     ClaudeService? claudeService,
     FirebaseFirestore? firestore,
-    GeminiService? geminiService,
+    ImageGenerationService? imageService,
     DiagramTypeService? diagramTypeService,
     CacheService? cacheService,
     PipelineStateService? stateService,
@@ -117,7 +118,7 @@ class DocumentToStudyPipelineService {
         _queueService = queueService ?? FlashcardQueueService(),
         _claudeService = claudeService ?? ClaudeService(),
         _firestore = firestore ?? FirebaseFirestore.instance,
-        _geminiService = geminiService ?? GeminiService(),
+        _imageService = imageService ?? ImageGenerationService(),
         _diagramTypeService = diagramTypeService ?? DiagramTypeService(),
         _cacheService = cacheService ?? CacheService(),
         _stateService = stateService ?? PipelineStateService(),
@@ -1470,28 +1471,38 @@ class DocumentToStudyPipelineService {
                 subject: subject,
               );
 
-              // Generate diagram using Gemini/Imagen 4
-              final result = await _geminiService.generateImage(
+              // Generate diagram using ImageGenerationService (same as AI Tutor)
+              // Uses OpenAI DALL-E 3 via Cloud Function with Firebase Imagen fallback
+              final imagePath = await _imageService.generateImage(
                 prompt: styledPrompt,
-                aspectRatio: ImageAspectRatio.landscape,
-                numberOfImages: 1,
+                width: 1024,
+                height: 1024,
+                enhance: true,
+                subject: subject,
+                labelMode: labelMode,
+                useCache: true,
               );
 
-              if (result.isSuccess && result.data!.images.isNotEmpty) {
-                diagramBase64 = result.data!.images.first.base64Data;
-                diagramMimeType = result.data!.images.first.mimeType;
-                diagramsGenerated++;
-                print(
-                    '   🎨 Generated diagram $diagramsGenerated/$diagramCount: $concept (confidence: ${promptValidation.confidenceScore.toInt()}%)');
+              if (imagePath != null && imagePath.isNotEmpty) {
+                // Read the generated image and convert to base64
+                final imageFile = File(imagePath);
+                if (await imageFile.exists()) {
+                  final imageBytes = await imageFile.readAsBytes();
+                  diagramBase64 = base64Encode(imageBytes);
+                  diagramMimeType = 'image/png';
+                  diagramsGenerated++;
+                  print(
+                      '   🎨 Generated diagram $diagramsGenerated/$diagramCount: $concept (confidence: ${promptValidation.confidenceScore.toInt()}%)');
 
-                // Cache for future use
-                await _cacheService.cacheDiagram(
-                  prompt: diagramPrompt,
-                  base64Data: diagramBase64,
-                  subject: subject,
-                  topic: topic,
-                  mimeType: diagramMimeType,
-                );
+                  // Cache for future use
+                  await _cacheService.cacheDiagram(
+                    prompt: diagramPrompt,
+                    base64Data: diagramBase64,
+                    subject: subject,
+                    topic: topic,
+                    mimeType: diagramMimeType,
+                  );
+                }
               }
             }
           } catch (e) {

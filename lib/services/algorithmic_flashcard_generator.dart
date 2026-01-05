@@ -848,8 +848,9 @@ class AlgorithmicFlashcardGenerator {
     if (RegExp(r'^[a-z]+\s*:\s*[a-z\s.]+$').hasMatch(lowerContent)) return true;
 
     // Skip very short numeric content
-    if (RegExp(r'^\d{4}').hasMatch(lowerContent) && lowerContent.length < 30)
+    if (RegExp(r'^\d{4}').hasMatch(lowerContent) && lowerContent.length < 30) {
       return true;
+    }
 
     return false;
   }
