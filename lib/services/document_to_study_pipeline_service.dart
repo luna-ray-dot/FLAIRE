@@ -1276,16 +1276,23 @@ class DocumentToStudyPipelineService {
   // ==========================================================================
 
   /// Number of flashcards to generate per lesson
-  /// User preference: 80 flashcards per lesson for comprehensive coverage
-  static const int _flashcardsPerLesson = 80;
+  /// Reduced from 80 to 25 for better performance and reasonable coverage
+  /// For a 30-lesson course, this creates ~750 total flashcards (vs 2400 before)
+  static const int _flashcardsPerLesson = 25;
+
+  /// Percentage of flashcards that should have diagrams
+  /// Reduced from 30% to 10% to avoid excessive image generation
+  /// For 25 flashcards/lesson × 30 lessons = 750 cards × 10% = ~75 diagrams total
+  static const double _diagramPercentage = 0.10;
 
   // ==========================================================================
 
   /// Generate flashcards from timetable lesson content
   ///
-  /// Creates $_flashcardsPerLesson concept-test flashcards per lesson using Claude AI.
+  /// Creates $_flashcardsPerLesson concept-test flashcards per lesson algorithmically.
   /// Each flashcard is linked to the lesson and timetable day.
-  /// 30% of flashcards will have diagrams auto-generated.
+  /// 10% of flashcards will have diagrams auto-generated (configurable via _diagramPercentage).
+
   /// Extract topics from course structure for exam creation
   ///
   /// [course] - The course object
@@ -1360,17 +1367,17 @@ class DocumentToStudyPipelineService {
         count: _flashcardsPerLesson, // Configurable flashcards per lesson
       );
 
-      // Save to Firestore with lesson linkage and generate diagrams for 30%
+      // Save to Firestore with lesson linkage and generate diagrams
       final flashcardIds = <String>[];
-      final diagramCount =
-          (flashcardsData.length * 0.3).ceil(); // 30% get diagrams
+      final diagramCount = (flashcardsData.length * _diagramPercentage)
+          .ceil(); // 10% get diagrams
       int diagramsGenerated = 0;
 
       for (int i = 0; i < flashcardsData.length; i++) {
         final cardData = flashcardsData[i];
         final cardRef = _firestore.collection('flashcards').doc();
 
-        // Determine if this card should have a diagram (first 30%)
+        // Determine if this card should have a diagram (first 10%)
         final shouldHaveDiagram = i < diagramCount;
         String? diagramBase64;
         String? diagramMimeType;
