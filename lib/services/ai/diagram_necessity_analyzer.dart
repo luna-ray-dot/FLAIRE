@@ -1,0 +1,943 @@
+/// Enterprise-Grade Intelligent Diagram Necessity Analyzer
+///
+/// This service uses multi-factor AI analysis to determine which educational
+/// concepts truly benefit from visual diagrams. Instead of randomly selecting
+/// cards for diagram generation, this system scores each concept based on:
+///
+/// 1. Subject Visual Necessity - Some subjects are inherently more visual
+/// 2. Concept Type Classification - Structural, process, comparative concepts
+/// 3. Semantic Keyword Analysis - Visual, spatial, and relational keywords
+/// 4. Content Complexity Scoring - Multi-component concepts need visuals
+/// 5. Educational Value Assessment - Would a diagram improve understanding?
+/// 6. Cognitive Load Optimization - Complex abstractions benefit from visuals
+///
+/// The system produces a priority-ranked list ensuring diagrams are generated
+/// for the concepts that will benefit students the most.
+
+import 'dart:math';
+
+/// Result of diagram necessity analysis for a single flashcard
+class DiagramNecessityResult {
+  /// Unique identifier for the flashcard
+  final int cardIndex;
+
+  /// Overall necessity score (0-100)
+  final double necessityScore;
+
+  /// Individual component scores for transparency
+  final DiagramScoreBreakdown breakdown;
+
+  /// Whether this card should have a diagram based on score
+  final bool shouldHaveDiagram;
+
+  /// Priority rank among all cards (1 = highest priority)
+  final int priorityRank;
+
+  /// Confidence level in the analysis (0-1)
+  final double confidence;
+
+  /// Recommended diagram type based on content analysis
+  final RecommendedDiagramType recommendedType;
+
+  /// Explanation of why this score was assigned
+  final String reasoning;
+
+  const DiagramNecessityResult({
+    required this.cardIndex,
+    required this.necessityScore,
+    required this.breakdown,
+    required this.shouldHaveDiagram,
+    required this.priorityRank,
+    required this.confidence,
+    required this.recommendedType,
+    required this.reasoning,
+  });
+
+  @override
+  String toString() =>
+      'Card #$cardIndex: ${necessityScore.toStringAsFixed(1)}/100 '
+      '(${shouldHaveDiagram ? "DIAGRAM" : "skip"}) - ${recommendedType.name}';
+}
+
+/// Breakdown of individual scoring components
+class DiagramScoreBreakdown {
+  /// Score from subject-based analysis (0-25)
+  final double subjectScore;
+
+  /// Score from concept type classification (0-25)
+  final double conceptTypeScore;
+
+  /// Score from keyword analysis (0-20)
+  final double keywordScore;
+
+  /// Score from complexity analysis (0-15)
+  final double complexityScore;
+
+  /// Score from educational value assessment (0-15)
+  final double educationalValueScore;
+
+  const DiagramScoreBreakdown({
+    required this.subjectScore,
+    required this.conceptTypeScore,
+    required this.keywordScore,
+    required this.complexityScore,
+    required this.educationalValueScore,
+  });
+
+  double get total =>
+      subjectScore +
+      conceptTypeScore +
+      keywordScore +
+      complexityScore +
+      educationalValueScore;
+}
+
+/// Recommended diagram type based on content analysis
+enum RecommendedDiagramType {
+  /// Anatomical or structural diagram (parts, components)
+  structural,
+
+  /// Process flow or cycle diagram (steps, sequences)
+  processFlow,
+
+  /// Comparison or contrast diagram (Venn, tables)
+  comparative,
+
+  /// Hierarchical or tree diagram (classifications)
+  hierarchical,
+
+  /// Timeline or chronological diagram
+  timeline,
+
+  /// Spatial or geographic diagram (maps, layouts)
+  spatial,
+
+  /// Mathematical or equation-based diagram
+  mathematical,
+
+  /// Cause and effect diagram
+  causeEffect,
+
+  /// Concept map or mind map
+  conceptMap,
+
+  /// Scientific apparatus or experimental setup
+  apparatus,
+
+  /// Chart or graph (data visualization)
+  chart,
+
+  /// Generic educational illustration
+  illustration,
+
+  /// No diagram recommended
+  none,
+}
+
+/// Enterprise-grade intelligent diagram necessity analyzer
+class DiagramNecessityAnalyzer {
+  // ═══════════════════════════════════════════════════════════════════════════
+  // SUBJECT VISUAL NECESSITY WEIGHTS (0-1 scale)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static const Map<String, double> _subjectVisualWeights = {
+    // STEM - High Visual Need (0.8-1.0)
+    'biology': 0.95,
+    'anatomy': 1.0,
+    'physiology': 0.95,
+    'chemistry': 0.90,
+    'organic chemistry': 0.95,
+    'biochemistry': 0.95,
+    'physics': 0.85,
+    'astronomy': 0.90,
+    'geology': 0.85,
+    'geography': 0.90,
+    'earth science': 0.85,
+    'environmental science': 0.80,
+    'engineering': 0.85,
+    'mechanical engineering': 0.90,
+    'electrical engineering': 0.85,
+    'civil engineering': 0.90,
+    'architecture': 0.95,
+    'computer science': 0.70,
+    'data structures': 0.80,
+    'algorithms': 0.75,
+
+    // Mathematics - Medium-High (0.6-0.8)
+    'mathematics': 0.70,
+    'geometry': 0.95,
+    'trigonometry': 0.85,
+    'calculus': 0.75,
+    'algebra': 0.60,
+    'statistics': 0.80,
+
+    // Medical & Health Sciences - Very High (0.9-1.0)
+    'medicine': 0.95,
+    'nursing': 0.90,
+    'pharmacology': 0.85,
+    'pathology': 0.90,
+    'immunology': 0.85,
+    'microbiology': 0.90,
+    'genetics': 0.85,
+    'neuroscience': 0.95,
+    'cardiology': 0.95,
+
+    // Social Sciences - Medium (0.4-0.6)
+    'history': 0.55,
+    'economics': 0.65,
+    'psychology': 0.60,
+    'sociology': 0.45,
+    'political science': 0.50,
+    'anthropology': 0.55,
+
+    // Arts & Humanities - Lower (0.2-0.5)
+    'literature': 0.30,
+    'philosophy': 0.35,
+    'linguistics': 0.40,
+    'language': 0.25,
+    'english': 0.25,
+    'writing': 0.20,
+    'music theory': 0.50,
+    'art history': 0.70,
+
+    // Business - Medium (0.5-0.7)
+    'business': 0.55,
+    'marketing': 0.60,
+    'finance': 0.65,
+    'accounting': 0.60,
+    'management': 0.50,
+    'operations': 0.65,
+
+    // Law - Lower (0.3-0.4)
+    'law': 0.35,
+    'legal studies': 0.35,
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // CONCEPT TYPE PATTERNS (Regex patterns with weights)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static const Map<String, _ConceptTypePattern> _conceptTypePatterns = {
+    // STRUCTURAL CONCEPTS - Highest visual need
+    'anatomy': _ConceptTypePattern(
+      patterns: [
+        r'\b(anatomy|structure|parts|components|layers|membrane|organ|tissue|cell)\b',
+        r'\b(bone|muscle|nerve|vessel|artery|vein|gland)\b',
+        r'\b(located|positioned|attached|connected|surrounded)\b',
+      ],
+      weight: 1.0,
+      type: RecommendedDiagramType.structural,
+    ),
+
+    // PROCESS/CYCLE CONCEPTS - High visual need
+    'process': _ConceptTypePattern(
+      patterns: [
+        r'\b(process|cycle|pathway|mechanism|reaction|synthesis)\b',
+        r'\b(steps?|stages?|phases?|sequence)\b',
+        r'\b(first|then|next|finally|leads to|results in)\b',
+        r'\b(transform|convert|produce|generate|metabol)\b',
+      ],
+      weight: 0.95,
+      type: RecommendedDiagramType.processFlow,
+    ),
+
+    // COMPARATIVE CONCEPTS - High visual need
+    'comparative': _ConceptTypePattern(
+      patterns: [
+        r'\b(compare|contrast|difference|similarity|versus|vs\.?)\b',
+        r'\b(unlike|whereas|while|however|but|although)\b',
+        r'\b(both|neither|either|same|different)\b',
+        r'\b(advantages?|disadvantages?|pros?|cons?)\b',
+      ],
+      weight: 0.85,
+      type: RecommendedDiagramType.comparative,
+    ),
+
+    // HIERARCHICAL CONCEPTS - High visual need
+    'hierarchical': _ConceptTypePattern(
+      patterns: [
+        r'\b(classification|taxonomy|hierarchy|category|type|class)\b',
+        r'\b(kingdom|phylum|order|family|genus|species)\b',
+        r'\b(subdivided|classified|grouped|organized)\b',
+        r'\b(main|sub|branch|level|tier)\b',
+      ],
+      weight: 0.90,
+      type: RecommendedDiagramType.hierarchical,
+    ),
+
+    // TIMELINE/CHRONOLOGICAL - Medium-High visual need
+    'timeline': _ConceptTypePattern(
+      patterns: [
+        r'\b(timeline|chronolog|era|period|century|decade)\b',
+        r'\b(before|after|during|throughout|since|until)\b',
+        r'\b(evolution|development|progression|history of)\b',
+        r'\b(\d{4}|\d{2}th century|BCE|CE|AD|BC)\b',
+      ],
+      weight: 0.80,
+      type: RecommendedDiagramType.timeline,
+    ),
+
+    // SPATIAL/GEOGRAPHIC - High visual need
+    'spatial': _ConceptTypePattern(
+      patterns: [
+        r'\b(map|location|region|area|zone|territory)\b',
+        r'\b(north|south|east|west|above|below|between)\b',
+        r'\b(border|boundary|adjacent|surrounding)\b',
+        r'\b(continent|country|state|city|ocean)\b',
+      ],
+      weight: 0.90,
+      type: RecommendedDiagramType.spatial,
+    ),
+
+    // MATHEMATICAL/EQUATION - Medium visual need
+    'mathematical': _ConceptTypePattern(
+      patterns: [
+        r'\b(equation|formula|theorem|proof|graph)\b',
+        r'\b(calculate|compute|derive|integrate|differentiate)\b',
+        r'\b(function|variable|coefficient|exponent)\b',
+        r'[=+\-*/^√∫∑∏]',
+      ],
+      weight: 0.70,
+      type: RecommendedDiagramType.mathematical,
+    ),
+
+    // CAUSE AND EFFECT - Medium-High visual need
+    'causeEffect': _ConceptTypePattern(
+      patterns: [
+        r'\b(cause|effect|result|consequence|impact)\b',
+        r'\b(leads to|results in|because|therefore|thus)\b',
+        r'\b(factor|influence|trigger|induce)\b',
+      ],
+      weight: 0.75,
+      type: RecommendedDiagramType.causeEffect,
+    ),
+
+    // APPARATUS/EXPERIMENTAL - Very High visual need
+    'apparatus': _ConceptTypePattern(
+      patterns: [
+        r'\b(apparatus|equipment|instrument|device|machine)\b',
+        r'\b(experiment|laboratory|setup|procedure)\b',
+        r'\b(flask|beaker|tube|burner|microscope)\b',
+        r'\b(circuit|resistor|capacitor|transistor)\b',
+      ],
+      weight: 0.95,
+      type: RecommendedDiagramType.apparatus,
+    ),
+
+    // DATA/CHART - Medium visual need
+    'chart': _ConceptTypePattern(
+      patterns: [
+        r'\b(data|statistics|percentage|ratio|proportion)\b',
+        r'\b(increase|decrease|trend|growth|decline)\b',
+        r'\b(chart|graph|plot|distribution)\b',
+        r'\b(\d+%|\d+\.\d+)\b',
+      ],
+      weight: 0.70,
+      type: RecommendedDiagramType.chart,
+    ),
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // VISUAL KEYWORDS WITH WEIGHTS
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static const Map<String, double> _visualKeywords = {
+    // Extremely high visual indicators (1.0)
+    'diagram': 1.0,
+    'illustration': 1.0,
+    'figure': 0.95,
+    'anatomy': 1.0,
+    'structure': 0.95,
+    'cross-section': 1.0,
+    'cross section': 1.0,
+    'cutaway': 1.0,
+    'schematic': 1.0,
+
+    // High visual indicators (0.8-0.9)
+    'cycle': 0.90,
+    'flow': 0.85,
+    'pathway': 0.90,
+    'mechanism': 0.85,
+    'process': 0.80,
+    'layers': 0.90,
+    'components': 0.85,
+    'parts': 0.80,
+    'apparatus': 0.95,
+    'circuit': 0.95,
+    'map': 0.90,
+
+    // Medium visual indicators (0.6-0.8)
+    'system': 0.70,
+    'network': 0.75,
+    'hierarchy': 0.80,
+    'classification': 0.75,
+    'comparison': 0.70,
+    'relationship': 0.65,
+    'connection': 0.70,
+    'interaction': 0.65,
+    'stages': 0.75,
+    'phases': 0.75,
+    'steps': 0.70,
+
+    // Spatial indicators (0.7-0.9)
+    'above': 0.70,
+    'below': 0.70,
+    'inside': 0.75,
+    'outside': 0.70,
+    'between': 0.65,
+    'through': 0.65,
+    'across': 0.65,
+    'around': 0.60,
+    'within': 0.60,
+    'adjacent': 0.75,
+    'surrounding': 0.70,
+
+    // Structural indicators (0.7-0.9)
+    'membrane': 0.90,
+    'wall': 0.80,
+    'layer': 0.85,
+    'organ': 0.90,
+    'tissue': 0.85,
+    'cell': 0.85,
+    'bone': 0.90,
+    'muscle': 0.90,
+    'vessel': 0.90,
+    'artery': 0.90,
+    'vein': 0.90,
+
+    // Scientific apparatus (0.8-1.0)
+    'microscope': 0.90,
+    'telescope': 0.90,
+    'flask': 0.85,
+    'beaker': 0.85,
+    'tube': 0.80,
+    'electrode': 0.90,
+    'sensor': 0.85,
+
+    // Low visual indicators (0.3-0.5)
+    'theory': 0.35,
+    'concept': 0.40,
+    'idea': 0.30,
+    'principle': 0.40,
+    'law': 0.35,
+    'definition': 0.25,
+    'meaning': 0.20,
+  };
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // COMPLEXITY INDICATORS
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static const List<String> _complexityIndicators = [
+    // Multi-component indicators
+    r'\b(consists of|composed of|made up of|contains)\b',
+    r'\b(including|such as|for example|e\.g\.)\b',
+    r'\b(multiple|several|various|numerous|many)\b',
+
+    // Relationship indicators
+    r'\b(connected to|linked to|attached to|bound to)\b',
+    r'\b(interacts with|communicates with|signals to)\b',
+    r'\b(depends on|relies on|requires)\b',
+
+    // Sequence indicators
+    r'\b(first|second|third|then|next|finally)\b',
+    r'\b(step \d|stage \d|phase \d)\b',
+    r'\b(begins with|ends with|followed by)\b',
+
+    // Enumeration patterns
+    r'\d+\)',
+    r'[a-z]\)',
+    r'•|→|➔|►',
+  ];
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // ANTI-DIAGRAM INDICATORS (concepts that don't need visuals)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  static const List<String> _antiDiagramIndicators = [
+    // Pure definitions
+    r'^(what is|define|definition of|meaning of)\b',
+    r'\b(is defined as|refers to|means)\b',
+
+    // Abstract concepts
+    r'\b(theory|hypothesis|postulate|axiom)\b',
+    r'\b(philosophy|ethics|morality|belief)\b',
+
+    // Vocabulary/Language
+    r'\b(synonym|antonym|etymology|pronunciation)\b',
+    r'\b(vocabulary|word|term|phrase)\b',
+
+    // Dates/Facts
+    r'^\d{4}:',
+    r'\b(was born|died|invented|discovered) in \d{4}\b',
+
+    // Simple facts
+    r'\b(capital of|population of|founder of)\b',
+    r'\b(named after|known as|called)\b',
+  ];
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // MAIN ANALYSIS METHOD
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Analyze a batch of flashcards and return prioritized diagram necessity results
+  ///
+  /// [flashcardsData] - List of flashcard data maps
+  /// [subject] - The subject/topic of the course
+  /// [maxDiagrams] - Maximum number of diagrams to generate (budget)
+  /// [minScore] - Minimum score required for diagram generation (default: 40)
+  ///
+  /// Returns a list of [DiagramNecessityResult] sorted by priority
+  static List<DiagramNecessityResult> analyzeFlashcards({
+    required List<Map<String, dynamic>> flashcardsData,
+    required String subject,
+    required int maxDiagrams,
+    double minScore = 40.0,
+  }) {
+    final results = <DiagramNecessityResult>[];
+
+    // First pass: Score all flashcards
+    for (int i = 0; i < flashcardsData.length; i++) {
+      final card = flashcardsData[i];
+      final result = _analyzeCard(
+        cardIndex: i,
+        cardData: card,
+        subject: subject,
+      );
+      results.add(result);
+    }
+
+    // Sort by necessity score (highest first)
+    results.sort((a, b) => b.necessityScore.compareTo(a.necessityScore));
+
+    // Assign priority ranks and determine which cards get diagrams
+    final rankedResults = <DiagramNecessityResult>[];
+    int diagramsAssigned = 0;
+
+    for (int rank = 0; rank < results.length; rank++) {
+      final original = results[rank];
+      final shouldHaveDiagram =
+          diagramsAssigned < maxDiagrams && original.necessityScore >= minScore;
+
+      if (shouldHaveDiagram) {
+        diagramsAssigned++;
+      }
+
+      rankedResults.add(DiagramNecessityResult(
+        cardIndex: original.cardIndex,
+        necessityScore: original.necessityScore,
+        breakdown: original.breakdown,
+        shouldHaveDiagram: shouldHaveDiagram,
+        priorityRank: rank + 1,
+        confidence: original.confidence,
+        recommendedType: original.recommendedType,
+        reasoning: original.reasoning,
+      ));
+    }
+
+    // Sort back to original order for processing
+    rankedResults.sort((a, b) => a.cardIndex.compareTo(b.cardIndex));
+
+    return rankedResults;
+  }
+
+  /// Analyze a single flashcard for diagram necessity
+  static DiagramNecessityResult _analyzeCard({
+    required int cardIndex,
+    required Map<String, dynamic> cardData,
+    required String subject,
+  }) {
+    // Extract content for analysis
+    final concept = (cardData['concept'] as String? ?? '').toLowerCase();
+    final conceptNotes =
+        (cardData['conceptNotes'] as String? ?? '').toLowerCase();
+    final question = (cardData['question'] as String? ?? '').toLowerCase();
+    final explanation =
+        (cardData['explanation'] as String? ?? '').toLowerCase();
+
+    // Combine all text for analysis
+    final fullContent = '$concept $conceptNotes $question $explanation';
+    final normalizedSubject = subject.toLowerCase().trim();
+
+    // Calculate individual scores
+    final subjectScore = _calculateSubjectScore(normalizedSubject);
+    final conceptTypeResult = _calculateConceptTypeScore(fullContent);
+    final keywordScore = _calculateKeywordScore(fullContent);
+    final complexityScore = _calculateComplexityScore(fullContent);
+    final educationalValueScore = _calculateEducationalValueScore(
+      fullContent,
+      normalizedSubject,
+    );
+
+    // Apply anti-diagram penalty
+    final antiDiagramPenalty = _calculateAntiDiagramPenalty(fullContent);
+
+    // Create breakdown
+    final breakdown = DiagramScoreBreakdown(
+      subjectScore: subjectScore,
+      conceptTypeScore: conceptTypeResult.score,
+      keywordScore: keywordScore,
+      complexityScore: complexityScore,
+      educationalValueScore: educationalValueScore,
+    );
+
+    // Calculate final score with penalty
+    double finalScore = breakdown.total - antiDiagramPenalty;
+    finalScore = finalScore.clamp(0.0, 100.0);
+
+    // Calculate confidence based on signal strength
+    final confidence = _calculateConfidence(
+      subjectScore,
+      conceptTypeResult.score,
+      keywordScore,
+      fullContent,
+    );
+
+    // Generate reasoning
+    final reasoning = _generateReasoning(
+      concept: cardData['concept'] as String? ?? 'Unknown',
+      breakdown: breakdown,
+      recommendedType: conceptTypeResult.type,
+      antiDiagramPenalty: antiDiagramPenalty,
+    );
+
+    return DiagramNecessityResult(
+      cardIndex: cardIndex,
+      necessityScore: finalScore,
+      breakdown: breakdown,
+      shouldHaveDiagram: false, // Will be set in batch analysis
+      priorityRank: 0, // Will be set in batch analysis
+      confidence: confidence,
+      recommendedType: conceptTypeResult.type,
+      reasoning: reasoning,
+    );
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // SCORING METHODS
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Calculate subject-based score (0-25 points)
+  static double _calculateSubjectScore(String subject) {
+    // Direct match
+    if (_subjectVisualWeights.containsKey(subject)) {
+      return _subjectVisualWeights[subject]! * 25.0;
+    }
+
+    // Partial match
+    double bestMatch = 0.0;
+    for (final entry in _subjectVisualWeights.entries) {
+      if (subject.contains(entry.key) || entry.key.contains(subject)) {
+        bestMatch = max(bestMatch, entry.value);
+      }
+    }
+
+    if (bestMatch > 0) {
+      return bestMatch * 25.0;
+    }
+
+    // Default to medium visual need
+    return 12.5;
+  }
+
+  /// Calculate concept type score (0-25 points)
+  static _ConceptTypeResult _calculateConceptTypeScore(String content) {
+    double bestScore = 0.0;
+    RecommendedDiagramType bestType = RecommendedDiagramType.illustration;
+
+    for (final entry in _conceptTypePatterns.entries) {
+      final pattern = entry.value;
+      int matches = 0;
+
+      for (final regex in pattern.patterns) {
+        final regExp = RegExp(regex, caseSensitive: false);
+        matches += regExp.allMatches(content).length;
+      }
+
+      if (matches > 0) {
+        // Score based on number of matches and pattern weight
+        final score = min(matches * pattern.weight * 5.0, 25.0);
+        if (score > bestScore) {
+          bestScore = score;
+          bestType = pattern.type;
+        }
+      }
+    }
+
+    return _ConceptTypeResult(score: bestScore, type: bestType);
+  }
+
+  /// Calculate keyword-based score (0-20 points)
+  static double _calculateKeywordScore(String content) {
+    double totalScore = 0.0;
+    int keywordsFound = 0;
+
+    for (final entry in _visualKeywords.entries) {
+      final keyword = entry.key;
+      final weight = entry.value;
+
+      final regExp =
+          RegExp(r'\b' + RegExp.escape(keyword) + r'\b', caseSensitive: false);
+      final matches = regExp.allMatches(content).length;
+
+      if (matches > 0) {
+        // Diminishing returns for repeated keywords
+        totalScore += weight * min(matches, 3) * 2.0;
+        keywordsFound++;
+      }
+    }
+
+    // Cap at 20 points, bonus for diversity of keywords
+    final diversityBonus = min(keywordsFound * 0.5, 3.0);
+    return min(totalScore + diversityBonus, 20.0);
+  }
+
+  /// Calculate complexity score (0-15 points)
+  static double _calculateComplexityScore(String content) {
+    double score = 0.0;
+
+    for (final pattern in _complexityIndicators) {
+      final regExp = RegExp(pattern, caseSensitive: false);
+      final matches = regExp.allMatches(content).length;
+      score += matches * 1.5;
+    }
+
+    // Word count complexity (longer explanations often benefit from visuals)
+    final wordCount = content.split(RegExp(r'\s+')).length;
+    if (wordCount > 50) score += 2.0;
+    if (wordCount > 100) score += 2.0;
+    if (wordCount > 150) score += 1.0;
+
+    // Count of distinct items mentioned (lists often benefit from visuals)
+    final listItems = RegExp(r'(\d+[\.\):]|\•|-)').allMatches(content).length;
+    score += min(listItems * 1.0, 5.0);
+
+    return min(score, 15.0);
+  }
+
+  /// Calculate educational value score (0-15 points)
+  static double _calculateEducationalValueScore(
+      String content, String subject) {
+    double score = 0.0;
+
+    // Check for explanatory language (suggests complex concept)
+    final explanatoryPatterns = [
+      r'\b(because|therefore|thus|hence|consequently)\b',
+      r'\b(in order to|so that|allows|enables)\b',
+      r'\b(important|essential|crucial|key|fundamental)\b',
+      r'\b(remember|note|understand|visualize|imagine)\b',
+    ];
+
+    for (final pattern in explanatoryPatterns) {
+      final regExp = RegExp(pattern, caseSensitive: false);
+      score += regExp.allMatches(content).length * 1.0;
+    }
+
+    // Check for abstract-to-concrete bridging (high educational value)
+    final bridgingPatterns = [
+      r'\b(like a|similar to|analogous to|think of it as)\b',
+      r'\b(for example|such as|e\.g\.|i\.e\.)\b',
+      r'\b(in practice|in reality|in nature)\b',
+    ];
+
+    for (final pattern in bridgingPatterns) {
+      final regExp = RegExp(pattern, caseSensitive: false);
+      score += regExp.allMatches(content).length * 1.5;
+    }
+
+    // STEM subjects get bonus for educational value
+    final stemBonus = _isSTEMSubject(subject) ? 3.0 : 0.0;
+
+    return min(score + stemBonus, 15.0);
+  }
+
+  /// Calculate anti-diagram penalty (0-30 points reduction)
+  static double _calculateAntiDiagramPenalty(String content) {
+    double penalty = 0.0;
+
+    for (final pattern in _antiDiagramIndicators) {
+      final regExp = RegExp(pattern, caseSensitive: false);
+      penalty += regExp.allMatches(content).length * 5.0;
+    }
+
+    // Very short content rarely needs diagrams
+    final wordCount = content.split(RegExp(r'\s+')).length;
+    if (wordCount < 15) penalty += 10.0;
+    if (wordCount < 8) penalty += 10.0;
+
+    return min(penalty, 30.0);
+  }
+
+  /// Calculate confidence in the analysis
+  static double _calculateConfidence(
+    double subjectScore,
+    double conceptTypeScore,
+    double keywordScore,
+    String content,
+  ) {
+    // High confidence when multiple signals agree
+    int strongSignals = 0;
+    if (subjectScore > 18) strongSignals++;
+    if (conceptTypeScore > 18) strongSignals++;
+    if (keywordScore > 14) strongSignals++;
+
+    // Content length affects confidence
+    final wordCount = content.split(RegExp(r'\s+')).length;
+    final lengthFactor = wordCount > 30 ? 1.0 : wordCount / 30.0;
+
+    // Base confidence from signal strength
+    double confidence = 0.5 + (strongSignals * 0.15);
+    confidence *= lengthFactor;
+
+    return confidence.clamp(0.3, 0.95);
+  }
+
+  /// Check if subject is STEM
+  static bool _isSTEMSubject(String subject) {
+    final stemKeywords = [
+      'biology',
+      'chemistry',
+      'physics',
+      'math',
+      'engineering',
+      'science',
+      'anatomy',
+      'medicine',
+      'computer',
+      'geology',
+      'astronomy',
+    ];
+
+    return stemKeywords.any((s) => subject.contains(s));
+  }
+
+  /// Generate human-readable reasoning for the score
+  static String _generateReasoning({
+    required String concept,
+    required DiagramScoreBreakdown breakdown,
+    required RecommendedDiagramType recommendedType,
+    required double antiDiagramPenalty,
+  }) {
+    final parts = <String>[];
+
+    if (breakdown.subjectScore > 20) {
+      parts.add('High-visual subject');
+    } else if (breakdown.subjectScore > 15) {
+      parts.add('Medium-visual subject');
+    }
+
+    if (breakdown.conceptTypeScore > 18) {
+      parts.add('Strong ${recommendedType.name} pattern');
+    } else if (breakdown.conceptTypeScore > 10) {
+      parts.add('Some visual patterns detected');
+    }
+
+    if (breakdown.keywordScore > 14) {
+      parts.add('Multiple visual keywords');
+    }
+
+    if (breakdown.complexityScore > 10) {
+      parts.add('Complex multi-part concept');
+    }
+
+    if (antiDiagramPenalty > 15) {
+      parts.add('Abstract/definition content');
+    }
+
+    if (parts.isEmpty) {
+      return 'General educational content';
+    }
+
+    return parts.join(', ');
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // UTILITY METHODS
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Get statistics about diagram distribution for a batch
+  static DiagramDistributionStats getDistributionStats(
+    List<DiagramNecessityResult> results,
+  ) {
+    final diagramCards = results.where((r) => r.shouldHaveDiagram).toList();
+
+    final typeDistribution = <RecommendedDiagramType, int>{};
+    for (final card in diagramCards) {
+      typeDistribution[card.recommendedType] =
+          (typeDistribution[card.recommendedType] ?? 0) + 1;
+    }
+
+    return DiagramDistributionStats(
+      totalCards: results.length,
+      cardsWithDiagrams: diagramCards.length,
+      averageScore: results.isEmpty
+          ? 0
+          : results.map((r) => r.necessityScore).reduce((a, b) => a + b) /
+              results.length,
+      averageDiagramScore: diagramCards.isEmpty
+          ? 0
+          : diagramCards.map((r) => r.necessityScore).reduce((a, b) => a + b) /
+              diagramCards.length,
+      typeDistribution: typeDistribution,
+      topScoringConcepts:
+          results.take(5).map((r) => r.cardIndex.toString()).toList(),
+    );
+  }
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPER CLASSES
+// ═══════════════════════════════════════════════════════════════════════════
+
+class _ConceptTypePattern {
+  final List<String> patterns;
+  final double weight;
+  final RecommendedDiagramType type;
+
+  const _ConceptTypePattern({
+    required this.patterns,
+    required this.weight,
+    required this.type,
+  });
+}
+
+class _ConceptTypeResult {
+  final double score;
+  final RecommendedDiagramType type;
+
+  const _ConceptTypeResult({required this.score, required this.type});
+}
+
+/// Statistics about diagram distribution in a batch
+class DiagramDistributionStats {
+  final int totalCards;
+  final int cardsWithDiagrams;
+  final double averageScore;
+  final double averageDiagramScore;
+  final Map<RecommendedDiagramType, int> typeDistribution;
+  final List<String> topScoringConcepts;
+
+  const DiagramDistributionStats({
+    required this.totalCards,
+    required this.cardsWithDiagrams,
+    required this.averageScore,
+    required this.averageDiagramScore,
+    required this.typeDistribution,
+    required this.topScoringConcepts,
+  });
+
+  double get diagramPercentage =>
+      totalCards > 0 ? (cardsWithDiagrams / totalCards) * 100 : 0;
+
+  @override
+  String toString() {
+    return '''
+📊 Diagram Distribution Stats:
+   Total Cards: $totalCards
+   Cards with Diagrams: $cardsWithDiagrams (${diagramPercentage.toStringAsFixed(1)}%)
+   Average Score: ${averageScore.toStringAsFixed(1)}/100
+   Average Diagram Score: ${averageDiagramScore.toStringAsFixed(1)}/100
+   Type Distribution: $typeDistribution
+''';
+  }
+}

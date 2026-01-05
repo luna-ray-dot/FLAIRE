@@ -12,6 +12,7 @@ import 'algorithmic_flashcard_generator.dart';
 import 'content_to_flashcard_pipeline_service.dart' hide PipelineStatus;
 import 'flashcard_queue_service.dart';
 import 'ai/claude_service.dart';
+import 'ai/diagram_necessity_analyzer.dart';
 import 'notifications/notification_service.dart';
 import 'image_generation_service.dart';
 import 'diagram_type_service.dart';
@@ -1368,31 +1369,80 @@ class DocumentToStudyPipelineService {
         count: _flashcardsPerLesson, // Configurable flashcards per lesson
       );
 
+      // ═══════════════════════════════════════════════════════════════════════
+      // 🧠 INTELLIGENT DIAGRAM SELECTION (Enterprise-Grade AI Analysis)
+      // Instead of randomly selecting first N cards, we analyze each flashcard
+      // to determine which concepts TRULY benefit from visual diagrams.
+      // ═══════════════════════════════════════════════════════════════════════
+
+      final subject = lesson['subject'] as String? ?? '';
+      final maxDiagramsForLesson =
+          (flashcardsData.length * _diagramPercentage).ceil();
+
+      print(
+          '   🧠 Analyzing ${flashcardsData.length} flashcards for diagram necessity...');
+
+      // Run intelligent analysis on all flashcards
+      final diagramAnalysis = DiagramNecessityAnalyzer.analyzeFlashcards(
+        flashcardsData: flashcardsData,
+        subject: subject,
+        maxDiagrams: maxDiagramsForLesson,
+        minScore: 35.0, // Minimum score to qualify for diagram
+      );
+
+      // Get distribution stats for logging
+      final stats =
+          DiagramNecessityAnalyzer.getDistributionStats(diagramAnalysis);
+      print(
+          '   📊 Diagram Analysis: ${stats.cardsWithDiagrams}/${stats.totalCards} cards selected');
+      print(
+          '      Average score: ${stats.averageScore.toStringAsFixed(1)}/100');
+      if (stats.cardsWithDiagrams > 0) {
+        print(
+            '      Diagram card avg: ${stats.averageDiagramScore.toStringAsFixed(1)}/100');
+      }
+
       // Save to Firestore with lesson linkage and generate diagrams
       final flashcardIds = <String>[];
-      final diagramCount = (flashcardsData.length * _diagramPercentage)
-          .ceil(); // 10% get diagrams
       int diagramsGenerated = 0;
+      final diagramCount = stats.cardsWithDiagrams;
 
       for (int i = 0; i < flashcardsData.length; i++) {
         final cardData = flashcardsData[i];
         final cardRef = _firestore.collection('flashcards').doc();
 
-        // Determine if this card should have a diagram (first 10%)
-        final shouldHaveDiagram = i < diagramCount;
+        // 🧠 Use intelligent analysis to determine if this card should have a diagram
+        final cardAnalysis = diagramAnalysis[i];
+        final shouldHaveDiagram = cardAnalysis.shouldHaveDiagram;
         String? diagramBase64;
         String? diagramMimeType;
         String? diagramPrompt;
 
-        // Generate diagram for cards that need one
+        // Generate diagram for cards that need one (based on intelligent analysis)
         if (shouldHaveDiagram) {
           final concept = cardData['concept'] as String? ?? '';
           final conceptNotes = cardData['conceptNotes'] as String? ?? '';
           final topic = lesson['topic'] as String? ?? '';
-          final subject = lesson['subject'] as String? ?? '';
 
-          // Create diagram prompt from card content
-          diagramPrompt = 'Educational diagram for $concept: $conceptNotes';
+          // 🧠 Use intelligent analysis to create optimized diagram prompt
+          // The analyzer recommends the best diagram type based on content analysis
+          final recommendedType = cardAnalysis.recommendedType;
+
+          // Create enhanced diagram prompt using AI analysis insights
+          diagramPrompt = _buildIntelligentDiagramPrompt(
+            concept: concept,
+            conceptNotes: conceptNotes,
+            topic: topic,
+            subject: subject,
+            recommendedType: recommendedType,
+            reasoning: cardAnalysis.reasoning,
+          );
+
+          // Log intelligent selection details with type hint
+          final typeHint = _getDiagramTypeHint(recommendedType);
+          print(
+              '   🎯 Card #${i + 1}: Score ${cardAnalysis.necessityScore.toStringAsFixed(0)}/100 '
+              '[$typeHint] - ${cardAnalysis.reasoning}');
 
           // Update progress for diagram generation
           _emitProgress(
@@ -1435,13 +1485,16 @@ class DocumentToStudyPipelineService {
                 diagramPrompt = promptValidation.enhancedPrompt;
               }
 
-              // Detect diagram type and generate styled prompt
-              final diagramType = _diagramTypeService.detectDiagramType(
-                promptValidation.isValid
-                    ? diagramPrompt
-                    : promptValidation.enhancedPrompt,
-                subject: subject,
-              );
+              // Use the recommended diagram type from intelligent analysis
+              // Falls back to detection if analysis didn't provide strong signal
+              final diagramType = cardAnalysis.necessityScore > 60
+                  ? _mapRecommendedTypeToDiagramType(recommendedType)
+                  : _diagramTypeService.detectDiagramType(
+                      promptValidation.isValid
+                          ? diagramPrompt
+                          : promptValidation.enhancedPrompt,
+                      subject: subject,
+                    );
 
               // Determine label mode based on diagram purpose
               // - First 60% of diagrams: labeled (for learning/reference)
@@ -1667,6 +1720,155 @@ class DocumentToStudyPipelineService {
         generatedDiagrams: 0,
       );
     }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // 🧠 INTELLIGENT DIAGRAM GENERATION HELPER METHODS
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Build an intelligent diagram prompt based on AI analysis
+  String _buildIntelligentDiagramPrompt({
+    required String concept,
+    required String conceptNotes,
+    required String topic,
+    required String subject,
+    required RecommendedDiagramType recommendedType,
+    required String reasoning,
+  }) {
+    // Build type-specific prompt prefix
+    final typePrefix = _getDiagramTypePrefix(recommendedType);
+
+    // Create enhanced prompt with intelligent context
+    final enhancedPrompt = StringBuffer();
+    enhancedPrompt.write('$typePrefix for "$concept"');
+
+    // Add context from concept notes if meaningful
+    if (conceptNotes.isNotEmpty && conceptNotes.length > 20) {
+      // Extract key phrases from notes
+      final keyPhrase = _extractKeyPhrase(conceptNotes);
+      if (keyPhrase.isNotEmpty) {
+        enhancedPrompt.write(': $keyPhrase');
+      }
+    }
+
+    // Add subject context for better visual style
+    if (subject.isNotEmpty) {
+      enhancedPrompt.write(' (Subject: $subject)');
+    }
+
+    return enhancedPrompt.toString();
+  }
+
+  /// Get diagram type prefix for prompt engineering
+  String _getDiagramTypePrefix(RecommendedDiagramType type) {
+    switch (type) {
+      case RecommendedDiagramType.structural:
+        return 'Detailed anatomical/structural diagram showing the components and parts';
+      case RecommendedDiagramType.processFlow:
+        return 'Step-by-step process flow diagram illustrating the sequence';
+      case RecommendedDiagramType.comparative:
+        return 'Side-by-side comparison diagram highlighting differences';
+      case RecommendedDiagramType.hierarchical:
+        return 'Hierarchical tree diagram showing classification levels';
+      case RecommendedDiagramType.timeline:
+        return 'Chronological timeline diagram showing events in order';
+      case RecommendedDiagramType.spatial:
+        return 'Spatial/geographic diagram showing locations and relationships';
+      case RecommendedDiagramType.mathematical:
+        return 'Mathematical visualization diagram with graphs and equations';
+      case RecommendedDiagramType.causeEffect:
+        return 'Cause and effect diagram showing relationships';
+      case RecommendedDiagramType.conceptMap:
+        return 'Concept map diagram showing interconnected ideas';
+      case RecommendedDiagramType.apparatus:
+        return 'Scientific apparatus/equipment diagram with labeled parts';
+      case RecommendedDiagramType.chart:
+        return 'Data visualization chart showing statistics and trends';
+      case RecommendedDiagramType.illustration:
+        return 'Educational illustration diagram';
+      case RecommendedDiagramType.none:
+        return 'Simple educational diagram';
+    }
+  }
+
+  /// Get a short hint for diagram type (for logging)
+  String _getDiagramTypeHint(RecommendedDiagramType type) {
+    switch (type) {
+      case RecommendedDiagramType.structural:
+        return 'anatomy/structure';
+      case RecommendedDiagramType.processFlow:
+        return 'process/cycle';
+      case RecommendedDiagramType.comparative:
+        return 'comparison';
+      case RecommendedDiagramType.hierarchical:
+        return 'hierarchy/tree';
+      case RecommendedDiagramType.timeline:
+        return 'timeline';
+      case RecommendedDiagramType.spatial:
+        return 'spatial/map';
+      case RecommendedDiagramType.mathematical:
+        return 'math/graph';
+      case RecommendedDiagramType.causeEffect:
+        return 'cause-effect';
+      case RecommendedDiagramType.conceptMap:
+        return 'concept-map';
+      case RecommendedDiagramType.apparatus:
+        return 'apparatus';
+      case RecommendedDiagramType.chart:
+        return 'chart/data';
+      case RecommendedDiagramType.illustration:
+        return 'illustration';
+      case RecommendedDiagramType.none:
+        return 'general';
+    }
+  }
+
+  /// Map RecommendedDiagramType to DiagramType for the diagram service
+  String _mapRecommendedTypeToDiagramType(RecommendedDiagramType type) {
+    switch (type) {
+      case RecommendedDiagramType.structural:
+        return 'anatomy';
+      case RecommendedDiagramType.processFlow:
+        return 'process_flow';
+      case RecommendedDiagramType.comparative:
+        return 'comparison';
+      case RecommendedDiagramType.hierarchical:
+        return 'hierarchy';
+      case RecommendedDiagramType.timeline:
+        return 'timeline';
+      case RecommendedDiagramType.spatial:
+        return 'spatial';
+      case RecommendedDiagramType.mathematical:
+        return 'mathematical';
+      case RecommendedDiagramType.causeEffect:
+        return 'cause_effect';
+      case RecommendedDiagramType.conceptMap:
+        return 'concept_map';
+      case RecommendedDiagramType.apparatus:
+        return 'apparatus';
+      case RecommendedDiagramType.chart:
+        return 'chart';
+      case RecommendedDiagramType.illustration:
+      case RecommendedDiagramType.none:
+        return 'illustration';
+    }
+  }
+
+  /// Extract key phrase from concept notes for prompt enhancement
+  String _extractKeyPhrase(String notes) {
+    // Split into sentences and take first meaningful one
+    final sentences = notes.split(RegExp(r'[.!?]'));
+    for (final sentence in sentences) {
+      final trimmed = sentence.trim();
+      if (trimmed.length > 15 && trimmed.length < 150) {
+        return trimmed;
+      }
+    }
+    // Fallback: take first 100 chars
+    if (notes.length > 100) {
+      return '${notes.substring(0, 100)}...';
+    }
+    return notes;
   }
 
   /// Format date as YYYY-MM-DD
