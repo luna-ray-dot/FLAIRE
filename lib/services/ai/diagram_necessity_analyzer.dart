@@ -10,11 +10,142 @@
 /// 4. Content Complexity Scoring - Multi-component concepts need visuals
 /// 5. Educational Value Assessment - Would a diagram improve understanding?
 /// 6. Cognitive Load Optimization - Complex abstractions benefit from visuals
+/// 7. Document-Aware Semantic Analysis - Understands document context
+/// 8. Demonstration vs Explanation Detection - Intent-based visual needs
 ///
 /// The system produces a priority-ranked list ensuring diagrams are generated
 /// for the concepts that will benefit students the most.
 
 import 'dart:math';
+
+// ═══════════════════════════════════════════════════════════════════════════
+// TUNING CONFIGURATION - Adjust these for different educational contexts
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Configuration for fine-tuning the diagram necessity analyzer
+class DiagramAnalyzerConfig {
+  /// Maximum points from semantic similarity to document (0-15)
+  final double maxSemanticScore;
+
+  /// Maximum points from demonstration detection (0-10)
+  final double maxDemoBoost;
+
+  /// Maximum points from explanation detection (0-8)
+  final double maxExplainBoost;
+
+  /// Maximum points from concept centrality (0-10)
+  final double maxCentralityScore;
+
+  /// Maximum points from cluster influence (0-8)
+  final double maxClusterBoost;
+
+  /// Minimum score threshold for diagram generation
+  final double minScoreThreshold;
+
+  /// Weight for document terms in semantic scoring (0-1)
+  final double documentTermWeight;
+
+  /// Decay factor for less central terms (0-1)
+  final double termDecayFactor;
+
+  const DiagramAnalyzerConfig({
+    this.maxSemanticScore = 15.0,
+    this.maxDemoBoost = 10.0,
+    this.maxExplainBoost = 8.0,
+    this.maxCentralityScore = 10.0,
+    this.maxClusterBoost = 8.0,
+    this.minScoreThreshold = 35.0,
+    this.documentTermWeight = 0.7,
+    this.termDecayFactor = 0.85,
+  });
+
+  /// Default configuration optimized for STEM subjects
+  static const stem = DiagramAnalyzerConfig(
+    maxSemanticScore: 18.0,
+    maxDemoBoost: 12.0,
+    maxExplainBoost: 6.0,
+    maxCentralityScore: 12.0,
+    maxClusterBoost: 10.0,
+    minScoreThreshold: 32.0,
+  );
+
+  /// Configuration optimized for humanities/social sciences
+  static const humanities = DiagramAnalyzerConfig(
+    maxSemanticScore: 12.0,
+    maxDemoBoost: 6.0,
+    maxExplainBoost: 10.0,
+    maxCentralityScore: 8.0,
+    maxClusterBoost: 6.0,
+    minScoreThreshold: 40.0,
+  );
+
+  /// Balanced default configuration
+  static const balanced = DiagramAnalyzerConfig();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODULE-LEVEL CONSTANTS FOR DOCUMENT-AWARE ANALYSIS
+// These are used by analyzeWithDocument() for quick access without config
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Maximum points from semantic similarity to document (0-15)
+const double kMaxSemanticScore = 15.0;
+
+/// Multiplier for demonstration boost (demo score * multiplier)
+const double kDemonstrationBoostMultiplier = 7.0;
+
+/// Multiplier for explanation boost (explain score * multiplier)
+const double kExplanationBoostMultiplier = 5.0;
+
+/// Maximum points from concept centrality (0-10)
+const double kMaxCentralityScore = 10.0;
+
+/// Maximum points from cluster influence (0-8)
+const double kMaxClusterScore = 8.0;
+
+/// Weight for base confidence in enhanced calculation (0-1)
+const double kBaseConfidenceWeight = 0.6;
+
+/// Weight for semantic confidence in enhanced calculation (0-1)
+const double kSemanticConfidenceWeight = 0.4;
+
+/// Minimum confidence value (floor)
+const double kMinConfidence = 0.30;
+
+/// Maximum confidence value (ceiling)
+const double kMaxConfidence = 0.99;
+
+/// Threshold for semantic score to add "strongly referenced" reasoning
+const double kSemanticReasoningThreshold = 4.0;
+
+/// Threshold for centrality score to add "central topic" reasoning
+const double kCentralityReasoningThreshold = 3.5;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BASE SCORING WEIGHT CONSTANTS
+// These control how much each component contributes to the base score (100 pts total)
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Maximum points for subject-based scoring (highly visual subjects)
+const double kMaxSubjectScore = 25.0;
+
+/// Maximum points for concept type detection (structural, process, etc.)
+const double kMaxConceptTypeScore = 25.0;
+
+/// Maximum points for visual keyword detection
+const double kMaxKeywordScore = 20.0;
+
+/// Maximum points for complexity scoring
+const double kMaxComplexityScore = 15.0;
+
+/// Maximum points for educational value
+const double kMaxEducationalValueScore = 15.0;
+
+/// Maximum penalty for anti-diagram indicators
+const double kMaxAntiDiagramPenalty = 30.0;
+
+/// Default minimum score threshold for diagram generation
+const double kDefaultMinScoreThreshold = 35.0;
 
 /// Result of diagram necessity analysis for a single flashcard
 class DiagramNecessityResult {
@@ -592,29 +723,32 @@ class DiagramNecessityAnalyzer {
               (card['explanation'] ?? ''))
           .toLowerCase();
 
-      // 1) Semantic similarity to document core (0-12 pts)
+      // 1) Semantic similarity to document core (0-maxSemantic pts)
       final semanticScore =
-          (_semanticSimilarityScore(fullContent, docTopTerms) * 12.0)
-              .clamp(0.0, 12.0);
+          (_semanticSimilarityScore(fullContent, docTopTerms) *
+                  kMaxSemanticScore)
+              .clamp(0.0, kMaxSemanticScore);
 
-      // 2) Demonstration vs explanation detection (0-10 pts)
+      // 2) Demonstration vs explanation detection
       final demoExplain = _detectDemonstrationVsExplanation(fullContent, doc);
       // If content calls for demonstration (show how to assemble), boost structural/apparatus/process types
       double demoBoost = 0.0;
       double explainBoost = 0.0;
       if (demoExplain.demoScore > demoExplain.explainScore) {
-        demoBoost = demoExplain.demoScore * 6.0; // up to 6 pts
+        demoBoost = demoExplain.demoScore * kDemonstrationBoostMultiplier;
       } else {
-        explainBoost = demoExplain.explainScore * 4.0; // up to 4 pts
+        explainBoost = demoExplain.explainScore * kExplanationBoostMultiplier;
       }
 
-      // 3) Centrality from co-occurrence (0-8 pts)
+      // 3) Centrality from co-occurrence (0-maxCentrality pts)
       final centrality =
           _termCentrality(fullContent, cooccurrence, docTopTerms);
-      final centralityScore = (centrality * 8.0).clamp(0.0, 8.0);
+      final centralityScore =
+          (centrality * kMaxCentralityScore).clamp(0.0, kMaxCentralityScore);
 
-      // 4) Concept cluster boost if concept is part of a cluster (0-6 pts)
-      final clusterBoost = _clusterInfluence(fullContent, docTopTerms) * 6.0;
+      // 4) Concept cluster boost if concept is part of a cluster (0-maxCluster pts)
+      final clusterBoost =
+          _clusterInfluence(fullContent, docTopTerms) * kMaxClusterScore;
 
       // Compose an adjusted necessity score
       final adjusted = (base.necessityScore +
@@ -626,14 +760,18 @@ class DiagramNecessityAnalyzer {
           .clamp(0.0, 100.0);
 
       // Recalculate a slightly improved confidence taking document signals into account
-      final enhancedConfidence =
-          ((base.confidence * 0.6) + ((semanticScore / 12.0) * 0.4))
-              .clamp(0.3, 0.99);
+      final enhancedConfidence = ((base.confidence * kBaseConfidenceWeight) +
+              ((semanticScore / kMaxSemanticScore) * kSemanticConfidenceWeight))
+          .clamp(kMinConfidence, kMaxConfidence);
 
-      // Build reasoning augmentation
+      // Build reasoning augmentation with configurable thresholds
       final augmentedReasoning = base.reasoning +
-          (semanticScore > 4 ? ', strongly referenced in document' : '') +
-          (centralityScore > 3 ? ', central topic in section' : '') +
+          (semanticScore > kSemanticReasoningThreshold
+              ? ', strongly referenced in document'
+              : '') +
+          (centralityScore > kCentralityReasoningThreshold
+              ? ', central topic in section'
+              : '') +
           (demoBoost > 0 ? ', requires demonstration' : '') +
           (explainBoost > 0 ? ', benefits from explanatory visual' : '');
 
