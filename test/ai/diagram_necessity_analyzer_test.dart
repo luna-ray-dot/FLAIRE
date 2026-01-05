@@ -733,4 +733,32 @@ void main() {
       expect(custom.minScoreThreshold, equals(50.0));
     });
   });
+
+  group('DiagramNecessityAnalyzer - Embedding Constants', () {
+    test('embedding boost constants have expected values', () {
+      // These constants are used by analyzeWithEmbeddings
+      expect(kEmbeddingBoostMultiplier, equals(25.0));
+      expect(kMaxEmbeddingBoost, equals(20.0));
+      expect(kBaseSemanticScore, equals(12.0));
+      expect(kEmbeddingHighRelevanceThreshold, equals(0.70));
+    });
+
+    test('embedding constants allow meaningful boost range', () {
+      // High similarity (0.9) should give near-max boost
+      final highBoost =
+          (0.9 * kEmbeddingBoostMultiplier).clamp(0.0, kMaxEmbeddingBoost);
+      expect(highBoost, equals(kMaxEmbeddingBoost));
+
+      // Medium similarity (0.6) should give partial boost
+      final mediumBoost =
+          (0.6 * kEmbeddingBoostMultiplier).clamp(0.0, kMaxEmbeddingBoost);
+      expect(mediumBoost, greaterThan(10.0));
+      expect(mediumBoost, lessThan(kMaxEmbeddingBoost));
+
+      // Low similarity (0.3) should give small boost
+      final lowBoost =
+          (0.3 * kEmbeddingBoostMultiplier).clamp(0.0, kMaxEmbeddingBoost);
+      expect(lowBoost, lessThan(10.0));
+    });
+  });
 }

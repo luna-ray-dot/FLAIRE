@@ -12,11 +12,13 @@
 /// 6. Cognitive Load Optimization - Complex abstractions benefit from visuals
 /// 7. Document-Aware Semantic Analysis - Understands document context
 /// 8. Demonstration vs Explanation Detection - Intent-based visual needs
+/// 9. Deep Semantic Embeddings (Optional) - Uses embedding vectors for true similarity
 ///
 /// The system produces a priority-ranked list ensuring diagrams are generated
 /// for the concepts that will benefit students the most.
 
 import 'dart:math';
+import '../embedding_service.dart';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // TUNING CONFIGURATION - Adjust these for different educational contexts
@@ -120,6 +122,23 @@ const double kSemanticReasoningThreshold = 4.0;
 
 /// Threshold for centrality score to add "central topic" reasoning
 const double kCentralityReasoningThreshold = 3.5;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// EMBEDDING-BASED ANALYSIS CONSTANTS
+// These control the deep semantic embedding analysis using EmbeddingService
+// ═══════════════════════════════════════════════════════════════════════════
+
+/// Multiplier to convert embedding similarity (0-1) to score boost
+const double kEmbeddingBoostMultiplier = 25.0;
+
+/// Maximum points from embedding similarity
+const double kMaxEmbeddingBoost = 20.0;
+
+/// Base semantic score to subtract when using embeddings (avoids double-counting)
+const double kBaseSemanticScore = 12.0;
+
+/// Threshold for embedding similarity to be considered "highly relevant"
+const double kEmbeddingHighRelevanceThreshold = 0.70;
 
 // ═══════════════════════════════════════════════════════════════════════════
 // BASE SCORING WEIGHT CONSTANTS
@@ -810,6 +829,171 @@ class DiagramNecessityAnalyzer {
     // Return in original order for downstream processing
     selected.sort((a, b) => a.cardIndex.compareTo(b.cardIndex));
     return selected;
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════
+  // DEEP SEMANTIC EMBEDDING ANALYSIS (ASYNC)
+  // This method uses the EmbeddingService for true semantic similarity
+  // using vector embeddings from Google's text-embedding-004 model.
+  // This provides superior understanding compared to token overlap.
+  // ═══════════════════════════════════════════════════════════════════════
+
+  /// Analyze flashcards with deep semantic embeddings for maximum accuracy.
+  ///
+  /// This async method uses the EmbeddingService to compute real semantic
+  /// similarity between the document and each flashcard. This provides:
+  /// - True semantic understanding (not just keyword matching)
+  /// - Cross-language and synonym awareness
+  /// - Context-aware relevance scoring
+  ///
+  /// Falls back to token-based analysis if embeddings fail.
+  ///
+  /// Usage:
+  /// ```dart
+  /// final results = await DiagramNecessityAnalyzer.analyzeWithEmbeddings(
+  ///   documentText: fullDocument,
+  ///   flashcardsData: cards,
+  ///   subject: 'biology',
+  ///   maxDiagrams: 10,
+  ///   embeddingService: EmbeddingService(),
+  /// );
+  /// ```
+  static Future<List<DiagramNecessityResult>> analyzeWithEmbeddings({
+    required String documentText,
+    required List<Map<String, dynamic>> flashcardsData,
+    required String subject,
+    required int maxDiagrams,
+    required EmbeddingService embeddingService,
+    double minScore = 35.0,
+  }) async {
+    // First run the synchronous document analysis as baseline
+    final baseResults = analyzeWithDocument(
+      documentText: documentText,
+      flashcardsData: flashcardsData,
+      subject: subject,
+      maxDiagrams: maxDiagrams,
+      minScore: minScore,
+    );
+
+    try {
+      // Get document embedding
+      final docEmbedding = await embeddingService.getEmbedding(
+        _extractDocumentSummary(documentText),
+      );
+
+      // Get embeddings for each flashcard
+      final enhanced = <DiagramNecessityResult>[];
+
+      for (final base in baseResults) {
+        final card = flashcardsData[base.cardIndex];
+        final cardContent = _extractCardContent(card);
+
+        try {
+          // Get card embedding
+          final cardEmbedding =
+              await embeddingService.getEmbedding(cardContent);
+
+          // Calculate true semantic similarity
+          final semanticSimilarity = embeddingService.cosineSimilarity(
+            docEmbedding,
+            cardEmbedding,
+          );
+
+          // Convert similarity (0-1) to boost (0-20 pts)
+          // similarity > 0.7 is considered highly relevant
+          final embeddingBoost =
+              (semanticSimilarity * kEmbeddingBoostMultiplier)
+                  .clamp(0.0, kMaxEmbeddingBoost);
+
+          // Calculate enhanced score
+          final enhancedScore =
+              (base.necessityScore + embeddingBoost - kBaseSemanticScore)
+                  .clamp(0.0, 100.0);
+
+          // Update reasoning if significant boost
+          final enhancedReasoning = semanticSimilarity >
+                  kEmbeddingHighRelevanceThreshold
+              ? '${base.reasoning}, deeply connected to document (${(semanticSimilarity * 100).toStringAsFixed(0)}% semantic match)'
+              : base.reasoning;
+
+          // Boost confidence based on embedding certainty
+          final enhancedConfidence =
+              ((base.confidence * 0.7) + (semanticSimilarity * 0.3))
+                  .clamp(kMinConfidence, kMaxConfidence);
+
+          enhanced.add(DiagramNecessityResult(
+            cardIndex: base.cardIndex,
+            necessityScore: enhancedScore,
+            breakdown: base.breakdown,
+            shouldHaveDiagram: false, // Will be recalculated
+            priorityRank: 0, // Will be recalculated
+            confidence: enhancedConfidence,
+            recommendedType: base.recommendedType,
+            reasoning: enhancedReasoning,
+          ));
+        } catch (e) {
+          // Fallback to base result if individual card fails
+          enhanced.add(base);
+        }
+      }
+
+      // Re-rank based on enhanced scores
+      enhanced.sort((a, b) => b.necessityScore.compareTo(a.necessityScore));
+
+      final finalResults = <DiagramNecessityResult>[];
+      int assigned = 0;
+
+      for (int rank = 0; rank < enhanced.length; rank++) {
+        final orig = enhanced[rank];
+        final should =
+            assigned < maxDiagrams && orig.necessityScore >= minScore;
+        if (should) assigned++;
+
+        finalResults.add(DiagramNecessityResult(
+          cardIndex: orig.cardIndex,
+          necessityScore: orig.necessityScore,
+          breakdown: orig.breakdown,
+          shouldHaveDiagram: should,
+          priorityRank: rank + 1,
+          confidence: orig.confidence,
+          recommendedType: orig.recommendedType,
+          reasoning: orig.reasoning,
+        ));
+      }
+
+      // Return in original order
+      finalResults.sort((a, b) => a.cardIndex.compareTo(b.cardIndex));
+      return finalResults;
+    } catch (e) {
+      // Fallback to base document analysis if embeddings fail entirely
+      return baseResults;
+    }
+  }
+
+  /// Extract a summary representation of the document for embedding
+  static String _extractDocumentSummary(String doc) {
+    // Take first ~1000 characters plus key sentences
+    final normalized = doc.toLowerCase().replaceAll(RegExp(r'\s+'), ' ').trim();
+    if (normalized.length <= 1500) return normalized;
+
+    // Extract first paragraph and any sentences with key educational terms
+    final sentences = normalized.split(RegExp(r'[.!?]+'));
+    final important = sentences
+        .where((s) => s.contains(
+            RegExp(r'\b(important|key|main|central|essential|primary)\b')))
+        .take(5);
+
+    return '${normalized.substring(0, 1000)} ${important.join('. ')}';
+  }
+
+  /// Extract content from a flashcard for embedding
+  static String _extractCardContent(Map<String, dynamic> card) {
+    return [
+      card['concept'] ?? '',
+      card['conceptNotes'] ?? '',
+      card['question'] ?? '',
+      card['explanation'] ?? '',
+    ].join(' ').toLowerCase().trim();
   }
 
   // ═══════════════════════════════════════════════════════════════════════

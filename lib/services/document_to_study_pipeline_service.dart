@@ -18,6 +18,7 @@ import 'image_generation_service.dart';
 import 'diagram_type_service.dart';
 import 'cache_service.dart';
 import 'pipeline_state_service.dart';
+import 'embedding_service.dart';
 import '../config/environment_config.dart';
 
 // Import utilities
@@ -1383,18 +1384,45 @@ class DocumentToStudyPipelineService {
           '   🧠 Analyzing ${flashcardsData.length} flashcards for diagram necessity...');
       print('   📄 Using document-aware semantic analysis...');
 
-      // Run DOCUMENT-AWARE intelligent analysis on all flashcards
-      // This uses the full document context to determine:
-      // - Semantic similarity between flashcard and document core concepts
-      // - Whether content needs DEMONSTRATION vs EXPLANATION visuals
-      // - Concept centrality and clustering for pedagogical value
-      final diagramAnalysis = DiagramNecessityAnalyzer.analyzeWithDocument(
-        documentText: content,
-        flashcardsData: flashcardsData,
-        subject: subject,
-        maxDiagrams: maxDiagramsForLesson,
-        minScore: 35.0, // Minimum score to qualify for diagram
-      );
+      // Try to use embedding-enhanced analysis for best results
+      // Falls back to synchronous token-based analysis if embeddings unavailable
+      List<DiagramNecessityResult> diagramAnalysis;
+
+      try {
+        // Check if embedding service is available
+        final embeddingService = EmbeddingService();
+        // Initialize is idempotent - safe to call multiple times
+        if (EnvironmentConfig.geminiApiKey.isNotEmpty) {
+          embeddingService.initialize(EnvironmentConfig.geminiApiKey);
+
+          print(
+              '   🔮 Using deep semantic embeddings for enhanced analysis...');
+
+          // Use async embedding-enhanced analysis for superior understanding
+          diagramAnalysis =
+              await DiagramNecessityAnalyzer.analyzeWithEmbeddings(
+            documentText: content,
+            flashcardsData: flashcardsData,
+            subject: subject,
+            maxDiagrams: maxDiagramsForLesson,
+            embeddingService: embeddingService,
+            minScore: 35.0,
+          );
+        } else {
+          throw Exception('Gemini API key not available');
+        }
+      } catch (e) {
+        // Fallback to synchronous document-aware analysis
+        print(
+            '   📊 Using token-based semantic analysis (embeddings unavailable)');
+        diagramAnalysis = DiagramNecessityAnalyzer.analyzeWithDocument(
+          documentText: content,
+          flashcardsData: flashcardsData,
+          subject: subject,
+          maxDiagrams: maxDiagramsForLesson,
+          minScore: 35.0,
+        );
+      }
 
       // Get distribution stats for logging
       final stats =
