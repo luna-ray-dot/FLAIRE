@@ -14,6 +14,7 @@ import '../../utils/logger.dart';
 import 'two_factor_auth_dialog.dart';
 import 'data_management_screen.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 
 class AccountSettingsScreen extends StatefulWidget {
   const AccountSettingsScreen({super.key});
@@ -60,7 +61,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
           'Account Settings',

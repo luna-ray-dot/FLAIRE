@@ -1,12 +1,19 @@
 // ignore_for_file: duplicate_import
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../services/sound_service.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ai_tutor/voice_selector_widget.dart'; // 🎙️ AI Tutor voice selection
 
 class SoundSettingsScreen extends StatefulWidget {
@@ -40,8 +47,7 @@ class _SoundSettingsScreenState extends State<SoundSettingsScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
           'Sound & Haptic Settings',

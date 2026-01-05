@@ -7,6 +7,7 @@ import '../../models/admin/verification_request.dart';
 import '../../services/admin/kyc_verification_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 
 /// 🚫 Ban Appeal Screen
 /// Allows banned users to submit an appeal to contest their ban
@@ -210,8 +211,7 @@ class _BanAppealScreenState extends State<BanAppealScreen> {
   @override
   Widget build(BuildContext context) {
     if (_isLoading && _existingAppeal == null && _appealHistory.isEmpty) {
-      return Scaffold(
-        backgroundColor: const Color(0xFF0A0E21),
+      return GradientScaffold(
         appBar: AppBar(
           backgroundColor: const Color(0xFF1A1F38),
           title:
@@ -228,8 +228,7 @@ class _BanAppealScreenState extends State<BanAppealScreen> {
       return _buildPendingAppealView();
     }
 
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0E21),
+    return GradientScaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF1A1F38),
         elevation: 0,
@@ -500,8 +499,7 @@ class _BanAppealScreenState extends State<BanAppealScreen> {
   }
 
   Widget _buildPendingAppealView() {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0E21),
+    return GradientScaffold(
       appBar: AppBar(
         backgroundColor: const Color(0xFF1A1F38),
         title:

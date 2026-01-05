@@ -1,18 +1,32 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../utils/logger.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../utils/theme_helper.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../services/offline_service.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/study_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 
 class OfflineModeScreen extends StatefulWidget {
   const OfflineModeScreen({super.key});
@@ -122,7 +136,7 @@ class _OfflineModeScreenState extends State<OfflineModeScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: Text(
           'Offline Mode',

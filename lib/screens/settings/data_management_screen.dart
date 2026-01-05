@@ -1,19 +1,31 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:path_provider/path_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'dart:io';
 import 'dart:convert';
 
 import '../../providers/auth_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/animations/animated_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/animations/animated_button.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../utils/logger.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 
 class DataManagementScreen extends StatefulWidget {
   const DataManagementScreen({super.key});
@@ -138,7 +150,7 @@ class _DataManagementScreenState extends State<DataManagementScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: Text(
           'Data Management',

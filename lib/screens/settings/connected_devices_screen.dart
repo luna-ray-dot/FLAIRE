@@ -8,6 +8,7 @@ import '../../config/responsive_typography.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../services/device_management_service.dart';
 import '../../utils/animation_utils.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 
 /// Screen for managing connected devices
 class ConnectedDevicesScreen extends StatefulWidget {
@@ -203,8 +204,7 @@ class _ConnectedDevicesScreenState extends State<ConnectedDevicesScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
           'Connected Devices',

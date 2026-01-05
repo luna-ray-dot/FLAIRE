@@ -4,6 +4,7 @@ import '../../services/profile_theme_service.dart';
 import '../../services/auth_service.dart';
 import '../../utils/logger.dart';
 
+import '../../widgets/universal/gradient_scaffold.dart';
 /// Screen for creating custom profile themes
 class CustomThemeCreatorScreen extends StatefulWidget {
   const CustomThemeCreatorScreen({super.key});
@@ -96,7 +97,7 @@ class _CustomThemeCreatorScreenState extends State<CustomThemeCreatorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: const Text('Create Custom Theme'),
         actions: [

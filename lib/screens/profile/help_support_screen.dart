@@ -12,6 +12,7 @@ import 'live_chat_screen.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 
+import '../../widgets/universal/gradient_scaffold.dart';
 class HelpSupportScreen extends StatefulWidget {
   const HelpSupportScreen({super.key});
 
@@ -44,7 +45,7 @@ class _HelpSupportScreenState extends State<HelpSupportScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: Text(
           'Help & Support',

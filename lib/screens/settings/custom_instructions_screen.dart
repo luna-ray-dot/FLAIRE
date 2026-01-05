@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
 import '../../providers/ai_tutor_provider.dart';
 
@@ -139,7 +140,7 @@ class _CustomInstructionsScreenState extends State<CustomInstructionsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: const Text('Custom Instructions'),
         actions: [

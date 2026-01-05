@@ -11,6 +11,7 @@ import '../messages/direct_message_screen.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../widgets/common/verified_badge.dart';
 
+import '../../widgets/universal/gradient_scaffold.dart';
 /// User Profile Screen
 /// Shows detailed information about a user including:
 /// - Profile picture and basic info
@@ -515,7 +516,7 @@ class _UserProfileScreenState extends State<UserProfileScreen>
     final isOwnProfile = currentUser?.id == widget.userId;
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       body: Container(
         decoration: BoxDecoration(
           gradient: gradientProvider.currentGradient,

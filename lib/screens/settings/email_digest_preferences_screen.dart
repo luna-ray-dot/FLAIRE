@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../utils/logger.dart';
 
@@ -94,13 +95,13 @@ class _EmailDigestPreferencesScreenState
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Scaffold(
+      return GradientScaffold(
         appBar: AppBar(title: const Text('Email Digests')),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(title: const Text('Email Digests')),
       body: ListView(
         children: [

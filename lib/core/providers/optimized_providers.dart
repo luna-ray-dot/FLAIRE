@@ -16,6 +16,7 @@ import '../../providers/review_provider.dart';
 import '../../providers/battle_provider.dart';
 import '../../providers/enhanced_battle_provider.dart';
 import '../../providers/groups/advanced_group_provider.dart';
+import '../../providers/group_chat_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../providers/analytics_provider.dart';
 import '../../providers/achievement_provider.dart';
@@ -55,6 +56,7 @@ import '../../services/audio_learning_service.dart';
 import '../../services/enhanced_social_service.dart';
 import '../../services/advanced_study_tools_service.dart';
 import '../../services/journal_service.dart';
+import '../../services/group_chat_service.dart';
 
 // Sprint 10.6: UI Polish, Offline, Performance services
 import '../../services/haptic_feedback_service.dart';
@@ -196,6 +198,17 @@ class OptimizedProviders {
       // Social Features
       ChangeNotifierProvider<AdvancedGroupProvider>(
         create: (_) => AdvancedGroupProvider(),
+        lazy: true,
+      ),
+      // Group Chat Service & Provider
+      Provider<GroupChatService>(
+        create: (_) => GroupChatService(),
+        lazy: true,
+      ),
+      ChangeNotifierProvider<GroupChatProvider>(
+        create: (context) => GroupChatProvider(
+          groupChatService: context.read<GroupChatService>(),
+        ),
         lazy: true,
       ),
       ChangeNotifierProvider<SocialProvider>(

@@ -18,6 +18,8 @@ import '../../widgets/common/custom_text_field.dart';
 import '../../widgets/common/verified_badge.dart';
 import '../../services/admin/kyc_verification_service.dart';
 
+import '../../widgets/universal/gradient_scaffold.dart';
+
 class EditProfileScreen extends StatefulWidget {
   const EditProfileScreen({super.key});
 
@@ -85,8 +87,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
+    return GradientScaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
           'Edit Profile',
@@ -280,8 +281,8 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
               decoration: BoxDecoration(
                 color: const Color(0xFF3897F0).withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
-                border:
-                    Border.all(color: const Color(0xFF3897F0).withValues(alpha: 0.3)),
+                border: Border.all(
+                    color: const Color(0xFF3897F0).withValues(alpha: 0.3)),
               ),
               child: Row(
                 children: [

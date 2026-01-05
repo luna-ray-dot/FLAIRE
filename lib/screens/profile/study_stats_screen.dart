@@ -14,6 +14,7 @@ import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 
+import '../../widgets/universal/gradient_scaffold.dart';
 class StudyStatsScreen extends StatefulWidget {
   const StudyStatsScreen({super.key});
 
@@ -31,7 +32,7 @@ class _StudyStatsScreenState extends State<StudyStatsScreen> {
     assert(_selectedPeriod.isNotEmpty);
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
           'Study Statistics',

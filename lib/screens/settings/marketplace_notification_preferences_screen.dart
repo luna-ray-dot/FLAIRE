@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../utils/logger.dart';
 
@@ -262,7 +263,7 @@ class _MarketplaceNotificationPreferencesScreenState
   @override
   Widget build(BuildContext context) {
     if (_isLoading) {
-      return Scaffold(
+      return GradientScaffold(
         appBar: AppBar(title: const Text('Marketplace Notifications')),
         body: const Center(child: CircularProgressIndicator()),
       );
@@ -277,7 +278,7 @@ class _MarketplaceNotificationPreferencesScreenState
       categorizedPrefs[category]!.add(entry.key);
     }
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: const Text('Marketplace Notifications'),
         actions: [

@@ -7,6 +7,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../providers/auth_provider.dart';
 import '../../utils/logger.dart';
 
+import '../../widgets/universal/gradient_scaffold.dart';
 class LiveChatScreen extends StatefulWidget {
   const LiveChatScreen({super.key});
 
@@ -253,7 +254,7 @@ class _LiveChatScreenState extends State<LiveChatScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

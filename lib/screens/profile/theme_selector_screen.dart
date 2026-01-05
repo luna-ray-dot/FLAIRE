@@ -7,6 +7,7 @@ import '../../widgets/profile/theme_preview_widget.dart';
 import '../../utils/logger.dart';
 import 'custom_theme_creator_screen.dart';
 
+import '../../widgets/universal/gradient_scaffold.dart';
 class ThemeSelectorScreen extends StatefulWidget {
   const ThemeSelectorScreen({super.key});
 
@@ -160,7 +161,7 @@ class _ThemeSelectorScreenState extends State<ThemeSelectorScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: const Text('Choose Theme'),
         actions: [

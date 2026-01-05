@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
 import '../../providers/language_provider.dart';
 import '../../utils/theme_helper.dart';
@@ -13,7 +14,7 @@ class LanguageSelectionScreen extends StatelessWidget {
     final languageProvider = Provider.of<LanguageProvider>(context);
     final localizations = AppLocalizations.of(context);
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: Text(localizations?.settings ?? 'Language'),
         elevation: 0,

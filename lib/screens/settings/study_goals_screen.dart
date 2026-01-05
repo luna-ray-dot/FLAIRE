@@ -1,17 +1,30 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/study_goals_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../utils/theme_helper.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../models/study_goal.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/animations/animated_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'create_goal_dialog.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../widgets/ui/glass_card.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 
 class StudyGoalsScreen extends StatefulWidget {
   const StudyGoalsScreen({super.key});
@@ -51,7 +64,7 @@ class _StudyGoalsScreenState extends State<StudyGoalsScreen>
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: Text(
           'Study Goals',

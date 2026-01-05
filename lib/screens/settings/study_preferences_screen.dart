@@ -1,13 +1,22 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/auth_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../providers/gradient_theme_provider.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../utils/theme_helper.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../config/responsive_typography.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import '../../utils/logger.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 
 class StudyPreferencesScreen extends StatefulWidget {
   const StudyPreferencesScreen({super.key});
@@ -204,7 +213,7 @@ class _StudyPreferencesScreenState extends State<StudyPreferencesScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return Scaffold(
+    return GradientScaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
           'Study Preferences',
