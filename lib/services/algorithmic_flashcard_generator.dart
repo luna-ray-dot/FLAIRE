@@ -284,7 +284,7 @@ class AlgorithmicFlashcardGenerator {
           if (term.isNotEmpty && definition.length > 10) {
             definitions.add({'term': term, 'definition': definition});
           }
-        } else {
+        } else if (!_isMetadataOrNonContent(bulletContent.toLowerCase())) {
           keyPoints.add(bulletContent);
         }
       } else if (line.startsWith('Topic:') || line.isEmpty) {
@@ -293,7 +293,8 @@ class AlgorithmicFlashcardGenerator {
       } else if (currentSection == 'example' ||
           line.toLowerCase().contains('example')) {
         examples.add(line);
-      } else if (line.length > 20) {
+      } else if (line.length > 20 &&
+          !_isMetadataOrNonContent(line.toLowerCase())) {
         keyPoints.add(line);
       }
     }
@@ -815,6 +816,44 @@ class AlgorithmicFlashcardGenerator {
     };
   }
 
+  /// Check if content is PDF metadata or non-educational content
+  /// Filters out publishers, authors, reviewers, ISBNs, page counts, etc.
+  bool _isMetadataOrNonContent(String lowerContent) {
+    // Skip PDF metadata patterns
+    final metadataPatterns = [
+      'publisher',
+      'author',
+      'reviewer',
+      'isbn',
+      'copyright',
+      'all rights reserved',
+      'printed in',
+      'edition',
+      'pp', // page count like "200pp"
+      'ibadan', // common publishing locations
+      'spectrum books',
+      'limited',
+      'press',
+      'publication',
+      'date of publication',
+      'volume',
+      'issue',
+    ];
+
+    for (final pattern in metadataPatterns) {
+      if (lowerContent.contains(pattern)) return true;
+    }
+
+    // Skip content that's just a name pattern (Author : Name format)
+    if (RegExp(r'^[a-z]+\s*:\s*[a-z\s.]+$').hasMatch(lowerContent)) return true;
+
+    // Skip very short numeric content
+    if (RegExp(r'^\d{4}').hasMatch(lowerContent) && lowerContent.length < 30)
+      return true;
+
+    return false;
+  }
+
   /// Create flashcard from a key point
   Map<String, dynamic>? _createFlashcardFromKeyPoint({
     required String keyPoint,
@@ -824,6 +863,10 @@ class AlgorithmicFlashcardGenerator {
     required int index,
   }) {
     if (keyPoint.length < 15) return null;
+
+    // Filter out PDF metadata and non-educational content
+    final lowerKeyPoint = keyPoint.toLowerCase();
+    if (_isMetadataOrNonContent(lowerKeyPoint)) return null;
 
     final concept = _extractMainIdea(keyPoint);
     final questionType = _random.nextInt(4);
