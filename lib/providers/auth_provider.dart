@@ -7,16 +7,18 @@ import '../models/user.dart';
 import '../services/auth_service.dart';
 import '../core/cache/enhanced_cache_service.dart';
 import '../utils/logger.dart';
+import 'social_provider.dart';
 
 /// Authentication provider for managing user authentication state
 ///
 /// Enterprise-grade provider with proper resource management.
 /// Stream subscriptions are tracked and properly disposed.
 class AuthProvider extends ChangeNotifier {
-  AuthProvider() {
+  AuthProvider({SocialProvider? socialProvider}) : _socialProvider = socialProvider {
     _init();
   }
   final AuthService _authService = AuthService();
+  final SocialProvider? _socialProvider;
 
   // Stream subscription tracking for proper cleanup
   StreamSubscription<fb_auth.User?>? _authStateSubscription;
@@ -157,6 +159,17 @@ class AuthProvider extends ChangeNotifier {
         if (_user?.accountStatus == 'pending_parental_consent') {
           notifyListeners();
           return 'PENDING_PARENTAL_CONSENT'; // Special status to redirect
+        }
+
+        // ✅ FIX: Initialize presence tracking after successful login
+        if (_user != null && _socialProvider != null) {
+          try {
+            await _socialProvider!.initializePresence(_user!.id);
+            Logger.info('Presence tracking initialized for user ${_user!.id}');
+          } catch (e) {
+            Logger.error('Failed to initialize presence tracking', 'AUTH', e);
+            // Don't fail login if presence fails
+          }
         }
 
         notifyListeners();
