@@ -56,13 +56,10 @@ class StudyProvider extends ChangeNotifier {
     _currentFlashcards.clear();
 
     try {
-      Logger.info('Loading flashcards for session', {
-        'userId': userId,
-        'subjectId': subjectId,
-        'topic': topic,
-        'sessionId': sessionId,
-        'limit': limit,
-      });
+      Logger.info(
+        'Loading flashcards for session - userId: $userId, subjectId: $subjectId, topic: $topic, sessionId: $sessionId, limit: $limit',
+        'StudyProvider',
+      );
 
       Query query = FirebaseFirestore.instance
           .collection('flashcards')
@@ -72,7 +69,7 @@ class StudyProvider extends ChangeNotifier {
       // If topic specified, filter by topic
       if (topic != null && topic.isNotEmpty) {
         query = query.where('topic', isEqualTo: topic);
-        Logger.debug('Filtering by topic: $topic');
+        Logger.debug('Filtering by topic: $topic', 'StudyProvider');
       }
 
       // Order by next review date for SRS-based ordering
@@ -80,10 +77,10 @@ class StudyProvider extends ChangeNotifier {
 
       final snapshot = await query.get();
       
-      Logger.info('Flashcards query completed', {
-        'docsFound': snapshot.docs.length,
-        'isEmpty': snapshot.docs.isEmpty,
-      });
+      Logger.info(
+        'Flashcards query completed - docsFound: ${snapshot.docs.length}, isEmpty: ${snapshot.docs.isEmpty}',
+        'StudyProvider',
+      );
 
       _currentFlashcards.addAll(
         snapshot.docs
@@ -96,12 +93,13 @@ class StudyProvider extends ChangeNotifier {
 
       _error = null;
 
-      Logger.info('Loaded flashcards successfully', {
-        'count': _currentFlashcards.length,
-      });
+      Logger.info(
+        'Loaded flashcards successfully - count: ${_currentFlashcards.length}',
+        'StudyProvider',
+      );
     } catch (e, stackTrace) {
       _error = 'Failed to load flashcards: $e';
-      Logger.error('Failed to load flashcards', stackTrace, e);
+      Logger.error('Failed to load flashcards', 'StudyProvider', e, stackTrace);
     } finally {
       _setLoading(false);
     }
