@@ -79,6 +79,7 @@ import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/auth/email_verification_screen.dart';
 import 'widgets/notifications/in_app_notification_overlay.dart';
+import 'utils/duplicate_course_cleanup.dart';
 
 /// Main Flaire AI Study Platform App
 class FlaireApp extends StatelessWidget {
@@ -352,9 +353,37 @@ class _AppNavigatorState extends State<AppNavigator> {
       // 🔔 Start listening for admin notifications with sound
       UserNotificationListener.instance.startListening(userId);
 
+      // 🧹 Run duplicate course cleanup on app start
+      _runDuplicateCourseCleanup(userId);
+
       Logger.info('User providers initialized for user: $userId');
     } catch (e) {
       Logger.error('Failed to initialize user providers: $e');
+    }
+  }
+
+  /// Run duplicate course cleanup on app start
+  Future<void> _runDuplicateCourseCleanup(String userId) async {
+    try {
+      final duplicateCount = 
+          await DuplicateCourseCleanup.countDuplicateMyDocuments(userId);
+      
+      if (duplicateCount > 1) {
+        debugPrint('🚨 Found $duplicateCount duplicate courses - cleaning up...');
+        
+        await DuplicateCourseCleanup.cleanupDuplicateMyDocuments(
+          userId: userId,
+        );
+        
+        await DuplicateCourseCleanup.cleanupEmptyCourses(
+          userId: userId,
+        );
+        
+        debugPrint('✅ Duplicate course cleanup complete');
+      }
+    } catch (e) {
+      debugPrint('Error during duplicate cleanup: $e');
+      // Don't block app startup if cleanup fails
     }
   }
 

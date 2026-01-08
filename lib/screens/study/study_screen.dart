@@ -80,6 +80,93 @@ class _StudyScreenState extends State<StudyScreen> {
     }
   }
 
+  /// Handle document upload completion with user feedback
+  Future<void> _handleDocumentUploadComplete(BuildContext context) async {
+    final documentProvider = context.read<DocumentProvider>();
+    
+    // Reload courses to get newly created course
+    await documentProvider.loadCourses();
+    
+    if (!mounted) return;
+    
+    final courses = documentProvider.courses;
+    if (courses.isEmpty) return;
+    
+    final latestCourse = courses.first;
+    
+    // Show success dialog with options
+    final result = await showDialog<String>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(Icons.check_circle, color: AppTheme.successColor),
+            SizedBox(width: 12),
+            Text('Study Materials Ready!'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Your document has been processed:',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            SizedBox(height: 12),
+            Text('📚 Course: ${latestCourse.title}'),
+            Text('📖 Chapters: ${latestCourse.chapters.length}'),
+            Text('🎴 Flashcards: Generated and ready'),
+            if (latestCourse.estimatedHours != null)
+              Text('⏱️ Study time: ${latestCourse.estimatedHours} hours'),
+            SizedBox(height: 16),
+            Text(
+              'What would you like to do?',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('study'),
+            child: Text('Start Studying'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('timetable'),
+            child: Text('View Timetable'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop('close'),
+            child: Text('Close'),
+          ),
+        ],
+      ),
+    );
+    
+    if (!mounted) return;
+    
+    // Handle user choice
+    switch (result) {
+      case 'study':
+        _startStudySession(latestCourse.id, latestCourse.title);
+        break;
+      case 'timetable':
+        AppRouter.pushNamed(context, AppRouter.timetableRoute);
+        break;
+      default:
+        // User closed dialog, stay on study screen
+        break;
+    }
+  }
+
+  /// Start a study session for a course
+  void _startStudySession(String courseId, String courseTitle) {
+    // Navigate to flashcard screen or study session screen
+    // This would depend on your app's navigation structure
+    debugPrint('Starting study session for course: $courseTitle');
+    // TODO: Implement navigation to study session
+  }
+
   /// Show glassmorphic delete confirmation dialog
   Future<void> _showDeleteConfirmation(
       String courseId, String courseTitle) async {
@@ -665,8 +752,16 @@ class _StudyScreenState extends State<StudyScreen> {
             ),
             const SizedBox(height: AppTheme.spacingL),
             ElevatedButton(
-              onPressed: () {
-                AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
+              onPressed: () async {
+                final uploaded = await AppRouter.pushNamed(
+                  context,
+                  AppRouter.documentUploadRoute,
+                );
+                
+                // If document was uploaded, show completion dialog
+                if (uploaded == true && mounted) {
+                  await _handleDocumentUploadComplete(context);
+                }
               },
               child: Text(l10n?.uploadDocument ?? 'Upload Document'),
             ),
@@ -681,8 +776,16 @@ class _StudyScreenState extends State<StudyScreen> {
     final l10n = AppLocalizations.of(context);
 
     return GestureDetector(
-      onTap: () {
-        AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
+      onTap: () async {
+        final uploaded = await AppRouter.pushNamed(
+          context,
+          AppRouter.documentUploadRoute,
+        );
+        
+        // If document was uploaded, show completion dialog
+        if (uploaded == true && mounted) {
+          await _handleDocumentUploadComplete(context);
+        }
       },
       child: Container(
         decoration: BoxDecoration(
