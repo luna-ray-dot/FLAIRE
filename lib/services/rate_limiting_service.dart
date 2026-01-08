@@ -99,6 +99,13 @@ class RateLimitingService {
       windowDuration: Duration(hours: 1),
       cooldownDuration: Duration(minutes: 1),
     ),
+    
+    // Social features
+    'friend_request': RateLimitConfig(
+      maxRequests: 10, // Max 10 friend requests per hour
+      windowDuration: Duration(hours: 1),
+      cooldownDuration: Duration(minutes: 5),
+    ),
 
     // File operations
     'file_upload': RateLimitConfig(

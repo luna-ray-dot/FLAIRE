@@ -97,8 +97,22 @@ class OptimizedProviders {
   /// Core providers that need immediate initialization
   static List<SingleChildWidget> _createCoreProviders() {
     return [
+      // Social Provider needs to be created first for AuthProvider
+      ChangeNotifierProvider<SocialProvider>(
+        create: (_) => SocialProvider(),
+        lazy: false,
+      ),
+      
       // Authentication & User Management
-      ChangeNotifierProvider(create: (_) => AuthProvider()),
+      ChangeNotifierProxyProvider<SocialProvider, AuthProvider>(
+        create: (context) => AuthProvider(
+          socialProvider: context.read<SocialProvider>(),
+        ),
+        update: (context, socialProvider, previous) => previous ?? AuthProvider(
+          socialProvider: socialProvider,
+        ),
+        lazy: false,
+      ),
       ChangeNotifierProvider(create: (_) => UserProvider()),
 
       // 🔐 Super Admin (lazy - only needed for admin users)
@@ -209,10 +223,6 @@ class OptimizedProviders {
         create: (context) => GroupChatProvider(
           groupChatService: context.read<GroupChatService>(),
         ),
-        lazy: true,
-      ),
-      ChangeNotifierProvider<SocialProvider>(
-        create: (_) => SocialProvider(),
         lazy: true,
       ),
 
