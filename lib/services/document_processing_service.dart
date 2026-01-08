@@ -41,7 +41,15 @@ class DocumentProcessingService {
       Logger.info('Starting document processing for: ${file.name}');
       Logger.info('File size: ${file.size} bytes');
 
+      // Validate file
+      if (file.bytes == null || file.bytes!.isEmpty) {
+        throw Exception(
+          'Invalid file data. Please select a valid file and try again.'
+        );
+      }
+
       // Upload file to Firebase Storage
+      Logger.info('Uploading document to Firebase Storage...');
       final String fileName =
           '${DateTime.now().millisecondsSinceEpoch}_${file.name}';
       final Reference ref =
@@ -49,7 +57,15 @@ class DocumentProcessingService {
 
       final UploadTask uploadTask = ref.putData(file.bytes!);
       final TaskSnapshot snapshot = await uploadTask;
+      
+      if (snapshot.state != TaskState.success) {
+        throw Exception(
+          'Failed to upload document. Please check your internet connection and try again.'
+        );
+      }
+      
       final String downloadUrl = await snapshot.ref.getDownloadURL();
+      Logger.info('Document uploaded successfully: $downloadUrl');
 
       // Determine processing mode based on file size
       final bool useBackgroundProcessing =
@@ -78,10 +94,12 @@ class DocumentProcessingService {
       );
 
       // Save to Firestore - this triggers Cloud Function for large files
+      Logger.info('Saving document metadata to Firestore...');
       final DocumentReference docRef =
           await _firestore.collection('documents').add(document.toFirestore());
 
       final Document savedDocument = document.copyWith(id: docRef.id);
+      Logger.info('Document metadata saved with ID: ${savedDocument.id}');
 
       if (useBackgroundProcessing) {
         // Large file: Cloud Function will process in background
@@ -111,11 +129,46 @@ class DocumentProcessingService {
         return savedDocument;
       } else {
         // Small file: Process synchronously for instant results
+        Logger.info('Processing document content synchronously...');
         await _processDocumentContent(savedDocument, file.bytes!);
+        Logger.info('Document processing completed: ${document.fileName}');
         return savedDocument;
       }
-    } catch (e) {
-      Logger.error('Error processing document: $e');
+    } on FirebaseException catch (e) {
+      Logger.error('Firebase error processing document: ${e.code} - ${e.message}');
+      
+      if (e.code == 'permission-denied') {
+        throw Exception(
+          'Permission denied. Please ensure you are logged in and try again.'
+        );
+      } else if (e.code == 'storage/unauthorized') {
+        throw Exception(
+          'Unauthorized access to storage. Please contact support.'
+        );
+      } else if (e.code == 'storage/quota-exceeded') {
+        throw Exception(
+          'Storage quota exceeded. Please contact support to upgrade your plan.'
+        );
+      }
+      
+      throw Exception(
+        'Failed to save document. Please check your connection and try again.'
+      );
+    } catch (e, stackTrace) {
+      Logger.error('Error processing document: $e', stackTrace: stackTrace);
+      
+      // Provide user-friendly error messages
+      final errorMessage = e.toString();
+      if (errorMessage.contains('network') || errorMessage.contains('connection')) {
+        throw Exception(
+          'Network error. Please check your internet connection and try again.'
+        );
+      } else if (errorMessage.contains('timeout')) {
+        throw Exception(
+          'Request timed out. Please try again with a smaller file or better connection.'
+        );
+      }
+      
       rethrow;
     }
   }
@@ -723,8 +776,10 @@ class DocumentProcessingService {
     try {
       // Update status to processing
       await _updateDocumentStatus(document.id, ProcessingStatus.processing);
+      Logger.info('Processing document content: ${document.fileName}');
 
       // Extract text if not provided
+      Logger.info('Extracting text from document...');
       final String text = extractedText ??
           await _extractTextFromDocument(
             PlatformFile(
@@ -735,23 +790,58 @@ class DocumentProcessingService {
           );
 
       if (text.isEmpty) {
-        throw Exception('No text could be extracted from the document');
+        Logger.error('No text extracted from document: ${document.fileName}');
+        throw Exception(
+          'Could not extract text from this document. '
+          'Please ensure the file contains readable text (not just images or scanned content).'
+        );
       }
 
+      if (text.length < 100) {
+        Logger.warning('Document has very little text: ${text.length} characters');
+        throw Exception(
+          'Document contains too little text (${text.length} characters). '
+          'Please upload a document with more content.'
+        );
+      }
+
+      Logger.info('Extracted ${text.length} characters from document');
+
       // Process with ChatGPT (legacy)
+      Logger.info('Analyzing document with AI...');
       final Map<String, dynamic> aiAnalysis =
           await _chatGPTService.analyzeDocument(
         extractedText: text,
         fileName: document.fileName,
       );
 
+      if (aiAnalysis.isEmpty) {
+        Logger.error('AI analysis returned empty result');
+        throw Exception(
+          'AI could not analyze the document. Please try again or contact support.'
+        );
+      }
+
+      Logger.info('AI analysis complete');
+
       // Generate flashcards from the content
+      Logger.info('Generating flashcards...');
       final Map<String, dynamic> flashcardData =
           await _generateFlashcardsFromContent(
         document.userId,
         document.subjectId,
         aiAnalysis,
       );
+
+      if (flashcardData['totalCards'] == null || flashcardData['totalCards'] == 0) {
+        Logger.warning('No flashcards generated from document');
+        throw Exception(
+          'Could not generate flashcards from this document. '
+          'Please try a document with clearer educational content.'
+        );
+      }
+
+      Logger.info('Generated ${flashcardData['totalCards']} flashcards');
 
       // Update document with processed data
       await _updateDocumentWithProcessedData(
@@ -760,10 +850,33 @@ class DocumentProcessingService {
         flashcardData,
       );
 
-      Logger.info('Document processing completed: ${document.fileName}');
-    } catch (e) {
-      Logger.error('Error processing document content: $e');
+      Logger.info('Document processing completed successfully: ${document.fileName}');
+    } on FirebaseException catch (e) {
+      Logger.error('Firebase error processing document: ${e.code} - ${e.message}');
       await _updateDocumentStatus(document.id, ProcessingStatus.failed);
+      throw Exception(
+        'Failed to save study materials. Please check your connection and try again.'
+      );
+    } catch (e, stackTrace) {
+      Logger.error('Error processing document content: $e', stackTrace: stackTrace);
+      await _updateDocumentStatus(document.id, ProcessingStatus.failed);
+      
+      // Provide user-friendly error messages
+      final errorMessage = e.toString();
+      if (errorMessage.contains('extract')) {
+        throw Exception(
+          'Text extraction failed. Please upload a clearer PDF or try a different format.'
+        );
+      } else if (errorMessage.contains('AI') || errorMessage.contains('API') || errorMessage.contains('analyze')) {
+        throw Exception(
+          'Flashcard generation failed. Please try again or contact support if the problem persists.'
+        );
+      } else if (errorMessage.contains('Firestore') || errorMessage.contains('save')) {
+        throw Exception(
+          'Failed to save study materials. Please check your connection.'
+        );
+      }
+      
       rethrow;
     }
   }

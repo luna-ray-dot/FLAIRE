@@ -21,6 +21,7 @@ import '../../widgets/navigation/glassmorphic_bottom_nav.dart';
 import '../../widgets/journal/floating_journal_button.dart';
 import '../../l10n/app_localizations.dart';
 import '../../utils/duplicate_course_cleanup.dart';
+import '../../utils/logger.dart';
 
 /// Study Screen for flashcard sessions
 class StudyScreen extends StatefulWidget {
@@ -82,72 +83,82 @@ class _StudyScreenState extends State<StudyScreen> {
 
   /// Handle document upload completion with user feedback
   Future<void> _handleDocumentUploadComplete(BuildContext context) async {
-    final documentProvider = context.read<DocumentProvider>();
-    
-    // Reload courses to get newly created course
-    await documentProvider.loadCourses();
-    
-    if (!mounted) return;
-    
-    final courses = documentProvider.courses;
-    if (courses.isEmpty) return;
-    
-    final latestCourse = courses.first;
-    
-    // Show success dialog with options
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Row(
-          children: [
-            Icon(Icons.check_circle, color: AppTheme.successColor),
-            SizedBox(width: 12),
-            Text('Study Materials Ready!'),
+    try {
+      setState(() => _isLoading = true);
+      
+      final documentProvider = context.read<DocumentProvider>();
+      
+      // Reload courses to get newly created course
+      Logger.info('Reloading courses after document upload...');
+      await documentProvider.loadCourses();
+      
+      if (!mounted) return;
+      
+      final courses = documentProvider.courses;
+      if (courses.isEmpty) {
+        throw Exception(
+          'No courses found after document upload. '
+          'The document may not have been processed correctly.'
+        );
+      }
+      
+      final latestCourse = courses.first;
+      Logger.info('Document upload complete: ${latestCourse.title}');
+      
+      // Show success dialog with options
+      final result = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.check_circle, color: AppTheme.successColor),
+              SizedBox(width: 12),
+              Text('Study Materials Ready!'),
+            ],
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Your document has been processed:',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+              SizedBox(height: 12),
+              Text('📚 Course: ${latestCourse.title}'),
+              Text('📖 Chapters: ${latestCourse.chapters.length}'),
+              Text('🎴 Flashcards: Generated and ready'),
+              if (latestCourse.estimatedHours != null)
+                Text('⏱️ Study time: ${latestCourse.estimatedHours} hours'),
+              SizedBox(height: 16),
+              Text(
+                'What would you like to do?',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('study'),
+              child: Text('Start Studying'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('timetable'),
+              child: Text('View Timetable'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop('close'),
+              child: Text('Close'),
+            ),
           ],
         ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Your document has been processed:',
-              style: TextStyle(fontWeight: FontWeight.bold),
-            ),
-            SizedBox(height: 12),
-            Text('📚 Course: ${latestCourse.title}'),
-            Text('📖 Chapters: ${latestCourse.chapters.length}'),
-            Text('🎴 Flashcards: Generated and ready'),
-            if (latestCourse.estimatedHours != null)
-              Text('⏱️ Study time: ${latestCourse.estimatedHours} hours'),
-            SizedBox(height: 16),
-            Text(
-              'What would you like to do?',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop('study'),
-            child: Text('Start Studying'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop('timetable'),
-            child: Text('View Timetable'),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop('close'),
-            child: Text('Close'),
-          ),
-        ],
-      ),
-    );
-    
-    if (!mounted) return;
-    
-    // Handle user choice
-    switch (result) {
-      case 'study':
+      );
+      
+      if (!mounted) return;
+      
+      // Handle user choice
+      switch (result) {
+        case 'study':
         _startStudySession(latestCourse.id, latestCourse.title);
         break;
       case 'timetable':
@@ -156,6 +167,48 @@ class _StudyScreenState extends State<StudyScreen> {
       default:
         // User closed dialog, stay on study screen
         break;
+    }
+    } catch (e, stackTrace) {
+      Logger.error('Document upload completion handler failed: $e', stackTrace: stackTrace);
+      
+      if (!mounted) return;
+      
+      // Show user-friendly error dialog
+      showDialog(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Row(
+            children: [
+              Icon(Icons.error, color: AppTheme.errorColor),
+              SizedBox(width: 12),
+              Text('Upload Failed'),
+            ],
+          ),
+          content: Text(
+            'Your document was uploaded but could not be processed:\n\n'
+            '${e.toString()}\n\n'
+            'Please try again or contact support if the problem persists.'
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: Text('Close'),
+            ),
+            ElevatedButton(
+              onPressed: () {
+                Navigator.of(ctx).pop();
+                // Retry upload
+                _handleDocumentUpload(context);
+              },
+              child: Text('Retry Upload'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
   }
 

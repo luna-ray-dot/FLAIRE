@@ -1,4 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../utils/logger.dart';
 
 /// Adaptive Timetable Service - Performance-Based Timetable Adaptation
 ///
@@ -31,7 +32,7 @@ class AdaptiveTimetableService {
     bool applyChanges = true,
   }) async {
     try {
-      print('Starting timetable adaptation for user: $userId');
+      Logger.info('Starting timetable adaptation for user: $userId');
 
       // Step 1: Analyze flashcard performance by topic
       final performanceAnalysis = await _analyzeTopicPerformance(
@@ -39,13 +40,13 @@ class AdaptiveTimetableService {
         timetableId: timetableId,
       );
 
-      print(
+      Logger.info(
           'Performance analysis complete: ${performanceAnalysis.length} topics analyzed');
 
       // Step 2: Determine adjustments needed
       final adjustments = _calculateAdjustments(performanceAnalysis);
 
-      print('Adjustments calculated: ${adjustments.length} adjustments needed');
+      Logger.info('Adjustments calculated: ${adjustments.length} adjustments needed');
 
       // Step 3: Apply adjustments if requested
       if (applyChanges && adjustments.isNotEmpty) {
@@ -62,7 +63,7 @@ class AdaptiveTimetableService {
           adjustments: adjustments,
         );
 
-        print('Adjustments applied successfully');
+        Logger.info('Adjustments applied successfully');
       }
 
       // Calculate impact statistics
@@ -86,7 +87,7 @@ class AdaptiveTimetableService {
         timestamp: DateTime.now(),
       );
     } catch (e, stackTrace) {
-      print('Error adapting timetable: $e\n$stackTrace');
+      Logger.error('Error adapting timetable: $e', stackTrace: stackTrace);
       rethrow;
     }
   }
@@ -106,7 +107,7 @@ class AdaptiveTimetableService {
     bool applyChanges = true,
   }) async {
     try {
-      print(
+      Logger.info(
           'Starting subject-based timetable adaptation for subject: $subjectId');
 
       // Step 1: Analyze flashcard performance for this subject
@@ -116,7 +117,7 @@ class AdaptiveTimetableService {
       );
 
       if (performanceAnalysis == null) {
-        print('No performance data available for subject $subjectId');
+        Logger.warning('No performance data available for subject $subjectId');
         return TimetableAdaptationResult(
           totalTopicsAnalyzed: 0,
           adjustmentsMade: [],
@@ -130,13 +131,13 @@ class AdaptiveTimetableService {
         );
       }
 
-      print(
+      Logger.info(
           'Subject performance analysis complete: ${performanceAnalysis.topic}');
 
       // Step 2: Calculate adjustments
       final adjustments = _calculateAdjustments([performanceAnalysis]);
 
-      print(
+      Logger.info(
           'Subject adjustments calculated: ${adjustments.length} adjustments needed');
 
       // Step 3: Apply adjustments to subject timetable entries
@@ -154,7 +155,7 @@ class AdaptiveTimetableService {
           adjustments: adjustments,
         );
 
-        print('Subject adjustments applied successfully');
+        Logger.info('Subject adjustments applied successfully');
       }
 
       // Calculate impact statistics
@@ -176,7 +177,7 @@ class AdaptiveTimetableService {
         timestamp: DateTime.now(),
       );
     } catch (e, stackTrace) {
-      print('Error adapting subject timetable: $e\n$stackTrace');
+      Logger.error('Error adapting subject timetable: $e', stackTrace: stackTrace);
       rethrow;
     }
   }
@@ -191,7 +192,7 @@ class AdaptiveTimetableService {
         await _firestore.collection('subjects').doc(subjectId).get();
 
     if (!subjectDoc.exists) {
-      print('Subject $subjectId not found');
+      Logger.warning('Subject $subjectId not found');
       return null;
     }
 
@@ -221,7 +222,7 @@ class AdaptiveTimetableService {
         .get();
 
     if (flashcardsSnapshot.docs.isEmpty) {
-      print('No flashcards found for subject $subjectId');
+      Logger.warning('No flashcards found for subject $subjectId');
       return null;
     }
 
@@ -243,7 +244,7 @@ class AdaptiveTimetableService {
     }
 
     if (totalAttempts == 0) {
-      print('No attempts yet for subject $subjectId');
+      Logger.warning('No attempts yet for subject $subjectId');
       return null;
     }
 
@@ -430,7 +431,7 @@ class AdaptiveTimetableService {
         .where('userId', isEqualTo: userId)
         .get();
 
-    print('Adapting ${subjectsSnapshot.docs.length} subjects for user $userId');
+    Logger.info('Adapting ${subjectsSnapshot.docs.length} subjects for user $userId');
 
     for (final subjectDoc in subjectsSnapshot.docs) {
       final result = await adaptSubjectTimetable(
@@ -441,7 +442,7 @@ class AdaptiveTimetableService {
       results.add(result);
     }
 
-    print('Completed adaptation for ${results.length} subjects');
+    Logger.info('Completed adaptation for ${results.length} subjects');
     return results;
   }
 
