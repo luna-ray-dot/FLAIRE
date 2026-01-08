@@ -5,6 +5,7 @@ import '../models/friend.dart';
 import '../models/study_buddy.dart';
 import '../models/friend_suggestion.dart';
 import '../services/friend_suggestion_service.dart';
+import '../services/rate_limiting_service.dart';
 import '../utils/logger.dart';
 
 /// User presence status for real-time tracking
@@ -225,6 +226,18 @@ class SocialProvider extends ChangeNotifier {
     try {
       _setLoading(true);
       _clearError();
+
+      // ✅ FIX: Add rate limiting (max 10 requests per hour)
+      final rateLimitResult = RateLimitingService().checkAndRecord(
+        userId: userId,
+        operationType: 'friend_request',
+      );
+
+      if (!rateLimitResult.allowed) {
+        throw Exception(
+          'Too many friend requests. ${rateLimitResult.message}',
+        );
+      }
 
       // First, find the friend by email
       final friendSnapshot = await _firestore
