@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:uuid/uuid.dart';
 import 'dart:io';
+import 'package:url_launcher/url_launcher.dart';
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
+import '../../models/podcast/podcast_error.dart';
 import '../../services/podcast/podcast_generation_service.dart';
 import '../../services/podcast/podcast_notification_service.dart';
 import '../../services/podcast/voice_library.dart';
@@ -383,32 +385,122 @@ class _EnhancedPodcastGeneratorScreenState
       debugPrint('❌ Podcast generation error: $e');
       debugPrint('Stack trace: $stackTrace');
 
-      // Show more helpful error message
-      String errorMessage = e.toString();
-      if (errorMessage.contains('API key') || errorMessage.contains('GEMINI')) {
-        errorMessage = 'API configuration error. Please check your settings.';
-      } else if (errorMessage.contains('File not found')) {
-        errorMessage = 'Could not read document file. Please try again.';
-      } else if (errorMessage.contains('network') ||
-          errorMessage.contains('connection')) {
-        errorMessage = 'Network error. Please check your internet connection.';
-      } else if (errorMessage.length > 100) {
-        errorMessage =
-            'Generation failed. Please try with a different document.';
-      }
-
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error: $errorMessage'),
-            backgroundColor: Colors.red,
-            duration: const Duration(seconds: 5),
-          ),
-        );
+        // Handle PodcastGenerationException with specific error messages
+        if (e is PodcastGenerationException) {
+          _showPodcastError(context, e);
+        } else {
+          // Generic error handler for unknown errors
+          String errorMessage = e.toString();
+          if (errorMessage.contains('API key') || errorMessage.contains('GEMINI')) {
+            errorMessage = 'API configuration error. Please check your settings.';
+          } else if (errorMessage.contains('File not found')) {
+            errorMessage = 'Could not read document file. Please try again.';
+          } else if (errorMessage.contains('network') ||
+              errorMessage.contains('connection')) {
+            errorMessage = 'Network error. Please check your internet connection.';
+          } else if (errorMessage.length > 100) {
+            errorMessage =
+                'Generation failed. Please try with a different document.';
+          }
+
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Error: $errorMessage'),
+              backgroundColor: Colors.red,
+              duration: const Duration(seconds: 5),
+            ),
+          );
+        }
       }
     } finally {
       if (mounted) setState(() => _isGenerating = false);
     }
+  }
+
+  /// Show specific error messages based on error type
+  void _showPodcastError(BuildContext context, PodcastGenerationException error) {
+    String message;
+    IconData icon;
+    List<Widget> actions = [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('OK'),
+      ),
+    ];
+
+    switch (error.type) {
+      case PodcastErrorType.quotaExceeded:
+        message = '⚠️ ElevenLabs quota exceeded.\n\n'
+            'Your account has run out of credits. Please:\n'
+            '1. Wait until your quota resets\n'
+            '2. Upgrade your ElevenLabs plan\n'
+            '3. Contact support for assistance';
+        icon = Icons.credit_card;
+        actions.add(
+          TextButton(
+            onPressed: () {
+              launchUrl(
+                Uri.parse('https://elevenlabs.io/app/settings/billing'),
+                mode: LaunchMode.externalApplication,
+              );
+            },
+            child: const Text('Upgrade Plan'),
+          ),
+        );
+        break;
+
+      case PodcastErrorType.authError:
+        message = '🔒 Invalid API Key\n\n'
+            'Your ElevenLabs API key is invalid or expired. '
+            'Please check your .env configuration.';
+        icon = Icons.key;
+        break;
+
+      case PodcastErrorType.synthesisError:
+        message = '🎙️ Audio Synthesis Failed\n\n'
+            '${error.message}\n\n'
+            'Please try again or select different voices.';
+        icon = Icons.mic_off;
+        break;
+
+      case PodcastErrorType.scriptError:
+        message = '📝 Script Generation Failed\n\n'
+            '${error.message}\n\n'
+            'Please ensure your document has sufficient text (at least 500 words).';
+        icon = Icons.description;
+        break;
+
+      case PodcastErrorType.mergingError:
+        message = '🔗 Audio Merge Failed\n\n'
+            '${error.message}\n\n'
+            'Could not combine audio segments. Please try again.';
+        icon = Icons.merge_type;
+        break;
+
+      case PodcastErrorType.apiError:
+        message = '🌐 API Error\n\n'
+            '${error.message}\n\n'
+            'Please check your internet connection and try again.';
+        icon = Icons.error;
+        break;
+
+      default:
+        message = '❌ Podcast Generation Failed\n\n${error.message}';
+        icon = Icons.error;
+    }
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        icon: Icon(icon, size: 48, color: Colors.red),
+        title: const Text('Podcast Generation Error'),
+        content: SingleChildScrollView(
+          child: Text(message),
+        ),
+        actions: actions,
+      ),
+    );
   }
 
   @override
