@@ -161,10 +161,15 @@ class _StudyScreenState extends State<StudyScreen> {
 
   /// Start a study session for a course
   void _startStudySession(String courseId, String courseTitle) {
-    // Navigate to flashcard screen or study session screen
-    // This would depend on your app's navigation structure
-    debugPrint('Starting study session for course: $courseTitle');
-    // TODO: Implement navigation to study session
+    // Navigate to flashcard screen for the course
+    Navigator.pushNamed(
+      context,
+      '/subjects',
+      arguments: {
+        'courseId': courseId,
+        'courseTitle': courseTitle,
+      },
+    );
   }
 
   /// Show glassmorphic delete confirmation dialog
