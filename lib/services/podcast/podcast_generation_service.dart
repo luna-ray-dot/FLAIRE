@@ -42,6 +42,7 @@ import 'google_tts_service.dart';
 
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
+import '../../models/podcast/podcast_error.dart';
 import '../../config/ai_config.dart';
 import '../rate_limiting_service.dart';
 
@@ -169,6 +170,57 @@ class PodcastGenerationService {
           topP: 0.95,
           maxOutputTokens: 8192, // Long-form content
         ),
+      );
+    }
+  }
+
+  /// Validate ElevenLabs API configuration
+  Future<void> validateElevenLabsConfig() async {
+    if (_elevenLabsApiKey.isEmpty) {
+      throw PodcastGenerationException(
+        'ELEVENLABS_API_KEY not found in .env file',
+        type: PodcastErrorType.authError,
+      );
+    }
+
+    // Test API key by fetching voice list
+    try {
+      final response = await http.get(
+        Uri.parse('$_elevenLabsBaseUrl/voices'),
+        headers: {'xi-api-key': _elevenLabsApiKey},
+      );
+
+      if (response.statusCode == 401) {
+        throw PodcastGenerationException(
+          'Invalid ElevenLabs API key or expired',
+          type: PodcastErrorType.authError,
+        );
+      }
+
+      if (response.statusCode == 429) {
+        throw PodcastGenerationException(
+          'ElevenLabs quota exceeded',
+          type: PodcastErrorType.quotaExceeded,
+        );
+      }
+
+      if (response.statusCode != 200) {
+        throw PodcastGenerationException(
+          'ElevenLabs API validation failed: ${response.statusCode}',
+          type: PodcastErrorType.apiError,
+        );
+      }
+
+      print('✅ ElevenLabs API key validated successfully');
+    } catch (e) {
+      if (e is PodcastGenerationException) {
+        rethrow;
+      }
+      print('❌ ElevenLabs validation failed: $e');
+      throw PodcastGenerationException(
+        'Failed to validate ElevenLabs configuration: ${e.toString()}',
+        type: PodcastErrorType.apiError,
+        originalError: e,
       );
     }
   }
@@ -322,6 +374,26 @@ class PodcastGenerationService {
         audioSegments,
         segments: scriptSegments,
       );
+
+      // Validate merged audio file
+      final mergedFile = File(finalAudioPath);
+      if (!await mergedFile.exists()) {
+        throw PodcastGenerationException(
+          'Audio merge failed: Output file not created',
+          type: PodcastErrorType.mergingError,
+        );
+      }
+
+      final fileSize = await mergedFile.length();
+      if (fileSize < 1024) {
+        // Less than 1KB = likely empty or corrupted
+        throw PodcastGenerationException(
+          'Audio merge failed: Output file is empty or corrupted (${fileSize} bytes)',
+          type: PodcastErrorType.mergingError,
+        );
+      }
+      
+      print('✅ Audio merged successfully: ${fileSize} bytes');
 
       // Step 5: Upload to Firebase Storage (95%)
       await _updatePodcastStatus(podcastId, 'processing', 95,
@@ -1704,12 +1776,49 @@ Remember: This should sound like TWO BEST FRIENDS who are genuinely excited to t
       // Parse JSON
       final scriptJson = jsonDecode(jsonText) as Map<String, dynamic>;
 
-      // Validate response
+      // Validate response structure
       if (!scriptJson.containsKey('segments') ||
           scriptJson['segments'] is! List) {
-        throw Exception('Invalid script format from Gemini');
+        throw PodcastGenerationException(
+          'Invalid script format from Gemini: missing segments',
+          type: PodcastErrorType.scriptError,
+        );
       }
 
+      // Validate script content
+      final segments = scriptJson['segments'] as List;
+      if (segments.isEmpty) {
+        throw PodcastGenerationException(
+          'Script generation failed: No segments created',
+          type: PodcastErrorType.scriptError,
+        );
+      }
+
+      // Calculate total script length
+      final totalText = segments
+          .map((s) => s['text']?.toString() ?? '')
+          .join(' ');
+      
+      if (totalText.trim().length < 50) {
+        throw PodcastGenerationException(
+          'Script generation failed: Content too short or empty (${totalText.length} characters)',
+          type: PodcastErrorType.scriptError,
+        );
+      }
+
+      // Validate script has both hosts
+      final speakers = segments
+          .map((s) => s['speaker']?.toString()?.toLowerCase() ?? '')
+          .toSet();
+      
+      if (speakers.length < 2) {
+        throw PodcastGenerationException(
+          'Script generation failed: Missing host dialogue markers (only ${speakers.length} speaker(s) found)',
+          type: PodcastErrorType.scriptError,
+        );
+      }
+
+      print('✅ Script validated: ${segments.length} segments, ${totalText.length} characters, ${speakers.length} speakers');
       return scriptJson;
     } catch (error) {
       print('Error generating podcast script with Gemini: $error');
@@ -1917,11 +2026,49 @@ Think NotebookLM quality with even MORE personality and chemistry between hosts!
 
       final scriptJson = jsonDecode(jsonText) as Map<String, dynamic>;
 
+      // Validate response structure
       if (!scriptJson.containsKey('segments') ||
           scriptJson['segments'] is! List) {
-        throw Exception('Invalid script format from Gemini');
+        throw PodcastGenerationException(
+          'Invalid script format from Gemini: missing segments',
+          type: PodcastErrorType.scriptError,
+        );
       }
 
+      // Validate script content
+      final segments = scriptJson['segments'] as List;
+      if (segments.isEmpty) {
+        throw PodcastGenerationException(
+          'Script generation failed: No segments created',
+          type: PodcastErrorType.scriptError,
+        );
+      }
+
+      // Calculate total script length
+      final totalText = segments
+          .map((s) => s['text']?.toString() ?? '')
+          .join(' ');
+      
+      if (totalText.trim().length < 50) {
+        throw PodcastGenerationException(
+          'Script generation failed: Content too short or empty (${totalText.length} characters)',
+          type: PodcastErrorType.scriptError,
+        );
+      }
+
+      // Validate script has both hosts
+      final speakers = segments
+          .map((s) => s['speaker']?.toString()?.toLowerCase() ?? '')
+          .toSet();
+      
+      if (speakers.length < 2) {
+        throw PodcastGenerationException(
+          'Script generation failed: Missing host dialogue markers (only ${speakers.length} speaker(s) found)',
+          type: PodcastErrorType.scriptError,
+        );
+      }
+
+      print('✅ RAG script validated: ${segments.length} segments, ${totalText.length} characters, ${speakers.length} speakers');
       return scriptJson;
     } catch (error) {
       print('Error generating enhanced script: $error');
@@ -2596,74 +2743,88 @@ Match dialogue style to these voice characteristics.''';
         body: jsonEncode(requestBody),
       );
 
-      // Fallback path for quota exceeded or other non-200 errors
-      if (response.statusCode != 200) {
+      // Handle API errors with specific error types
+      if (response.statusCode == 429) {
+        // Quota exceeded
+        print('❌ ElevenLabs quota exceeded (429)');
+        throw PodcastGenerationException(
+          'ElevenLabs quota exceeded. Please wait or upgrade your plan.',
+          type: PodcastErrorType.quotaExceeded,
+        );
+      }
+
+      if (response.statusCode == 401) {
+        // Authentication error
+        print('❌ ElevenLabs authentication failed (401)');
         final bodyText = response.body;
-        final isQuotaExceeded = response.statusCode == 401 &&
-            bodyText.toLowerCase().contains('quota_exceeded');
-
+        final isQuotaExceeded = bodyText.toLowerCase().contains('quota_exceeded');
+        
         if (isQuotaExceeded) {
-          print(
-              'ElevenLabs quota exceeded — attempting lighter model/codec fallback.');
-
-          // Try a lighter model and smaller output format to reduce credit usage
-          requestBody = {
-            'text': text,
-            'model_id': 'eleven_turbo_v2', // cheaper, faster model
-            'voice_settings': {
-              'stability': 0.5,
-              'similarity_boost': 0.65,
-              'style': 0.0,
-              'use_speaker_boost': false,
-            },
-            'output_format': 'mp3_22050_64', // lower sample rate/bitrate
-          };
-
-          response = await http.post(
-            Uri.parse(url),
-            headers: {
-              'Accept': 'audio/mpeg',
-              'Content-Type': 'application/json',
-              'xi-api-key': _elevenLabsApiKey,
-            },
-            body: jsonEncode(requestBody),
+          throw PodcastGenerationException(
+            'ElevenLabs quota exceeded. Please wait or upgrade your plan.',
+            type: PodcastErrorType.quotaExceeded,
           );
-
-          if (response.statusCode != 200) {
-            // As a last resort, generate a short silent MP3 so pipeline doesn't break
-            print(
-                'Fallback also failed (status ${response.statusCode}). Generating silent segment.');
-            final podcastDir = await _getPodcastStorageDirectory();
-            final silentPath = '${podcastDir.path}/${_uuid.v4()}_silent.mp3';
-
-            // 2-second mono silence at 22.05kHz, 64kbps to keep file small
-            final cmd =
-                '-f lavfi -i anullsrc=r=22050:cl=mono -t 2 -c:a libmp3lame -b:a 64k "$silentPath"';
-            final session = await FFmpegKit.execute(cmd);
-            final rc = await session.getReturnCode();
-            if (ReturnCode.isSuccess(rc)) {
-              return silentPath;
-            }
-
-            throw Exception(
-                'ElevenLabs quota exceeded and silent fallback failed: ${response.statusCode} - ${response.body}');
-          }
-        } else {
-          throw Exception(
-              'ElevenLabs TTS error: ${response.statusCode} - ${response.body}');
         }
+        
+        throw PodcastGenerationException(
+          'Invalid ElevenLabs API key. Please check your configuration.',
+          type: PodcastErrorType.authError,
+        );
+      }
+
+      if (response.statusCode != 200) {
+        // Other API errors
+        print('❌ ElevenLabs API error: ${response.statusCode}');
+        dynamic errorDetail;
+        try {
+          final error = jsonDecode(response.body);
+          errorDetail = error['detail'] ?? error['message'] ?? 'Unknown error';
+        } catch (e) {
+          errorDetail = response.body.isNotEmpty ? response.body : 'Unknown error';
+        }
+        
+        throw PodcastGenerationException(
+          'ElevenLabs API error: $errorDetail',
+          type: PodcastErrorType.apiError,
+        );
       }
 
       // Save audio response to temporary file
       final audioBytes = response.bodyBytes;
+      
+      // Validate audio data
+      if (audioBytes.isEmpty) {
+        throw PodcastGenerationException(
+          'ElevenLabs returned empty audio data',
+          type: PodcastErrorType.synthesisError,
+        );
+      }
+      
       final podcastDir = await _getPodcastStorageDirectory();
       final audioPath = '${podcastDir.path}/${_uuid.v4()}.mp3';
       await File(audioPath).writeAsBytes(audioBytes);
+      
+      // Verify file was written successfully
+      final file = File(audioPath);
+      if (!await file.exists()) {
+        throw PodcastGenerationException(
+          'Failed to save audio file to disk',
+          type: PodcastErrorType.synthesisError,
+        );
+      }
 
+      print('✅ ElevenLabs synthesis successful: ${audioBytes.length} bytes');
       return audioPath;
+    } on PodcastGenerationException {
+      // Re-throw our custom exceptions
+      rethrow;
     } catch (error) {
-      print('Error synthesizing with ElevenLabs TTS: $error');
-      throw Exception('ElevenLabs TTS synthesis failed: $error');
+      print('❌ Error synthesizing with ElevenLabs TTS: $error');
+      throw PodcastGenerationException(
+        'Failed to synthesize audio: ${error.toString()}',
+        type: PodcastErrorType.synthesisError,
+        originalError: error,
+      );
     }
   }
 
