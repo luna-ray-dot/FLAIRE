@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' show pow;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_storage/firebase_storage.dart';
@@ -2733,8 +2734,8 @@ Match dialogue style to these voice characteristics.''';
           rethrow;
         }
 
-        // Exponential backoff: 2s, 4s, 8s
-        final delaySeconds = attempt * 2;
+        // Exponential backoff: 2^1=2s, 2^2=4s, 2^3=8s
+        final delaySeconds = pow(2, attempt).toInt();
         print(
             '⚠️ Synthesis failed (attempt $attempt/$maxRetries), retrying in ${delaySeconds}s...');
         await Future.delayed(Duration(seconds: delaySeconds));
@@ -2746,8 +2747,8 @@ Match dialogue style to these voice characteristics.''';
           rethrow;
         }
 
-        // Exponential backoff for unknown errors too
-        final delaySeconds = attempt * 2;
+        // Exponential backoff for unknown errors too: 2^1=2s, 2^2=4s, 2^3=8s
+        final delaySeconds = pow(2, attempt).toInt();
         print(
             '⚠️ Unknown error during synthesis (attempt $attempt/$maxRetries), retrying in ${delaySeconds}s...');
         await Future.delayed(Duration(seconds: delaySeconds));
