@@ -2557,10 +2557,10 @@ Match dialogue style to these voice characteristics.''';
       } catch (googleError) {
         print('⚠️ Google TTS failed: $googleError');
 
-        // If we have ElevenLabs, try it as fallback
+        // If we have ElevenLabs, try it as fallback with retry logic
         if (hasElevenLabs) {
-          print('🔄 Falling back to ElevenLabs...');
-          return await _synthesizeWithElevenLabsDirectly(text, voiceId);
+          print('🔄 Falling back to ElevenLabs with retry logic...');
+          return await _synthesizeWithRetry(text, voiceId);
         }
 
         // No fallback available
@@ -2568,14 +2568,17 @@ Match dialogue style to these voice characteristics.''';
       }
     }
 
-    // Use ElevenLabs directly if Google TTS isn't available
+    // Use ElevenLabs directly (with retry) if Google TTS isn't available
     if (hasElevenLabs) {
-      print('🎙️ Using ElevenLabs TTS (Google TTS not available)');
-      return await _synthesizeWithElevenLabsDirectly(text, voiceId);
+      print('🎙️ Using ElevenLabs TTS with retry logic (Google TTS not available)');
+      return await _synthesizeWithRetry(text, voiceId);
     }
 
     // Should never reach here due to early validation
-    throw Exception('No TTS provider available');
+    throw PodcastGenerationException(
+      'No TTS provider available',
+      type: PodcastErrorType.synthesisError,
+    );
   }
 
   /// Map voice ID to Google Studio/WaveNet voice for best quality
@@ -2704,6 +2707,59 @@ Match dialogue style to these voice characteristics.''';
   }
 
   /// Direct ElevenLabs synthesis (original implementation)
+  /// Synthesize with ElevenLabs with automatic retry logic
+  Future<String> _synthesizeWithRetry(
+    String text,
+    String voiceId, {
+    int maxRetries = 3,
+  }) async {
+    int attempt = 0;
+
+    while (attempt < maxRetries) {
+      try {
+        return await _synthesizeWithElevenLabsDirectly(text, voiceId);
+      } on PodcastGenerationException catch (e) {
+        // Don't retry quota or auth errors - these won't succeed on retry
+        if (e.type == PodcastErrorType.quotaExceeded ||
+            e.type == PodcastErrorType.authError) {
+          print('❌ Non-retryable error: ${e.type}');
+          rethrow;
+        }
+
+        attempt++;
+
+        if (attempt >= maxRetries) {
+          print('❌ Max retries reached ($maxRetries), giving up');
+          rethrow;
+        }
+
+        // Exponential backoff: 2s, 4s, 8s
+        final delaySeconds = attempt * 2;
+        print(
+            '⚠️ Synthesis failed (attempt $attempt/$maxRetries), retrying in ${delaySeconds}s...');
+        await Future.delayed(Duration(seconds: delaySeconds));
+      } catch (e) {
+        attempt++;
+
+        if (attempt >= maxRetries) {
+          print('❌ Max retries reached ($maxRetries), giving up');
+          rethrow;
+        }
+
+        // Exponential backoff for unknown errors too
+        final delaySeconds = attempt * 2;
+        print(
+            '⚠️ Unknown error during synthesis (attempt $attempt/$maxRetries), retrying in ${delaySeconds}s...');
+        await Future.delayed(Duration(seconds: delaySeconds));
+      }
+    }
+
+    throw PodcastGenerationException(
+      'Synthesis failed after $maxRetries attempts',
+      type: PodcastErrorType.synthesisError,
+    );
+  }
+
   Future<String> _synthesizeWithElevenLabsDirectly(
     String text,
     String voiceId,
