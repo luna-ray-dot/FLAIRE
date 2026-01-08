@@ -56,6 +56,11 @@ class StudyProvider extends ChangeNotifier {
     _currentFlashcards.clear();
 
     try {
+      Logger.info(
+        'Loading flashcards for session - userId: $userId, subjectId: $subjectId, topic: $topic, sessionId: $sessionId, limit: $limit',
+        'StudyProvider',
+      );
+
       Query query = FirebaseFirestore.instance
           .collection('flashcards')
           .where('userId', isEqualTo: userId)
@@ -64,12 +69,18 @@ class StudyProvider extends ChangeNotifier {
       // If topic specified, filter by topic
       if (topic != null && topic.isNotEmpty) {
         query = query.where('topic', isEqualTo: topic);
+        Logger.debug('Filtering by topic: $topic', 'StudyProvider');
       }
 
       // Order by next review date for SRS-based ordering
       query = query.orderBy('nextReviewDate').limit(limit);
 
       final snapshot = await query.get();
+      
+      Logger.info(
+        'Flashcards query completed - docsFound: ${snapshot.docs.length}, isEmpty: ${snapshot.docs.isEmpty}',
+        'StudyProvider',
+      );
 
       _currentFlashcards.addAll(
         snapshot.docs
@@ -83,12 +94,12 @@ class StudyProvider extends ChangeNotifier {
       _error = null;
 
       Logger.info(
-        'Loaded ${_currentFlashcards.length} flashcards for session',
-        'userId: $userId, subjectId: $subjectId, topic: $topic',
+        'Loaded flashcards successfully - count: ${_currentFlashcards.length}',
+        'StudyProvider',
       );
-    } catch (e) {
+    } catch (e, stackTrace) {
       _error = 'Failed to load flashcards: $e';
-      Logger.error('Failed to load flashcards', null, e);
+      Logger.error('Failed to load flashcards', 'StudyProvider', e, stackTrace);
     } finally {
       _setLoading(false);
     }

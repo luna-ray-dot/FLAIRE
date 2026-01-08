@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'dart:convert';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/services/service_registry.dart';
 import 'integration_service.dart';
 import 'service_notifications.dart';
@@ -563,6 +564,88 @@ class StudyService implements Disposable {
   Future<void> syncStudyData() async {
     await _saveToLocalCache();
     debugPrint('StudyService: Synced study data to offline storage');
+  }
+
+  /// Complete study session with full data synchronization
+  /// 
+  /// This method performs atomic batch updates to sync session data across
+  /// all relevant Firestore collections for proper data flow.
+  Future<void> completeStudySession({
+    required String sessionId,
+    required String userId,
+    required String courseId,
+    required int cardsReviewed,
+    required int correctAnswers,
+    Map<String, dynamic>? performance,
+  }) async {
+    final firestore = FirebaseFirestore.instance;
+    final batch = firestore.batch();
+    final now = FieldValue.serverTimestamp();
+    
+    try {
+      // 1. Update study session
+      final sessionRef = firestore.collection('study_sessions').doc(sessionId);
+      batch.update(sessionRef, {
+        'completedAt': now,
+        'status': 'completed',
+        'cardsReviewed': cardsReviewed,
+        'correctAnswers': correctAnswers,
+        'accuracy': cardsReviewed > 0 ? (correctAnswers / cardsReviewed * 100) : 0,
+      });
+      
+      // 2. Update user progress
+      final progressRef = firestore.collection('user_progress').doc(userId);
+      batch.set(progressRef, {
+        'lastStudySession': now,
+        'totalSessions': FieldValue.increment(1),
+        'totalCardsReviewed': FieldValue.increment(cardsReviewed),
+        'totalCorrectAnswers': FieldValue.increment(correctAnswers),
+        'updatedAt': now,
+      }, SetOptions(merge: true));
+      
+      // 3. Update course progress
+      final courseRef = firestore.collection('courses').doc(courseId);
+      batch.update(courseRef, {
+        'lastStudiedAt': now,
+        'studySessions': FieldValue.increment(1),
+        'totalCardsReviewed': FieldValue.increment(cardsReviewed),
+      });
+      
+      // 4. Log to timetable completions if session is part of timetable
+      final completionRef = firestore
+          .collection('timetable_completions')
+          .doc(userId)
+          .collection('completions')
+          .doc();
+      batch.set(completionRef, {
+        'sessionId': sessionId,
+        'courseId': courseId,
+        'completedAt': now,
+        'cardsReviewed': cardsReviewed,
+        'accuracy': cardsReviewed > 0 ? (correctAnswers / cardsReviewed * 100) : 0,
+        'wasOnTime': true, // Can be calculated based on scheduled time
+      });
+      
+      // 5. Update analytics
+      final analyticsRef = firestore.collection('analytics_events').doc();
+      batch.set(analyticsRef, {
+        'userId': userId,
+        'eventType': 'study_session_completed',
+        'sessionId': sessionId,
+        'courseId': courseId,
+        'cardsReviewed': cardsReviewed,
+        'correctAnswers': correctAnswers,
+        'timestamp': now,
+      });
+      
+      // Commit all updates atomically
+      await batch.commit();
+      
+      debugPrint('StudyService: Session $sessionId completed successfully with full sync');
+    } catch (e) {
+      debugPrint('StudyService: Error completing session: $e');
+      rethrow;
+    }
   }
 
   @override
