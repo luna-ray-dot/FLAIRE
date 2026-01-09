@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:provider/provider.dart';
+import 'dart:async';
 import '../../providers/auth_provider.dart';
 import '../../providers/social_provider.dart';
 import '../../models/friend.dart';
@@ -13,6 +14,7 @@ import '../../services/haptic_feedback_service.dart';
 import '../../services/sound_service.dart';
 import '../../services/friend_suggestion_notification_service.dart';
 import '../../services/social_service_firestore.dart';
+import '../../services/user_presence_service.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
 
 class FriendsScreen extends StatefulWidget {
@@ -28,6 +30,8 @@ class _FriendsScreenState extends State<FriendsScreen>
   final SocialProvider _socialProvider = SocialProvider();
   final FriendSuggestionNotificationService _notificationService =
       FriendSuggestionNotificationService();
+  final UserPresenceService _presenceService = UserPresenceService();
+  final Map<String, StreamSubscription> _presenceSubscriptions = {};
   List<Map<String, dynamic>> _suggestedFriends = [];
   bool _isLoadingSuggestions = true;
   int _suggestionsBadgeCount = 0;
@@ -45,7 +49,7 @@ class _FriendsScreenState extends State<FriendsScreen>
         TabController(length: 4, vsync: this); // Changed from 3 to 4
     _loadFriends();
     _loadSuggestions();
-    _simulateOnlineStatus();
+    _loadRealTimePresence(); // ✅ Real-time presence instead of simulation
     _loadSuggestionsBadgeCount();
   }
 
@@ -65,6 +69,11 @@ class _FriendsScreenState extends State<FriendsScreen>
 
   @override
   void dispose() {
+    // ✅ Cancel all presence subscriptions to prevent memory leaks
+    for (final sub in _presenceSubscriptions.values) {
+      sub.cancel();
+    }
+    _presenceSubscriptions.clear();
     _tabController.dispose();
     super.dispose();
   }
@@ -74,6 +83,8 @@ class _FriendsScreenState extends State<FriendsScreen>
     if (authProvider.user != null) {
       await _socialProvider.loadFriends(authProvider.user!.id);
       if (!mounted) return;
+      // ✅ Refresh presence after loading friends
+      _loadRealTimePresence();
       setState(() {});
     }
   }
@@ -91,32 +102,45 @@ class _FriendsScreenState extends State<FriendsScreen>
     }
   }
 
-  // 🎯 A+ FEATURE: Simulate online status (replace with real-time in production)
-  void _simulateOnlineStatus() {
-    // In production, this would be a real-time listener
-    final activities = [
-      '📚 Studying flashcards',
-      '🎧 Listening to podcast',
-      '⚔️ In a battle',
-      '📝 Creating content',
-      null, // Offline
-    ];
+  // 🎯 A+ FEATURE: Real-time presence tracking (Production Ready ✅)
+  void _loadRealTimePresence() {
+    // Load friends first, then listen to their presence in real-time
+    final friends = _socialProvider.friends;
 
-    // Simulate random online status
-    Future.delayed(const Duration(milliseconds: 500), () {
-      if (!mounted) return;
-      final friends = _socialProvider.friends;
-      for (final friend in friends) {
-        final random = DateTime.now().millisecondsSinceEpoch % 5;
-        _onlineStatus[friend.friendId] = random < 4; // 80% online
-        if (random < 4) {
-          _currentActivity[friend.friendId] = activities[random]!;
-        }
-        // Simulate duo streaks
-        _duoStreaks[friend.friendId] = (friend.friendId.hashCode % 30).abs();
-      }
-      setState(() {});
-    });
+    for (final friend in friends) {
+      // Cancel existing subscription if any
+      _presenceSubscriptions[friend.friendId]?.cancel();
+
+      // Create new real-time subscription
+      _presenceSubscriptions[friend.friendId] = _presenceService
+          .listenToPresence(friend.friendId)
+          .listen((presenceData) {
+        if (!mounted) return;
+
+        final status = presenceData['status'] as String?;
+        final activity = presenceData['currentActivity'] as String?;
+        final subject = presenceData['currentSubject'] as String?;
+
+        setState(() {
+          // Update online status
+          _onlineStatus[friend.friendId] = status != 'offline';
+
+          // Update current activity with more detail
+          if (status == 'studying' && subject != null) {
+            _currentActivity[friend.friendId] = '📚 Studying $subject';
+          } else if (status == 'inBattle') {
+            _currentActivity[friend.friendId] = '⚔️ In a battle';
+          } else if (activity != null) {
+            _currentActivity[friend.friendId] = activity;
+          } else {
+            _currentActivity.remove(friend.friendId);
+          }
+
+          // Simulate duo streaks (can be replaced with real data)
+          _duoStreaks[friend.friendId] = (friend.friendId.hashCode % 30).abs();
+        });
+      });
+    }
   }
 
   // 🎯 A+ FEATURE: Invite to Study Room
@@ -1114,7 +1138,8 @@ class _FriendsScreenState extends State<FriendsScreen>
                 ],
               )
             else
-              ..._suggestedFriends.map((suggestion) => _buildAISuggestedFriendItem(suggestion)),
+              ..._suggestedFriends
+                  .map((suggestion) => _buildAISuggestedFriendItem(suggestion)),
           ],
         ),
       ),
@@ -1251,8 +1276,7 @@ class _FriendsScreenState extends State<FriendsScreen>
           Row(
             children: [
               Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: matchColor.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(8),
@@ -1673,7 +1697,8 @@ class _FriendsScreenState extends State<FriendsScreen>
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Error: ${e.toString().replaceFirst("Exception: ", "")}'),
+            content:
+                Text('Error: ${e.toString().replaceFirst("Exception: ", "")}'),
             backgroundColor: AppTheme.errorColor,
             behavior: SnackBarBehavior.floating,
           ),

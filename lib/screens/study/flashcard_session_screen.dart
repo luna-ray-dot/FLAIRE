@@ -1,6 +1,7 @@
 // ignore_for_file: duplicate_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import '../../providers/study_provider.dart';
 import '../../providers/lesson_progress_provider.dart';
 import '../../theme/app_theme.dart';
@@ -16,6 +17,7 @@ import '../../services/ai/ai_backend.dart';
 import '../../services/ai/openai_backend.dart';
 import '../../services/ai/gemini_backend.dart';
 import '../../services/ai/claude_backend.dart';
+import '../../services/user_presence_service.dart';
 import '../../config/environment_config.dart';
 import '../../services/chatgpt_service_v2.dart';
 import '../../providers/auth_provider.dart';
@@ -78,6 +80,14 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   @override
   void initState() {
     super.initState();
+
+    // ✅ Set studying presence status
+    final userId = firebase_auth.FirebaseAuth.instance.currentUser?.uid;
+    if (userId != null) {
+      UserPresenceService().setStudying(userId, widget.subject);
+      Logger.info('Set presence to studying: ${widget.subject}');
+    }
+
     // No animations required for UniversalFlashcardDeck usage here
     // Initialize AI router with configured backends
     final backends = <AIBackend>[];
@@ -143,6 +153,13 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
 
   @override
   void dispose() {
+    // ✅ Return to online presence status
+    final userId = firebase_auth.FirebaseAuth.instance.currentUser?.uid;
+    if (userId != null) {
+      UserPresenceService().setOnline(userId);
+      Logger.info('Set presence back to online');
+    }
+
     super.dispose();
   }
 

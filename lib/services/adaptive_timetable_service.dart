@@ -46,7 +46,8 @@ class AdaptiveTimetableService {
       // Step 2: Determine adjustments needed
       final adjustments = _calculateAdjustments(performanceAnalysis);
 
-      Logger.info('Adjustments calculated: ${adjustments.length} adjustments needed');
+      Logger.info(
+          'Adjustments calculated: ${adjustments.length} adjustments needed');
 
       // Step 3: Apply adjustments if requested
       if (applyChanges && adjustments.isNotEmpty) {
@@ -87,7 +88,7 @@ class AdaptiveTimetableService {
         timestamp: DateTime.now(),
       );
     } catch (e, stackTrace) {
-      Logger.error('Error adapting timetable: $e', stackTrace: stackTrace);
+      Logger.error('Error adapting timetable: $e', null, e, stackTrace);
       rethrow;
     }
   }
@@ -177,7 +178,7 @@ class AdaptiveTimetableService {
         timestamp: DateTime.now(),
       );
     } catch (e, stackTrace) {
-      Logger.error('Error adapting subject timetable: $e', stackTrace: stackTrace);
+      Logger.error('Error adapting subject timetable: $e', null, e, stackTrace);
       rethrow;
     }
   }
@@ -214,10 +215,11 @@ class AdaptiveTimetableService {
       currentStudyTimeMinutes = timetableData['durationMinutes'] as int? ?? 45;
     }
 
-    // Query all flashcards for this subject
+    // Query all flashcards for this subject (user-nested collection)
     final flashcardsSnapshot = await _firestore
         .collection('flashcards')
-        .where('userId', isEqualTo: userId)
+        .doc(userId)
+        .collection('cards')
         .where('subjectId', isEqualTo: subjectId)
         .get();
 
@@ -431,7 +433,8 @@ class AdaptiveTimetableService {
         .where('userId', isEqualTo: userId)
         .get();
 
-    Logger.info('Adapting ${subjectsSnapshot.docs.length} subjects for user $userId');
+    Logger.info(
+        'Adapting ${subjectsSnapshot.docs.length} subjects for user $userId');
 
     for (final subjectDoc in subjectsSnapshot.docs) {
       final result = await adaptSubjectTimetable(

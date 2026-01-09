@@ -44,8 +44,7 @@ class DocumentProcessingService {
       // Validate file
       if (file.bytes == null || file.bytes!.isEmpty) {
         throw Exception(
-          'Invalid file data. Please select a valid file and try again.'
-        );
+            'Invalid file data. Please select a valid file and try again.');
       }
 
       // Upload file to Firebase Storage
@@ -57,13 +56,12 @@ class DocumentProcessingService {
 
       final UploadTask uploadTask = ref.putData(file.bytes!);
       final TaskSnapshot snapshot = await uploadTask;
-      
+
       if (snapshot.state != TaskState.success) {
         throw Exception(
-          'Failed to upload document. Please check your internet connection and try again.'
-        );
+            'Failed to upload document. Please check your internet connection and try again.');
       }
-      
+
       final String downloadUrl = await snapshot.ref.getDownloadURL();
       Logger.info('Document uploaded successfully: $downloadUrl');
 
@@ -135,40 +133,36 @@ class DocumentProcessingService {
         return savedDocument;
       }
     } on FirebaseException catch (e) {
-      Logger.error('Firebase error processing document: ${e.code} - ${e.message}');
-      
+      Logger.error(
+          'Firebase error processing document: ${e.code} - ${e.message}');
+
       if (e.code == 'permission-denied') {
         throw Exception(
-          'Permission denied. Please ensure you are logged in and try again.'
-        );
+            'Permission denied. Please ensure you are logged in and try again.');
       } else if (e.code == 'storage/unauthorized') {
         throw Exception(
-          'Unauthorized access to storage. Please contact support.'
-        );
+            'Unauthorized access to storage. Please contact support.');
       } else if (e.code == 'storage/quota-exceeded') {
         throw Exception(
-          'Storage quota exceeded. Please contact support to upgrade your plan.'
-        );
+            'Storage quota exceeded. Please contact support to upgrade your plan.');
       }
-      
+
       throw Exception(
-        'Failed to save document. Please check your connection and try again.'
-      );
+          'Failed to save document. Please check your connection and try again.');
     } catch (e, stackTrace) {
-      Logger.error('Error processing document: $e', stackTrace: stackTrace);
-      
+      Logger.error('Error processing document: $e', null, e, stackTrace);
+
       // Provide user-friendly error messages
       final errorMessage = e.toString();
-      if (errorMessage.contains('network') || errorMessage.contains('connection')) {
+      if (errorMessage.contains('network') ||
+          errorMessage.contains('connection')) {
         throw Exception(
-          'Network error. Please check your internet connection and try again.'
-        );
+            'Network error. Please check your internet connection and try again.');
       } else if (errorMessage.contains('timeout')) {
         throw Exception(
-          'Request timed out. Please try again with a smaller file or better connection.'
-        );
+            'Request timed out. Please try again with a smaller file or better connection.');
       }
-      
+
       rethrow;
     }
   }
@@ -791,18 +785,16 @@ class DocumentProcessingService {
 
       if (text.isEmpty) {
         Logger.error('No text extracted from document: ${document.fileName}');
-        throw Exception(
-          'Could not extract text from this document. '
-          'Please ensure the file contains readable text (not just images or scanned content).'
-        );
+        throw Exception('Could not extract text from this document. '
+            'Please ensure the file contains readable text (not just images or scanned content).');
       }
 
       if (text.length < 100) {
-        Logger.warning('Document has very little text: ${text.length} characters');
+        Logger.warning(
+            'Document has very little text: ${text.length} characters');
         throw Exception(
-          'Document contains too little text (${text.length} characters). '
-          'Please upload a document with more content.'
-        );
+            'Document contains too little text (${text.length} characters). '
+            'Please upload a document with more content.');
       }
 
       Logger.info('Extracted ${text.length} characters from document');
@@ -818,8 +810,7 @@ class DocumentProcessingService {
       if (aiAnalysis.isEmpty) {
         Logger.error('AI analysis returned empty result');
         throw Exception(
-          'AI could not analyze the document. Please try again or contact support.'
-        );
+            'AI could not analyze the document. Please try again or contact support.');
       }
 
       Logger.info('AI analysis complete');
@@ -833,12 +824,11 @@ class DocumentProcessingService {
         aiAnalysis,
       );
 
-      if (flashcardData['totalCards'] == null || flashcardData['totalCards'] == 0) {
+      if (flashcardData['totalCards'] == null ||
+          flashcardData['totalCards'] == 0) {
         Logger.warning('No flashcards generated from document');
-        throw Exception(
-          'Could not generate flashcards from this document. '
-          'Please try a document with clearer educational content.'
-        );
+        throw Exception('Could not generate flashcards from this document. '
+            'Please try a document with clearer educational content.');
       }
 
       Logger.info('Generated ${flashcardData['totalCards']} flashcards');
@@ -850,33 +840,35 @@ class DocumentProcessingService {
         flashcardData,
       );
 
-      Logger.info('Document processing completed successfully: ${document.fileName}');
+      Logger.info(
+          'Document processing completed successfully: ${document.fileName}');
     } on FirebaseException catch (e) {
-      Logger.error('Firebase error processing document: ${e.code} - ${e.message}');
+      Logger.error(
+          'Firebase error processing document: ${e.code} - ${e.message}');
       await _updateDocumentStatus(document.id, ProcessingStatus.failed);
       throw Exception(
-        'Failed to save study materials. Please check your connection and try again.'
-      );
+          'Failed to save study materials. Please check your connection and try again.');
     } catch (e, stackTrace) {
-      Logger.error('Error processing document content: $e', stackTrace: stackTrace);
+      Logger.error(
+          'Error processing document content: $e', null, e, stackTrace);
       await _updateDocumentStatus(document.id, ProcessingStatus.failed);
-      
+
       // Provide user-friendly error messages
       final errorMessage = e.toString();
       if (errorMessage.contains('extract')) {
         throw Exception(
-          'Text extraction failed. Please upload a clearer PDF or try a different format.'
-        );
-      } else if (errorMessage.contains('AI') || errorMessage.contains('API') || errorMessage.contains('analyze')) {
+            'Text extraction failed. Please upload a clearer PDF or try a different format.');
+      } else if (errorMessage.contains('AI') ||
+          errorMessage.contains('API') ||
+          errorMessage.contains('analyze')) {
         throw Exception(
-          'Flashcard generation failed. Please try again or contact support if the problem persists.'
-        );
-      } else if (errorMessage.contains('Firestore') || errorMessage.contains('save')) {
+            'Flashcard generation failed. Please try again or contact support if the problem persists.');
+      } else if (errorMessage.contains('Firestore') ||
+          errorMessage.contains('save')) {
         throw Exception(
-          'Failed to save study materials. Please check your connection.'
-        );
+            'Failed to save study materials. Please check your connection.');
       }
-      
+
       rethrow;
     }
   }
@@ -919,11 +911,15 @@ class DocumentProcessingService {
         }
       }
 
-      // Save flashcards to Firestore
+      // Save flashcards to Firestore (user-nested collection)
       final List<String> flashcardIds = [];
       for (final cardData in allFlashcards) {
-        final DocumentReference cardRef =
-            await _firestore.collection('flashcards').add({
+        // 🔥 FIX: Save to user-nested collection: /flashcards/{userId}/cards/{cardId}
+        final DocumentReference cardRef = await _firestore
+            .collection('flashcards')
+            .doc(userId)
+            .collection('cards')
+            .add({
           'userId': userId,
           'subjectId': subjectId,
           'front': cardData['front'],

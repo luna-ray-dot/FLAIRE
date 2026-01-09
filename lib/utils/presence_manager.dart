@@ -1,15 +1,16 @@
 import 'package:flutter/widgets.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import '../services/social_service_firestore.dart';
+import '../services/user_presence_service.dart';
 
 /// Manages user presence (online/offline status) automatically
 /// Updates presence when app goes to background/foreground
+/// Now uses UserPresenceService for real-time presence tracking
 class PresenceManager with WidgetsBindingObserver {
   static final PresenceManager _instance = PresenceManager._internal();
   factory PresenceManager() => _instance;
   PresenceManager._internal();
 
-  final SocialServiceFirestore _socialService = SocialServiceFirestore();
+  final UserPresenceService _presenceService = UserPresenceService();
   final FirebaseAuth _auth = FirebaseAuth.instance;
 
   bool _isInitialized = false;
@@ -71,7 +72,7 @@ class PresenceManager with WidgetsBindingObserver {
     if (user == null || _isOnline) return;
 
     try {
-      await _socialService.updatePresence(user.uid, true);
+      await _presenceService.setOnline(user.uid);
       _isOnline = true;
       debugPrint('PresenceManager: User ${user.uid} is now online');
     } catch (e) {
@@ -85,7 +86,7 @@ class PresenceManager with WidgetsBindingObserver {
     if (user == null || !_isOnline) return;
 
     try {
-      await _socialService.updatePresence(user.uid, false);
+      await _presenceService.setOffline(user.uid);
       _isOnline = false;
       debugPrint('PresenceManager: User ${user.uid} is now offline');
     } catch (e) {

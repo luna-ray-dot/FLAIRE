@@ -61,9 +61,12 @@ class StudyProvider extends ChangeNotifier {
         'StudyProvider',
       );
 
+      // 🔥 FIX: Use user-nested collection structure for flashcards
+      // Query path: /flashcards/{userId}/cards/{cardId}
       Query query = FirebaseFirestore.instance
           .collection('flashcards')
-          .where('userId', isEqualTo: userId)
+          .doc(userId)
+          .collection('cards')
           .where('subjectId', isEqualTo: subjectId);
 
       // If topic specified, filter by topic
@@ -76,7 +79,7 @@ class StudyProvider extends ChangeNotifier {
       query = query.orderBy('nextReviewDate').limit(limit);
 
       final snapshot = await query.get();
-      
+
       Logger.info(
         'Flashcards query completed - docsFound: ${snapshot.docs.length}, isEmpty: ${snapshot.docs.isEmpty}',
         'StudyProvider',

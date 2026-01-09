@@ -1,5 +1,6 @@
 import 'dart:io';
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
@@ -7,7 +8,6 @@ import '../../models/admin/verification_request.dart';
 import '../../services/admin/kyc_verification_service.dart';
 import '../../providers/auth_provider.dart';
 import '../../theme/app_theme.dart';
-import '../../widgets/universal/gradient_scaffold.dart';
 
 /// 🚫 Ban Appeal Screen
 /// Allows banned users to submit an appeal to contest their ban

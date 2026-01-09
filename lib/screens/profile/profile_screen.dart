@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:cached_network_image/cached_network_image.dart';
+import 'dart:async';
 import '../../theme/app_theme.dart';
 import '../../providers/user_provider.dart';
 import '../../providers/auth_provider.dart';
@@ -29,6 +30,7 @@ import '../../widgets/profile/profile_badge_widget.dart';
 import '../../providers/achievement_provider.dart';
 import 'theme_selector_screen.dart';
 import '../../services/profile_theme_service.dart';
+import '../../services/daily_stats_service.dart';
 import '../../models/profile_theme.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -43,9 +45,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
   bool _focusModeEnabled = false;
   DateTime? _focusModeEndTime;
 
-  // 🎯 A+ DAILY GOALS
+  // 🎯 A+ DAILY GOALS (Now with real-time tracking! ✅)
+  final DailyStatsService _statsService = DailyStatsService();
+  StreamSubscription<int>? _dailyCardSubscription;
   int _dailyCardGoal = 50;
-  int _cardsCompletedToday = 23; // Would be from provider in production
+  int _cardsCompletedToday = 0; // ✅ Now updated from real-time service
 
   // 🎨 PROFILE THEME
   ProfileTheme? _profileTheme;
@@ -59,8 +63,61 @@ class _ProfileScreenState extends State<ProfileScreen> {
       if (auth.user != null) {
         context.read<UserProvider>().loadUser(auth.user!.id);
         _loadProfileTheme(auth.user!.id);
+        _loadDailyStats(auth.user!.id); // ✅ Load real-time daily stats
       }
     });
+  }
+
+  @override
+  void dispose() {
+    // ✅ Cancel daily stats subscription to prevent memory leaks
+    _dailyCardSubscription?.cancel();
+    super.dispose();
+  }
+
+  // ✅ NEW: Load daily stats from Firestore in real-time
+  Future<void> _loadDailyStats(String userId) async {
+    try {
+      // Load daily goal from user preferences
+      final goal = await _statsService.getDailyGoal(userId);
+      if (mounted) {
+        setState(() {
+          _dailyCardGoal = goal;
+        });
+      }
+
+      // Listen to daily card count in real-time
+      _dailyCardSubscription?.cancel();
+      _dailyCardSubscription =
+          _statsService.listenToDailyCardCount(userId).listen((count) {
+        if (mounted) {
+          setState(() {
+            _cardsCompletedToday = count;
+          });
+
+          // Check if goal reached and update streak
+          if (count >= _dailyCardGoal) {
+            _statsService.updateStreak(userId);
+            // Show celebration notification (only once per day)
+            if (count == _dailyCardGoal) {
+              InAppNotificationOverlay().showSuccess(
+                context,
+                title: '🎉 Daily Goal Reached!',
+                message: 'You completed $_dailyCardGoal cards today!',
+              );
+              SoundService().playSessionComplete(); // Celebrate goal completion
+              HapticFeedbackService().buttonPress();
+            }
+          }
+        }
+      });
+    } catch (e) {
+      // Use default values if loading fails
+      setState(() {
+        _dailyCardGoal = 50;
+        _cardsCompletedToday = 0;
+      });
+    }
   }
 
   Future<void> _loadProfileTheme(String userId) async {

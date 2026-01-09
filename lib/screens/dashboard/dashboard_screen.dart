@@ -116,15 +116,15 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final bool isRefreshing = _dashboardData != null;
 
     try {
-      if (isRefreshing) {
-        // Just set refreshing flag, don't trigger rebuild
-        _isRefreshing = true;
-      } else {
-        setState(() {
+      // ✅ FIX: Always use setState() for proper state management during refresh
+      setState(() {
+        if (isRefreshing) {
+          _isRefreshing = true;
+        } else {
           _isLoading = true;
           _error = null;
-        });
-      }
+        }
+      });
 
       final user = firebase_auth.FirebaseAuth.instance.currentUser;
       if (user == null) {

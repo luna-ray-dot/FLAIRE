@@ -9,7 +9,6 @@ import '../../theme/app_theme.dart';
 import '../../utils/logger.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
-import '../../widgets/universal/gradient_scaffold.dart';
 
 class PrivacySettingsScreen extends StatefulWidget {
   const PrivacySettingsScreen({super.key});
@@ -172,7 +171,7 @@ class _PrivacySettingsScreenState extends State<PrivacySettingsScreen> {
   Widget build(BuildContext context) {
     final gradientProvider = context.watch<GradientThemeProvider>();
 
-    return GradientScaffold(
+    return Scaffold(
       appBar: AppBar(
         title: AppTheme.gradientText(
           'Privacy Settings',

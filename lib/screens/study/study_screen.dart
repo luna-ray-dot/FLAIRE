@@ -84,27 +84,23 @@ class _StudyScreenState extends State<StudyScreen> {
   /// Handle document upload completion with user feedback
   Future<void> _handleDocumentUploadComplete(BuildContext context) async {
     try {
-      setState(() => _isLoading = true);
-      
       final documentProvider = context.read<DocumentProvider>();
-      
+
       // Reload courses to get newly created course
       Logger.info('Reloading courses after document upload...');
       await documentProvider.loadCourses();
-      
+
       if (!mounted) return;
-      
+
       final courses = documentProvider.courses;
       if (courses.isEmpty) {
-        throw Exception(
-          'No courses found after document upload. '
-          'The document may not have been processed correctly.'
-        );
+        throw Exception('No courses found after document upload. '
+            'The document may not have been processed correctly.');
       }
-      
+
       final latestCourse = courses.first;
       Logger.info('Document upload complete: ${latestCourse.title}');
-      
+
       // Show success dialog with options
       final result = await showDialog<String>(
         context: context,
@@ -128,7 +124,7 @@ class _StudyScreenState extends State<StudyScreen> {
               Text('📚 Course: ${latestCourse.title}'),
               Text('📖 Chapters: ${latestCourse.chapters.length}'),
               Text('🎴 Flashcards: Generated and ready'),
-              if (latestCourse.estimatedHours != null)
+              if (latestCourse.estimatedHours > 0)
                 Text('⏱️ Study time: ${latestCourse.estimatedHours} hours'),
               SizedBox(height: 16),
               Text(
@@ -153,26 +149,27 @@ class _StudyScreenState extends State<StudyScreen> {
           ],
         ),
       );
-      
+
       if (!mounted) return;
-      
+
       // Handle user choice
       switch (result) {
         case 'study':
-        _startStudySession(latestCourse.id, latestCourse.title);
-        break;
-      case 'timetable':
-        AppRouter.pushNamed(context, AppRouter.timetableRoute);
-        break;
-      default:
-        // User closed dialog, stay on study screen
-        break;
-    }
+          _startStudySession(latestCourse.id, latestCourse.title);
+          break;
+        case 'timetable':
+          AppRouter.pushNamed(context, AppRouter.timetableRoute);
+          break;
+        default:
+          // User closed dialog, stay on study screen
+          break;
+      }
     } catch (e, stackTrace) {
-      Logger.error('Document upload completion handler failed: $e', stackTrace: stackTrace);
-      
+      Logger.error(
+          'Document upload completion handler failed: $e', null, e, stackTrace);
+
       if (!mounted) return;
-      
+
       // Show user-friendly error dialog
       showDialog(
         context: context,
@@ -185,10 +182,9 @@ class _StudyScreenState extends State<StudyScreen> {
             ],
           ),
           content: Text(
-            'Your document was uploaded but could not be processed:\n\n'
-            '${e.toString()}\n\n'
-            'Please try again or contact support if the problem persists.'
-          ),
+              'Your document was uploaded but could not be processed:\n\n'
+              '${e.toString()}\n\n'
+              'Please try again or contact support if the problem persists.'),
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(),
@@ -197,32 +193,15 @@ class _StudyScreenState extends State<StudyScreen> {
             ElevatedButton(
               onPressed: () {
                 Navigator.of(ctx).pop();
-                // Retry upload
-                _handleDocumentUpload(context);
+                // Retry upload - navigate to document upload screen
+                AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
               },
               child: Text('Retry Upload'),
             ),
           ],
         ),
       );
-    } finally {
-      if (mounted) {
-        setState(() => _isLoading = false);
-      }
     }
-  }
-
-  /// Start a study session for a course
-  void _startStudySession(String courseId, String courseTitle) {
-    // Navigate to flashcard screen for the course
-    Navigator.pushNamed(
-      context,
-      '/subjects',
-      arguments: {
-        'courseId': courseId,
-        'courseTitle': courseTitle,
-      },
-    );
   }
 
   /// Show glassmorphic delete confirmation dialog
@@ -815,7 +794,7 @@ class _StudyScreenState extends State<StudyScreen> {
                   context,
                   AppRouter.documentUploadRoute,
                 );
-                
+
                 // If document was uploaded, show completion dialog
                 if (uploaded == true && mounted) {
                   await _handleDocumentUploadComplete(context);
@@ -839,7 +818,7 @@ class _StudyScreenState extends State<StudyScreen> {
           context,
           AppRouter.documentUploadRoute,
         );
-        
+
         // If document was uploaded, show completion dialog
         if (uploaded == true && mounted) {
           await _handleDocumentUploadComplete(context);
@@ -1019,6 +998,59 @@ class _StudyScreenState extends State<StudyScreen> {
         );
       }
       return;
+    }
+
+    // 🔥 NEW: Check if course has flashcards before starting session
+    try {
+      final flashcardsSnapshot = await FirebaseFirestore.instance
+          .collection('flashcards')
+          .doc(userId)
+          .collection('cards')
+          .where('subjectId', isEqualTo: courseId)
+          .limit(1)
+          .get();
+
+      if (flashcardsSnapshot.docs.isEmpty) {
+        if (!mounted) return;
+        // Show helpful dialog
+        showDialog(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: Row(
+              children: [
+                Icon(Icons.info_outline, color: AppTheme.primaryColor),
+                SizedBox(width: 8),
+                Text('No Flashcards Yet'),
+              ],
+            ),
+            content: Text(
+              'This course doesn\'t have any flashcards yet.\n\n'
+              'Flashcards are generated automatically when you upload a document. '
+              'Would you like to upload a document now?',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: Text('Maybe Later'),
+              ),
+              ElevatedButton(
+                onPressed: () {
+                  Navigator.of(ctx).pop();
+                  AppRouter.pushNamed(context, AppRouter.documentUploadRoute);
+                },
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: AppTheme.primaryColor,
+                ),
+                child: Text('Upload Document'),
+              ),
+            ],
+          ),
+        );
+        return;
+      }
+    } catch (e) {
+      Logger.error('Error checking flashcards: $e');
+      // Continue anyway - let the session screen handle empty state
     }
 
     final result = await studyProvider.startStudySession(

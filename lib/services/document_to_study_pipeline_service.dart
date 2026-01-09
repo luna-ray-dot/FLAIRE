@@ -1454,14 +1454,19 @@ class DocumentToStudyPipelineService {
             '      Diagram card avg: ${stats.averageDiagramScore.toStringAsFixed(1)}/100');
       }
 
-      // Save to Firestore with lesson linkage and generate diagrams
+      // Save to Firestore with lesson linkage and generate diagrams (user-nested collection)
       final flashcardIds = <String>[];
       int diagramsGenerated = 0;
       final diagramCount = stats.cardsWithDiagrams;
 
       for (int i = 0; i < flashcardsData.length; i++) {
         final cardData = flashcardsData[i];
-        final cardRef = _firestore.collection('flashcards').doc();
+        // 🔥 FIX: Save to user-nested collection: /flashcards/{userId}/cards/{cardId}
+        final cardRef = _firestore
+            .collection('flashcards')
+            .doc(userId)
+            .collection('cards')
+            .doc();
 
         // 🧠 Use intelligent analysis to determine if this card should have a diagram
         final cardAnalysis = diagramAnalysis[i];

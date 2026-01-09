@@ -1,6 +1,7 @@
 // ignore_for_file: duplicate_import, unused_import
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:firebase_auth/firebase_auth.dart' as firebase_auth;
 import '../../theme/app_theme.dart';
 import '../../providers/enhanced_battle_provider.dart';
 import '../../models/enhanced_battle.dart' as eb;
@@ -8,6 +9,8 @@ import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/neumorphic_button.dart';
 import '../../widgets/ui/micro_interactions.dart';
 import '../../config/responsive_typography.dart';
+import '../../services/user_presence_service.dart';
+import '../../utils/logger.dart';
 import 'battle_results_screen.dart';
 import '../../services/haptic_feedback_service.dart';
 import '../../services/connection_monitor_service.dart';
@@ -45,6 +48,14 @@ class _BattleScreenState extends State<BattleScreen>
   @override
   void initState() {
     super.initState();
+
+    // ✅ Set in-battle presence status
+    final userId = firebase_auth.FirebaseAuth.instance.currentUser?.uid;
+    if (userId != null) {
+      UserPresenceService().setInBattle(userId);
+      Logger.info('Set presence to in-battle');
+    }
+
     _connectionService = ConnectionMonitorService();
     _timerController = AnimationController(
       duration: const Duration(seconds: 30), // 30 seconds per question
@@ -77,6 +88,13 @@ class _BattleScreenState extends State<BattleScreen>
 
   @override
   void dispose() {
+    // ✅ Return to online presence status
+    final userId = firebase_auth.FirebaseAuth.instance.currentUser?.uid;
+    if (userId != null) {
+      UserPresenceService().setOnline(userId);
+      Logger.info('Set presence back to online from battle');
+    }
+
     _timerController.dispose();
     _questionController.dispose();
     _connectionService.dispose();

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/universal/gradient_scaffold.dart';
 import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:intl/intl.dart';
@@ -8,7 +9,6 @@ import '../../config/responsive_typography.dart';
 import '../../providers/gradient_theme_provider.dart';
 import '../../services/device_management_service.dart';
 import '../../utils/animation_utils.dart';
-import '../../widgets/universal/gradient_scaffold.dart';
 
 /// Screen for managing connected devices
 class ConnectedDevicesScreen extends StatefulWidget {

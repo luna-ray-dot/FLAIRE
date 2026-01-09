@@ -389,12 +389,12 @@ class PodcastGenerationService {
       if (fileSize < 1024) {
         // Less than 1KB = likely empty or corrupted
         throw PodcastGenerationException(
-          'Audio merge failed: Output file is empty or corrupted (${fileSize} bytes)',
+          'Audio merge failed: Output file is empty or corrupted ($fileSize bytes)',
           type: PodcastErrorType.mergingError,
         );
       }
-      
-      print('✅ Audio merged successfully: ${fileSize} bytes');
+
+      print('✅ Audio merged successfully: $fileSize bytes');
 
       // Step 5: Upload to Firebase Storage (95%)
       await _updatePodcastStatus(podcastId, 'processing', 95,
@@ -1796,10 +1796,9 @@ Remember: This should sound like TWO BEST FRIENDS who are genuinely excited to t
       }
 
       // Calculate total script length
-      final totalText = segments
-          .map((s) => s['text']?.toString() ?? '')
-          .join(' ');
-      
+      final totalText =
+          segments.map((s) => s['text']?.toString() ?? '').join(' ');
+
       if (totalText.trim().length < 50) {
         throw PodcastGenerationException(
           'Script generation failed: Content too short or empty (${totalText.length} characters)',
@@ -1809,9 +1808,9 @@ Remember: This should sound like TWO BEST FRIENDS who are genuinely excited to t
 
       // Validate script has both hosts
       final speakers = segments
-          .map((s) => s['speaker']?.toString()?.toLowerCase() ?? '')
+          .map((s) => s['speaker']?.toString().toLowerCase() ?? '')
           .toSet();
-      
+
       if (speakers.length < 2) {
         throw PodcastGenerationException(
           'Script generation failed: Missing host dialogue markers (only ${speakers.length} speaker(s) found)',
@@ -1819,7 +1818,8 @@ Remember: This should sound like TWO BEST FRIENDS who are genuinely excited to t
         );
       }
 
-      print('✅ Script validated: ${segments.length} segments, ${totalText.length} characters, ${speakers.length} speakers');
+      print(
+          '✅ Script validated: ${segments.length} segments, ${totalText.length} characters, ${speakers.length} speakers');
       return scriptJson;
     } catch (error) {
       print('Error generating podcast script with Gemini: $error');
@@ -2046,10 +2046,9 @@ Think NotebookLM quality with even MORE personality and chemistry between hosts!
       }
 
       // Calculate total script length
-      final totalText = segments
-          .map((s) => s['text']?.toString() ?? '')
-          .join(' ');
-      
+      final totalText =
+          segments.map((s) => s['text']?.toString() ?? '').join(' ');
+
       if (totalText.trim().length < 50) {
         throw PodcastGenerationException(
           'Script generation failed: Content too short or empty (${totalText.length} characters)',
@@ -2059,9 +2058,9 @@ Think NotebookLM quality with even MORE personality and chemistry between hosts!
 
       // Validate script has both hosts
       final speakers = segments
-          .map((s) => s['speaker']?.toString()?.toLowerCase() ?? '')
+          .map((s) => s['speaker']?.toString().toLowerCase() ?? '')
           .toSet();
-      
+
       if (speakers.length < 2) {
         throw PodcastGenerationException(
           'Script generation failed: Missing host dialogue markers (only ${speakers.length} speaker(s) found)',
@@ -2069,7 +2068,8 @@ Think NotebookLM quality with even MORE personality and chemistry between hosts!
         );
       }
 
-      print('✅ RAG script validated: ${segments.length} segments, ${totalText.length} characters, ${speakers.length} speakers');
+      print(
+          '✅ RAG script validated: ${segments.length} segments, ${totalText.length} characters, ${speakers.length} speakers');
       return scriptJson;
     } catch (error) {
       print('Error generating enhanced script: $error');
@@ -2292,6 +2292,7 @@ Match dialogue style to these voice characteristics.''';
 
   /// Synthesize speech using ElevenLabs Text-to-Speech
   /// Phase 4: Now with parallel synthesis for 3x speed improvement
+  /// ✅ FIX: Added detailed error logging per segment
   Future<List<String>> _synthesizeSpeechWithElevenLabs({
     required Map<String, dynamic> script,
     required Future<void> Function(int) onProgress,
@@ -2300,54 +2301,88 @@ Match dialogue style to these voice characteristics.''';
       final segments =
           List<Map<String, dynamic>>.from(script['segments'] ?? []);
 
+      if (segments.isEmpty) {
+        throw PodcastGenerationException(
+          'No segments found in script',
+          type: PodcastErrorType.synthesisError,
+        );
+      }
+
+      print('🎙️ Starting synthesis of ${segments.length} segments');
+
       // Get default ElevenLabs voice pair
       final (voice1, voice2) =
           VoiceLibrary.getDefaultElevenLabsConversationPair();
 
-      // Phase 4: Use parallel synthesis for speed
-      if (segments.length > 2) {
-        print('🚀 Phase 4: Using parallel synthesis for basic TTS');
+      print('   Voice 1 (host1): ${voice1.name} (${voice1.id})');
+      print('   Voice 2 (host2): ${voice2.name} (${voice2.id})');
 
-        var completedCount = 0;
-        final audioFiles = await Future.wait(
-          segments.asMap().entries.map((entry) async {
-            final segment = entry.value;
-            final text = segment['text'] as String;
-            final speaker = segment['speaker'] as String;
-            final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
-
-            final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
-
-            // Update progress
-            completedCount++;
-            final progress = (completedCount / segments.length * 100).toInt();
-            await onProgress(progress);
-
-            return audioPath;
-          }),
-        );
-
-        return audioFiles;
-      }
-
-      // Sequential fallback for short podcasts (≤2 segments)
+      // ✅ FIX: Sequential synthesis with detailed error logging
+      // Changed from parallel to sequential for better error tracking
       final audioFiles = <String>[];
       for (var i = 0; i < segments.length; i++) {
-        final segment = segments[i];
-        final text = segment['text'] as String;
-        final speaker = segment['speaker'] as String;
-        final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
+        try {
+          final segment = segments[i];
+          final text = segment['text'] as String?;
+          final speaker = segment['speaker'] as String?;
 
-        final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
-        audioFiles.add(audioPath);
+          if (text == null || text.isEmpty) {
+            throw PodcastGenerationException(
+              'Segment ${i + 1} has empty text',
+              type: PodcastErrorType.synthesisError,
+            );
+          }
 
-        final progress = ((i + 1) / segments.length * 100).toInt();
-        await onProgress(progress);
+          if (speaker == null) {
+            throw PodcastGenerationException(
+              'Segment ${i + 1} has no speaker specified',
+              type: PodcastErrorType.synthesisError,
+            );
+          }
+
+          final voiceId = speaker == 'host1' ? voice1.id : voice2.id;
+
+          print('🎤 Synthesizing segment ${i + 1}/${segments.length}:');
+          print('   Speaker: $speaker (Voice ID: $voiceId)');
+          print('   Text length: ${text.length} characters');
+          print(
+              '   Preview: ${text.substring(0, text.length > 80 ? 80 : text.length)}...');
+
+          final audioPath = await _synthesizeWithElevenLabsTTS(text, voiceId);
+          audioFiles.add(audioPath);
+
+          // Verify audio file was created
+          final file = File(audioPath);
+          if (!await file.exists()) {
+            throw PodcastGenerationException(
+              'Audio file not created for segment ${i + 1}',
+              type: PodcastErrorType.synthesisError,
+            );
+          }
+
+          final fileSize = await file.length();
+          print(
+              '✅ Segment ${i + 1}/${segments.length} complete: $fileSize bytes');
+
+          final progress = ((i + 1) / segments.length * 100).toInt();
+          await onProgress(progress);
+        } catch (segmentError) {
+          print('❌ SEGMENT ${i + 1} SYNTHESIS FAILED:');
+          print('   Error: $segmentError');
+          print('   Speaker: ${segments[i]['speaker']}');
+          final segmentText = segments[i]['text'] as String? ?? '';
+          print(
+              '   Text preview: ${segmentText.substring(0, segmentText.length > 100 ? 100 : segmentText.length)}...');
+          rethrow;
+        }
       }
 
+      print('✅ All ${segments.length} segments synthesized successfully');
       return audioFiles;
     } catch (error) {
-      print('Error synthesizing speech with ElevenLabs: $error');
+      print('❌ SYNTHESIS ERROR: $error');
+      print(
+          '   Script segments: ${(script['segments'] as List?)?.length ?? 0}');
       rethrow;
     }
   }
@@ -2529,7 +2564,7 @@ Match dialogue style to these voice characteristics.''';
   }
 
   /// Synthesize speech with ElevenLabs Text-to-Speech API
-  /// STRATEGY: Google TTS (primary, 91% cheaper) → ElevenLabs (fallback, premium)
+  /// ✅ FIX: ElevenLabs PRIMARY (user confirmed working) → Google TTS fallback
   Future<String> _synthesizeWithElevenLabsTTS(
     String text,
     String voiceId,
@@ -2537,31 +2572,29 @@ Match dialogue style to these voice characteristics.''';
     final hasGoogleTTS = _googleTTS.isAvailable;
     final hasElevenLabs = _elevenLabsApiKey.isNotEmpty;
 
-    // Try Google TTS first (91% cheaper)
-    if (hasGoogleTTS) {
+    // ✅ FIX: Try ElevenLabs FIRST (user confirmed it works)
+    if (hasElevenLabs) {
       try {
-        // Map ElevenLabs voice to Google Neural2 voice
-        final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
-
-        print('🎙️ Using Google Cloud TTS (Neural2) - 91% cost savings');
-        final audioPath = await _googleTTS.synthesize(
-          text: text,
-          voiceName: googleVoiceName,
-          speakingRate: 1.0,
-          pitch: 0.0,
-          emotion: 'neutral',
-          useSSML: true,
-        );
-
-        print('✅ Google Cloud TTS synthesis successful');
+        print('🎙️ Using ElevenLabs TTS (Primary) - Ultra-realistic voices');
+        final audioPath = await _synthesizeWithRetry(text, voiceId);
+        print('✅ ElevenLabs synthesis successful');
         return audioPath;
-      } catch (googleError) {
-        print('⚠️ Google TTS failed: $googleError');
+      } catch (elevenLabsError) {
+        print('⚠️ ElevenLabs failed: $elevenLabsError');
 
-        // If we have ElevenLabs, try it as fallback with retry logic
-        if (hasElevenLabs) {
-          print('🔄 Falling back to ElevenLabs with retry logic...');
-          return await _synthesizeWithRetry(text, voiceId);
+        // Fallback to Google TTS only if ElevenLabs fails
+        if (hasGoogleTTS) {
+          print('🔄 Falling back to Google Cloud TTS...');
+          final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
+
+          return await _googleTTS.synthesize(
+            text: text,
+            voiceName: googleVoiceName,
+            speakingRate: 1.0,
+            pitch: 0.0,
+            emotion: 'neutral',
+            useSSML: true,
+          );
         }
 
         // No fallback available
@@ -2569,15 +2602,24 @@ Match dialogue style to these voice characteristics.''';
       }
     }
 
-    // Use ElevenLabs directly (with retry) if Google TTS isn't available
-    if (hasElevenLabs) {
-      print('🎙️ Using ElevenLabs TTS with retry logic (Google TTS not available)');
-      return await _synthesizeWithRetry(text, voiceId);
+    // If ElevenLabs not available, use Google TTS
+    if (hasGoogleTTS) {
+      print('⚠️ ElevenLabs API key not found - using Google TTS fallback');
+      final googleVoiceName = _mapElevenLabsToGoogleVoice(voiceId);
+
+      return await _googleTTS.synthesize(
+        text: text,
+        voiceName: googleVoiceName,
+        speakingRate: 1.0,
+        pitch: 0.0,
+        emotion: 'neutral',
+        useSSML: true,
+      );
     }
 
     // Should never reach here due to early validation
     throw PodcastGenerationException(
-      'No TTS provider available',
+      'No TTS provider available - please set ELEVENLABS_API_KEY in .env',
       type: PodcastErrorType.synthesisError,
     );
   }
@@ -2814,15 +2856,16 @@ Match dialogue style to these voice characteristics.''';
         // Authentication error
         print('❌ ElevenLabs authentication failed (401)');
         final bodyText = response.body;
-        final isQuotaExceeded = bodyText.toLowerCase().contains('quota_exceeded');
-        
+        final isQuotaExceeded =
+            bodyText.toLowerCase().contains('quota_exceeded');
+
         if (isQuotaExceeded) {
           throw PodcastGenerationException(
             'ElevenLabs quota exceeded. Please wait or upgrade your plan.',
             type: PodcastErrorType.quotaExceeded,
           );
         }
-        
+
         throw PodcastGenerationException(
           'Invalid ElevenLabs API key. Please check your configuration.',
           type: PodcastErrorType.authError,
@@ -2837,9 +2880,10 @@ Match dialogue style to these voice characteristics.''';
           final error = jsonDecode(response.body);
           errorDetail = error['detail'] ?? error['message'] ?? 'Unknown error';
         } catch (e) {
-          errorDetail = response.body.isNotEmpty ? response.body : 'Unknown error';
+          errorDetail =
+              response.body.isNotEmpty ? response.body : 'Unknown error';
         }
-        
+
         throw PodcastGenerationException(
           'ElevenLabs API error: $errorDetail',
           type: PodcastErrorType.apiError,
@@ -2848,7 +2892,7 @@ Match dialogue style to these voice characteristics.''';
 
       // Save audio response to temporary file
       final audioBytes = response.bodyBytes;
-      
+
       // Validate audio data
       if (audioBytes.isEmpty) {
         throw PodcastGenerationException(
@@ -2856,11 +2900,11 @@ Match dialogue style to these voice characteristics.''';
           type: PodcastErrorType.synthesisError,
         );
       }
-      
+
       final podcastDir = await _getPodcastStorageDirectory();
       final audioPath = '${podcastDir.path}/${_uuid.v4()}.mp3';
       await File(audioPath).writeAsBytes(audioBytes);
-      
+
       // Verify file was written successfully
       final file = File(audioPath);
       if (!await file.exists()) {
