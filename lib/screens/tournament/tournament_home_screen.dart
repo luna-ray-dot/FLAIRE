@@ -5,7 +5,6 @@ import '../../services/tournament_service.dart';
 import 'create_tournament_screen.dart';
 import 'tournament_detail_screen.dart';
 import 'tournament_bracket_screen.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 
@@ -40,55 +39,74 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Tournaments',
-          style: glassTextStyle(
-            ResponsiveTypography.headline1(context),
-            color: Colors.white,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        foregroundColor: Colors.white,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.add),
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) => const CreateTournamentScreen(),
-                ),
-              );
-            },
-          ),
-        ],
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: Column(
-          children: [
-            _buildTabBar(),
-            Expanded(
-              child: _buildTabContent(),
+    return Stack(
+      children: [
+        // 🎨 Onboarding-style gradient background
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: 0.15),
+                theme.colorScheme.secondary.withValues(alpha: 0.12),
+                theme.colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              'Tournaments',
+              style: glassTextStyle(
+                ResponsiveTypography.headline1(context),
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+            foregroundColor: theme.colorScheme.onSurface,
+            actions: [
+              IconButton(
+                icon: const Icon(Icons.add),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) => const CreateTournamentScreen(),
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+          body: Column(
+            children: [
+              _buildTabBar(),
+              Expanded(
+                child: _buildTabContent(),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
   Widget _buildTabBar() {
+    final theme = Theme.of(context);
+
     return Container(
-      color: Colors.white,
+      margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(12),
+      ),
       child: TabBar(
         controller: _tabController,
         onTap: (index) {
@@ -97,9 +115,16 @@ class _TournamentHomeScreenState extends State<TournamentHomeScreen>
             _selectedTab = index;
           });
         },
-        labelColor: Colors.deepPurple,
-        unselectedLabelColor: Colors.grey,
-        indicatorColor: Colors.deepPurple,
+        labelColor: theme.colorScheme.primary,
+        unselectedLabelColor:
+            theme.colorScheme.onSurface.withValues(alpha: 0.6),
+        indicatorColor: theme.colorScheme.primary,
+        indicator: BoxDecoration(
+          color: theme.colorScheme.primary.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        indicatorSize: TabBarIndicatorSize.tab,
+        dividerColor: Colors.transparent,
         tabs: const [
           Tab(text: 'Active'),
           Tab(text: 'My Tournaments'),

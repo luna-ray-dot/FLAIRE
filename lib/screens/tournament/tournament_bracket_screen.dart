@@ -1,7 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 import '../../services/tournament_service.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../config/responsive_typography.dart';
 import '../../navigation/app_router.dart';
@@ -21,36 +19,51 @@ class TournamentBracketScreen extends StatefulWidget {
 class _TournamentBracketScreenState extends State<TournamentBracketScreen> {
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-          title: Text(
-            '${widget.tournament.name} - Bracket',
-            style: glassTextStyle(
-              ResponsiveTypography.headline1(context),
-              color: Colors.white,
+    return Stack(
+      children: [
+        // 🎨 Onboarding-style gradient background
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: 0.15),
+                theme.colorScheme.secondary.withValues(alpha: 0.12),
+                theme.colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
             ),
           ),
-          elevation: 0,
-          iconTheme: const IconThemeData(color: Colors.white)),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildTournamentInfo(),
-              const SizedBox(height: 20),
-              _buildBracketView(),
-            ],
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              '${widget.tournament.name} - Bracket',
+              style: glassTextStyle(
+                ResponsiveTypography.headline1(context),
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildTournamentInfo(),
+                const SizedBox(height: 20),
+                _buildBracketView(),
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 

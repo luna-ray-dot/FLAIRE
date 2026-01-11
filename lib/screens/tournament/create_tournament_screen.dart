@@ -7,7 +7,6 @@ import '../../models/enhanced_battle.dart';
 import '../../services/tournament_service.dart';
 import '../../models/study_material.dart';
 import '../../config/responsive_typography.dart';
-import '../../widgets/ui/glass_card.dart';
 
 class CreateTournamentScreen extends StatefulWidget {
   const CreateTournamentScreen({super.key});
@@ -52,58 +51,80 @@ class _CreateTournamentScreenState extends State<CreateTournamentScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Create Tournament',
-          style: glassTextStyle(
-            ResponsiveTypography.headline1(context),
-            color: Colors.white,
+    final theme = Theme.of(context);
+
+    return Stack(
+      children: [
+        // 🎨 Onboarding-style gradient background
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: 0.15),
+                theme.colorScheme.secondary.withValues(alpha: 0.12),
+                theme.colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          TextButton(
-            onPressed: _createTournament,
-            child: const Text(
-              'Create',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              'Create Tournament',
+              style: glassTextStyle(
+                ResponsiveTypography.headline1(context),
+                color: theme.colorScheme.onSurface,
               ),
             ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+            actions: [
+              TextButton(
+                onPressed: _createTournament,
+                child: Text(
+                  'Create',
+                  style: TextStyle(
+                    color: theme.colorScheme.primary,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
-      ),
-      body: Consumer<EnhancedBattleProvider>(
-        builder: (context, provider, child) {
-          return Form(
-            key: _formKey,
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildBasicInfoSection(),
-                  const SizedBox(height: 24),
-                  _buildTournamentTypeSection(),
-                  const SizedBox(height: 24),
-                  _buildSettingsSection(),
-                  const SizedBox(height: 24),
-                  _buildMaterialsSection(provider),
-                  const SizedBox(height: 24),
-                  _buildScheduleSection(),
-                  const SizedBox(height: 24),
-                  _buildPrizesSection(),
-                  const SizedBox(height: 32),
-                  _buildCreateButton(provider),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+          body: Consumer<EnhancedBattleProvider>(
+            builder: (context, provider, child) {
+              return Form(
+                key: _formKey,
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildBasicInfoSection(),
+                      const SizedBox(height: 24),
+                      _buildTournamentTypeSection(),
+                      const SizedBox(height: 24),
+                      _buildSettingsSection(),
+                      const SizedBox(height: 24),
+                      _buildMaterialsSection(provider),
+                      const SizedBox(height: 24),
+                      _buildScheduleSection(),
+                      const SizedBox(height: 24),
+                      _buildPrizesSection(),
+                      const SizedBox(height: 32),
+                      _buildCreateButton(provider),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

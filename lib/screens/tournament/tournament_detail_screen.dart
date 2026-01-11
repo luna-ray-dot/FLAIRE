@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../providers/enhanced_battle_provider.dart';
 import '../../services/tournament_service.dart';
 import 'tournament_bracket_screen.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../navigation/app_router.dart';
 
@@ -22,60 +21,74 @@ class TournamentDetailScreen extends StatefulWidget {
 class _TournamentDetailScreenState extends State<TournamentDetailScreen> {
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          widget.tournament.name,
-          style: glassTextStyle(
-            Theme.of(context).textTheme.titleLarge!,
-            color: Colors.white,
+    return Stack(
+      children: [
+        // 🎨 Onboarding-style gradient background
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: 0.15),
+                theme.colorScheme.secondary.withValues(alpha: 0.12),
+                theme.colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          if (widget.tournament.status == TournamentStatus.active)
-            IconButton(
-              icon: const Icon(Icons.sports_esports),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) =>
-                        TournamentBracketScreen(tournament: widget.tournament),
-                  ),
-                );
-              },
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              widget.tournament.name,
+              style: glassTextStyle(
+                theme.textTheme.titleLarge!,
+                color: theme.colorScheme.onSurface,
+              ),
             ),
-        ],
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(),
-              const SizedBox(height: 20),
-              _buildStatusCard(),
-              const SizedBox(height: 20),
-              _buildParticipantsSection(),
-              const SizedBox(height: 20),
-              _buildScheduleSection(),
-              const SizedBox(height: 20),
-              _buildPrizesSection(),
-              const SizedBox(height: 20),
-              _buildActionButtons(),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+            actions: [
+              if (widget.tournament.status == TournamentStatus.active)
+                IconButton(
+                  icon: const Icon(Icons.sports_esports),
+                  onPressed: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => TournamentBracketScreen(
+                            tournament: widget.tournament),
+                      ),
+                    );
+                  },
+                ),
             ],
           ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(),
+                const SizedBox(height: 20),
+                _buildStatusCard(),
+                const SizedBox(height: 20),
+                _buildParticipantsSection(),
+                const SizedBox(height: 20),
+                _buildScheduleSection(),
+                const SizedBox(height: 20),
+                _buildPrizesSection(),
+                const SizedBox(height: 20),
+                _buildActionButtons(),
+              ],
+            ),
+          ),
         ),
-      ),
+      ],
     );
   }
 
