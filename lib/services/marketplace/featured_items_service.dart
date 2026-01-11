@@ -4,7 +4,7 @@ import '../../models/marketplace/marketplace_item.dart';
 import '../../utils/logger.dart';
 
 /// Featured Items Service
-/// 
+///
 /// Manages featured/promoted items in the marketplace with:
 /// - Automatic rotation based on performance
 /// - Manual curation by admins
@@ -14,13 +14,17 @@ import '../../utils/logger.dart';
 class FeaturedItemsService {
   factory FeaturedItemsService() => _instance;
   FeaturedItemsService._internal();
-  static final FeaturedItemsService _instance = FeaturedItemsService._internal();
+  static final FeaturedItemsService _instance =
+      FeaturedItemsService._internal();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
-  CollectionReference get _featuredRef => _firestore.collection('featured_items');
-  CollectionReference get _itemsRef => _firestore.collection('marketplace_items');
-  CollectionReference get _promotionsRef => _firestore.collection('paid_promotions');
+  CollectionReference get _featuredRef =>
+      _firestore.collection('featured_items');
+  CollectionReference get _itemsRef =>
+      _firestore.collection('marketplace_items');
+  CollectionReference get _promotionsRef =>
+      _firestore.collection('paid_promotions');
 
   // Configuration
   static const int maxFeaturedItems = 10;
@@ -64,6 +68,9 @@ class FeaturedItemsService {
       }
 
       return featuredItems;
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error getting featured items: $e');
       return [];
@@ -75,6 +82,9 @@ class FeaturedItemsService {
     try {
       final featured = await getFeaturedItems(limit: limit);
       return featured.map((f) => f.item).whereType<MarketplaceItem>().toList();
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error getting homepage featured: $e');
       return [];
@@ -101,7 +111,8 @@ class FeaturedItemsService {
       final itemData = itemDoc.data() as Map<String, dynamic>;
 
       // Remove any existing featuring for this item
-      final existing = await _featuredRef.where('itemId', isEqualTo: itemId).get();
+      final existing =
+          await _featuredRef.where('itemId', isEqualTo: itemId).get();
       for (final doc in existing.docs) {
         await doc.reference.delete();
       }
@@ -143,7 +154,8 @@ class FeaturedItemsService {
   /// Remove item from featured
   Future<bool> unfeatureItem(String itemId) async {
     try {
-      final snapshot = await _featuredRef.where('itemId', isEqualTo: itemId).get();
+      final snapshot =
+          await _featuredRef.where('itemId', isEqualTo: itemId).get();
       for (final doc in snapshot.docs) {
         await doc.reference.delete();
       }
@@ -206,7 +218,8 @@ class FeaturedItemsService {
         if (success) featuredCount++;
       }
 
-      Logger.info('Auto-rotation complete: expired=$expiredCount, new=$featuredCount');
+      Logger.info(
+          'Auto-rotation complete: expired=$expiredCount, new=$featuredCount');
 
       return RotationResult(
         expired: expiredCount,
@@ -292,9 +305,8 @@ class FeaturedItemsService {
     score += min(item.unlockCount.toDouble(), 30);
 
     // Recent activity bonus (max 20 points)
-    final daysSinceCreation = DateTime.now()
-        .difference(item.publishedAt)
-        .inDays;
+    final daysSinceCreation =
+        DateTime.now().difference(item.publishedAt).inDays;
     if (daysSinceCreation < 7) {
       score += 20;
     } else if (daysSinceCreation < 14) {
@@ -439,10 +451,12 @@ class FeaturedItemsService {
       Query query = _featuredRef;
 
       if (startDate != null) {
-        query = query.where('createdAt', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate));
+        query = query.where('createdAt',
+            isGreaterThanOrEqualTo: Timestamp.fromDate(startDate));
       }
       if (endDate != null) {
-        query = query.where('createdAt', isLessThanOrEqualTo: Timestamp.fromDate(endDate));
+        query = query.where('createdAt',
+            isLessThanOrEqualTo: Timestamp.fromDate(endDate));
       }
 
       final snapshot = await query.get();
@@ -659,4 +673,3 @@ class FeaturedAnalytics {
     required this.typeBreakdown,
   });
 }
-

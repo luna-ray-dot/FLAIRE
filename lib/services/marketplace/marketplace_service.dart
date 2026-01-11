@@ -1735,6 +1735,9 @@ class MarketplaceService {
       }
 
       return items.take(limit).toList();
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error searching items: $e');
       return [];
@@ -1780,6 +1783,9 @@ class MarketplaceService {
       }
 
       return items;
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error getting trending items: $e');
       return [];
@@ -3226,6 +3232,9 @@ class MarketplaceService {
       return items.docs
           .map((doc) => MarketplaceItem.fromFirestore(doc))
           .toList();
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error loading followed creators activity: $e');
       return [];
@@ -3292,6 +3301,9 @@ class MarketplaceService {
       });
 
       return items.take(10).toList();
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error generating recommendations: $e');
       return getTrendingItems(limit: 10);
@@ -3398,6 +3410,9 @@ class MarketplaceService {
       return snapshot.docs
           .map((doc) => MarketplaceCollection.fromFirestore(doc))
           .toList();
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error loading collections: $e');
       return [];

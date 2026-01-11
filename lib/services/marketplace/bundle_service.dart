@@ -150,6 +150,9 @@ class BundleService {
       return snapshot.docs
           .map((doc) => MarketplaceBundle.fromFirestore(doc))
           .toList();
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error getting bundles: $e');
       return [];

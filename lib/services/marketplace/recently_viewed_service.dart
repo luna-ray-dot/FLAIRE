@@ -78,6 +78,9 @@ class RecentlyViewedService {
       }
 
       return items;
+    } on FirebaseException {
+      // Rethrow Firebase errors so UI can handle them
+      rethrow;
     } catch (e) {
       Logger.error('Error getting recently viewed: $e');
       return [];
@@ -85,7 +88,8 @@ class RecentlyViewedService {
   }
 
   /// Get stream of recently viewed items
-  Stream<List<String>> streamRecentlyViewedIds(String userId, {int limit = 10}) {
+  Stream<List<String>> streamRecentlyViewedIds(String userId,
+      {int limit = 10}) {
     return _firestore
         .collection('user_activity')
         .doc(userId)
@@ -173,4 +177,3 @@ class RecentlyViewedService {
     }
   }
 }
-
