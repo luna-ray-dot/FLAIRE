@@ -695,16 +695,53 @@ service cloud.firestore {
       
       // Admins can update group
       allow update: if isAuthenticated() && 
-                       request.auth.uid in resource.data.adminIds;
+                       request.auth.uid in resource.data.admins;
       
       // Admins can delete group
       allow delete: if isAuthenticated() && 
-                       request.auth.uid in resource.data.adminIds;
+                       request.auth.uid in resource.data.admins;
       
       // Anyone authenticated can create a group (they become admin)
       allow create: if isAuthenticated() && 
-                       request.auth.uid in request.resource.data.adminIds &&
+                       request.auth.uid in request.resource.data.admins &&
                        request.auth.uid in request.resource.data.members;
+      
+      // Group members subcollection
+      match /members/{memberId} {
+        // Members can read member list
+        allow read: if isAuthenticated();
+        
+        // User can create their own member record (during join or group creation)
+        // Admins can add other members
+        allow create: if isAuthenticated() && 
+                         request.auth.uid == memberId;
+        
+        // Admins can update members, or user can update their own record
+        allow update: if isAuthenticated() && 
+                         (request.auth.uid == memberId ||
+                          request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins);
+        
+        // Admins can delete members, or user can leave (delete their own record)
+        allow delete: if isAuthenticated() && 
+                         (request.auth.uid == memberId ||
+                          request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins);
+      }
+      
+      // Group pending requests subcollection
+      match /pending/{userId} {
+        // Pending users can read their own request
+        allow read: if isAuthenticated() && 
+                       (request.auth.uid == userId ||
+                        request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins);
+        
+        // Users can create their own pending request
+        allow create: if isAuthenticated() && 
+                         request.auth.uid == userId;
+        
+        // Admins can delete (approve/reject) pending requests
+        allow delete: if isAuthenticated() && 
+                         request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins;
+      }
       
       // Group messages subcollection
       match /messages/{messageId} {
