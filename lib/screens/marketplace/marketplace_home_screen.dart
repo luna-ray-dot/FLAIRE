@@ -1976,7 +1976,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
                 color: (isIndexBuilding ? Colors.orange : Colors.red)
-                    .withOpacity(0.1),
+                    .withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(

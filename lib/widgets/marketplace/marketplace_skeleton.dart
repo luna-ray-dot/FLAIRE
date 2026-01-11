@@ -147,11 +147,14 @@ class MarketplaceItemCardSkeleton extends StatelessWidget {
                   // Header badges
                   Row(
                     children: [
-                      const SkeletonBox(width: 70, height: 28, borderRadius: 10),
+                      const SkeletonBox(
+                          width: 70, height: 28, borderRadius: 10),
                       const SizedBox(width: 8),
-                      const SkeletonBox(width: 60, height: 28, borderRadius: 10),
+                      const SkeletonBox(
+                          width: 60, height: 28, borderRadius: 10),
                       const Spacer(),
-                      const SkeletonBox(width: 80, height: 32, borderRadius: 12),
+                      const SkeletonBox(
+                          width: 80, height: 32, borderRadius: 12),
                     ],
                   ),
                   const SizedBox(height: 12),
@@ -179,7 +182,8 @@ class MarketplaceItemCardSkeleton extends StatelessWidget {
                       const SizedBox(width: 12),
                       const SkeletonBox(width: 40, height: 20),
                       const Spacer(),
-                      const SkeletonBox(width: 100, height: 24, borderRadius: 8),
+                      const SkeletonBox(
+                          width: 100, height: 24, borderRadius: 8),
                     ],
                   ),
 
@@ -252,21 +256,21 @@ class HorizontalItemCardSkeleton extends StatelessWidget {
             ),
             // Content
             const Padding(
-              padding: EdgeInsets.all(12),
+              padding: EdgeInsets.all(10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  SkeletonBox(width: 130, height: 16),
-                  SizedBox(height: 4),
-                  SkeletonBox(width: 100, height: 16),
-                  SizedBox(height: 4),
+                  SkeletonBox(width: 130, height: 14),
+                  SizedBox(height: 6),
+                  SkeletonBox(width: 100, height: 14),
+                  SizedBox(height: 6),
                   SkeletonBox(width: 80, height: 12),
-                  SizedBox(height: 8),
+                  SizedBox(height: 6),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      SkeletonBox(width: 50, height: 16),
-                      SkeletonBox(width: 40, height: 14),
+                      SkeletonBox(width: 50, height: 14),
+                      SkeletonBox(width: 40, height: 12),
                     ],
                   ),
                 ],
@@ -565,4 +569,3 @@ class HorizontalItemListSkeleton extends StatelessWidget {
     );
   }
 }
-
