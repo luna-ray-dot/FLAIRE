@@ -864,10 +864,14 @@ class SocialProvider extends ChangeNotifier {
     _presenceHeartbeat = Timer.periodic(
       const Duration(minutes: 2),
       (_) async {
-        // Update last seen to maintain online status
-        await _firestore.collection('presence').doc(userId).update({
-          'lastSeen': FieldValue.serverTimestamp(),
-        });
+        try {
+          // Use set with merge to create document if it doesn't exist
+          await _firestore.collection('presence').doc(userId).set({
+            'lastSeen': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (e) {
+          Logger.error('Failed to update presence heartbeat: $e');
+        }
       },
     );
   }
