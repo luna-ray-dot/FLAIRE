@@ -8,6 +8,7 @@ import '../../theme/app_theme.dart';
 import '../../widgets/ui/glass_card.dart';
 import 'create_battle_wizard_screen.dart';
 import 'waiting_room_screen.dart';
+import 'battle_qr_scanner_screen.dart';
 import 'widgets/battle_card_widget.dart';
 
 /// 🚀 P1.1 Task 4: Battle Discovery Screen
@@ -585,11 +586,10 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
           GlassCard(
             child: InkWell(
               onTap: () {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content:
-                        Text('QR Scanner will be available in a future update'),
-                    backgroundColor: Colors.blue,
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (context) => const BattleQrScannerScreen(),
                   ),
                 );
               },
@@ -599,12 +599,13 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
-                    const Icon(Icons.qr_code_scanner, color: Colors.white),
+                    Icon(Icons.qr_code_scanner,
+                        color: Theme.of(context).colorScheme.onSurface),
                     const SizedBox(width: 12),
-                    const Text(
+                    Text(
                       'Scan QR Code Instead',
                       style: TextStyle(
-                        color: Colors.white,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fontSize: 16,
                         fontWeight: FontWeight.w500,
                       ),
@@ -764,10 +765,12 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
               begin: Alignment.topLeft,
               end: Alignment.bottomRight,
               colors: [
-                Colors.purple.shade900,
-                Colors.blue.shade900,
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.15),
               ],
             ),
+            color: Theme.of(context).colorScheme.surface,
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           padding: EdgeInsets.only(
@@ -787,7 +790,10 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
                     height: 4,
                     margin: const EdgeInsets.symmetric(vertical: 12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.3),
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(2),
                     ),
                   ),
@@ -798,10 +804,10 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text(
+                        Text(
                           'Filter Battles',
                           style: TextStyle(
-                            color: Colors.white,
+                            color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 24,
                             fontWeight: FontWeight.bold,
                           ),
@@ -817,9 +823,10 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
                             });
                             setState(() {});
                           },
-                          child: const Text(
+                          child: Text(
                             'Clear All',
-                            style: TextStyle(color: Colors.blue),
+                            style: TextStyle(
+                                color: Theme.of(context).colorScheme.primary),
                           ),
                         ),
                       ],
@@ -1076,10 +1083,12 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.purple.shade900,
-            Colors.blue.shade900,
+            Theme.of(context).colorScheme.primary.withValues(alpha: 0.15),
+            Theme.of(context).colorScheme.secondary.withValues(alpha: 0.15),
+            Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.15),
           ],
         ),
+        color: Theme.of(context).colorScheme.surface,
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       padding: const EdgeInsets.all(20),
@@ -1094,16 +1103,19 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
               height: 4,
               margin: const EdgeInsets.only(bottom: 16),
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.3),
+                color: Theme.of(context)
+                    .colorScheme
+                    .onSurface
+                    .withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(2),
               ),
             ),
           ),
 
-          const Text(
+          Text(
             'Sort By',
             style: TextStyle(
-              color: Colors.white,
+              color: Theme.of(context).colorScheme.onSurface,
               fontSize: 24,
               fontWeight: FontWeight.bold,
             ),
@@ -1134,11 +1146,13 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
         padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 12),
         decoration: BoxDecoration(
           color: isSelected
-              ? Colors.blue.withValues(alpha: 0.3)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.3)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? Colors.blue : Colors.transparent,
+            color: isSelected
+                ? Theme.of(context).colorScheme.primary
+                : Colors.transparent,
             width: 2,
           ),
         ),
@@ -1146,23 +1160,33 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
           children: [
             Icon(
               icon,
-              color: isSelected ? Colors.blue : Colors.white70,
+              color: isSelected
+                  ? Theme.of(context).colorScheme.primary
+                  : Theme.of(context)
+                      .colorScheme
+                      .onSurface
+                      .withValues(alpha: 0.7),
             ),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 label,
                 style: TextStyle(
-                  color: isSelected ? Colors.white : Colors.white70,
+                  color: isSelected
+                      ? Theme.of(context).colorScheme.onSurface
+                      : Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.7),
                   fontSize: 16,
                   fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
                 ),
               ),
             ),
             if (isSelected)
-              const Icon(
+              Icon(
                 Icons.check_circle,
-                color: Colors.blue,
+                color: Theme.of(context).colorScheme.primary,
               ),
           ],
         ),
