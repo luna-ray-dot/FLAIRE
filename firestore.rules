@@ -1293,6 +1293,12 @@ service cloud.firestore {
       allow write: if isAuthenticated() && userId == request.auth.uid;
     }
     
+    // User Presence - real-time online status tracking (alternative collection)
+    match /user_presence/{userId} {
+      allow read: if isAuthenticated();
+      allow write: if isAuthenticated() && userId == request.auth.uid;
+    }
+    
     // Bundle Purchases - marketplace bundle purchases
     match /bundle_purchases/{purchaseId} {
       allow read: if isAuthenticated() && resource.data.buyerId == request.auth.uid;

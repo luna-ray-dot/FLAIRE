@@ -81,12 +81,14 @@ class _AITimetableGenerationScreenState
           .cast<Exam>()
           .toList();
 
+      if (!mounted) return;
       setState(() {
         _allExams = exams;
         _selectedExams = exams; // Select all by default
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _error = e.toString();
         _isLoading = false;

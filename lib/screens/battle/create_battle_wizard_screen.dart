@@ -113,10 +113,8 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
               steps: [
                 // STEP 1: Battle Type Selection
                 Step(
-                  title:
-                      const Text('Type', style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('Choose battle type',
-                      style: TextStyle(color: Colors.white70, fontSize: 10)),
+                  title: const Text('Type',
+                      style: TextStyle(color: Colors.white, fontSize: 12)),
                   content: _buildTypeSelectionStep(),
                   isActive: _currentStep >= 0,
                   state:
@@ -124,10 +122,8 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
                 ),
                 // STEP 2: Content & Settings
                 Step(
-                  title: const Text('Content',
-                      style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('Configure battle',
-                      style: TextStyle(color: Colors.white70, fontSize: 10)),
+                  title: const Text('Setup',
+                      style: TextStyle(color: Colors.white, fontSize: 12)),
                   content: _buildContentSettingsStep(),
                   isActive: _currentStep >= 1,
                   state:
@@ -136,9 +132,7 @@ class _CreateBattleWizardScreenState extends State<CreateBattleWizardScreen> {
                 // STEP 3: Privacy & Preview
                 Step(
                   title: const Text('Preview',
-                      style: TextStyle(color: Colors.white)),
-                  subtitle: const Text('Review & create',
-                      style: TextStyle(color: Colors.white70, fontSize: 10)),
+                      style: TextStyle(color: Colors.white, fontSize: 12)),
                   content: _buildPreviewStep(),
                   isActive: _currentStep >= 2,
                   state:
