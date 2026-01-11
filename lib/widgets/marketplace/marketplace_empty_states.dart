@@ -65,10 +65,11 @@ class _MarketplaceEmptyStateState extends State<MarketplaceEmptyState>
     final config = _getEmptyStateConfig();
 
     return Center(
-      child: Padding(
+      child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
           children: [
             // Animated illustration
             AnimatedBuilder(
@@ -215,7 +216,8 @@ class _MarketplaceEmptyStateState extends State<MarketplaceEmptyState>
             height: 8 + random.nextDouble() * 8,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: config.accentColor.withValues(alpha: 0.4 + random.nextDouble() * 0.3),
+              color: config.accentColor
+                  .withValues(alpha: 0.4 + random.nextDouble() * 0.3),
             ),
           ),
         ),
@@ -545,4 +547,3 @@ class MarketplaceLoadingOverlay extends StatelessWidget {
     );
   }
 }
-

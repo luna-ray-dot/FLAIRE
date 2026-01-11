@@ -73,6 +73,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   LPWallet? _wallet;
   int _cartItemCount = 0; // 🆕 Cart count for badge
   bool _isLoading = true;
+  String? _error; // ✅ Store error message for persistent error state
   String _selectedSubject = 'All';
   String _sortBy = 'recent';
   MarketplaceFilters? _activeFilters; // 🆕 Advanced filter options
@@ -120,7 +121,10 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   }
 
   Future<void> _loadData() async {
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null; // ✅ Clear previous errors
+    });
 
     try {
       // Load wallet
@@ -178,6 +182,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         _recentlyViewed = recentlyViewed;
         _items = items;
         _isLoading = false;
+        _error = null; // ✅ Clear any errors on successful load
       });
 
       // ✅ Show helpful message if marketplace is completely empty
@@ -213,11 +218,16 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         );
       }
     } on FirebaseException catch (e) {
-      setState(() => _isLoading = false);
+      final errorMsg = 'Firebase error: ${e.message ?? e.code}';
+      setState(() {
+        _isLoading = false;
+        _error = errorMsg; // ✅ Store error for display
+      });
+
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Firebase error: ${e.message ?? e.code}'),
+            content: Text(errorMsg),
             backgroundColor: Colors.red,
             action: SnackBarAction(
               label: 'Retry',
@@ -228,25 +238,29 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         );
       }
     } catch (e) {
-      setState(() => _isLoading = false);
+      // 🔧 IMPROVED: More helpful error message with specific guidance
+      String errorMessage = 'Error loading marketplace';
+      String errorDetails = e.toString();
+
+      // Parse common errors
+      if (errorDetails.contains('permission-denied')) {
+        errorMessage = 'Permission denied. Please sign in again.';
+      } else if (errorDetails.contains('unavailable') ||
+          errorDetails.contains('network')) {
+        errorMessage = 'Network error. Please check your connection.';
+      } else if (errorDetails.contains('not-found')) {
+        errorMessage = 'Marketplace data not found. Try refreshing.';
+      } else if (errorDetails.contains('index')) {
+        errorMessage =
+            'Database setup in progress. Please wait a moment and try again.';
+      }
+
+      setState(() {
+        _isLoading = false;
+        _error = errorMessage; // ✅ Store error for display
+      });
+
       if (mounted) {
-        // 🔧 IMPROVED: More helpful error message with specific guidance
-        String errorMessage = 'Error loading marketplace';
-        String errorDetails = e.toString();
-
-        // Parse common errors
-        if (errorDetails.contains('permission-denied')) {
-          errorMessage = 'Permission denied. Please sign in again.';
-        } else if (errorDetails.contains('unavailable') ||
-            errorDetails.contains('network')) {
-          errorMessage = 'Network error. Please check your connection.';
-        } else if (errorDetails.contains('not-found')) {
-          errorMessage = 'Marketplace data not found. Try refreshing.';
-        } else if (errorDetails.contains('index')) {
-          errorMessage =
-              'Database setup in progress. Please wait a moment and try again.';
-        }
-
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Row(
@@ -272,7 +286,10 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   Future<void> _search() async {
     _haptics.lightImpact();
 
-    setState(() => _isLoading = true);
+    setState(() {
+      _isLoading = true;
+      _error = null; // ✅ Clear errors when starting new search
+    });
 
     try {
       // 🆕 Use Algolia search for better results when query is not empty
@@ -579,15 +596,17 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
 
               // Content
               Expanded(
-                child: _isLoading
-                    ? _buildLoadingState()
-                    : TabBarView(
-                        controller: _tabController,
-                        children: [
-                          _buildBrowseTab(),
-                          _buildTrendingTab(),
-                        ],
-                      ),
+                child: _error != null
+                    ? _buildErrorState() // ✅ Show error state if error exists
+                    : _isLoading
+                        ? _buildLoadingState()
+                        : TabBarView(
+                            controller: _tabController,
+                            children: [
+                              _buildBrowseTab(),
+                              _buildTrendingTab(),
+                            ],
+                          ),
               ),
             ],
           ),
@@ -743,14 +762,14 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                     ),
                   ),
                 ),
-                
+
                 // Divider
                 Container(
                   height: 40,
                   width: 1,
                   color: Colors.white.withValues(alpha: 0.2),
                 ),
-                
+
                 // Quick Stats
                 Expanded(
                   flex: 2,
@@ -907,7 +926,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         : _contentTypeFilter == MarketplaceItemType.note
             ? 'notes'
             : 'decks';
-    
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       child: ClipRRect(
@@ -919,7 +938,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             decoration: BoxDecoration(
               gradient: LinearGradient(
                 colors: [
-                  count > 0 
+                  count > 0
                       ? AppTheme.successColor.withValues(alpha: 0.15)
                       : context.errorColor.withValues(alpha: 0.15),
                   count > 0
@@ -929,7 +948,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               ),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: count > 0 
+                color: count > 0
                     ? AppTheme.successColor.withValues(alpha: 0.3)
                     : context.errorColor.withValues(alpha: 0.3),
                 width: 1,
@@ -955,7 +974,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                           text: '$count ',
                           style: TextStyle(
                             fontWeight: FontWeight.bold,
-                            color: count > 0 ? AppTheme.successColor : context.errorColor,
+                            color: count > 0
+                                ? AppTheme.successColor
+                                : context.errorColor,
                           ),
                         ),
                         TextSpan(text: '$typeLabel found for '),
@@ -1922,10 +1943,90 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
     );
   }
 
+  Widget _buildErrorState() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: Colors.red.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(
+                Icons.error_outline,
+                size: 64,
+                color: Colors.red.shade400,
+              ),
+            ),
+            const SizedBox(height: 24),
+            Text(
+              'Oops! Something went wrong',
+              style: Theme.of(context).textTheme.headlineSmall?.copyWith(
+                    fontWeight: FontWeight.bold,
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 12),
+            Text(
+              _error ?? 'Failed to load marketplace',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Colors.grey[600],
+                  ),
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 32),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                ElevatedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _error = null;
+                    });
+                    _loadData();
+                  },
+                  icon: const Icon(Icons.refresh),
+                  label: const Text('Try Again'),
+                  style: ElevatedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    setState(() {
+                      _error = null;
+                      _isLoading = false;
+                    });
+                  },
+                  icon: const Icon(Icons.close),
+                  label: const Text('Dismiss'),
+                  style: OutlinedButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 24,
+                      vertical: 12,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildEmptyState() {
-    final isSearchActive = _searchController.text.isNotEmpty || 
-                           _selectedSubject != 'All' || 
-                           _contentTypeFilter != null;
+    final isSearchActive = _searchController.text.isNotEmpty ||
+        _selectedSubject != 'All' ||
+        _contentTypeFilter != null;
 
     final filterText = _contentTypeFilter == null
         ? 'items'
@@ -2102,7 +2203,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               top: 12,
               left: 12,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   gradient: const LinearGradient(
                     colors: [Colors.amber, Colors.orange],
@@ -2138,7 +2240,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
               top: 12,
               right: 12,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
                 decoration: BoxDecoration(
                   color: item.type == MarketplaceItemType.deck
                       ? Colors.blue.withValues(alpha: 0.8)
@@ -2193,7 +2296,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                       CircleAvatar(
                         radius: 12,
                         backgroundColor: Colors.amber.withValues(alpha: 0.3),
-                        child: const Icon(Icons.person, size: 14, color: Colors.amber),
+                        child: const Icon(Icons.person,
+                            size: 14, color: Colors.amber),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -2208,7 +2312,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                         ),
                       ),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: Colors.white.withValues(alpha: 0.15),
                           borderRadius: BorderRadius.circular(12),
@@ -2216,7 +2321,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Icon(Icons.stars, color: Colors.amber, size: 16),
+                            const Icon(Icons.stars,
+                                color: Colors.amber, size: 16),
                             const SizedBox(width: 4),
                             Text(
                               '${item.priceLP} LP',
@@ -2234,22 +2340,31 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                   // Stats row
                   Row(
                     children: [
-                      Icon(Icons.star, size: 14, color: Colors.amber.withValues(alpha: 0.8)),
+                      Icon(Icons.star,
+                          size: 14, color: Colors.amber.withValues(alpha: 0.8)),
                       const SizedBox(width: 4),
                       Text(
-                        item.avgRating > 0 ? item.avgRating.toStringAsFixed(1) : 'New',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
+                        item.avgRating > 0
+                            ? item.avgRating.toStringAsFixed(1)
+                            : 'New',
+                        style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 12),
                       ),
                       const SizedBox(width: 16),
-                      Icon(Icons.lock_open, size: 14, color: Colors.white.withValues(alpha: 0.6)),
+                      Icon(Icons.lock_open,
+                          size: 14, color: Colors.white.withValues(alpha: 0.6)),
                       const SizedBox(width: 4),
                       Text(
                         '${item.unlockCount}',
-                        style: TextStyle(color: Colors.white.withValues(alpha: 0.7), fontSize: 12),
+                        style: TextStyle(
+                            color: Colors.white.withValues(alpha: 0.7),
+                            fontSize: 12),
                       ),
                       const Spacer(),
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 8, vertical: 4),
                         decoration: BoxDecoration(
                           color: context.surfaceColor.withValues(alpha: 0.3),
                           borderRadius: BorderRadius.circular(8),
@@ -2712,8 +2827,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.history,
-                              size: 64, color: Colors.white30),
+                          Icon(Icons.history, size: 64, color: Colors.white30),
                           const SizedBox(height: 16),
                           Text(
                             'No recently viewed items',
@@ -2748,7 +2862,8 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                               item.id,
                             );
                             setState(() {
-                              _recentlyViewed.removeWhere((i) => i.id == item.id);
+                              _recentlyViewed
+                                  .removeWhere((i) => i.id == item.id);
                             });
                           },
                           child: Padding(
