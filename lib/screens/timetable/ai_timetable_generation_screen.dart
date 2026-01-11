@@ -626,35 +626,76 @@ class _AITimetableGenerationScreenState
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 2,
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Generate AI Timetable'),
-          elevation: 0,
-          bottom: const TabBar(
-            tabs: [
-              Tab(
-                icon: Icon(Icons.event_note),
-                text: 'From Exams',
-              ),
-              Tab(
-                icon: Icon(Icons.description),
-                text: 'From Documents',
-              ),
-            ],
-          ),
-        ),
-        body: _isLoading
-            ? Center(
-                child: LoadingWidgets.mainLoader(context: context),
-              )
-            : TabBarView(
-                children: [
-                  // Tab 1: Exam-Based Generation
-                  _buildExamBasedTab(),
-                  // Tab 2: Document-Based Generation
-                  _buildDocumentBasedTab(),
+      child: Stack(
+        children: [
+          // Gradient background matching onboarding
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                  Theme.of(context)
+                      .colorScheme
+                      .secondary
+                      .withValues(alpha: 0.1),
+                  Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
                 ],
               ),
+            ),
+          ),
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              title: const Text('Generate AI Timetable'),
+              elevation: 0,
+              backgroundColor: Colors.transparent,
+              flexibleSpace: Container(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Theme.of(context)
+                          .colorScheme
+                          .primary
+                          .withValues(alpha: 0.3),
+                      Theme.of(context)
+                          .colorScheme
+                          .secondary
+                          .withValues(alpha: 0.3),
+                    ],
+                  ),
+                ),
+              ),
+              bottom: const TabBar(
+                tabs: [
+                  Tab(
+                    icon: Icon(Icons.event_note),
+                    text: 'From Exams',
+                  ),
+                  Tab(
+                    icon: Icon(Icons.description),
+                    text: 'From Documents',
+                  ),
+                ],
+              ),
+            ),
+            body: _isLoading
+                ? Center(
+                    child: LoadingWidgets.mainLoader(context: context),
+                  )
+                : TabBarView(
+                    children: [
+                      // Tab 1: Exam-Based Generation
+                      _buildExamBasedTab(),
+                      // Tab 2: Document-Based Generation
+                      _buildDocumentBasedTab(),
+                    ],
+                  ),
+          ),
+        ],
       ),
     );
   }

@@ -51,8 +51,22 @@ class _TimetableScreenState extends State<TimetableScreen>
   Widget build(BuildContext context) {
     return Stack(
       children: [
+        // Gradient background matching onboarding
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
+          ),
+        ),
         Scaffold(
-          backgroundColor: AppTheme.backgroundColor,
+          backgroundColor: Colors.transparent,
           appBar: AppBar(
             title: AppTheme.gradientText(
               'Timetable',
@@ -60,7 +74,25 @@ class _TimetableScreenState extends State<TimetableScreen>
             ),
             elevation: 0,
             iconTheme: IconThemeData(color: context.onPrimaryColor),
-            backgroundColor: AppTheme.primaryColor,
+            backgroundColor: Colors.transparent,
+            flexibleSpace: Container(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: [
+                    Theme.of(context)
+                        .colorScheme
+                        .primary
+                        .withValues(alpha: 0.3),
+                    Theme.of(context)
+                        .colorScheme
+                        .secondary
+                        .withValues(alpha: 0.3),
+                  ],
+                ),
+              ),
+            ),
             actions: [
               IconButton(
                 icon: const Icon(Icons.auto_awesome),
