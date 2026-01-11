@@ -560,6 +560,86 @@ service cloud.firestore {
                                resource.data.userId == request.auth.uid;
     }
     
+    // Creator follows - track who follows which creators
+    match /creator_follows/{followId} {
+      // Anyone can read follow relationships
+      allow read: if isAuthenticated();
+      
+      // Allow list queries
+      allow list: if isAuthenticated();
+      
+      // Users can create follows (follow a creator)
+      allow create: if isAuthenticated() && 
+                       request.resource.data.followerId == request.auth.uid;
+      
+      // Users can delete their own follows (unfollow)
+      allow delete: if isAuthenticated() && 
+                       resource.data.followerId == request.auth.uid;
+      
+      // No updates needed
+      allow update: if false;
+    }
+    
+    // Marketplace collections (curated item collections)
+    match /marketplace_collections/{collectionId} {
+      // Anyone can read collections
+      allow read: if true;
+      
+      // Allow list queries
+      allow list: if true;
+      
+      // Only admins can create/update/delete collections
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // Featured items (promoted items on homepage)
+    match /featured_items/{featuredId} {
+      // Anyone can read featured items
+      allow read: if true;
+      
+      // Allow list queries
+      allow list: if true;
+      
+      // Only admins can manage featured items
+      allow create, update, delete: if isAdmin();
+    }
+    
+    // User activity tracking (recently viewed, etc.)
+    match /user_activity/{userId} {
+      // Users can read their own activity
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Users can create/update their own activity
+      allow create, update: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Recently viewed subcollection
+      match /recently_viewed/{itemId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+      
+      // Search history subcollection
+      match /search_history/{searchId} {
+        allow read, write: if isAuthenticated() && request.auth.uid == userId;
+      }
+    }
+    
+    // Recently viewed items (legacy - top-level collection)
+    match /recently_viewed/{viewId} {
+      // Users can read their own viewed items
+      allow read: if isAuthenticated();
+      
+      // Allow list queries
+      allow list: if isAuthenticated();
+      
+      // Users can create/update their own viewed records
+      allow create, update: if isAuthenticated() && 
+                               request.resource.data.userId == request.auth.uid;
+      
+      // Users can delete their own viewed records
+      allow delete: if isAuthenticated() && 
+                       resource.data.userId == request.auth.uid;
+    }
+    
     // Marketplace unlocks (purchase records)
     match /marketplace_unlocks/{unlockId} {
       // Users can read their own unlocks
@@ -800,6 +880,38 @@ service cloud.firestore {
         allow update, delete: if isAuthenticated() && 
                                  request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members &&
                                  resource.data.senderId == request.auth.uid;
+      }
+      
+      // 🔧 FIX: Group materials subcollection (shared files/resources)
+      match /materials/{materialId} {
+        // Members can read materials
+        allow read: if isAuthenticated() && 
+                       request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+        
+        // Members can upload materials
+        allow create: if isAuthenticated() && 
+                         request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+        
+        // Uploader or admins can update/delete
+        allow update, delete: if isAuthenticated() && 
+                                 (resource.data.uploadedBy == request.auth.uid ||
+                                  request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins);
+      }
+      
+      // 🔧 FIX: Group study sessions subcollection (scheduled sessions)
+      match /study_sessions/{sessionId} {
+        // Members can read study sessions
+        allow read: if isAuthenticated() && 
+                       request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+        
+        // Members can create study sessions
+        allow create: if isAuthenticated() && 
+                         request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.members;
+        
+        // Creator or admins can update/delete
+        allow update, delete: if isAuthenticated() && 
+                                 (resource.data.createdBy == request.auth.uid ||
+                                  request.auth.uid in get(/databases/$(database)/documents/groups/$(groupId)).data.admins);
       }
     }
     
