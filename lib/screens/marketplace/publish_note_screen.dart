@@ -1279,6 +1279,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: DropdownButtonFormField<String>(
                 initialValue: _selectedSubject,
+                isExpanded: true,
                 dropdownColor: context.surfaceColor,
                 style: TextStyle(color: context.textPrimary, fontSize: 14),
                 decoration: const InputDecoration(
@@ -1291,8 +1292,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                         color: context.textSecondary.withValues(alpha: 0.5),
                         fontSize: 14)),
                 items: _subjects
-                    .map((subject) =>
-                        DropdownMenuItem(value: subject, child: Text(subject)))
+                    .map((subject) => DropdownMenuItem(
+                        value: subject,
+                        child: Text(subject, overflow: TextOverflow.ellipsis)))
                     .toList(),
                 onChanged: _isUploading
                     ? null
@@ -1338,6 +1340,7 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: DropdownButtonFormField<String>(
                 initialValue: _selectedLevel,
+                isExpanded: true,
                 dropdownColor: context.surfaceColor,
                 style: TextStyle(color: context.textPrimary, fontSize: 14),
                 decoration: const InputDecoration(
@@ -1350,8 +1353,9 @@ class _PublishNoteScreenState extends State<PublishNoteScreen> {
                         color: context.textSecondary.withValues(alpha: 0.5),
                         fontSize: 14)),
                 items: _levels
-                    .map((level) =>
-                        DropdownMenuItem(value: level, child: Text(level)))
+                    .map((level) => DropdownMenuItem(
+                        value: level,
+                        child: Text(level, overflow: TextOverflow.ellipsis)))
                     .toList(),
                 onChanged: _isUploading
                     ? null
