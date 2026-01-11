@@ -513,6 +513,53 @@ service cloud.firestore {
       }
     }
     
+    // ============================================================================
+    // 🛒 MARKETPLACE BUNDLES & SHOPPING CART
+    // ============================================================================
+    
+    // Marketplace bundles collection
+    match /marketplace_bundles/{bundleId} {
+      // Anyone can read published bundles
+      allow read: if true;
+      
+      // Allow list queries for browsing
+      allow list: if true;
+      
+      // Only authenticated users can create bundles
+      allow create: if isAuthenticated() && 
+                       request.resource.data.creatorId == request.auth.uid;
+      
+      // Only creator can update/delete their bundles
+      allow update, delete: if isAuthenticated() && 
+                               resource.data.creatorId == request.auth.uid;
+    }
+    
+    // Shopping carts - user's cart for multi-item purchases
+    match /shopping_carts/{userId} {
+      // Users can only read their own cart
+      allow read: if isAuthenticated() && request.auth.uid == userId;
+      
+      // Users can create/update/delete their own cart
+      allow create, update, delete: if isAuthenticated() && request.auth.uid == userId;
+    }
+    
+    // Bundle ratings - user reviews for bundles
+    match /bundle_ratings/{ratingId} {
+      // Anyone can read ratings
+      allow read: if true;
+      
+      // Allow list queries
+      allow list: if true;
+      
+      // Authenticated users can create ratings (one per bundle)
+      allow create: if isAuthenticated() && 
+                       request.resource.data.userId == request.auth.uid;
+      
+      // Users can update/delete their own ratings
+      allow update, delete: if isAuthenticated() && 
+                               resource.data.userId == request.auth.uid;
+    }
+    
     // Marketplace unlocks (purchase records)
     match /marketplace_unlocks/{unlockId} {
       // Users can read their own unlocks

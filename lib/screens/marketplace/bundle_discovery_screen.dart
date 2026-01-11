@@ -43,7 +43,8 @@ class _BundleDiscoveryScreenState extends State<BundleDiscoveryScreen>
         actions: [
           IconButton(
               icon: Icon(Icons.shopping_cart_outlined),
-              onPressed: () => Navigator.pushNamed(context, '/cart')),
+              onPressed: () =>
+                  Navigator.pushNamed(context, '/marketplace/cart')),
         ],
         bottom: TabBar(
           controller: _tabController,
