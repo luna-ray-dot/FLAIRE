@@ -236,54 +236,58 @@ class _TimetableScreenState extends State<TimetableScreen>
           ),
           // Time grid
           Expanded(
-            child: Row(
-              children: [
-                // Time column
-                SizedBox(
-                  width: 60,
-                  child: Column(
-                    children: hours
-                        .map((hour) => Container(
-                              height: 60,
-                              decoration: BoxDecoration(
-                                border: Border.all(
-                                    color: context.dividerColor
-                                        .withValues(alpha: 0.3)),
-                              ),
-                              child: Center(
-                                child: Text(
-                                  '$hour:00',
-                                  style: Theme.of(context).textTheme.bodySmall,
+            child: SingleChildScrollView(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Time column
+                  SizedBox(
+                    width: 60,
+                    child: Column(
+                      children: hours
+                          .map((hour) => Container(
+                                height: 60,
+                                decoration: BoxDecoration(
+                                  border: Border.all(
+                                      color: context.dividerColor
+                                          .withValues(alpha: 0.3)),
                                 ),
-                              ),
-                            ))
-                        .toList(),
+                                child: Center(
+                                  child: Text(
+                                    '$hour:00',
+                                    style:
+                                        Theme.of(context).textTheme.bodySmall,
+                                  ),
+                                ),
+                              ))
+                          .toList(),
+                    ),
                   ),
-                ),
-                // Day columns
-                Expanded(
-                  child: Row(
-                    children: days
-                        .map((day) => Expanded(
-                              child: Column(
-                                children: hours
-                                    .map((hour) => Container(
-                                          height: 60,
-                                          decoration: BoxDecoration(
-                                            border: Border.all(
-                                                color: context.dividerColor
-                                                    .withValues(alpha: 0.3)),
-                                          ),
-                                          child: _buildTimeSlot(
-                                              day, hour, provider),
-                                        ))
-                                    .toList(),
-                              ),
-                            ))
-                        .toList(),
+                  // Day columns
+                  Expanded(
+                    child: Row(
+                      children: days
+                          .map((day) => Expanded(
+                                child: Column(
+                                  children: hours
+                                      .map((hour) => Container(
+                                            height: 60,
+                                            decoration: BoxDecoration(
+                                              border: Border.all(
+                                                  color: context.dividerColor
+                                                      .withValues(alpha: 0.3)),
+                                            ),
+                                            child: _buildTimeSlot(
+                                                day, hour, provider),
+                                          ))
+                                      .toList(),
+                                ),
+                              ))
+                          .toList(),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ],

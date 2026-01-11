@@ -121,6 +121,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   }
 
   Future<void> _loadData() async {
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null; // ✅ Clear previous errors
@@ -170,6 +171,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         limit: 50,
       );
 
+      if (!mounted) return;
       setState(() {
         _wallet = wallet;
         _cartItemCount = cartCount;
@@ -235,6 +237,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             '📡 Connection issue\n\nPlease check your internet connection and try again.';
       }
 
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _error = errorMsg; // ✅ Store error for display
@@ -273,6 +276,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             'Database setup in progress. Please wait a moment and try again.';
       }
 
+      if (!mounted) return;
       setState(() {
         _isLoading = false;
         _error = errorMessage; // ✅ Store error for display
@@ -304,6 +308,7 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   Future<void> _search() async {
     _haptics.lightImpact();
 
+    if (!mounted) return;
     setState(() {
       _isLoading = true;
       _error = null; // ✅ Clear errors when starting new search
@@ -355,11 +360,13 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         );
       }
 
+      if (!mounted) return;
       setState(() {
         _items = _sortItems(items);
         _isLoading = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isLoading = false);
     }
   }
