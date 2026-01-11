@@ -62,6 +62,12 @@ class AdvancedGroupService {
         final memberRef =
             _firestore.collection('groups/${groupRef.id}/members').doc(adminId);
         transaction.set(memberRef, ownerMember.toFirestore());
+
+        // 🔧 FIX: Add group to user's groups array for getUserGroups to work
+        final userRef = _firestore.collection('users').doc(adminId);
+        transaction.update(userRef, {
+          'groups': FieldValue.arrayUnion([groupRef.id]),
+        });
       });
 
       // Create initial system message
@@ -199,6 +205,12 @@ class AdvancedGroupService {
       final memberRef =
           _firestore.collection('groups/$groupId/members').doc(userId);
       transaction.set(memberRef, member.toFirestore());
+
+      // 🔧 FIX: Add group to user's groups array for getUserGroups to work
+      final userRef = _firestore.collection('users').doc(userId);
+      transaction.update(userRef, {
+        'groups': FieldValue.arrayUnion([groupId]),
+      });
     });
   }
 
