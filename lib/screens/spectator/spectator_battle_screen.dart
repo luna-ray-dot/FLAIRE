@@ -4,11 +4,9 @@ import 'package:provider/provider.dart';
 import '../../providers/enhanced_battle_provider.dart';
 import '../../models/enhanced_battle.dart';
 import '../../services/spectator_service.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
-import '../../widgets/ui/glass_card.dart';
 import '../../widgets/ui/glass_card.dart';
 import '../../navigation/app_router.dart';
 
@@ -36,76 +34,95 @@ class _SpectatorBattleScreenState extends State<SpectatorBattleScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    final theme = Theme.of(context);
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          'Spectating: ${widget.battle.name}',
-          style: glassTextStyle(
-            ResponsiveTypography.headline1(context),
-            color: context.overlayTextColor,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: IconThemeData(color: context.overlayIconColor),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.info_outline, color: context.overlayIconColor),
-            onPressed: _showBattleInfo,
-          ),
-        ],
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: StreamBuilder<BattleSpectatorData>(
-          stream: context
-              .read<EnhancedBattleProvider>()
-              .watchBattleAsSpectator(widget.battle.id),
-          builder: (context, snapshot) {
-            if (snapshot.hasError) {
-              return Center(
-                child: Text('Error: ${snapshot.error}'),
-              );
-            }
-
-            if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator());
-            }
-
-            final data = snapshot.data!;
-            final battle = data.battle;
-
-            return Column(
-              children: [
-                _buildBattleHeader(battle, data.spectatorCount),
-                Expanded(
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 2,
-                        child: _buildMainContent(battle),
-                      ),
-                      Container(
-                        width: 1,
-                        color: context.dividerColor,
-                      ),
-                      Expanded(
-                        flex: 1,
-                        child: _buildSidebar(data),
-                      ),
-                    ],
-                  ),
-                ),
+    return Stack(
+      children: [
+        // 🎨 Onboarding-style gradient background
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: 0.15),
+                theme.colorScheme.secondary.withValues(alpha: 0.12),
+                theme.colorScheme.tertiary.withValues(alpha: 0.1),
               ],
-            );
-          },
+            ),
+          ),
         ),
-      ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              'Spectating: ${widget.battle.name}',
+              style: glassTextStyle(
+                ResponsiveTypography.headline1(context),
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
+            actions: [
+              IconButton(
+                icon: Icon(Icons.info_outline,
+                    color: theme.colorScheme.onSurface),
+                onPressed: _showBattleInfo,
+              ),
+            ],
+          ),
+          body: StreamBuilder<BattleSpectatorData>(
+            stream: context
+                .read<EnhancedBattleProvider>()
+                .watchBattleAsSpectator(widget.battle.id),
+            builder: (context, snapshot) {
+              if (snapshot.hasError) {
+                return Center(
+                  child: Text('Error: ${snapshot.error}'),
+                );
+              }
+
+              if (!snapshot.hasData) {
+                return Center(
+                  child: CircularProgressIndicator(
+                    valueColor: AlwaysStoppedAnimation<Color>(
+                        theme.colorScheme.primary),
+                  ),
+                );
+              }
+
+              final data = snapshot.data!;
+              final battle = data.battle;
+
+              return Column(
+                children: [
+                  _buildBattleHeader(battle, data.spectatorCount),
+                  Expanded(
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 2,
+                          child: _buildMainContent(battle),
+                        ),
+                        Container(
+                          width: 1,
+                          color: theme.dividerColor,
+                        ),
+                        Expanded(
+                          flex: 1,
+                          child: _buildSidebar(data),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+      ],
     );
   }
 

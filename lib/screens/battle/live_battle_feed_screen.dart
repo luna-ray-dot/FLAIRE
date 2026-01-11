@@ -52,17 +52,37 @@ class _LiveBattleFeedScreenState extends State<LiveBattleFeedScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: _buildAppBar(),
-      body: Column(
-        children: [
-          _buildTabBar(),
-          _buildFilters(),
-          _buildStats(),
-          Expanded(child: _buildBattleList()),
-        ],
-      ),
+    final theme = Theme.of(context);
+
+    return Stack(
+      children: [
+        // 🎨 Onboarding-style gradient background
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                theme.colorScheme.primary.withValues(alpha: 0.15),
+                theme.colorScheme.secondary.withValues(alpha: 0.12),
+                theme.colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
+          ),
+        ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: _buildAppBar(),
+          body: Column(
+            children: [
+              _buildTabBar(),
+              _buildFilters(),
+              _buildStats(),
+              Expanded(child: _buildBattleList()),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

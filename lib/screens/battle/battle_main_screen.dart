@@ -2,7 +2,7 @@ import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'battle_lobby_screen.dart';
 import 'battle_discovery_screen.dart';
-import 'practice/practice_home_screen.dart';
+import 'practice/battle_practice_home_screen.dart';
 import '../tournament/tournament_home_screen.dart';
 import '../spectator/spectator_home_screen.dart';
 
@@ -19,7 +19,7 @@ class _BattleMainScreenState extends State<BattleMainScreen> {
   final List<Widget> _screens = [
     const BattleLobbyScreen(),
     const BattleDiscoveryScreen(),
-    const PracticeHomeScreen(),
+    const BattlePracticeHomeScreen(),
     const TournamentHomeScreen(),
     const SpectatorHomeScreen(),
   ];
