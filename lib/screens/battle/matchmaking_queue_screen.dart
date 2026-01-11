@@ -1,10 +1,8 @@
 import 'package:flutter/material.dart';
 import 'dart:async';
-import 'package:provider/provider.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/theme_helper.dart';
 import '../../config/responsive_typography.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../services/battle_matchmaking_service.dart';
 import '../../models/enhanced_battle.dart';
 import 'battle_screen.dart';
@@ -316,287 +314,318 @@ class _MatchmakingQueueScreenState extends State<MatchmakingQueueScreen>
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
+    return Stack(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
+          ),
+        ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              'Finding Match',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme:
+                IconThemeData(color: Theme.of(context).colorScheme.onSurface),
+            leading: IconButton(
+              icon: Icon(Icons.close,
+                  color: Theme.of(context).colorScheme.onSurface),
+              onPressed: _cancelSearch,
+            ),
+          ),
+          body: SafeArea(
+            child: Center(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(24),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    // Animated searching indicator
+                    AnimatedBuilder(
+                      animation: _searchController,
+                      builder: (context, child) {
+                        return Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            // Outer ring
+                            Transform.scale(
+                              scale: 1.0 + (_searchController.value * 0.5),
+                              child: Container(
+                                width: 200,
+                                height: 200,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary
+                                        .withValues(
+                                            alpha:
+                                                1.0 - _searchController.value),
+                                    width: 4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            // Middle ring
+                            Transform.scale(
+                              scale: 1.0 +
+                                  ((_searchController.value + 0.33) %
+                                      1.0 *
+                                      0.5),
+                              child: Container(
+                                width: 200,
+                                height: 200,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .secondary
+                                        .withValues(
+                                            alpha: 1.0 -
+                                                ((_searchController.value +
+                                                        0.33) %
+                                                    1.0)),
+                                    width: 4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            // Inner ring
+                            Transform.scale(
+                              scale: 1.0 +
+                                  ((_searchController.value + 0.66) %
+                                      1.0 *
+                                      0.5),
+                              child: Container(
+                                width: 200,
+                                height: 200,
+                                decoration: BoxDecoration(
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .primary
+                                        .withValues(
+                                            alpha: 1.0 -
+                                                ((_searchController.value +
+                                                        0.66) %
+                                                    1.0)),
+                                    width: 4,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            // Center icon
+                            Container(
+                              width: 100,
+                              height: 100,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                gradient: LinearGradient(
+                                  colors: [
+                                    context.primaryColor,
+                                    context.secondaryColor,
+                                  ],
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.search,
+                                color: context.onPrimaryColor,
+                                size: 50,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          'Finding Match',
-          style: ResponsiveTypography.headline1(context),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: IconThemeData(color: context.overlayIconColor),
-        leading: IconButton(
-          icon: Icon(Icons.close, color: context.overlayIconColor),
-          onPressed: _cancelSearch,
-        ),
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.getGradientForType(GradientType.battle),
-        ),
-        child: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  // Animated searching indicator
-                  AnimatedBuilder(
-                    animation: _searchController,
-                    builder: (context, child) {
-                      return Stack(
-                        alignment: Alignment.center,
+                    const SizedBox(height: 48),
+
+                    // Status message
+                    Text(
+                      _statusMessage,
+                      style: ResponsiveTypography.headline2(context).copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      textAlign: TextAlign.center,
+                    ),
+
+                    const SizedBox(height: 24),
+
+                    // Queue position (if available)
+                    if (_queuePosition != null)
+                      ScaleTransition(
+                        scale: _pulseAnimation,
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 24,
+                            vertical: 12,
+                          ),
+                          decoration: BoxDecoration(
+                            color: context.surfaceColor.withValues(alpha: 0.8),
+                            borderRadius: BorderRadius.circular(20),
+                            border: Border.all(
+                              color: context.primaryColor,
+                              width: 2,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.people,
+                                color: context.primaryColor,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Queue Position: #$_queuePosition',
+                                style: ResponsiveTypography.body1(context)
+                                    .copyWith(
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+
+                    const SizedBox(height: 24),
+
+                    // ETA
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: AppTheme.cardDecoration,
+                      child: Column(
                         children: [
-                          // Outer ring
-                          Transform.scale(
-                            scale: 1.0 + (_searchController.value * 0.5),
-                            child: Container(
-                              width: 200,
-                              height: 200,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: context.primaryColor.withValues(
-                                      alpha: 1.0 - _searchController.value),
-                                  width: 4,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Icon(
+                                Icons.timer,
+                                color: context.primaryColor,
+                                size: 28,
+                              ),
+                              const SizedBox(width: 12),
+                              Text(
+                                'Estimated Time',
+                                style: ResponsiveTypography.body1(context)
+                                    .copyWith(
+                                  fontWeight: FontWeight.w600,
                                 ),
                               ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Text(
+                            '${_estimatedTimeRemaining}s',
+                            style: ResponsiveTypography.headline1(context)
+                                .copyWith(
+                              fontSize: 48,
+                              fontWeight: FontWeight.bold,
+                              color: context.primaryColor,
                             ),
                           ),
-                          // Middle ring
-                          Transform.scale(
-                            scale: 1.0 +
-                                ((_searchController.value + 0.33) % 1.0 * 0.5),
-                            child: Container(
-                              width: 200,
-                              height: 200,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: context.secondaryColor.withValues(
-                                      alpha: 1.0 -
-                                          ((_searchController.value + 0.33) %
-                                              1.0)),
-                                  width: 4,
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Inner ring
-                          Transform.scale(
-                            scale: 1.0 +
-                                ((_searchController.value + 0.66) % 1.0 * 0.5),
-                            child: Container(
-                              width: 200,
-                              height: 200,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: context.primaryColor.withValues(
-                                      alpha: 1.0 -
-                                          ((_searchController.value + 0.66) %
-                                              1.0)),
-                                  width: 4,
-                                ),
-                              ),
-                            ),
-                          ),
-                          // Center icon
-                          Container(
-                            width: 100,
-                            height: 100,
-                            decoration: BoxDecoration(
-                              shape: BoxShape.circle,
-                              gradient: LinearGradient(
-                                colors: [
-                                  context.primaryColor,
-                                  context.secondaryColor,
-                                ],
-                              ),
-                            ),
-                            child: Icon(
-                              Icons.search,
-                              color: context.onPrimaryColor,
-                              size: 50,
+                          const SizedBox(height: 8),
+                          Text(
+                            'Elapsed: ${_elapsedSeconds}s',
+                            style: ResponsiveTypography.body2(context).copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurface
+                                  .withValues(alpha: 0.7),
                             ),
                           ),
                         ],
-                      );
-                    },
-                  ),
-
-                  const SizedBox(height: 48),
-
-                  // Status message
-                  Text(
-                    _statusMessage,
-                    style: ResponsiveTypography.headline2(context).copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-
-                  const SizedBox(height: 24),
-
-                  // Queue position (if available)
-                  if (_queuePosition != null)
-                    ScaleTransition(
-                      scale: _pulseAnimation,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 24,
-                          vertical: 12,
-                        ),
-                        decoration: BoxDecoration(
-                          color: context.surfaceColor.withValues(alpha: 0.8),
-                          borderRadius: BorderRadius.circular(20),
-                          border: Border.all(
-                            color: context.primaryColor,
-                            width: 2,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.people,
-                              color: context.primaryColor,
-                            ),
-                            const SizedBox(width: 12),
-                            Text(
-                              'Queue Position: #$_queuePosition',
-                              style:
-                                  ResponsiveTypography.body1(context).copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
-                          ],
-                        ),
                       ),
                     ),
 
-                  const SizedBox(height: 24),
+                    const SizedBox(height: 32),
 
-                  // ETA
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: AppTheme.cardDecoration,
-                    child: Column(
-                      children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              Icons.timer,
-                              color: context.primaryColor,
-                              size: 28,
+                    // Match criteria
+                    Container(
+                      padding: const EdgeInsets.all(20),
+                      decoration: AppTheme.cardDecoration,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Searching for:',
+                            style: ResponsiveTypography.body1(context).copyWith(
+                              fontWeight: FontWeight.bold,
                             ),
-                            const SizedBox(width: 12),
-                            Text(
-                              'Estimated Time',
-                              style:
-                                  ResponsiveTypography.body1(context).copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 12),
-                        Text(
-                          '${_estimatedTimeRemaining}s',
-                          style:
-                              ResponsiveTypography.headline1(context).copyWith(
-                            fontSize: 48,
-                            fontWeight: FontWeight.bold,
-                            color: context.primaryColor,
                           ),
-                        ),
-                        const SizedBox(height: 8),
-                        Text(
-                          'Elapsed: ${_elapsedSeconds}s',
-                          style: ResponsiveTypography.body2(context).copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurface
-                                .withValues(alpha: 0.7),
+                          const SizedBox(height: 12),
+                          _buildCriteriaRow(
+                            Icons.subject,
+                            'Subject',
+                            widget.subject,
                           ),
-                        ),
-                      ],
+                          const SizedBox(height: 8),
+                          _buildCriteriaRow(
+                            Icons.speed,
+                            'Difficulty',
+                            widget.difficulty.name.toUpperCase(),
+                          ),
+                          const SizedBox(height: 8),
+                          _buildCriteriaRow(
+                            Icons.bar_chart,
+                            'Skill Level',
+                            'Similar to yours',
+                          ),
+                        ],
+                      ),
                     ),
-                  ),
 
-                  const SizedBox(height: 32),
+                    const SizedBox(height: 32),
 
-                  // Match criteria
-                  Container(
-                    padding: const EdgeInsets.all(20),
-                    decoration: AppTheme.cardDecoration,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Searching for:',
-                          style: ResponsiveTypography.body1(context).copyWith(
+                    // Cancel button
+                    SizedBox(
+                      width: double.infinity,
+                      child: OutlinedButton(
+                        onPressed: _cancelSearch,
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 16),
+                          side: BorderSide(color: context.errorColor, width: 2),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Text(
+                          'Cancel Search',
+                          style: TextStyle(
+                            color: context.errorColor,
+                            fontSize: 16,
                             fontWeight: FontWeight.bold,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        _buildCriteriaRow(
-                          Icons.subject,
-                          'Subject',
-                          widget.subject,
-                        ),
-                        const SizedBox(height: 8),
-                        _buildCriteriaRow(
-                          Icons.speed,
-                          'Difficulty',
-                          widget.difficulty.name.toUpperCase(),
-                        ),
-                        const SizedBox(height: 8),
-                        _buildCriteriaRow(
-                          Icons.bar_chart,
-                          'Skill Level',
-                          'Similar to yours',
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  const SizedBox(height: 32),
-
-                  // Cancel button
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton(
-                      onPressed: _cancelSearch,
-                      style: OutlinedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        side: BorderSide(color: context.errorColor, width: 2),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(
-                        'Cancel Search',
-                        style: TextStyle(
-                          color: context.errorColor,
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 

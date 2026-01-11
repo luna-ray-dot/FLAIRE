@@ -61,113 +61,120 @@ class _BattleLobbyScreenState extends State<BattleLobbyScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: Colors.transparent,
-      appBar: AppBar(
-        title: Text(
-          'Battle Lobby',
-          style: TextStyle(
-            fontSize: 24,
-            fontWeight: FontWeight.bold,
-            color: Theme.of(context).colorScheme.onSurface,
-          ),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme:
-            IconThemeData(color: Theme.of(context).colorScheme.onSurface),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.bar_chart,
-                color: Theme.of(context).colorScheme.onSurface),
-            tooltip: 'Battle Statistics',
-            onPressed: () {
-              Navigator.pushNamed(context, AppRouter.battleStatisticsRoute);
-            },
-          ),
-          IconButton(
-            icon: Icon(Icons.history,
-                color: Theme.of(context).colorScheme.onSurface),
-            tooltip: 'Battle Replays',
-            onPressed: () {
-              Navigator.pushNamed(context, AppRouter.battleReplaysListRoute);
-            },
-          ),
-          IconButton(
-            icon: Icon(Icons.search,
-                color: Theme.of(context).colorScheme.onSurface),
-            tooltip: 'Discover Battles',
-            onPressed: () {
-              Navigator.pushNamed(context, '/battle/discovery');
-            },
-          ),
-          IconButton(
-            icon:
-                Icon(Icons.add, color: Theme.of(context).colorScheme.onSurface),
-            tooltip: 'Create Battle',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (context) =>
-                      const CreateBattleWizardScreen(), // ⭐ P1.1: New wizard
-                ),
-              );
-            },
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabController,
-          indicatorColor: Theme.of(context).colorScheme.primary,
-          labelColor: Theme.of(context).colorScheme.onSurface,
-          unselectedLabelColor:
-              Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
-          tabs: const [
-            Tab(text: 'Available'),
-            Tab(text: 'My Battles'),
-            Tab(text: 'History'),
-          ],
-        ),
-      ),
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
-              Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
-              Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
-            ],
-          ),
-        ),
-        child: Column(
-          children: [
-            // Connection status banner
-            ConnectionStatusBanner(
-              connectionService: _connectionService,
+    return Stack(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
             ),
-            Expanded(
-              child: Consumer<EnhancedBattleProvider>(
-                builder: (context, battleProvider, child) {
-                  if (battleProvider.isLoading) {
-                    return const Center(child: CircularProgressIndicator());
-                  }
-
-                  return TabBarView(
-                    controller: _tabController,
-                    children: [
-                      _buildAvailableBattlesTab(battleProvider),
-                      _buildMyBattlesTab(battleProvider),
-                      _buildBattleHistoryTab(battleProvider),
-                    ],
+          ),
+        ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              'Battle Lobby',
+              style: TextStyle(
+                fontSize: 24,
+                fontWeight: FontWeight.bold,
+                color: Theme.of(context).colorScheme.onSurface,
+              ),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme:
+                IconThemeData(color: Theme.of(context).colorScheme.onSurface),
+            actions: [
+              IconButton(
+                icon: Icon(Icons.bar_chart,
+                    color: Theme.of(context).colorScheme.onSurface),
+                tooltip: 'Battle Statistics',
+                onPressed: () {
+                  Navigator.pushNamed(context, AppRouter.battleStatisticsRoute);
+                },
+              ),
+              IconButton(
+                icon: Icon(Icons.history,
+                    color: Theme.of(context).colorScheme.onSurface),
+                tooltip: 'Battle Replays',
+                onPressed: () {
+                  Navigator.pushNamed(
+                      context, AppRouter.battleReplaysListRoute);
+                },
+              ),
+              IconButton(
+                icon: Icon(Icons.search,
+                    color: Theme.of(context).colorScheme.onSurface),
+                tooltip: 'Discover Battles',
+                onPressed: () {
+                  Navigator.pushNamed(context, '/battle/discovery');
+                },
+              ),
+              IconButton(
+                icon: Icon(Icons.add,
+                    color: Theme.of(context).colorScheme.onSurface),
+                tooltip: 'Create Battle',
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (context) =>
+                          const CreateBattleWizardScreen(), // ⭐ P1.1: New wizard
+                    ),
                   );
                 },
               ),
+            ],
+            bottom: TabBar(
+              controller: _tabController,
+              indicatorColor: Theme.of(context).colorScheme.primary,
+              labelColor: Theme.of(context).colorScheme.onSurface,
+              unselectedLabelColor: Theme.of(context)
+                  .colorScheme
+                  .onSurface
+                  .withValues(alpha: 0.6),
+              tabs: const [
+                Tab(text: 'Available'),
+                Tab(text: 'My Battles'),
+                Tab(text: 'History'),
+              ],
             ),
-          ],
+          ),
+          body: Column(
+            children: [
+              // Connection status banner
+              ConnectionStatusBanner(
+                connectionService: _connectionService,
+              ),
+              Expanded(
+                child: Consumer<EnhancedBattleProvider>(
+                  builder: (context, battleProvider, child) {
+                    if (battleProvider.isLoading) {
+                      return const Center(child: CircularProgressIndicator());
+                    }
+
+                    return TabBarView(
+                      controller: _tabController,
+                      children: [
+                        _buildAvailableBattlesTab(battleProvider),
+                        _buildMyBattlesTab(battleProvider),
+                        _buildBattleHistoryTab(battleProvider),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
         ),
-      ),
+      ],
     );
   }
 

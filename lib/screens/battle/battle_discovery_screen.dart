@@ -5,7 +5,6 @@ import '../../models/enhanced_battle.dart';
 import '../../services/enhanced_battle_service.dart';
 import '../../services/battle_recommendation_service.dart'; // ⭐ P3.2: AI Recommendations
 import '../../theme/app_theme.dart';
-import '../../config/responsive_typography.dart';
 import '../../widgets/ui/glass_card.dart';
 import 'create_battle_wizard_screen.dart';
 import 'waiting_room_screen.dart';
@@ -60,50 +59,56 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: Container(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-            colors: [
-              Colors.purple.shade900,
-              Colors.blue.shade900,
-            ],
+    return Stack(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
           ),
         ),
-        child: SafeArea(
-          child: Column(
-            children: [
-              // Header
-              _buildHeader(context),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          body: SafeArea(
+            child: Column(
+              children: [
+                // Header
+                _buildHeader(context),
 
-              // Tabs
-              _buildTabs(),
+                // Tabs
+                _buildTabs(),
 
-              // Search & Filter Bar (only shown in Public Battles tab)
-              if (_tabController.index == 0) _buildSearchAndFilterBar(),
+                // Search & Filter Bar (only shown in Public Battles tab)
+                if (_tabController.index == 0) _buildSearchAndFilterBar(),
 
-              // Content
-              Expanded(
-                child: TabBarView(
-                  controller: _tabController,
-                  children: [
-                    _buildPublicBattlesTab(),
-                    _buildJoinByCodeTab(),
-                  ],
+                // Content
+                Expanded(
+                  child: TabBarView(
+                    controller: _tabController,
+                    children: [
+                      _buildPublicBattlesTab(),
+                      _buildJoinByCodeTab(),
+                    ],
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
+          ),
+          floatingActionButton: FloatingActionButton.extended(
+            onPressed: () => _navigateToCreateBattle(context),
+            icon: const Icon(Icons.add),
+            label: const Text('Create Battle'),
+            backgroundColor: Theme.of(context).colorScheme.primary,
           ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => _navigateToCreateBattle(context),
-        icon: const Icon(Icons.add),
-        label: const Text('Create Battle'),
-        backgroundColor: Colors.blue,
-      ),
+      ],
     );
   }
 
@@ -113,7 +118,8 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
       child: Row(
         children: [
           IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.white),
+            icon: Icon(Icons.arrow_back,
+                color: Theme.of(context).colorScheme.onSurface),
             onPressed: () => Navigator.of(context).pop(),
           ),
           const SizedBox(width: 8),
@@ -121,14 +127,23 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AppTheme.gradientText(
+                Text(
                   'Battle Lobby',
-                  style: ResponsiveTypography.headline1(context),
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.bold,
+                    color: Theme.of(context).colorScheme.onSurface,
+                  ),
                 ),
                 const SizedBox(height: 4),
-                const Text(
+                Text(
                   'Join public battles or enter a code',
-                  style: TextStyle(color: Colors.white70, fontSize: 14),
+                  style: TextStyle(
+                      color: Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.7),
+                      fontSize: 14),
                 ),
               ],
             ),
