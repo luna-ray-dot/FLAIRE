@@ -3,8 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:timezone/timezone.dart' as tz;
 import 'package:timezone/data/latest.dart' as tz;
-import 'package:provider/provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../config/responsive_typography.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/common/loading_button.dart';
@@ -58,76 +56,86 @@ class _StudyRemindersScreenState extends State<StudyRemindersScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: Text(
-          'Study Reminders',
-          style: glassTextStyle(
-            ResponsiveTypography.headline1(context),
-            color: Colors.white,
+    return Stack(
+      children: [
+        // Gradient background matching onboarding
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
           ),
         ),
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        backgroundColor: AppTheme.primaryColor,
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(AppTheme.spacingL),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Frosted banner for context
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.2),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: Text(
+              'Study Reminders',
+              style: glassTextStyle(
+                ResponsiveTypography.headline1(context),
+                color: Colors.white,
+              ),
+            ),
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            backgroundColor: Colors.transparent,
+            leading: IconButton(
+              icon: const Icon(Icons.arrow_back),
+              onPressed: () => Navigator.of(context).pop(),
+            ),
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(AppTheme.spacingL),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Frosted banner for context
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      'Set up morning/evening reminders and weekly nudges.',
-                      style: glassTextStyle(
-                        ResponsiveTypography.body1(context),
-                        color: Colors.white,
+                      child: Text(
+                        'Set up morning/evening reminders and weekly nudges.',
+                        style: glassTextStyle(
+                          ResponsiveTypography.body1(context),
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-              const SizedBox(height: AppTheme.spacingL),
-              _buildHeader(),
-              const SizedBox(height: AppTheme.spacingXL),
-              _buildEnableSection(),
-              const SizedBox(height: AppTheme.spacingXL),
-              _buildTimeRemindersSection(),
-              const SizedBox(height: AppTheme.spacingXL),
-              _buildGoalRemindersSection(),
-              const SizedBox(height: AppTheme.spacingXL),
-              _buildActionButtons(),
-            ],
+                const SizedBox(height: AppTheme.spacingL),
+                _buildHeader(),
+                const SizedBox(height: AppTheme.spacingXL),
+                _buildEnableSection(),
+                const SizedBox(height: AppTheme.spacingXL),
+                _buildTimeRemindersSection(),
+                const SizedBox(height: AppTheme.spacingXL),
+                _buildGoalRemindersSection(),
+                const SizedBox(height: AppTheme.spacingXL),
+                _buildActionButtons(),
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 

@@ -430,16 +430,36 @@ class _VerificationApplicationScreenState
     final _ = context.watch<AuthProvider>().user;
 
     if (_isLoading && _existingRequest == null) {
-      return Scaffold(
-        backgroundColor: const Color(0xFF0A0E21),
-        appBar: AppBar(
-          backgroundColor: const Color(0xFF1A1F38),
-          title:
-              const Text('Verification', style: TextStyle(color: Colors.white)),
-        ),
-        body: const Center(
-          child: CircularProgressIndicator(color: AppTheme.primaryColor),
-        ),
+      return Stack(
+        children: [
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [
+                  Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                  Theme.of(context)
+                      .colorScheme
+                      .secondary
+                      .withValues(alpha: 0.1),
+                  Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+                ],
+              ),
+            ),
+          ),
+          Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              title: const Text('Verification',
+                  style: TextStyle(color: Colors.white)),
+            ),
+            body: const Center(
+              child: CircularProgressIndicator(color: AppTheme.primaryColor),
+            ),
+          ),
+        ],
       );
     }
 
@@ -451,196 +471,233 @@ class _VerificationApplicationScreenState
     }
 
     // Show verification form
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0E21),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1A1F38),
-        elevation: 0,
-        title: Row(
-          children: [
-            const VerifiedBadge.large(),
-            const SizedBox(width: 8),
-            const Text(
-              'Get Verified',
-              style:
-                  TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+    return Stack(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
-      body: Form(
-        key: _formKey,
-        child: Stepper(
-          currentStep: _currentStep,
-          onStepContinue: () {
-            if (_currentStep < 3) {
-              setState(() => _currentStep++);
-            } else {
-              _submitApplication();
-            }
-          },
-          onStepCancel: () {
-            if (_currentStep > 0) {
-              setState(() => _currentStep--);
-            }
-          },
-          controlsBuilder: (context, details) {
-            return Padding(
-              padding: const EdgeInsets.only(top: 16),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton(
-                      onPressed: _isLoading ? null : details.onStepContinue,
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppTheme.primaryColor,
-                        padding: const EdgeInsets.symmetric(vertical: 16),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            title: Row(
+              children: [
+                const VerifiedBadge.large(),
+                const SizedBox(width: 8),
+                const Text(
+                  'Get Verified',
+                  style: TextStyle(
+                      color: Colors.white, fontWeight: FontWeight.bold),
+                ),
+              ],
+            ),
+          ),
+          body: Form(
+            key: _formKey,
+            child: Stepper(
+              currentStep: _currentStep,
+              onStepContinue: () {
+                if (_currentStep < 3) {
+                  setState(() => _currentStep++);
+                } else {
+                  _submitApplication();
+                }
+              },
+              onStepCancel: () {
+                if (_currentStep > 0) {
+                  setState(() => _currentStep--);
+                }
+              },
+              controlsBuilder: (context, details) {
+                return Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: ElevatedButton(
+                          onPressed: _isLoading ? null : details.onStepContinue,
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppTheme.primaryColor,
+                            padding: const EdgeInsets.symmetric(vertical: 16),
+                          ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  height: 20,
+                                  width: 20,
+                                  child: CircularProgressIndicator(
+                                    color: Colors.white,
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : Text(_currentStep == 3
+                                  ? 'Submit Application'
+                                  : 'Continue'),
+                        ),
                       ),
-                      child: _isLoading
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : Text(_currentStep == 3
-                              ? 'Submit Application'
-                              : 'Continue'),
-                    ),
+                      if (_currentStep > 0) ...[
+                        const SizedBox(width: 12),
+                        TextButton(
+                          onPressed: details.onStepCancel,
+                          child: const Text('Back'),
+                        ),
+                      ],
+                    ],
                   ),
-                  if (_currentStep > 0) ...[
-                    const SizedBox(width: 12),
-                    TextButton(
-                      onPressed: details.onStepCancel,
-                      child: const Text('Back'),
-                    ),
-                  ],
-                ],
-              ),
-            );
-          },
-          steps: [
-            // Step 1: Personal Information
-            Step(
-              title: const Text('Personal Info',
-                  style: TextStyle(color: Colors.white)),
-              subtitle: const Text('Your legal name and details',
-                  style: TextStyle(color: Colors.white54)),
-              isActive: _currentStep >= 0,
-              state: _currentStep > 0 ? StepState.complete : StepState.indexed,
-              content: _buildPersonalInfoStep(),
-            ),
+                );
+              },
+              steps: [
+                // Step 1: Personal Information
+                Step(
+                  title: const Text('Personal Info',
+                      style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Your legal name and details',
+                      style: TextStyle(color: Colors.white54)),
+                  isActive: _currentStep >= 0,
+                  state:
+                      _currentStep > 0 ? StepState.complete : StepState.indexed,
+                  content: _buildPersonalInfoStep(),
+                ),
 
-            // Step 2: Document Upload
-            Step(
-              title: const Text('Identity Documents',
-                  style: TextStyle(color: Colors.white)),
-              subtitle: const Text('Upload ID front, back & selfie',
-                  style: TextStyle(color: Colors.white54)),
-              isActive: _currentStep >= 1,
-              state: _currentStep > 1 ? StepState.complete : StepState.indexed,
-              content: _buildDocumentUploadStep(),
-            ),
+                // Step 2: Document Upload
+                Step(
+                  title: const Text('Identity Documents',
+                      style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Upload ID front, back & selfie',
+                      style: TextStyle(color: Colors.white54)),
+                  isActive: _currentStep >= 1,
+                  state:
+                      _currentStep > 1 ? StepState.complete : StepState.indexed,
+                  content: _buildDocumentUploadStep(),
+                ),
 
-            // Step 3: Creator Info
-            Step(
-              title: const Text('Creator Profile',
-                  style: TextStyle(color: Colors.white)),
-              subtitle: const Text('Tell us about your content',
-                  style: TextStyle(color: Colors.white54)),
-              isActive: _currentStep >= 2,
-              state: _currentStep > 2 ? StepState.complete : StepState.indexed,
-              content: _buildCreatorInfoStep(),
-            ),
+                // Step 3: Creator Info
+                Step(
+                  title: const Text('Creator Profile',
+                      style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Tell us about your content',
+                      style: TextStyle(color: Colors.white54)),
+                  isActive: _currentStep >= 2,
+                  state:
+                      _currentStep > 2 ? StepState.complete : StepState.indexed,
+                  content: _buildCreatorInfoStep(),
+                ),
 
-            // Step 4: Review
-            Step(
-              title: const Text('Review & Submit',
-                  style: TextStyle(color: Colors.white)),
-              subtitle: const Text('Confirm your information',
-                  style: TextStyle(color: Colors.white54)),
-              isActive: _currentStep >= 3,
-              state: StepState.indexed,
-              content: _buildReviewStep(),
+                // Step 4: Review
+                Step(
+                  title: const Text('Review & Submit',
+                      style: TextStyle(color: Colors.white)),
+                  subtitle: const Text('Confirm your information',
+                      style: TextStyle(color: Colors.white54)),
+                  isActive: _currentStep >= 3,
+                  state: StepState.indexed,
+                  content: _buildReviewStep(),
+                ),
+              ],
             ),
-          ],
+          ),
         ),
-      ),
+      ],
     );
   }
 
   Widget _buildPendingRequestView() {
-    return Scaffold(
-      backgroundColor: const Color(0xFF0A0E21),
-      appBar: AppBar(
-        backgroundColor: const Color(0xFF1A1F38),
-        title: const Text('Verification Status',
-            style: TextStyle(color: Colors.white)),
-      ),
-      body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              Container(
-                padding: const EdgeInsets.all(24),
-                decoration: BoxDecoration(
-                  color: Colors.amber.withValues(alpha: 0.2),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  Icons.hourglass_top,
-                  color: Colors.amber,
-                  size: 64,
-                ),
-              ),
-              const SizedBox(height: 32),
-              Text(
-                _existingRequest!.statusDisplayText,
-                style: const TextStyle(
-                  color: Colors.white,
-                  fontSize: 24,
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                'Submitted on ${DateFormat('MMM d, yyyy').format(_existingRequest!.submittedAt)}',
-                style: const TextStyle(color: Colors.white54),
-              ),
-              const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.05),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Text(
-                  'Your verification application is being reviewed by our team. '
-                  'This usually takes 3-5 business days. You will be notified once a decision is made.',
-                  style: TextStyle(color: Colors.white70),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-              const SizedBox(height: 32),
-              OutlinedButton.icon(
-                onPressed: () => Navigator.pop(context),
-                icon: const Icon(Icons.arrow_back),
-                label: const Text('Go Back'),
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.white,
-                  side: const BorderSide(color: Colors.white24),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                ),
-              ),
-            ],
+    return Stack(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
           ),
         ),
-      ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            backgroundColor: Colors.transparent,
+            title: const Text('Verification Status',
+                style: TextStyle(color: Colors.white)),
+          ),
+          body: Center(
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(24),
+                    decoration: BoxDecoration(
+                      color: Colors.amber.withValues(alpha: 0.2),
+                      shape: BoxShape.circle,
+                    ),
+                    child: const Icon(
+                      Icons.hourglass_top,
+                      color: Colors.amber,
+                      size: 64,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  Text(
+                    _existingRequest!.statusDisplayText,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 24,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Submitted on ${DateFormat('MMM d, yyyy').format(_existingRequest!.submittedAt)}',
+                    style: const TextStyle(color: Colors.white54),
+                  ),
+                  const SizedBox(height: 24),
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Text(
+                      'Your verification application is being reviewed by our team. '
+                      'This usually takes 3-5 business days. You will be notified once a decision is made.',
+                      style: TextStyle(color: Colors.white70),
+                      textAlign: TextAlign.center,
+                    ),
+                  ),
+                  const SizedBox(height: 32),
+                  OutlinedButton.icon(
+                    onPressed: () => Navigator.pop(context),
+                    icon: const Icon(Icons.arrow_back),
+                    label: const Text('Go Back'),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: Colors.white,
+                      side: const BorderSide(color: Colors.white24),
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 24, vertical: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

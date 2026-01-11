@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 import 'package:firebase_auth/firebase_auth.dart' as fb_auth;
 
 import '../../providers/auth_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/animations/animated_button.dart';
@@ -58,103 +57,116 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          'Account Settings',
-          style: ResponsiveTypography.headline1(context),
-        ),
-        actions: [
-          TextButton(
-            onPressed: _isLoading ? null : _saveChanges,
-            child: _isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Text('Save'),
-          ),
-        ],
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
-        ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Form(
-            key: _formKey,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                // Frosted banner
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(16),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                    child: Container(
-                      width: double.infinity,
-                      padding: const EdgeInsets.all(16),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.08),
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.2),
-                        ),
-                      ),
-                      child: Text(
-                        'Manage your account details',
-                        style: glassTextStyle(
-                          ResponsiveTypography.headline3(context),
-                          color: Colors.white,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-
-                const SizedBox(height: 16),
-
-                // Profile Information
-                AnimatedListCard(
-                  index: 0,
-                  child: _buildProfileSection(context),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Account Information
-                AnimatedListCard(
-                  index: 1,
-                  child: _buildAccountSection(context),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Security Settings
-                AnimatedListCard(
-                  index: 2,
-                  child: _buildSecuritySection(context),
-                ),
-
-                const SizedBox(height: 24),
-
-                // Account Actions
-                AnimatedListCard(
-                  index: 3,
-                  child: _buildAccountActionsSection(context),
-                ),
-
-                const SizedBox(height: 32),
+    return Stack(
+      children: [
+        // Gradient background matching onboarding
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
               ],
             ),
           ),
         ),
-      ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: AppTheme.gradientText(
+              'Account Settings',
+              style: ResponsiveTypography.headline1(context),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            actions: [
+              TextButton(
+                onPressed: _isLoading ? null : _saveChanges,
+                child: _isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Text('Save'),
+              ),
+            ],
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Form(
+              key: _formKey,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Frosted banner
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(16),
+                    child: BackdropFilter(
+                      filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                      child: Container(
+                        width: double.infinity,
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: Colors.white.withValues(alpha: 0.2),
+                          ),
+                        ),
+                        child: Text(
+                          'Manage your account details',
+                          style: glassTextStyle(
+                            ResponsiveTypography.headline3(context),
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 16),
+
+                  // Profile Information
+                  AnimatedListCard(
+                    index: 0,
+                    child: _buildProfileSection(context),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Account Information
+                  AnimatedListCard(
+                    index: 1,
+                    child: _buildAccountSection(context),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Security Settings
+                  AnimatedListCard(
+                    index: 2,
+                    child: _buildSecuritySection(context),
+                  ),
+
+                  const SizedBox(height: 24),
+
+                  // Account Actions
+                  AnimatedListCard(
+                    index: 3,
+                    child: _buildAccountActionsSection(context),
+                  ),
+
+                  const SizedBox(height: 32),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 

@@ -85,45 +85,63 @@ class _GestureControlsScreenState extends State<GestureControlsScreen> {
     final settings = _gestureService.settings;
     final gestures = _gestureService.customGestures;
 
-    return Scaffold(
-      backgroundColor: AppTheme.backgroundColor,
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          'Gesture Controls',
-          style: ResponsiveTypography.headline1(context),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: IconThemeData(color: context.overlayIconColor),
-        actions: [
-          IconButton(
-            icon: Icon(Icons.restore, color: context.overlayIconColor),
-            onPressed: _resetToDefaults,
-            tooltip: 'Reset to defaults',
-          ),
-        ],
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : SingleChildScrollView(
-              padding: const EdgeInsets.all(16),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  _buildMasterToggle(gradientProvider, settings),
-                  const SizedBox(height: 24),
-                  _buildAccessibilitySection(gradientProvider, settings),
-                  const SizedBox(height: 24),
-                  _buildSensitivitySection(gradientProvider, settings),
-                  const SizedBox(height: 24),
-                  _buildFeedbackSection(gradientProvider, settings),
-                  const SizedBox(height: 24),
-                  _buildGesturesList(gradientProvider, gestures),
-                  const SizedBox(height: 24),
-                  _buildPreviewSection(gradientProvider),
-                ],
-              ),
+    return Stack(
+      children: [
+        // Gradient background matching onboarding
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
             ),
+          ),
+        ),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: AppTheme.gradientText(
+              'Gesture Controls',
+              style: ResponsiveTypography.headline1(context),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: IconThemeData(color: context.overlayIconColor),
+            actions: [
+              IconButton(
+                icon: Icon(Icons.restore, color: context.overlayIconColor),
+                onPressed: _resetToDefaults,
+                tooltip: 'Reset to defaults',
+              ),
+            ],
+          ),
+          body: _isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : SingleChildScrollView(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _buildMasterToggle(gradientProvider, settings),
+                      const SizedBox(height: 24),
+                      _buildAccessibilitySection(gradientProvider, settings),
+                      const SizedBox(height: 24),
+                      _buildSensitivitySection(gradientProvider, settings),
+                      const SizedBox(height: 24),
+                      _buildFeedbackSection(gradientProvider, settings),
+                      const SizedBox(height: 24),
+                      _buildGesturesList(gradientProvider, gestures),
+                      const SizedBox(height: 24),
+                      _buildPreviewSection(gradientProvider),
+                    ],
+                  ),
+                ),
+        ),
+      ],
     );
   }
 

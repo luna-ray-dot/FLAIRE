@@ -5,7 +5,6 @@ import 'package:provider/provider.dart';
 
 import '../../providers/auth_provider.dart';
 import '../../providers/theme_provider.dart';
-import '../../providers/gradient_theme_provider.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/animations/animated_card.dart';
 import '../../widgets/ui/glass_card.dart';
@@ -116,125 +115,136 @@ class _AppearanceSettingsScreenState extends State<AppearanceSettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final gradientProvider = context.watch<GradientThemeProvider>();
-
-    return Scaffold(
-      appBar: AppBar(
-        title: AppTheme.gradientText(
-          'Appearance Settings',
-          style: ResponsiveTypography.headline1(context),
-        ),
-        backgroundColor: Colors.transparent,
-        elevation: 0,
-        iconTheme: const IconThemeData(color: Colors.white),
-        actions: [
-          GlassTextButton(
-            onPressed: _isLoading ? null : _savePreferences,
-            child: _isLoading
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2, color: Colors.white),
-                  )
-                : Text(
-                    'Save',
-                    style: glassTextStyle(
-                      Theme.of(context).textTheme.bodyLarge,
-                      color: Colors.white,
-                    ),
-                  ),
+    return Stack(
+      children: [
+        // Gradient background matching onboarding
+        Container(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+              colors: [
+                Theme.of(context).colorScheme.primary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.secondary.withValues(alpha: 0.1),
+                Theme.of(context).colorScheme.tertiary.withValues(alpha: 0.1),
+              ],
+            ),
           ),
-        ],
-      ),
-      body: AnimatedContainer(
-        duration: const Duration(milliseconds: 500),
-        decoration: BoxDecoration(
-          gradient: gradientProvider.currentGradient,
         ),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              // Frosted banner to exercise dart:ui
-              ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: BackdropFilter(
-                  filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
-                  child: Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withValues(alpha: 0.08),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.2),
+        Scaffold(
+          backgroundColor: Colors.transparent,
+          appBar: AppBar(
+            title: AppTheme.gradientText(
+              'Appearance Settings',
+              style: ResponsiveTypography.headline1(context),
+            ),
+            backgroundColor: Colors.transparent,
+            elevation: 0,
+            iconTheme: const IconThemeData(color: Colors.white),
+            actions: [
+              GlassTextButton(
+                onPressed: _isLoading ? null : _savePreferences,
+                child: _isLoading
+                    ? const SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(
+                            strokeWidth: 2, color: Colors.white),
+                      )
+                    : Text(
+                        'Save',
+                        style: glassTextStyle(
+                          Theme.of(context).textTheme.bodyLarge,
+                          color: Colors.white,
+                        ),
                       ),
-                    ),
-                    child: Text(
-                      'Tweak themes, colors, and motion to match your style.',
-                      style: glassTextStyle(
-                        ResponsiveTypography.body1(context),
-                        color: Colors.white,
+              ),
+            ],
+          ),
+          body: SingleChildScrollView(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Frosted banner to exercise dart:ui
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 8, sigmaY: 8),
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        borderRadius: BorderRadius.circular(12),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.2),
+                        ),
+                      ),
+                      child: Text(
+                        'Tweak themes, colors, and motion to match your style.',
+                        style: glassTextStyle(
+                          ResponsiveTypography.body1(context),
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
                 ),
-              ),
 
-              const SizedBox(height: 16),
-              // Theme Settings
-              AnimatedListCard(
-                index: 0,
-                child: _buildThemeSection(context),
-              ),
+                const SizedBox(height: 16),
+                // Theme Settings
+                AnimatedListCard(
+                  index: 0,
+                  child: _buildThemeSection(context),
+                ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-              // Color Scheme
-              AnimatedListCard(
-                index: 1,
-                child: _buildColorSchemeSection(context),
-              ),
+                // Color Scheme
+                AnimatedListCard(
+                  index: 1,
+                  child: _buildColorSchemeSection(context),
+                ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-              // Font Settings
-              AnimatedListCard(
-                index: 2,
-                child: _buildFontSection(context),
-              ),
+                // Font Settings
+                AnimatedListCard(
+                  index: 2,
+                  child: _buildFontSection(context),
+                ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-              // Display Settings
-              AnimatedListCard(
-                index: 3,
-                child: _buildDisplaySection(context),
-              ),
+                // Display Settings
+                AnimatedListCard(
+                  index: 3,
+                  child: _buildDisplaySection(context),
+                ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-              // Animation Settings
-              AnimatedListCard(
-                index: 4,
-                child: _buildAnimationSection(context),
-              ),
+                // Animation Settings
+                AnimatedListCard(
+                  index: 4,
+                  child: _buildAnimationSection(context),
+                ),
 
-              const SizedBox(height: 24),
+                const SizedBox(height: 24),
 
-              // Customization
-              AnimatedListCard(
-                index: 5,
-                child: _buildCustomizationSection(context),
-              ),
+                // Customization
+                AnimatedListCard(
+                  index: 5,
+                  child: _buildCustomizationSection(context),
+                ),
 
-              const SizedBox(height: 32),
-            ],
+                const SizedBox(height: 32),
+              ],
+            ),
           ),
         ),
-      ),
+      ],
     );
   }
 
