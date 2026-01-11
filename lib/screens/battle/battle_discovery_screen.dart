@@ -76,6 +76,7 @@ class _BattleDiscoveryScreenState extends State<BattleDiscoveryScreen>
         ),
         Scaffold(
           backgroundColor: Colors.transparent,
+          resizeToAvoidBottomInset: true,
           body: SafeArea(
             child: Column(
               children: [

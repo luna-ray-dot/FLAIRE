@@ -200,6 +200,7 @@ class _InviteFriendsScreenState extends State<InviteFriendsScreen> {
                 ),
             ],
           ),
+          resizeToAvoidBottomInset: true,
           body: Column(
             children: [
               // Search bar
