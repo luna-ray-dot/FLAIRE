@@ -218,7 +218,23 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         );
       }
     } on FirebaseException catch (e) {
-      final errorMsg = 'Firebase error: ${e.message ?? e.code}';
+      // 🔧 IMPROVED: Better error messages for Firebase errors
+      String errorMsg = 'Firebase error: ${e.message ?? e.code}';
+
+      // Check if it's an index building error
+      if (e.code == 'failed-precondition' ||
+          e.message?.contains('index') == true ||
+          e.message?.contains('building') == true) {
+        errorMsg =
+            '⏳ Database setup in progress\n\nThe marketplace is being prepared. This usually takes 5-10 minutes.\n\nPlease try again in a few minutes.';
+      } else if (e.code == 'permission-denied') {
+        errorMsg =
+            '🔒 Permission denied\n\nPlease sign in again or check your account permissions.';
+      } else if (e.code == 'unavailable') {
+        errorMsg =
+            '📡 Connection issue\n\nPlease check your internet connection and try again.';
+      }
+
       setState(() {
         _isLoading = false;
         _error = errorMsg; // ✅ Store error for display
@@ -228,7 +244,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
             content: Text(errorMsg),
-            backgroundColor: Colors.red,
+            backgroundColor:
+                e.code == 'failed-precondition' ? Colors.orange : Colors.red,
+            duration: const Duration(seconds: 6),
             action: SnackBarAction(
               label: 'Retry',
               textColor: Colors.white,
@@ -1944,6 +1962,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
   }
 
   Widget _buildErrorState() {
+    final isIndexBuilding = _error?.contains('⏳') == true ||
+        _error?.contains('Database setup') == true;
+
     return Center(
       child: SingleChildScrollView(
         padding: const EdgeInsets.all(32),
@@ -1954,18 +1975,23 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
             Container(
               padding: const EdgeInsets.all(24),
               decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.1),
+                color: (isIndexBuilding ? Colors.orange : Colors.red)
+                    .withOpacity(0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
-                Icons.error_outline,
+                isIndexBuilding ? Icons.hourglass_bottom : Icons.error_outline,
                 size: 64,
-                color: Colors.red.shade400,
+                color: isIndexBuilding
+                    ? Colors.orange.shade400
+                    : Colors.red.shade400,
               ),
             ),
             const SizedBox(height: 24),
             Text(
-              'Oops! Something went wrong',
+              isIndexBuilding
+                  ? 'Setting Up Marketplace'
+                  : 'Oops! Something went wrong',
               style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
@@ -1979,6 +2005,19 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                   ),
               textAlign: TextAlign.center,
             ),
+            if (isIndexBuilding) ...[
+              const SizedBox(height: 16),
+              const CircularProgressIndicator(),
+              const SizedBox(height: 12),
+              Text(
+                'This is a one-time setup',
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: Colors.grey[500],
+                      fontStyle: FontStyle.italic,
+                    ),
+                textAlign: TextAlign.center,
+              ),
+            ],
             const SizedBox(height: 32),
             Row(
               mainAxisAlignment: MainAxisAlignment.center,
@@ -1991,8 +2030,9 @@ class _MarketplaceHomeScreenState extends State<MarketplaceHomeScreen>
                     _loadData();
                   },
                   icon: const Icon(Icons.refresh),
-                  label: const Text('Try Again'),
+                  label: Text(isIndexBuilding ? 'Check Again' : 'Try Again'),
                   style: ElevatedButton.styleFrom(
+                    backgroundColor: isIndexBuilding ? Colors.orange : null,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 24,
                       vertical: 12,
