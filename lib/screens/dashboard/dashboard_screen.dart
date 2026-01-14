@@ -55,6 +55,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // Scroll controller for better scroll control
   final ScrollController _scrollController = ScrollController();
 
+  // Cached futures to prevent re-execution on rebuild
+  Future<List<OptimalStudyWindow>>? _studyWindowsFuture;
+  Future<List<StudyHabit>>? _habitTrackerFuture;
+  Future<ContextState>? _contextStateFuture;
+  Future<List<MicroSession>>? _microSessionsFuture;
+
   // Performance tracking
   DateTime? _loadStartTime;
   int _widgetRenderCount = 0;
@@ -71,7 +77,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
   void initState() {
     super.initState();
     _trackScreenView();
+    _initializeFutures();
     _initializeSubscription();
+  }
+
+  /// Initialize cached futures to prevent re-execution on rebuild
+  void _initializeFutures() {
+    final user = firebase_auth.FirebaseAuth.instance.currentUser;
+    if (user != null) {
+      _studyWindowsFuture = _sleepSchedulerService.getOptimalStudyTimes(
+        userId: user.uid,
+        courseId: 'default',
+      );
+      _contextStateFuture = _sleepSchedulerService.getCurrentContext(user.uid);
+      _microSessionsFuture =
+          _sleepSchedulerService.generateMicroSessions(user.uid);
+      _habitTrackerFuture = _sleepSchedulerService.getStudyHabits(user.uid);
+    }
   }
 
   /// Track dashboard screen view
@@ -130,6 +152,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
     final bool isRefreshing = _dashboardData != null;
 
     try {
+      // Re-initialize cached futures on refresh
+      _initializeFutures();
+
       // ✅ FIX: Always use setState() for proper state management during refresh
       setState(() {
         if (isRefreshing) {
@@ -959,15 +984,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   // === OPTIMAL STUDY TIMES (REVOLUTIONARY LEARNING) ===
   Widget _buildOptimalStudyTimesCard() {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
-    if (user == null) return const SizedBox.shrink();
+    if (user == null || _studyWindowsFuture == null)
+      return const SizedBox.shrink();
 
-    // For now, use a default courseId or the first course
-    // In production, you'd want to track which course they're studying
     return FutureBuilder<List<OptimalStudyWindow>>(
-      future: _sleepSchedulerService.getOptimalStudyTimes(
-        userId: user.uid,
-        courseId: 'default', // Use default for now
-      ),
+      future: _studyWindowsFuture, // ✅ Use cached future
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -1873,6 +1894,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         child: CustomScrollView(
+          controller: _scrollController,
           // Use BouncingScrollPhysics to prevent scroll glitches
           physics: const BouncingScrollPhysics(
             parent: AlwaysScrollableScrollPhysics(),
@@ -1976,10 +1998,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Contextual Message Card - Shows context-aware encouragement
   Widget _buildQuantumContextCard() {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
-    if (user == null) return const SizedBox.shrink();
+    if (user == null || _contextStateFuture == null)
+      return const SizedBox.shrink();
 
     return FutureBuilder<ContextState>(
-      future: _getCurrentContext(user.uid),
+      future: _contextStateFuture, // ✅ Use cached future
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -2138,10 +2161,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Micro-Session Quick Actions - One-tap short study sessions
   Widget _buildMicroSessionActions() {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
-    if (user == null) return const SizedBox.shrink();
+    if (user == null || _microSessionsFuture == null)
+      return const SizedBox.shrink();
 
     return FutureBuilder<List<MicroSession>>(
-      future: _getMicroSessions(user.uid),
+      future: _microSessionsFuture, // ✅ Use cached future
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
@@ -2321,10 +2345,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
   /// Study Habit Tracker - Shows habit formation progress
   Widget _buildHabitTrackerCard() {
     final user = firebase_auth.FirebaseAuth.instance.currentUser;
-    if (user == null) return const SizedBox.shrink();
+    if (user == null || _habitTrackerFuture == null)
+      return const SizedBox.shrink();
 
     return FutureBuilder<List<StudyHabit>>(
-      future: _getStudyHabits(user.uid),
+      future: _habitTrackerFuture, // ✅ Use cached future
       builder: (context, snapshot) {
         if (snapshot.connectionState == ConnectionState.waiting) {
           return Container(
