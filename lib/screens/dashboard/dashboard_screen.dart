@@ -235,8 +235,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
             backgroundColor: Colors.white,
             color: Theme.of(context).colorScheme.primary,
             child: CustomScrollView(
-              // Use AlwaysScrollableScrollPhysics for smooth pull-to-refresh
-              physics: const AlwaysScrollableScrollPhysics(),
+              // Use BouncingScrollPhysics to prevent scroll glitches
+              physics: const BouncingScrollPhysics(
+                parent: AlwaysScrollableScrollPhysics(),
+              ),
               slivers: [
                 // App Bar
                 SliverAppBar(
