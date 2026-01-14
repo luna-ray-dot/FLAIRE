@@ -33,9 +33,6 @@ import '../../widgets/notifications/in_app_notification_overlay.dart';
 import '../../services/sound_service.dart';
 
 // Revolutionary Learning Services
-import '../../services/active_recall_service.dart';
-import '../../services/adaptive_difficulty_service.dart';
-import '../../services/gamification_service.dart';
 import '../../services/multi_modal_review_service.dart';
 import '../../services/knowledge_graph_service.dart';
 
@@ -98,10 +95,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   final FlashcardQueueService _queueService = FlashcardQueueService();
 
   // Revolutionary Learning Services
-  final ActiveRecallService _activeRecallService = ActiveRecallService();
-  final AdaptiveDifficultyService _adaptiveDifficultyService =
-      AdaptiveDifficultyService();
-  final GamificationService _gamificationService = GamificationService();
+  // Only keep services that are currently used in this screen. Remove
+  // unused services to satisfy analyzer until full feature plumbing is
+  // implemented.
   final MultiModalReviewService _multiModalService = MultiModalReviewService();
   final KnowledgeGraphService _knowledgeGraphService = KnowledgeGraphService();
 
@@ -114,22 +110,12 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   bool _showingXpGain = false;
   int _xpGained = 0;
 
-  // 🎯 Active Recall State
-  bool _showingQuestion = true; // Start with question visible
+  // 🎯 Active Recall State (kept fields that are actively used)
   int _currentHintLevel = 0; // 0 = no hint shown, 1-3 = hint levels
   List<String> _progressiveHints = [];
-  DateTime? _questionShownTime;
 
-  // 🎯 Adaptive Difficulty State
-  UserEmotion? _selectedEmotion;
-  bool _showEmotionPicker = false;
-  double _currentResponseTime = 0.0;
-
-  // 🎯 Gamification State
+  // 🎯 Gamification State (only XP is used in the UI today)
   int _sessionXP = 0;
-  int _sessionStreak = 0;
-  List<Achievement> _sessionAchievements = [];
-  DateTime? _sessionStartTime;
 
   // 🎯 PROACTIVE AI HELP SYSTEM - A+ Enhancement
   int _consecutiveWrongAnswers = 0;
@@ -3369,8 +3355,6 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   /// Record emotion data for adaptive difficulty
   Future<void> _recordEmotionData(UserEmotion emotion) async {
     try {
-      setState(() => _selectedEmotion = emotion);
-
       // Log to analytics
       await _analytics.logEvent(
         eventName: 'emotion_recorded',
