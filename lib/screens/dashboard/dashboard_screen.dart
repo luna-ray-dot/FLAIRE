@@ -388,117 +388,149 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       ),
 
                       // === 🚀 QUANTUM ADAPTIVE SCHEDULER - CONTEXT-AWARE FEATURES ===
-                      Container(
-                        key: const ValueKey('quantum_context_card'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: _buildQuantumContextCard(),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('quantum_context_card'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: _buildQuantumContextCard(),
+                        ),
                       ),
 
-                      Container(
-                        key: const ValueKey('micro_sessions_row'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: _buildMicroSessionActions(),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('micro_sessions_row'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: _buildMicroSessionActions(),
+                        ),
                       ),
 
-                      Container(
-                        key: const ValueKey('habit_tracker_card'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: _buildHabitTrackerCard(),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('habit_tracker_card'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: _buildHabitTrackerCard(),
+                        ),
                       ),
 
                       // === NEW: STREAK FREEZE (A+ FEATURE) ===
-                      Container(
-                        key: const ValueKey('streak_freeze_container'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: const StreakFreezeWidget(
-                            key: ValueKey('streak_freeze')),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('streak_freeze_container'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: const StreakFreezeWidget(
+                              key: ValueKey('streak_freeze')),
+                        ),
                       ),
 
                       // === NEW: LEAGUE STANDINGS (A+ FEATURE) ===
-                      Container(
-                        key: const ValueKey('league_standings_container'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: const LeagueStandingsWidget(
-                            key: ValueKey('league_standings')),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('league_standings_container'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: const LeagueStandingsWidget(
+                              key: ValueKey('league_standings')),
+                        ),
                       ),
 
                       // === NEW: UPCOMING EXAMS & SATURDAY SCHEDULE (CORE FEATURE) ===
-                      Container(
-                        key: const ValueKey('upcoming_exams_container'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: const UpcomingExamsCard(
-                            key: ValueKey('upcoming_exams')),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('upcoming_exams_container'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: const UpcomingExamsCard(
+                              key: ValueKey('upcoming_exams')),
+                        ),
                       ),
 
                       // === NEW: GAMIFICATION DASHBOARD (TOP PRIORITY) ===
-                      Container(
-                        key: const ValueKey('gamification_container'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: const GamificationDashboard(
-                            key: ValueKey('gamification_dashboard'),
-                            isCompact: true),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('gamification_container'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: const GamificationDashboard(
+                              key: ValueKey('gamification_dashboard'),
+                              isCompact: true),
+                        ),
                       ),
 
                       // === NEW: OPTIMAL STUDY TIMES (REVOLUTIONARY LEARNING) ===
-                      Container(
-                        key: const ValueKey('optimal_study_times_container'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: _buildOptimalStudyTimesCard(),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('optimal_study_times_container'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: _buildOptimalStudyTimesCard(),
+                        ),
                       ),
 
                       // === NEW: QUICK ACCESS FEATURE CARDS ===
-                      _buildQuickAccessFeatures(),
+                      RepaintBoundary(
+                        child: _buildQuickAccessFeatures(),
+                      ),
 
                       const SizedBox(height: 16),
 
                       // === PRIORITY 1: XP DECAY WARNINGS (CRITICAL) ===
-                      ..._buildXPDecayWarnings(),
+                      ..._buildXPDecayWarnings()
+                          .map((widget) => RepaintBoundary(child: widget)),
 
                       // === PRIORITY 2: WEAK SPOT ALERTS (HIGH) ===
-                      ..._buildWeakSpotAlerts(),
+                      ..._buildWeakSpotAlerts()
+                          .map((widget) => RepaintBoundary(child: widget)),
 
                       // === PRIORITY 3: MASTERY VISUALIZATION (CORE) ===
-                      _buildMasteryVisualization(),
+                      RepaintBoundary(
+                        child: _buildMasteryVisualization(),
+                      ),
 
                       const SizedBox(height: 16),
 
                       // === NEW: HEATMAP CALENDAR (A+ FEATURE) ===
-                      Container(
-                        key: const ValueKey('heatmap_container'),
-                        margin: const EdgeInsets.symmetric(
-                            horizontal: 16, vertical: 8),
-                        child: const HeatmapCalendarWidget(
-                            key: ValueKey('heatmap_calendar')),
+                      RepaintBoundary(
+                        child: Container(
+                          key: const ValueKey('heatmap_container'),
+                          margin: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 8),
+                          child: const HeatmapCalendarWidget(
+                              key: ValueKey('heatmap_calendar')),
+                        ),
                       ),
 
                       // === PRIORITY 3.5: REVIEW FORECAST & HEATMAP (A+ FEATURE) ===
-                      _buildReviewForecast(),
+                      RepaintBoundary(
+                        child: _buildReviewForecast(),
+                      ),
 
                       const SizedBox(height: 16),
 
                       // === PRIORITY 4: BATTLE SUGGESTIONS (HIGH) ===
-                      ..._buildBattleSuggestions(),
+                      ..._buildBattleSuggestions()
+                          .map((widget) => RepaintBoundary(child: widget)),
 
                       // === PRIORITY 5: SUBJECT XP CARDS (MEDIUM) ===
-                      ..._buildSubjectXPCards(),
+                      ..._buildSubjectXPCards()
+                          .map((widget) => RepaintBoundary(child: widget)),
 
                       const SizedBox(height: 16),
 
                       // === PRIORITY 6: FRIEND ACTIVITY (MEDIUM) ===
-                      _buildFriendActivity(),
+                      RepaintBoundary(
+                        child: _buildFriendActivity(),
+                      ),
 
                       const SizedBox(height: 16),
 
                       // === PRIORITY 7: MARKETPLACE EARNINGS (NEW) ===
-                      _buildMarketplaceEarnings(),
+                      RepaintBoundary(
+                        child: _buildMarketplaceEarnings(),
+                      ),
 
                       // Bottom padding for nav bar
                       const SizedBox(height: 100),
