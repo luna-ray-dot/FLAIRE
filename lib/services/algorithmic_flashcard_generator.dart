@@ -136,7 +136,8 @@ class AlgorithmicFlashcardGenerator {
     // Calculate target count based on content length
     final wordCount = content.split(RegExp(r'\s+')).length;
     final dynamicCount = count ?? _calculateContentBasedCount(wordCount);
-    final targetCount = dynamicCount.clamp(40, 100);
+    // ✅ FIXED: Respect the caller's count parameter instead of forcing 40-100
+    final targetCount = count ?? dynamicCount.clamp(10, 100);
 
     Logger.info(
         '⚡ Generating $targetCount flashcards from content: $title ($wordCount words)');

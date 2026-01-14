@@ -1,12 +1,24 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
+import '../models/memory_model.dart';
+import 'memory_model_service.dart';
 import '../utils/logger.dart';
 
-/// Manages adaptive difficulty adjustment based on user performance
+/// REVOLUTIONARY Adaptive Difficulty Service - Emotion-aware & Flow State Optimized
+///
+/// Goes beyond simple accuracy tracking to include:
+/// - Emotion detection (frustration, confidence, fatigue, boredom)
+/// - Time pressure analysis (rushing vs overthinking)
+/// - Flow state optimization (keep in 80% success zone)
+/// - Hint usage patterns
+/// - Confidence tracking
+/// - Real-time difficulty adjustment
 class AdaptiveDifficultyService {
   factory AdaptiveDifficultyService() => _instance;
   AdaptiveDifficultyService._internal();
   static final AdaptiveDifficultyService _instance =
       AdaptiveDifficultyService._internal();
+
+  final MemoryModelService _memoryService = MemoryModelService();
 
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
 
@@ -356,4 +368,382 @@ class AdaptiveDifficultyService {
       };
     }
   }
+
+  // ==========================================================================
+  // 🚀 REVOLUTIONARY EMOTION-AWARE DIFFICULTY ADJUSTMENT
+  // ==========================================================================
+
+  /// Detect emotional state from performance patterns
+  ///
+  /// Analyzes:
+  /// - Accuracy trends
+  /// - Response time patterns
+  /// - Hint usage
+  /// - Confidence levels
+  EmotionalState detectEmotionalState(SessionPerformance perf) {
+    // FRUSTRATED: Low accuracy + fast answers (rushing) or many hints
+    if (perf.recentAccuracy < 0.5 &&
+        (perf.avgTimePerQuestion < 10 || perf.hintsUsedRecently > 2)) {
+      return EmotionalState.frustrated;
+    }
+
+    // CONFIDENT: High accuracy + fast answers + high confidence
+    if (perf.recentAccuracy > 0.85 && perf.avgConfidence > 0.8) {
+      return EmotionalState.confident;
+    }
+
+    // FATIGUED: Declining accuracy + slow answers
+    if (perf.accuracyTrend < -0.1 && perf.avgTimePerQuestion > 60) {
+      return EmotionalState.fatigued;
+    }
+
+    // STRUGGLING: Low accuracy + long time + low confidence
+    if (perf.recentAccuracy < 0.6 &&
+        perf.avgTimePerQuestion > 45 &&
+        perf.avgConfidence < 0.5) {
+      return EmotionalState.struggling;
+    }
+
+    // BORED: High accuracy + very fast answers
+    if (perf.recentAccuracy > 0.9 && perf.avgTimePerQuestion < 15) {
+      return EmotionalState.bored;
+    }
+
+    return EmotionalState.focused;
+  }
+
+  /// Calculate next question difficulty with emotion awareness
+  ///
+  /// Returns difficulty (0.0-1.0) that optimizes for flow state
+  Future<DifficultyRecommendation> calculateNextDifficulty({
+    required String userId,
+    required String courseId,
+    required String topicId,
+  }) async {
+    try {
+      Logger.info('🎯 Calculating emotion-aware difficulty...');
+
+      // Get recent session performance
+      final sessionPerf = await _getSessionPerformance(userId, courseId);
+
+      // Detect emotional state
+      final emotionalState = detectEmotionalState(sessionPerf);
+
+      // Get topic mastery
+      final mastery = await _memoryService.getMasterySummary(
+        userId: userId,
+        courseId: courseId,
+      );
+
+      final topicMastery = mastery[topicId] ?? 50.0;
+
+      // Calculate base difficulty from mastery (target 80% success)
+      var difficulty = (topicMastery / 100) * 0.85;
+
+      // Adjust for emotional state
+      difficulty = _adjustForEmotion(difficulty, emotionalState, sessionPerf);
+
+      // Adjust for time pressure
+      difficulty = _adjustForTimePressure(difficulty, sessionPerf);
+
+      // Clamp to reasonable bounds
+      difficulty = difficulty.clamp(0.1, 1.0);
+
+      Logger.info('   Emotion: ${emotionalState.toString().split('.').last}');
+      Logger.info('   Difficulty: ${difficulty.toStringAsFixed(2)}');
+
+      return DifficultyRecommendation(
+        difficulty: difficulty,
+        emotionalState: emotionalState,
+        reasoning: _generateReasoning(
+          difficulty,
+          emotionalState,
+          sessionPerf,
+          topicMastery,
+        ),
+        confidenceLevel: _calculateConfidence(sessionPerf),
+      );
+    } catch (e, stackTrace) {
+      Logger.error('Failed to calculate difficulty: $e');
+      Logger.error('Stack trace: $stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Record question response with emotion tracking
+  Future<void> recordResponse({
+    required String userId,
+    required String courseId,
+    required String topicId,
+    required QuestionResponse response,
+  }) async {
+    try {
+      // Save to session history
+      await _firestore
+          .collection('users')
+          .doc(userId)
+          .collection('sessions')
+          .doc('current')
+          .collection('responses')
+          .add({
+        'courseId': courseId,
+        'topicId': topicId,
+        'correct': response.correct,
+        'timeSpentSeconds': response.timeSpentSeconds,
+        'difficulty': response.difficulty,
+        'confidenceBefore': response.confidenceBefore,
+        'confidenceAfter': response.confidenceAfter,
+        'hintsUsed': response.hintsUsed,
+        'timestamp': Timestamp.fromDate(DateTime.now()),
+      });
+
+      // Update memory model
+      await _memoryService.recordInteraction(
+        userId: userId,
+        courseId: courseId,
+        topicId: topicId,
+        interaction: InteractionRecord(
+          timestamp: DateTime.now(),
+          activityType: 'quiz',
+          scoreAchieved: response.correct ? 100.0 : 0.0,
+          timeSpentSeconds: response.timeSpentSeconds,
+          difficultyLevel: _difficultyToString(response.difficulty),
+          confidenceRating: response.confidenceAfter,
+        ),
+      );
+    } catch (e) {
+      Logger.error('Failed to record response: $e');
+    }
+  }
+
+  // ==========================================================================
+  // EMOTION ADJUSTMENT ALGORITHMS
+  // ==========================================================================
+
+  double _adjustForEmotion(
+    double baseDifficulty,
+    EmotionalState emotion,
+    SessionPerformance perf,
+  ) {
+    switch (emotion) {
+      case EmotionalState.frustrated:
+        return baseDifficulty * 0.6; // Drop significantly
+      case EmotionalState.struggling:
+        return baseDifficulty * 0.8; // Gentle reduction
+      case EmotionalState.fatigued:
+        return baseDifficulty * 0.7; // Reduce, suggest break
+      case EmotionalState.bored:
+        return baseDifficulty * 1.3; // Increase challenge
+      case EmotionalState.confident:
+        return baseDifficulty * 1.15; // Moderate increase
+      case EmotionalState.anxious:
+        return baseDifficulty * 0.85; // Slight reduction
+      case EmotionalState.focused:
+        return baseDifficulty; // Maintain
+      case EmotionalState.flow:
+        return baseDifficulty; // Optimal state, maintain
+      case EmotionalState.neutral:
+        return baseDifficulty; // Normal state, maintain
+    }
+  }
+
+  double _adjustForTimePressure(double difficulty, SessionPerformance perf) {
+    // Fast + incorrect = rushing (increase difficulty to force thinking)
+    if (perf.avgTimePerQuestion < 15 && perf.recentAccuracy < 0.7) {
+      return difficulty * 1.2;
+    }
+
+    // Slow + correct = overthinking (decrease slightly)
+    if (perf.avgTimePerQuestion > 60 && perf.recentAccuracy > 0.8) {
+      return difficulty * 0.95;
+    }
+
+    return difficulty;
+  }
+
+  String _generateReasoning(
+    double difficulty,
+    EmotionalState emotion,
+    SessionPerformance perf,
+    double mastery,
+  ) {
+    final parts = <String>[];
+
+    if (mastery < 40) {
+      parts.add('Building foundation');
+    } else if (mastery < 70) {
+      parts.add('Making progress');
+    } else {
+      parts.add('Strong mastery');
+    }
+
+    switch (emotion) {
+      case EmotionalState.frustrated:
+        parts.add('Easing up to rebuild confidence');
+        break;
+      case EmotionalState.struggling:
+        parts.add('Slightly easier to consolidate');
+        break;
+      case EmotionalState.bored:
+        parts.add('Adding challenge');
+        break;
+      case EmotionalState.confident:
+        parts.add('Moderate challenge');
+        break;
+      case EmotionalState.fatigued:
+        parts.add('Consider break soon');
+        break;
+      default:
+        break;
+    }
+
+    if (perf.accuracyTrend > 0.1) {
+      parts.add('Improving');
+    } else if (perf.accuracyTrend < -0.1) {
+      parts.add('Declining');
+    }
+
+    return parts.join('. ');
+  }
+
+  double _calculateConfidence(SessionPerformance perf) {
+    if (perf.totalQuestions < 3) return 0.4;
+    if (perf.totalQuestions < 5) return 0.6;
+    if (perf.totalQuestions < 10) return 0.8;
+    return 0.95;
+  }
+
+  String _difficultyToString(double difficulty) {
+    if (difficulty < 0.3) return 'easy';
+    if (difficulty < 0.6) return 'medium';
+    if (difficulty < 0.8) return 'hard';
+    return 'exam';
+  }
+
+  Future<SessionPerformance> _getSessionPerformance(
+    String userId,
+    String courseId,
+  ) async {
+    final snapshot = await _firestore
+        .collection('users')
+        .doc(userId)
+        .collection('sessions')
+        .doc('current')
+        .collection('responses')
+        .orderBy('timestamp', descending: true)
+        .limit(10)
+        .get();
+
+    if (snapshot.docs.isEmpty) {
+      return SessionPerformance(
+        recentAccuracy: 0.7,
+        avgTimePerQuestion: 30,
+        avgConfidence: 0.6,
+        accuracyTrend: 0.0,
+        hintsUsedRecently: 0,
+        totalQuestions: 0,
+      );
+    }
+
+    final responses = snapshot.docs.map((doc) {
+      final data = doc.data();
+      return {
+        'correct': data['correct'] as bool,
+        'timeSpentSeconds': data['timeSpentSeconds'] as int,
+        'confidenceBefore':
+            (data['confidenceBefore'] as num?)?.toDouble() ?? 0.5,
+        'confidenceAfter': (data['confidenceAfter'] as num?)?.toDouble() ?? 0.5,
+        'hintsUsed': data['hintsUsed'] as int? ?? 0,
+      };
+    }).toList();
+
+    final correctCount = responses.where((r) => r['correct'] as bool).length;
+    final accuracy = correctCount / responses.length;
+
+    final avgTime = responses
+            .map((r) => r['timeSpentSeconds'] as int)
+            .reduce((a, b) => a + b) /
+        responses.length;
+
+    final avgConf = responses
+            .map((r) => r['confidenceAfter'] as double)
+            .reduce((a, b) => a + b) /
+        responses.length;
+
+    final firstHalf = responses.sublist(responses.length ~/ 2);
+    final secondHalf = responses.sublist(0, responses.length ~/ 2);
+
+    final firstHalfAcc =
+        firstHalf.where((r) => r['correct'] as bool).length / firstHalf.length;
+    final secondHalfAcc = secondHalf.where((r) => r['correct'] as bool).length /
+        secondHalf.length;
+
+    final trend = secondHalfAcc - firstHalfAcc;
+
+    final hintsUsed =
+        responses.map((r) => r['hintsUsed'] as int).reduce((a, b) => a + b);
+
+    return SessionPerformance(
+      recentAccuracy: accuracy,
+      avgTimePerQuestion: avgTime.toInt(),
+      avgConfidence: avgConf,
+      accuracyTrend: trend,
+      hintsUsedRecently: hintsUsed,
+      totalQuestions: responses.length,
+    );
+  }
+}
+
+// ==========================================================================
+// DATA MODELS FOR EMOTION-AWARE DIFFICULTY
+// ==========================================================================
+
+class DifficultyRecommendation {
+  final double difficulty;
+  final EmotionalState emotionalState;
+  final String reasoning;
+  final double confidenceLevel;
+
+  DifficultyRecommendation({
+    required this.difficulty,
+    required this.emotionalState,
+    required this.reasoning,
+    required this.confidenceLevel,
+  });
+}
+
+class QuestionResponse {
+  final bool correct;
+  final int timeSpentSeconds;
+  final double difficulty;
+  final double confidenceBefore;
+  final double confidenceAfter;
+  final int hintsUsed;
+
+  QuestionResponse({
+    required this.correct,
+    required this.timeSpentSeconds,
+    required this.difficulty,
+    required this.confidenceBefore,
+    required this.confidenceAfter,
+    required this.hintsUsed,
+  });
+}
+
+class SessionPerformance {
+  final double recentAccuracy;
+  final int avgTimePerQuestion;
+  final double avgConfidence;
+  final double accuracyTrend;
+  final int hintsUsedRecently;
+  final int totalQuestions;
+
+  SessionPerformance({
+    required this.recentAccuracy,
+    required this.avgTimePerQuestion,
+    required this.avgConfidence,
+    required this.accuracyTrend,
+    required this.hintsUsedRecently,
+    required this.totalQuestions,
+  });
 }

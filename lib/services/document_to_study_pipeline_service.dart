@@ -19,6 +19,7 @@ import 'diagram_type_service.dart';
 import 'cache_service.dart';
 import 'pipeline_state_service.dart';
 import 'embedding_service.dart';
+import 'intelligent_course_scheduler.dart'; // ✅ NEW: Revolutionary scheduling system
 import '../config/environment_config.dart';
 
 // Import utilities
@@ -878,14 +879,8 @@ class DocumentToStudyPipelineService {
     final transaction = PipelineTransaction()..userId = userId;
 
     try {
-      // Auto-generate exam date if not provided (30 days from now)
-      final effectiveExamDate =
-          examDate ?? DateTime.now().add(const Duration(days: 30));
-
       print('🚀 Starting unified document-to-study pipeline for user: $userId');
       print('📄 Document: ${documentFile.path}');
-      print(
-          '📅 Exam Date: $effectiveExamDate ${examDate == null ? "(auto-generated)" : ""}');
       print('📚 Subject: $examSubject');
 
       // STAGE 1: Document Upload (0-5%)
@@ -896,6 +891,57 @@ class DocumentToStudyPipelineService {
       final processedDoc = await _docUpload.processDocument(documentFile);
       print(
           '✅ Document processed: ${processedDoc.extractedText.length} characters extracted');
+
+      // ✅ REVOLUTIONARY: Analyze content for intelligent scheduling
+      print('🧠 Analyzing content characteristics for optimal scheduling...');
+      final contentAnalyzer = ContentAnalyzerService();
+      final contentAnalysis = contentAnalyzer.analyzeDocument(
+        processedDoc.extractedText,
+        examSubject,
+      );
+
+      print('📊 Content Analysis Results:');
+      print(
+          '   - Complexity: ${contentAnalysis.complexity.toString().split('.').last}');
+      print('   - Estimated Hours: ${contentAnalysis.estimatedHoursNeeded}h');
+      print(
+          '   - Prerequisites: ${contentAnalysis.prerequisiteChain.length} topics');
+      print(
+          '   - Vocabulary: ${contentAnalysis.vocabularyComplexity} new terms');
+
+      // ✅ Calculate optimal meeting frequency
+      final frequencyCalculator = FrequencyCalculatorService();
+      final daysUntilExam = examDate?.difference(DateTime.now()).inDays ?? 21;
+      final frequency = frequencyCalculator.calculate(
+        analysis: contentAnalysis,
+        daysUntilExam: daysUntilExam,
+        totalContentHours: contentAnalysis.estimatedHoursNeeded,
+      );
+
+      print('📅 Schedule Recommendation:');
+      print(
+          '   - Frequency: ${frequency.frequency.toString().split('.').last}');
+      print('   - Sessions/Week: ${frequency.sessionsPerWeek}x');
+      print('   - Duration: ${frequency.minutesPerSession}min per session');
+      print('   - Rationale: ${frequency.rationale}');
+
+      // ✅ Get optimal time-of-day
+      final timePreference = frequencyCalculator.selectOptimalTime(
+        contentAnalysis.complexity,
+      );
+      print(
+          '   - Best Time: ${timePreference.optimal.toString().split('.').last}');
+      print('   - Reason: ${timePreference.reason}');
+
+      // ✅ Calculate smart exam date based on content analysis
+      final effectiveExamDate = examDate ??
+          DateTime.now().add(Duration(
+              days:
+                  (contentAnalysis.estimatedHoursNeeded * 7 / studyHoursPerDay)
+                      .ceil()));
+
+      print(
+          '📅 Exam Date: $effectiveExamDate ${examDate == null ? "(auto-generated: $daysUntilExam days for ${contentAnalysis.estimatedHoursNeeded}h content)" : ""}');
 
       // NEW (HIGH #9): Validate document size to prevent crashes
       const maxDocumentSize = 500000; // 500KB text limit (~200 pages)
@@ -970,7 +1016,7 @@ class DocumentToStudyPipelineService {
       // STAGE 4: Timetable Generation (30-40%)
       _emitProgress(onProgress, onDetailedProgress, 0.30, 'timetable',
           'Calculating study load', 'Distributing content over time', null);
-      print('📅 STAGE 4: Generating timetable...');
+      print('📅 STAGE 4: Generating intelligent timetable...');
 
       // Create synthetic exam from course
       final exam = Exam(
@@ -997,15 +1043,30 @@ class DocumentToStudyPipelineService {
       // NEW (CRITICAL #8): Track exam for rollback
       transaction.examId = exam.id;
 
-      _emitProgress(onProgress, onDetailedProgress, 0.35, 'timetable',
-          'Distributing lessons', 'Creating optimal schedule', null);
+      _emitProgress(
+          onProgress,
+          onDetailedProgress,
+          0.35,
+          'timetable',
+          'Distributing lessons',
+          'Creating optimal frequency-based schedule',
+          null);
 
-      final timetable = await _timetable.generateTimetableFromExams(
+      // ✅ REVOLUTIONARY: Pass content analysis and frequency to timetable service
+      final timetable = await _timetable.generateTimetableFromExamsWithAnalysis(
         userId: userId,
         exams: [exam],
         studyHoursPerDay: studyHoursPerDay,
+        contentAnalysis: contentAnalysis, // NEW: Pass analysis
+        frequency: frequency, // NEW: Pass frequency
+        timePreference: timePreference, // NEW: Pass time preference
       );
-      print('✅ Timetable generated: ${timetable['id']}');
+
+      print('✅ Intelligent timetable generated: ${timetable['id']}');
+      print(
+          '   - Schedule Type: Frequency-based (${frequency.sessionsPerWeek}x/week)');
+      print(
+          '   - Optimal Times: ${timePreference.optimal.toString().split('.').last}');
 
       // NEW (CRITICAL #8): Track timetable for rollback
       transaction.timetableId = timetable['id'] as String;
@@ -1284,9 +1345,12 @@ class DocumentToStudyPipelineService {
   static const int _flashcardsPerLesson = 25;
 
   /// Percentage of flashcards that should have diagrams
-  /// Set to 3% for minimal image generation (~1 diagram per lesson max)
-  /// For 25 flashcards/lesson × 30 lessons = 750 cards × 3% = ~22 diagrams total
-  static const double _diagramPercentage = 0.03;
+  ///
+  /// STRICT POLICY: keep visuals extremely rare.
+  /// - Target ~1% overall, and only when genuinely needed.
+  /// - With 25 flashcards/lesson this is usually 0, occasionally 1.
+  /// - For 25 flashcards/lesson × 30 lessons = 750 cards × 1% = ~8 diagrams total.
+  static const double _diagramPercentage = 0.01;
 
   // ==========================================================================
 
@@ -1294,7 +1358,7 @@ class DocumentToStudyPipelineService {
   ///
   /// Creates $_flashcardsPerLesson concept-test flashcards per lesson algorithmically.
   /// Each flashcard is linked to the lesson and timetable day.
-  /// ~3% of flashcards will have diagrams auto-generated (configurable via _diagramPercentage).
+  /// ~1% of flashcards will have diagrams auto-generated (configurable via _diagramPercentage).
 
   /// Extract topics from course structure for exam creation
   ///
@@ -1377,8 +1441,12 @@ class DocumentToStudyPipelineService {
       // ═══════════════════════════════════════════════════════════════════════
 
       final subject = lesson['subject'] as String? ?? '';
+
+      // STRICT POLICY: keep diagrams extremely rare.
+      // - Use floor so small lessons usually get 0.
+      // - Hard-cap at 1 diagram per lesson to prevent bursts.
       final maxDiagramsForLesson =
-          (flashcardsData.length * _diagramPercentage).ceil();
+          (flashcardsData.length * _diagramPercentage).floor().clamp(0, 1);
 
       print(
           '   🧠 Analyzing ${flashcardsData.length} flashcards for diagram necessity...');

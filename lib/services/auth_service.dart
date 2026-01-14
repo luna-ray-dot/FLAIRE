@@ -15,12 +15,16 @@ import '../core/result/result.dart';
 import '../utils/error_handler.dart';
 import '../utils/logger.dart';
 import '../core/validation/validators.dart';
+import '../utils/network_helper.dart';
+import '../utils/retry_helper.dart';
 
 class AuthService {
   final firebase_auth.FirebaseAuth _auth = firebase_auth.FirebaseAuth.instance;
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final GoogleSignIn _googleSignIn = GoogleSignIn.instance;
   final GlobalErrorHandler _errorHandler = GlobalErrorHandler();
+  final NetworkHelper _networkHelper = NetworkHelper();
+  final RetryHelper _retryHelper = RetryHelper();
 
   // Initialize Google Sign-In (call this before using Google Sign-In)
   Future<void> _initializeGoogleSignIn() async {
@@ -297,55 +301,70 @@ class AuthService {
   }
 
   // Get user data from Firestore
-  Future<Result<User>> getUserData(String uid, {int maxRetries = 2}) async {
-    int attempts = 0;
-
-    while (attempts <= maxRetries) {
-      try {
-        final DocumentSnapshot doc = await _firestore
-            .collection('users')
-            .doc(uid)
-            .get()
-            .timeout(const Duration(seconds: 5));
-
-        if (doc.exists) {
-          final user = User.fromFirestore(doc);
-          return Result.success(user);
-        }
-        return Result.error('User not found');
-      } on FirebaseException catch (e) {
-        // Don't retry on permission denied or other non-transient errors
-        if (e.code == 'permission-denied' ||
-            e.code == 'unavailable' ||
-            e.message?.contains('billing') == true) {
-          _errorHandler.handleError(e,
-              context: 'Get user data - Firestore unavailable');
-          return Result.error(
-              'Firestore service is currently unavailable. Please check your Firebase configuration.',
-              e);
-        }
-
-        attempts++;
-        if (attempts > maxRetries) {
-          _errorHandler.handleError(e, context: 'Get user data');
-          return Result.error('Failed to get user data: ${e.message}', e);
-        }
-
-        // Exponential backoff: wait before retrying
-        await Future.delayed(Duration(milliseconds: 100 * attempts));
-      } catch (e) {
-        attempts++;
-        if (attempts > maxRetries) {
-          _errorHandler.handleError(e, context: 'Get user data');
-          return Result.error('Failed to get user data: $e', e);
-        }
-
-        // Exponential backoff: wait before retrying
-        await Future.delayed(Duration(milliseconds: 100 * attempts));
-      }
+  Future<Result<User>> getUserData(String uid, {int maxRetries = 3}) async {
+    // Check network connectivity before attempting
+    if (!await _networkHelper.isConnected()) {
+      Logger.warning('⚠️ getUserData: No network connection');
+      return Result.error(
+        'No internet connection. Please check your network and try again.',
+      );
     }
 
-    return Result.error('Failed to get user data after $maxRetries retries');
+    try {
+      // Use RetryHelper with aggressive config for better resilience
+      final user = await _retryHelper.execute<User>(
+        operationName: 'getUserData',
+        operation: () async {
+          final DocumentSnapshot doc = await _firestore
+              .collection('users')
+              .doc(uid)
+              .get()
+              .timeout(const Duration(seconds: 10)); // Increased from 5s to 10s
+
+          if (doc.exists) {
+            return User.fromFirestore(doc);
+          }
+          throw Exception('User not found');
+        },
+        config: RetryConfig.aggressive,
+        shouldRetry: (error) {
+          // Don't retry on permission denied or user-not-found
+          if (error is FirebaseException) {
+            if (error.code == 'permission-denied' ||
+                error.code == 'not-found' ||
+                error.message?.contains('billing') == true) {
+              return false;
+            }
+          }
+          // Retry on network errors, timeouts, and transient failures
+          return RetryHelper.isRetryableException(error);
+        },
+      );
+
+      return Result.success(user);
+    } catch (error) {
+      _errorHandler.handleError(error, context: 'Get user data');
+
+      // Provide user-friendly error message
+      if (error is FirebaseException) {
+        if (error.code == 'permission-denied') {
+          return Result.error(
+            'Access denied. Please check your permissions.',
+            error,
+          );
+        } else if (error.code == 'unavailable') {
+          return Result.error(
+            'Service temporarily unavailable. Please try again.',
+            error,
+          );
+        }
+      }
+
+      return Result.error(
+        'Failed to load user data. Please check your connection and try again.',
+        error,
+      );
+    }
   }
 
   // Check if user exists by email

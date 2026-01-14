@@ -434,14 +434,20 @@ Write in clear, educational prose. Focus on explaining concepts, not just listin
   /// Generate diagram prompts for imported flashcards
   ///
   /// This ensures imported cards get visual diagrams just like AI-generated ones.
-  /// Targets ~30% of cards that would benefit from visual representation.
+  /// STRICT POLICY: targets ~1% of cards, and only when a visual is genuinely necessary.
   Future<void> _generateDiagramPromptsForFlashcards({
     required List<ImportedCard> flashcards,
     required FlashcardAnalysis analysis,
   }) async {
     try {
-      // Calculate target: ~30% of flashcards should have diagrams
-      final targetDiagramCount = (flashcards.length * 0.3).ceil();
+      // STRICT POLICY: ~1% of flashcards should have diagrams (usually 0, occasionally 1)
+      final targetDiagramCount = (flashcards.length * 0.01).floor();
+
+      if (targetDiagramCount == 0) {
+        Logger.info(
+            'Skipping diagram prompt generation (budget is 0 for ${flashcards.length} cards)');
+        return;
+      }
 
       // Build a batch prompt to generate diagram prompts for multiple cards at once
       // This is more efficient than individual API calls
@@ -453,7 +459,7 @@ Write in clear, educational prose. Focus on explaining concepts, not just listin
       }).join('\n\n');
 
       final prompt =
-          '''Analyze these flashcards from a ${analysis.subjectArea} course and generate detailed diagram prompts for visual learning aids.
+          '''Analyze these flashcards from a ${analysis.subjectArea} course and generate diagram prompts ONLY when a visual is absolutely necessary.
 
 For each card that would benefit from a visual diagram, provide an EXTREMELY detailed description suitable for AI image generation (Gemini Imagen 3).
 
@@ -473,7 +479,12 @@ For each card that needs a diagram, provide:
   "diagram_prompt": "Educational diagram showing [extremely detailed description with labels, arrows, colors, stages, and visual elements for AI generation]"
 }
 
-Generate diagram prompts for approximately $targetDiagramCount cards. Return as JSON array ONLY, no additional text:
+CRITICAL RULES:
+- Produce diagram prompts for AT MOST $targetDiagramCount cards (this is a strict cap).
+- Default to NO diagram unless the concept is structural/process/spatial/comparative and meaningfully benefits from a visual.
+- If unsure, output fewer prompts (even 0 is OK).
+
+Return as JSON array ONLY, no additional text:
 [
   {"card_index": 1, "diagram_prompt": "..."},
   {"card_index": 3, "diagram_prompt": "..."}
@@ -518,13 +529,12 @@ Generate diagram prompts for approximately $targetDiagramCount cards. Return as 
       } else {
         Logger.warning(
             'Could not parse diagram prompts response, using fallback');
-        _generateFallbackDiagramPrompts(flashcards, targetDiagramCount);
+        _generateFallbackDiagramPrompts(flashcards, cardsForDiagrams.length);
       }
     } catch (e) {
       Logger.error('Error generating diagram prompts: $e');
       // Fallback: Generate simple prompts for visual cards
-      _generateFallbackDiagramPrompts(
-          flashcards, (flashcards.length * 0.3).ceil());
+      _generateFallbackDiagramPrompts(flashcards, 0);
     }
   }
 

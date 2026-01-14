@@ -797,8 +797,9 @@ Return ONLY valid JSON (no markdown):
           documentText: combinedContent,
           flashcardsData: questions,
           subject: primarySubject,
-          maxDiagrams:
-              (questions.length * 0.4).ceil(), // Max 40% can have diagrams
+          // STRICT POLICY: diagrams are extremely rare in generated exams.
+          // Keep at ~1% (usually 0, occasionally 1) unless a question is truly visual.
+          maxDiagrams: (questions.length * 0.01).ceil(),
           claudeService: _claudeService,
           embeddingService: embeddingService,
           minScore: 35.0,
@@ -816,7 +817,7 @@ Return ONLY valid JSON (no markdown):
           documentText: combinedContent,
           flashcardsData: questions,
           subject: primarySubject,
-          maxDiagrams: (questions.length * 0.4).ceil(),
+          maxDiagrams: (questions.length * 0.01).ceil(),
           embeddingService: embeddingService,
         );
       }
@@ -828,7 +829,7 @@ Return ONLY valid JSON (no markdown):
           documentText: combinedContent,
           flashcardsData: questions,
           subject: primarySubject,
-          maxDiagrams: (questions.length * 0.4).ceil(),
+          maxDiagrams: (questions.length * 0.01).ceil(),
         );
       }
 
@@ -886,7 +887,7 @@ Return ONLY valid JSON (no markdown):
           documentText: combinedContent,
           flashcardsData: questions,
           subject: primarySubject,
-          maxDiagrams: (questions.length * 0.3).ceil(),
+          maxDiagrams: (questions.length * 0.01).ceil(),
         );
 
         for (final result in fallbackResults) {

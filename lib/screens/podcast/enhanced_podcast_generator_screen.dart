@@ -35,6 +35,14 @@ class _EnhancedPodcastGeneratorScreenState
   final _uuid = const Uuid();
   bool _isGenerating = false;
 
+  // Generation mode - determines which API to use
+  PodcastGenerationMode _generationMode = PodcastGenerationMode.elevenlabs;
+
+  // Google Podcast API specific options
+  GooglePodcastLengthOption _googlePodcastLength =
+      GooglePodcastLengthOption.standard;
+  final TextEditingController _focusPromptController = TextEditingController();
+
   // Simplified options - only essentials
   PodcastLength _length = PodcastLength.average;
   PodcastVoiceStyle _voiceStyle = PodcastVoiceStyle.dualConversation;
@@ -66,6 +74,12 @@ class _EnhancedPodcastGeneratorScreenState
     final defaultPair = VoiceLibrary.getDefaultConversationPair();
     _host1Voice = defaultPair.$1;
     _host2Voice = defaultPair.$2;
+  }
+
+  @override
+  void dispose() {
+    _focusPromptController.dispose();
+    super.dispose();
   }
 
   Future<void> _pickDocuments() async {
@@ -338,6 +352,7 @@ class _EnhancedPodcastGeneratorScreenState
 
     try {
       final preferences = PodcastGenerationPreferences(
+        generationMode: _generationMode,
         voiceStyle: _voiceStyle,
         tone: _tone,
         pacing: _pacing,
@@ -350,6 +365,10 @@ class _EnhancedPodcastGeneratorScreenState
         includeChapters: _includeChapters,
         includeShowNotes: _includeShowNotes,
         includeTranscript: _includeTranscript,
+        focusPrompt: _focusPromptController.text.isNotEmpty
+            ? _focusPromptController.text
+            : null,
+        googlePodcastLength: _googlePodcastLength,
       );
 
       // Generate podcast ID
@@ -392,13 +411,16 @@ class _EnhancedPodcastGeneratorScreenState
         } else {
           // Generic error handler for unknown errors
           String errorMessage = e.toString();
-          if (errorMessage.contains('API key') || errorMessage.contains('GEMINI')) {
-            errorMessage = 'API configuration error. Please check your settings.';
+          if (errorMessage.contains('API key') ||
+              errorMessage.contains('GEMINI')) {
+            errorMessage =
+                'API configuration error. Please check your settings.';
           } else if (errorMessage.contains('File not found')) {
             errorMessage = 'Could not read document file. Please try again.';
           } else if (errorMessage.contains('network') ||
               errorMessage.contains('connection')) {
-            errorMessage = 'Network error. Please check your internet connection.';
+            errorMessage =
+                'Network error. Please check your internet connection.';
           } else if (errorMessage.length > 100) {
             errorMessage =
                 'Generation failed. Please try with a different document.';
@@ -419,7 +441,8 @@ class _EnhancedPodcastGeneratorScreenState
   }
 
   /// Show specific error messages based on error type
-  void _showPodcastError(BuildContext context, PodcastGenerationException error) {
+  void _showPodcastError(
+      BuildContext context, PodcastGenerationException error) {
     String message;
     IconData icon;
     List<Widget> actions = [
@@ -542,11 +565,19 @@ class _EnhancedPodcastGeneratorScreenState
                       children: [
                         _buildDocumentSection(),
                         const SizedBox(height: 24),
-                        _buildVoiceStyleSection(),
+                        _buildGenerationModeSection(),
                         const SizedBox(height: 24),
-                        _buildVoiceSelectionSection(),
-                        const SizedBox(height: 24),
-                        _buildLengthSection(),
+                        // Show voice options only for non-Google Podcast API modes
+                        if (_generationMode !=
+                            PodcastGenerationMode.googlePodcast) ...[
+                          _buildVoiceStyleSection(),
+                          const SizedBox(height: 24),
+                          _buildVoiceSelectionSection(),
+                          const SizedBox(height: 24),
+                          _buildLengthSection(),
+                        ] else ...[
+                          _buildGooglePodcastOptionsSection(),
+                        ],
                         const SizedBox(height: 32),
                         _buildGenerateButton(),
                         const SizedBox(height: 100), // Space for bottom nav
@@ -829,25 +860,238 @@ class _EnhancedPodcastGeneratorScreenState
     );
   }
 
+  /// Build the generation mode selector (ElevenLabs, Google Podcast API, or Google TTS)
+  Widget _buildGenerationModeSection() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.auto_awesome),
+                const SizedBox(width: 8),
+                Text(
+                  'Generation Mode',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Choose how your podcast will be generated',
+              style: TextStyle(color: Colors.grey),
+            ),
+            const SizedBox(height: 16),
+            ...PodcastGenerationMode.values.map((mode) {
+              final isSelected = _generationMode == mode;
+              return Container(
+                margin: const EdgeInsets.only(bottom: 8),
+                child: InkWell(
+                  onTap: () => setState(() => _generationMode = mode),
+                  borderRadius: BorderRadius.circular(12),
+                  child: Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color:
+                            isSelected ? Colors.purple : Colors.grey.shade700,
+                        width: isSelected ? 2 : 1,
+                      ),
+                      color: isSelected
+                          ? Colors.purple.withValues(alpha: 0.1)
+                          : Colors.transparent,
+                    ),
+                    child: Row(
+                      children: [
+                        Text(
+                          mode.icon,
+                          style: const TextStyle(fontSize: 24),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                mode.displayName,
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  color:
+                                      isSelected ? Colors.purple : Colors.white,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                mode.description,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: Colors.grey.shade400,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (isSelected)
+                          const Icon(Icons.check_circle, color: Colors.purple),
+                      ],
+                    ),
+                  ),
+                ),
+              );
+            }),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Build options specific to Google Podcast API
+  Widget _buildGooglePodcastOptionsSection() {
+    return Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(Icons.settings),
+                const SizedBox(width: 8),
+                Text(
+                  'NotebookLM Options',
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ],
+            ),
+            const SizedBox(height: 16),
+            // Podcast Length
+            const Text(
+              'Podcast Length',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: GooglePodcastLengthOption.values.map((length) {
+                final isSelected = _googlePodcastLength == length;
+                return Expanded(
+                  child: Container(
+                    margin: EdgeInsets.only(
+                      right: length == GooglePodcastLengthOption.short ? 8 : 0,
+                    ),
+                    child: ChoiceChip(
+                      label: Text(length.displayName),
+                      selected: isSelected,
+                      onSelected: (_) =>
+                          setState(() => _googlePodcastLength = length),
+                      selectedColor: Colors.purple,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+            const SizedBox(height: 16),
+            // Focus Prompt
+            const Text(
+              'Focus Prompt (Optional)',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              'Guide the AI on what topics to emphasize',
+              style: TextStyle(fontSize: 12, color: Colors.grey.shade400),
+            ),
+            const SizedBox(height: 8),
+            TextField(
+              controller: _focusPromptController,
+              decoration: InputDecoration(
+                hintText:
+                    'e.g., "Focus on practical tips and actionable advice"',
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                filled: true,
+                fillColor: Colors.white.withValues(alpha: 0.05),
+              ),
+              maxLines: 3,
+              style: const TextStyle(color: Colors.white),
+            ),
+            const SizedBox(height: 16),
+            // Info banner
+            Container(
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: Colors.blue.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline, color: Colors.blue, size: 20),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Google Podcast API creates podcasts like NotebookLM - '
+                      'fast, automatic, and conversational!',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Colors.blue.shade200,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _buildGenerateButton() {
-    return ElevatedButton(
+    // Dynamic button text based on generation mode
+    String buttonText;
+    IconData buttonIcon;
+
+    switch (_generationMode) {
+      case PodcastGenerationMode.googlePodcast:
+        buttonText = 'Quick Generate';
+        buttonIcon = Icons.bolt;
+        break;
+      case PodcastGenerationMode.googleCloudTTS:
+        buttonText = 'Generate Podcast';
+        buttonIcon = Icons.mic;
+        break;
+      case PodcastGenerationMode.elevenlabs:
+        buttonText = 'Generate Premium Podcast';
+        buttonIcon = Icons.star;
+        break;
+    }
+
+    return ElevatedButton.icon(
       onPressed:
           _documents.isNotEmpty && !_isGenerating ? _generatePodcast : null,
       style: ElevatedButton.styleFrom(
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        backgroundColor: Colors.purple,
+        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 24),
+        backgroundColor: _generationMode == PodcastGenerationMode.googlePodcast
+            ? Colors.blue
+            : Colors.purple,
         foregroundColor: Colors.white,
       ),
-      child: _isGenerating
+      icon: _isGenerating
           ? const SizedBox(
               width: 20,
               height: 20,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: CircularProgressIndicator(
+                  strokeWidth: 2, color: Colors.white),
             )
-          : const Text(
-              'Generate Podcast',
-              style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-            ),
+          : Icon(buttonIcon),
+      label: Text(
+        _isGenerating ? 'Generating...' : buttonText,
+        style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+      ),
     );
   }
 }

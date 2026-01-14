@@ -7,10 +7,16 @@ import '../../utils/logger.dart';
 /// A+ Daily Goals Widget
 /// Shows progress towards daily study goals with circular progress
 /// Includes streak status and streak freeze option
+/// 🚀 OPTIMIZED: Uses provided data instead of loading independently
 class DailyGoalsWidget extends StatefulWidget {
   final VoidCallback? onTap;
+  final DailyGoalsData? initialData; // 🚀 OPTIMIZATION: Pre-loaded data
 
-  const DailyGoalsWidget({super.key, this.onTap});
+  const DailyGoalsWidget({
+    super.key,
+    this.onTap,
+    this.initialData,
+  });
 
   @override
   State<DailyGoalsWidget> createState() => _DailyGoalsWidgetState();
@@ -36,7 +42,15 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
     _progressAnimation = Tween<double>(begin: 0, end: 1).animate(
       CurvedAnimation(parent: _progressController, curve: Curves.easeOutCubic),
     );
-    _loadData();
+
+    // 🚀 OPTIMIZATION: Use initial data if provided
+    if (widget.initialData != null) {
+      _dailyGoals = widget.initialData;
+      _isLoading = false;
+      _progressController.forward();
+    } else {
+      _loadData();
+    }
   }
 
   @override

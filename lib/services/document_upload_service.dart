@@ -4,6 +4,8 @@ import 'package:dio/dio.dart';
 import 'package:path/path.dart' as path;
 import '../config/environment_config.dart';
 import '../utils/logger.dart';
+import '../utils/network_helper.dart';
+import '../utils/retry_helper.dart';
 
 /// Document types supported for upload and processing
 enum DocumentType {
@@ -75,6 +77,8 @@ class DocumentUploadService {
 
   // API clients
   late final Dio _dio;
+  final NetworkHelper _networkHelper = NetworkHelper();
+  final RetryHelper _retryHelper = RetryHelper();
 
   // API endpoints
   static const String _pdfCoBaseUrl = 'https://api.pdf.co/v1';
@@ -148,6 +152,16 @@ class DocumentUploadService {
 
     Logger.info('📄 Processing document: $fileName (type: ${docType.name})');
 
+    // Check network connectivity before starting
+    final isConnected = await _networkHelper.isConnected();
+    if (!isConnected) {
+      final connectivityType = await _networkHelper.getConnectivityStatus();
+      throw NetworkUnavailableException(
+        'No internet connection. Please check your network settings and try again.',
+        connectivityType: connectivityType,
+      );
+    }
+
     try {
       String extractedText;
       int pageCount = 1;
@@ -215,10 +229,77 @@ class DocumentUploadService {
       Logger.info('   Chapters: ${chapters.length}');
 
       return result;
+    } on NetworkUnavailableException {
+      Logger.error('❌ Network unavailable: $fileName');
+      rethrow;
     } catch (e, stackTrace) {
       Logger.error(
           '❌ Failed to process document: $fileName', null, e, stackTrace);
+
+      // Provide user-friendly error message
+      if (e is DioException) {
+        throw _handleDioException(e);
+      }
+
       rethrow;
+    }
+  }
+
+  /// Handle Dio exceptions and provide user-friendly messages
+  Exception _handleDioException(DioException error) {
+    switch (error.type) {
+      case DioExceptionType.connectionTimeout:
+        return Exception(
+          'Connection timeout. The server took too long to respond. '
+          'Please check your internet connection and try again.',
+        );
+
+      case DioExceptionType.sendTimeout:
+        return Exception(
+          'Upload timeout. Your file may be too large or your connection is too slow. '
+          'Please try again with a better internet connection.',
+        );
+
+      case DioExceptionType.receiveTimeout:
+        return Exception(
+          'Download timeout. The response took too long to arrive. '
+          'Please try again.',
+        );
+
+      case DioExceptionType.connectionError:
+        return NetworkUnavailableException(
+          'Connection error. Please check your internet connection and try again.',
+        );
+
+      case DioExceptionType.badResponse:
+        final statusCode = error.response?.statusCode;
+        if (statusCode != null && statusCode >= 500) {
+          return Exception(
+            'Server error ($statusCode). The service is temporarily unavailable. '
+            'Please try again in a few moments.',
+          );
+        } else if (statusCode == 401 || statusCode == 403) {
+          return Exception(
+            'Authentication error. Please check your API credentials.',
+          );
+        } else {
+          return Exception(
+            'Server error ($statusCode). Please try again later.',
+          );
+        }
+
+      case DioExceptionType.cancel:
+        return Exception('Upload cancelled.');
+
+      default:
+        if (error.message != null &&
+            (error.message!.toLowerCase().contains('connection') ||
+                error.message!.toLowerCase().contains('network'))) {
+          return NetworkUnavailableException(
+            'Network error: ${error.message}',
+          );
+        }
+        return Exception('Upload failed: ${error.message ?? "Unknown error"}');
     }
   }
 
@@ -326,10 +407,20 @@ class DocumentUploadService {
     }
   }
 
-  /// Convert DOCX to PDF using CloudConvert API
+  /// Convert DOCX to PDF using CloudConvert API (with retry)
   Future<File> _convertDocxToPdf(File docxFile) async {
     Logger.info('🔄 Converting DOCX to PDF using CloudConvert...');
 
+    return await _retryHelper.execute(
+      operation: () => _convertDocxToPdfInternal(docxFile),
+      operationName: 'DOCX to PDF conversion',
+      config: RetryConfig.aggressive,
+      shouldRetry: (exception) => RetryHelper.isRetryableException(exception),
+    );
+  }
+
+  /// Internal method for DOCX to PDF conversion
+  Future<File> _convertDocxToPdfInternal(File docxFile) async {
     try {
       // Step 1: Create a job
       final createJobResponse = await _dio.post(

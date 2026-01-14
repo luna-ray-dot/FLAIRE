@@ -7,8 +7,14 @@ import '../../utils/logger.dart';
 /// A+ Continue Studying Widget
 /// One-tap resume from last study session
 /// Shows due cards count and last subject studied
+/// 🚀 OPTIMIZED: Uses provided data instead of loading independently
 class ContinueStudyingWidget extends StatefulWidget {
-  const ContinueStudyingWidget({super.key});
+  final ContinueStudyingData? initialData; // 🚀 OPTIMIZATION: Pre-loaded data
+
+  const ContinueStudyingWidget({
+    super.key,
+    this.initialData,
+  });
 
   @override
   State<ContinueStudyingWidget> createState() => _ContinueStudyingWidgetState();
@@ -23,7 +29,14 @@ class _ContinueStudyingWidgetState extends State<ContinueStudyingWidget> {
   @override
   void initState() {
     super.initState();
-    _loadData();
+
+    // 🚀 OPTIMIZATION: Use initial data if provided
+    if (widget.initialData != null) {
+      _continueData = widget.initialData;
+      _isLoading = false;
+    } else {
+      _loadData();
+    }
   }
 
   Future<void> _loadData() async {

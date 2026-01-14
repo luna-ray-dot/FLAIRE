@@ -41,6 +41,9 @@ import 'script_humanization_service.dart';
 // Google TTS Service
 import 'google_tts_service.dart';
 
+// NEW: Google Podcast API Service (NotebookLM-style)
+import 'google_podcast_api_service.dart';
+
 import '../../models/podcast/podcast.dart';
 import '../../models/podcast/podcast_enhanced.dart';
 import '../../models/podcast/podcast_error.dart';
@@ -99,6 +102,9 @@ class PodcastGenerationService {
   // TTS Services (Google TTS preferred for cost, ElevenLabs for premium)
   late final GoogleCloudTTSService _googleTTS;
 
+  // NEW: Google Podcast API Service (NotebookLM-style)
+  late final GooglePodcastApiService _googlePodcastApi;
+
   // API Keys from environment
   final String _geminiApiKey = dotenv.env['GEMINI_API_KEY'] ?? '';
   final String _elevenLabsApiKey = dotenv.env['ELEVENLABS_API_KEY'] ?? '';
@@ -138,6 +144,9 @@ class PodcastGenerationService {
 
     // Initialize Google TTS (fallback only, ElevenLabs is primary)
     _googleTTS = GoogleCloudTTSService();
+
+    // Initialize Google Podcast API (NotebookLM-style generation)
+    _googlePodcastApi = GooglePodcastApiService.instance;
 
     // Initialize Pinecone vector store (async initialization in generatePodcast)
     print('');
@@ -483,6 +492,23 @@ class PodcastGenerationService {
         );
       }
 
+      // ═══════════════════════════════════════════════════════════════════
+      // GENERATION MODE ROUTING
+      // Route to appropriate generation pipeline based on user preference
+      // ═══════════════════════════════════════════════════════════════════
+      if (preferences.generationMode == PodcastGenerationMode.googlePodcast) {
+        // Use Google Podcast API (NotebookLM-style) - Fast, simple, automatic
+        await _generateWithGooglePodcastApi(
+          podcastId: podcastId,
+          documentUrls: documentUrls,
+          documentNames: documentNames,
+          preferences: preferences,
+          userId: userId,
+        );
+        return; // Exit early - Google Podcast API handles everything
+      }
+
+      // Continue with ElevenLabs or Google Cloud TTS pipelines...
       // Validate Gemini API key (required for script generation)
       if (_geminiApiKey.isEmpty) {
         throw Exception('GEMINI_API_KEY not found in environment');
@@ -3449,6 +3475,324 @@ Match dialogue style to these voice characteristics.''';
       }
     } catch (error) {
       print('Error cleaning up temp files: $error');
+    }
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  // GOOGLE PODCAST API (NotebookLM-style) GENERATION
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  /// Generate podcast using Google's Podcast API (NotebookLM-style)
+  ///
+  /// This provides fast, automatic podcast generation without needing to:
+  /// - Generate scripts with Gemini
+  /// - Synthesize speech with ElevenLabs
+  /// - Manually combine audio segments
+  ///
+  /// Google's API handles everything internally, similar to NotebookLM.
+  Future<void> _generateWithGooglePodcastApi({
+    required String podcastId,
+    required List<String> documentUrls,
+    required List<String> documentNames,
+    required PodcastGenerationPreferences preferences,
+    required String userId,
+  }) async {
+    final mainDocName = documentNames.first;
+
+    try {
+      print('');
+      print('═══════════════════════════════════════════════════════');
+      print('🎙️ GOOGLE PODCAST API (NotebookLM-style) GENERATION');
+      print('═══════════════════════════════════════════════════════');
+      print('📂 Documents: ${documentUrls.length}');
+      print('⏱️ Length: ${preferences.googlePodcastLength.displayName}');
+      if (preferences.focusPrompt != null) {
+        print('🎯 Focus: ${preferences.focusPrompt}');
+      }
+      print('');
+
+      // Create podcast document with initial metadata
+      await _firestore.collection('podcasts').doc(podcastId).set({
+        'podcastId': podcastId,
+        'userId': userId,
+        'title': mainDocName,
+        'documentUrls': documentUrls,
+        'documentNames': documentNames,
+        'documentCount': documentUrls.length,
+        'status': 'processing',
+        'progress': 0,
+        'generationMode': 'googlePodcast',
+        'googlePodcastLength': preferences.googlePodcastLength.name,
+        'focusPrompt': preferences.focusPrompt,
+        'preferences': preferences.toJson(),
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Step 1: Initialize Google Podcast API (5%)
+      await _updateProgress(podcastId, mainDocName, 5,
+          stage: 'initialization',
+          description: '🚀 Initializing Google Podcast API...');
+
+      // Check if Google Podcast API is available
+      final isAvailable = await _googlePodcastApi.isAvailable();
+      if (!isAvailable) {
+        throw PodcastGenerationException(
+          'Google Podcast API is not configured or not available. '
+          'Please set GOOGLE_CLOUD_PROJECT_ID and appropriate credentials in your .env file. '
+          'Note: Google Podcast API requires access approval from Google.',
+          type: PodcastErrorType.apiError,
+        );
+      }
+
+      // Step 2: Prepare source content (10-25%)
+      await _updateProgress(podcastId, mainDocName, 10,
+          stage: 'preparation',
+          description: '📄 Preparing document content...');
+
+      final sources = <PodcastSourceContent>[];
+
+      for (var i = 0; i < documentUrls.length && i < 20; i++) {
+        // Max 20 sources
+        final url = documentUrls[i];
+        final name = documentNames[i];
+
+        await _updateProgress(podcastId, mainDocName, 10 + (i * 2),
+            description: '📄 Processing: $name...');
+
+        try {
+          // Detect input type and extract content
+          final inputType = _detectInputType(url);
+
+          switch (inputType) {
+            case 'youtube':
+            case 'audio':
+            case 'subtitle':
+              // For audio/video, extract transcript and send as text
+              final transcript = await _extractTranscriptFromMedia(url, name);
+              sources.add(PodcastSourceContent.fromText(transcript));
+              break;
+
+            case 'web':
+              // Scrape web content
+              final webContent = await _webScraping.scrapeArticle(url: url);
+              sources.add(PodcastSourceContent.fromText(webContent.content));
+              break;
+
+            case 'image':
+              // OCR the image
+              final ocrResult =
+                  await _ocr.extractTextFromImage(imageFile: File(url));
+              sources.add(PodcastSourceContent.fromText(ocrResult.text));
+              break;
+
+            case 'text':
+              // Direct text file
+              final textContent = await File(url).readAsString();
+              sources.add(PodcastSourceContent.fromText(textContent));
+              break;
+
+            case 'pdf':
+            case 'docx':
+            default:
+              // For PDF/DOCX, send as binary with MIME type
+              final file = File(url);
+              if (await file.exists()) {
+                final sourceContent = await PodcastSourceContent.fromFile(file);
+                sources.add(sourceContent);
+              } else {
+                // URL-based PDF - download and extract text
+                final extractedText = await _extractDocumentText(url, name);
+                sources.add(PodcastSourceContent.fromText(extractedText));
+              }
+              break;
+          }
+          print('✅ Prepared source: $name');
+        } catch (e) {
+          print('⚠️ Error preparing source $name: $e');
+          // Continue with other documents
+        }
+      }
+
+      if (sources.isEmpty) {
+        throw PodcastGenerationException(
+          'No valid source documents could be prepared',
+          type: PodcastErrorType.apiError,
+        );
+      }
+
+      // Step 3: Start podcast generation (25-30%)
+      await _updateProgress(podcastId, mainDocName, 25,
+          stage: 'generation',
+          description: '🎙️ Starting NotebookLM-style generation...');
+
+      // Map our length option to Google's API
+      final googleLength =
+          preferences.googlePodcastLength == GooglePodcastLengthOption.short
+              ? GooglePodcastLength.short
+              : GooglePodcastLength.standard;
+
+      // Build focus prompt from preferences
+      String? focusPrompt = preferences.focusPrompt;
+      if (focusPrompt == null || focusPrompt.isEmpty) {
+        // Build focus prompt from other preferences
+        final focusParts = <String>[];
+
+        if (preferences.focusTopics.isNotEmpty) {
+          focusParts.add('Focus on: ${preferences.focusTopics.join(", ")}');
+        }
+        if (preferences.excludeTopics.isNotEmpty) {
+          focusParts
+              .add('Avoid discussing: ${preferences.excludeTopics.join(", ")}');
+        }
+        if (preferences.tone != PodcastTone.casual) {
+          focusParts.add('Tone: ${preferences.tone.displayName}');
+        }
+        if (preferences.depth != ContentDepth.standard) {
+          focusParts.add('Depth: ${preferences.depth.displayName}');
+        }
+
+        if (focusParts.isNotEmpty) {
+          focusPrompt = focusParts.join('. ');
+        }
+      }
+
+      print('📤 Sending ${sources.length} sources to Google Podcast API...');
+      print('   Length: ${googleLength.name}');
+      if (focusPrompt != null) {
+        print('   Focus: $focusPrompt');
+      }
+
+      // Step 4: Generate and poll for completion (30-90%)
+      final result = await _googlePodcastApi.generatePodcastAndWait(
+        sources: sources,
+        length: googleLength,
+        focusPrompt: focusPrompt,
+        title: mainDocName,
+        onProgress: (progress) async {
+          // Map Google's progress (0-1) to our progress (30-90)
+          final mappedProgress = 30 + (progress * 60).toInt();
+          await _updateProgress(podcastId, mainDocName, mappedProgress,
+              description:
+                  '🎙️ Generating podcast... ${(progress * 100).toStringAsFixed(0)}%');
+        },
+        pollInterval: const Duration(seconds: 5),
+        timeout: const Duration(minutes: 30),
+      );
+
+      if (result.audioUrl == null) {
+        throw PodcastGenerationException(
+          'Podcast generation completed but no audio URL was returned',
+          type: PodcastErrorType.apiError,
+        );
+      }
+
+      // Step 5: Download audio from Google (90-95%)
+      await _updateProgress(podcastId, mainDocName, 90,
+          stage: 'download', description: '⬇️ Downloading generated audio...');
+
+      final podcastDir = await _getPodcastStorageDirectory();
+      final localAudioPath = '${podcastDir.path}/${podcastId}_google.mp3';
+
+      await _googlePodcastApi.downloadAudio(result.audioUrl!, localAudioPath);
+
+      // Step 6: Upload to Firebase Storage (95-98%)
+      await _updateProgress(podcastId, mainDocName, 95,
+          stage: 'upload', description: '☁️ Uploading to cloud storage...');
+
+      final audioUrl = await _uploadAudioToStorage(podcastId, localAudioPath);
+
+      // Step 7: Get transcript if available (98%)
+      String? transcript;
+      if (result.transcriptUrl != null) {
+        try {
+          transcript =
+              await _googlePodcastApi.downloadTranscript(result.transcriptUrl!);
+        } catch (e) {
+          print('⚠️ Could not download transcript: $e');
+        }
+      }
+
+      // Get audio duration
+      final duration = await _getAudioDuration(localAudioPath);
+
+      // Step 8: Finalize (100%)
+      await _firestore.collection('podcasts').doc(podcastId).update({
+        'status': 'completed',
+        'progress': 100,
+        'stageDescription': '✅ Your NotebookLM-style podcast is ready!',
+        'audioUrl': audioUrl,
+        'googlePodcastName': result.podcastName,
+        'transcript': transcript,
+        'duration': duration,
+        'completedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Send completion notification
+      await _notificationService.showPodcastCompletedNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        documentName: mainDocName,
+      );
+
+      // Cleanup local files
+      await _cleanupTempFiles([localAudioPath]);
+
+      print('');
+      print('✅ NotebookLM-style podcast generated successfully!');
+      print(
+          '   Duration: ${duration ~/ 60}:${(duration % 60).toString().padLeft(2, '0')}');
+      print('   Audio URL: $audioUrl');
+      print('');
+    } catch (error) {
+      print('❌ Google Podcast API generation failed: $error');
+
+      // Update podcast status to failed
+      await _firestore.collection('podcasts').doc(podcastId).update({
+        'status': 'failed',
+        'progress': 0,
+        'stageDescription': '❌ Generation failed',
+        'error': error.toString(),
+        'failedAt': FieldValue.serverTimestamp(),
+      });
+
+      // Show failure notification
+      await _notificationService.cancelNotification(podcastId);
+      await _notificationService.showPodcastFailedNotification(
+        podcastId: podcastId,
+        title: mainDocName,
+        errorMessage: 'Google Podcast API generation failed. Tap to retry.',
+      );
+
+      rethrow;
+    }
+  }
+
+  /// Extract transcript from audio/video media
+  Future<String> _extractTranscriptFromMedia(String url, String name) async {
+    // Try to use transcription service
+    try {
+      final inputType = _detectInputType(url);
+
+      if (inputType == 'youtube') {
+        // YouTube transcription
+        final result =
+            await _transcription.transcribeYouTubeVideo(videoUrl: url);
+        return result.fullText;
+      } else {
+        // Audio file transcription
+        final result = await _transcription.transcribeAudioFile(
+          audioFile: File(url),
+        );
+        return result.fullText;
+      }
+    } catch (e) {
+      print('⚠️ Transcription failed for $name: $e');
+      throw PodcastGenerationException(
+        'Could not extract transcript from media: $name',
+        type: PodcastErrorType.apiError,
+        originalError: e,
+      );
     }
   }
 }

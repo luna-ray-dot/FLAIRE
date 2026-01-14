@@ -1,5 +1,98 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+/// Podcast generation mode - determines which API/provider to use
+enum PodcastGenerationMode {
+  /// ElevenLabs + Gemini - Maximum customization, premium quality
+  /// - Full voice selection (16+ voices)
+  /// - Custom emotions and pacing
+  /// - Variable length (2-30+ minutes)
+  /// - Higher cost (~$2.64/10min)
+  elevenlabs,
+
+  /// Google Podcast API (NotebookLM) - Fast, simple, cost-effective
+  /// - Automatic voice synthesis
+  /// - Only 2 lengths: SHORT (~4-5 min) or STANDARD (~10 min)
+  /// - Focus prompt guidance only
+  /// - Lower cost (enterprise pricing)
+  googlePodcast,
+
+  /// Google Cloud TTS + Gemini - Budget-friendly alternative
+  /// - Studio/WaveNet voices
+  /// - Custom SSML control
+  /// - Variable length
+  /// - Low cost (~$0.24/10min)
+  googleCloudTTS;
+
+  String get displayName {
+    switch (this) {
+      case PodcastGenerationMode.elevenlabs:
+        return 'Premium (ElevenLabs)';
+      case PodcastGenerationMode.googlePodcast:
+        return 'Quick Generate (NotebookLM)';
+      case PodcastGenerationMode.googleCloudTTS:
+        return 'Standard (Google TTS)';
+    }
+  }
+
+  String get description {
+    switch (this) {
+      case PodcastGenerationMode.elevenlabs:
+        return 'Ultra-realistic voices with full customization';
+      case PodcastGenerationMode.googlePodcast:
+        return 'Fast, NotebookLM-style podcasts from your documents';
+      case PodcastGenerationMode.googleCloudTTS:
+        return 'Good quality voices at lower cost';
+    }
+  }
+
+  String get icon {
+    switch (this) {
+      case PodcastGenerationMode.elevenlabs:
+        return '⭐';
+      case PodcastGenerationMode.googlePodcast:
+        return '⚡';
+      case PodcastGenerationMode.googleCloudTTS:
+        return '💰';
+    }
+  }
+
+  /// Whether this mode supports custom voice selection
+  bool get supportsVoiceSelection {
+    switch (this) {
+      case PodcastGenerationMode.elevenlabs:
+      case PodcastGenerationMode.googleCloudTTS:
+        return true;
+      case PodcastGenerationMode.googlePodcast:
+        return false;
+    }
+  }
+
+  /// Whether this mode supports variable podcast length
+  bool get supportsVariableLength {
+    switch (this) {
+      case PodcastGenerationMode.elevenlabs:
+      case PodcastGenerationMode.googleCloudTTS:
+        return true;
+      case PodcastGenerationMode.googlePodcast:
+        return false; // Only SHORT or STANDARD
+    }
+  }
+
+  /// Whether this mode supports focus prompt
+  bool get supportsFocusPrompt => true; // All modes support focus
+
+  /// Whether this mode generates its own script (vs using Gemini)
+  bool get generatesOwnScript {
+    switch (this) {
+      case PodcastGenerationMode.googlePodcast:
+        return true; // Google Podcast API generates script internally
+      case PodcastGenerationMode.elevenlabs:
+      case PodcastGenerationMode.googleCloudTTS:
+        return false; // We generate script with Gemini
+    }
+  }
+}
+
 /// Voice style for podcast generation
 enum PodcastVoiceStyle {
   singleNarrator,
@@ -595,6 +688,8 @@ class EnhancedPodcastSegment {
 
 /// Generation preferences for podcast creation
 class PodcastGenerationPreferences {
+  /// The generation mode (ElevenLabs, Google Podcast API, or Google Cloud TTS)
+  final PodcastGenerationMode generationMode;
   final PodcastVoiceStyle voiceStyle;
   final PodcastTone tone;
   final PodcastPacing pacing;
@@ -608,7 +703,14 @@ class PodcastGenerationPreferences {
   final List<String> focusTopics;
   final List<String> excludeTopics;
 
+  /// Focus prompt for Google Podcast API (guides content direction)
+  final String? focusPrompt;
+
+  /// Google Podcast API length option (only used when generationMode is googlePodcast)
+  final GooglePodcastLengthOption googlePodcastLength;
+
   const PodcastGenerationPreferences({
+    this.generationMode = PodcastGenerationMode.elevenlabs,
     this.voiceStyle = PodcastVoiceStyle.dualConversation,
     this.tone = PodcastTone.casual,
     this.pacing = PodcastPacing.moderate,
@@ -621,10 +723,16 @@ class PodcastGenerationPreferences {
     this.includeChapters = true,
     this.focusTopics = const [],
     this.excludeTopics = const [],
+    this.focusPrompt,
+    this.googlePodcastLength = GooglePodcastLengthOption.standard,
   });
 
   factory PodcastGenerationPreferences.fromJson(Map<String, dynamic> json) {
     return PodcastGenerationPreferences(
+      generationMode: PodcastGenerationMode.values.firstWhere(
+        (e) => e.name == json['generationMode'],
+        orElse: () => PodcastGenerationMode.elevenlabs,
+      ),
       voiceStyle: PodcastVoiceStyle.values.firstWhere(
         (e) => e.name == json['voiceStyle'],
         orElse: () => PodcastVoiceStyle.dualConversation,
@@ -656,11 +764,17 @@ class PodcastGenerationPreferences {
       includeChapters: json['includeChapters'] as bool? ?? true,
       focusTopics: List<String>.from(json['focusTopics'] ?? []),
       excludeTopics: List<String>.from(json['excludeTopics'] ?? []),
+      focusPrompt: json['focusPrompt'] as String?,
+      googlePodcastLength: GooglePodcastLengthOption.values.firstWhere(
+        (e) => e.name == json['googlePodcastLength'],
+        orElse: () => GooglePodcastLengthOption.standard,
+      ),
     );
   }
 
   Map<String, dynamic> toJson() {
     return {
+      'generationMode': generationMode.name,
       'voiceStyle': voiceStyle.name,
       'tone': tone.name,
       'pacing': pacing.name,
@@ -673,10 +787,13 @@ class PodcastGenerationPreferences {
       'includeChapters': includeChapters,
       'focusTopics': focusTopics,
       'excludeTopics': excludeTopics,
+      'focusPrompt': focusPrompt,
+      'googlePodcastLength': googlePodcastLength.name,
     };
   }
 
   PodcastGenerationPreferences copyWith({
+    PodcastGenerationMode? generationMode,
     PodcastVoiceStyle? voiceStyle,
     PodcastTone? tone,
     PodcastPacing? pacing,
@@ -689,8 +806,11 @@ class PodcastGenerationPreferences {
     bool? includeChapters,
     List<String>? focusTopics,
     List<String>? excludeTopics,
+    String? focusPrompt,
+    GooglePodcastLengthOption? googlePodcastLength,
   }) {
     return PodcastGenerationPreferences(
+      generationMode: generationMode ?? this.generationMode,
       voiceStyle: voiceStyle ?? this.voiceStyle,
       tone: tone ?? this.tone,
       pacing: pacing ?? this.pacing,
@@ -703,6 +823,35 @@ class PodcastGenerationPreferences {
       includeChapters: includeChapters ?? this.includeChapters,
       focusTopics: focusTopics ?? this.focusTopics,
       excludeTopics: excludeTopics ?? this.excludeTopics,
+      focusPrompt: focusPrompt ?? this.focusPrompt,
+      googlePodcastLength: googlePodcastLength ?? this.googlePodcastLength,
     );
+  }
+}
+
+/// Google Podcast API length options
+enum GooglePodcastLengthOption {
+  /// Short podcast: approximately 4-5 minutes
+  short,
+
+  /// Standard podcast: approximately 10 minutes
+  standard;
+
+  String get displayName {
+    switch (this) {
+      case GooglePodcastLengthOption.short:
+        return 'Short (~4-5 min)';
+      case GooglePodcastLengthOption.standard:
+        return 'Standard (~10 min)';
+    }
+  }
+
+  String get description {
+    switch (this) {
+      case GooglePodcastLengthOption.short:
+        return 'Quick overview, perfect for short content';
+      case GooglePodcastLengthOption.standard:
+        return 'Full discussion, ideal for comprehensive topics';
+    }
   }
 }

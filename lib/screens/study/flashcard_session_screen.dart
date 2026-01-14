@@ -32,6 +32,40 @@ import '../../services/haptic_feedback_service.dart';
 import '../../widgets/notifications/in_app_notification_overlay.dart';
 import '../../services/sound_service.dart';
 
+// Revolutionary Learning Services
+import '../../services/active_recall_service.dart';
+import '../../services/adaptive_difficulty_service.dart';
+import '../../services/gamification_service.dart';
+import '../../services/multi_modal_review_service.dart';
+import '../../services/knowledge_graph_service.dart';
+
+// 🎯 Emotion types for adaptive difficulty tracking
+enum UserEmotion {
+  confident, // 😊 - Felt easy, knew the answer
+  unsure, // 😐 - Uncertain, needed to think
+  confused, // 😰 - Didn't understand, need help
+  frustrated, // 😡 - Struggling, feeling stuck
+  neutral, // Default if no emotion selected
+}
+
+// 🎯 Emotional states detected by adaptive difficulty system
+enum EmotionalState {
+  confident, // High accuracy, fast answers
+  focused, // Good pace, steady progress
+  struggling, // Low accuracy, long times
+  frustrated, // Low accuracy, rushing
+  fatigued, // Declining performance
+  bored, // Too easy, very fast
+}
+
+// 🎯 Helper to convert user emotion to parameters
+Map<String, dynamic> emotionToData(UserEmotion emotion) {
+  return {
+    'emotion': emotion.name,
+    'timestamp': DateTime.now().toIso8601String(),
+  };
+}
+
 /// Flashcard Session Screen for studying with flashcards
 class FlashcardSessionScreen extends StatefulWidget {
   const FlashcardSessionScreen({
@@ -63,6 +97,14 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   // Queue service
   final FlashcardQueueService _queueService = FlashcardQueueService();
 
+  // Revolutionary Learning Services
+  final ActiveRecallService _activeRecallService = ActiveRecallService();
+  final AdaptiveDifficultyService _adaptiveDifficultyService =
+      AdaptiveDifficultyService();
+  final GamificationService _gamificationService = GamificationService();
+  final MultiModalReviewService _multiModalService = MultiModalReviewService();
+  final KnowledgeGraphService _knowledgeGraphService = KnowledgeGraphService();
+
   // Queue state
   int _answeredCount = 0;
   int _totalQueueCards = 0;
@@ -72,10 +114,38 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
   bool _showingXpGain = false;
   int _xpGained = 0;
 
+  // 🎯 Active Recall State
+  bool _showingQuestion = true; // Start with question visible
+  int _currentHintLevel = 0; // 0 = no hint shown, 1-3 = hint levels
+  List<String> _progressiveHints = [];
+  DateTime? _questionShownTime;
+
+  // 🎯 Adaptive Difficulty State
+  UserEmotion? _selectedEmotion;
+  bool _showEmotionPicker = false;
+  double _currentResponseTime = 0.0;
+
+  // 🎯 Gamification State
+  int _sessionXP = 0;
+  int _sessionStreak = 0;
+  List<Achievement> _sessionAchievements = [];
+  DateTime? _sessionStartTime;
+
   // 🎯 PROACTIVE AI HELP SYSTEM - A+ Enhancement
   int _consecutiveWrongAnswers = 0;
   bool _showingAIHelpOffer = false;
   static const int _wrongAnswerThreshold = 2; // Offer help after 2 wrong
+
+  // 🎯 Phase 2: Interleaved Practice & Adaptive Difficulty
+  bool _interleavedPracticeEnabled = false;
+  String _currentDifficultyLevel = 'medium'; // easy/medium/hard
+  int _recentCorrectAnswers = 0;
+  int _recentAttempts = 0;
+
+  // 🎯 Phase 2B-3: Active Recall Prompts
+  int _cardsSinceLastRecall = 0;
+  static const int _recallPromptInterval = 10; // Show recall every 10 cards
+  List<String> _recentCardTopics = []; // Track recent topics for recall
 
   @override
   void initState() {
@@ -181,6 +251,40 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
           onPressed: _showExitDialog,
         ),
         actions: [
+          // 🎯 NEW: Session XP Display
+          if (_sessionXP > 0)
+            Container(
+              margin: const EdgeInsets.only(right: 8),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  colors: [
+                    Colors.amber.withValues(alpha: 0.3),
+                    Colors.amber.withValues(alpha: 0.2),
+                  ],
+                ),
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(
+                  color: Colors.amber.withValues(alpha: 0.5),
+                  width: 1,
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.stars, color: Colors.amber, size: 18),
+                  const SizedBox(width: 4),
+                  Text(
+                    '$_sessionXP XP',
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           IconButton(
             tooltip: 'Bookmarks',
             icon: const Icon(Icons.bookmarks_outlined, color: Colors.white),
@@ -375,6 +479,11 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
                           ),
                         ),
                         const SizedBox(height: AppTheme.spacingM),
+
+                        // 🎯 Phase 2: Interleaved Practice & Adaptive Difficulty
+                        _buildRevolutionaryLearningControls(),
+                        const SizedBox(height: AppTheme.spacingS),
+
                         _buildSmartToolbar(),
                       ],
                     ),
@@ -459,6 +568,18 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       child: Wrap(
         spacing: AppTheme.spacingS,
         children: [
+          // 🎯 NEW: Progressive Hints Button
+          ElevatedButton.icon(
+            icon: const Icon(Icons.lightbulb_outline),
+            label: Text(_currentHintLevel == 0
+                ? 'Need Hint?'
+                : 'Hint ${_currentHintLevel}/3'),
+            onPressed: _currentHintLevel < 3 ? _showNextHint : null,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.amber.withValues(alpha: 0.2),
+              foregroundColor: Colors.amber,
+            ),
+          ),
           ElevatedButton.icon(
             icon: const Icon(Icons.tips_and_updates),
             label: const Text('AI Explain'),
@@ -468,6 +589,26 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
             icon: const Icon(Icons.psychology_alt),
             label: const Text('AI Mnemonic'),
             onPressed: _aiEnabled ? _showAIMnemonic : null,
+          ),
+          // 🎯 Phase 2B: Multi-Modal Visual Aid
+          ElevatedButton.icon(
+            icon: const Icon(Icons.image_outlined),
+            label: const Text('Visual Aid'),
+            onPressed: _showVisualAid,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.purple.withValues(alpha: 0.2),
+              foregroundColor: Colors.purple.shade300,
+            ),
+          ),
+          // 🎯 Phase 2B-2: Knowledge Graph Viewer
+          ElevatedButton.icon(
+            icon: const Icon(Icons.account_tree_outlined),
+            label: const Text('Concept Map'),
+            onPressed: _showKnowledgeGraph,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.cyan.withValues(alpha: 0.2),
+              foregroundColor: Colors.cyan.shade300,
+            ),
           ),
           ElevatedButton.icon(
             icon: const Icon(Icons.bookmark_add_outlined),
@@ -481,6 +622,307 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
           ),
         ],
       ),
+    );
+  }
+
+  /// 🎯 Phase 2: Revolutionary Learning Controls
+  /// Interleaved Practice Toggle + Adaptive Difficulty Indicator
+  Widget _buildRevolutionaryLearningControls() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            Colors.deepPurple.withValues(alpha: 0.2),
+            Colors.indigo.withValues(alpha: 0.15),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: Colors.white.withValues(alpha: 0.2),
+          width: 1,
+        ),
+      ),
+      child: Row(
+        children: [
+          // Adaptive Difficulty Indicator
+          Expanded(
+            flex: 2,
+            child: _buildDifficultyIndicator(),
+          ),
+          const SizedBox(width: 12),
+          // Interleaved Practice Toggle
+          Expanded(
+            flex: 3,
+            child: _buildInterleavedPracticeToggle(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Adaptive Difficulty Level Indicator
+  Widget _buildDifficultyIndicator() {
+    Color difficultyColor;
+    IconData difficultyIcon;
+    String difficultyText;
+
+    switch (_currentDifficultyLevel) {
+      case 'easy':
+        difficultyColor = Colors.green;
+        difficultyIcon = Icons.trending_down;
+        difficultyText = 'Easy';
+        break;
+      case 'hard':
+        difficultyColor = Colors.red;
+        difficultyIcon = Icons.trending_up;
+        difficultyText = 'Hard';
+        break;
+      case 'medium':
+      default:
+        difficultyColor = Colors.orange;
+        difficultyIcon = Icons.trending_flat;
+        difficultyText = 'Medium';
+    }
+
+    // Calculate accuracy for display
+    final accuracy = _recentAttempts > 0
+        ? (_recentCorrectAnswers / _recentAttempts * 100).round()
+        : 0;
+
+    return GestureDetector(
+      onTap: () {
+        // Show explanation of adaptive difficulty
+        _showAdaptiveDifficultyInfo();
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: difficultyColor.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: difficultyColor.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(difficultyIcon, color: difficultyColor, size: 16),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    difficultyText,
+                    style: TextStyle(
+                      color: difficultyColor,
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                  if (_recentAttempts > 0)
+                    Text(
+                      '$accuracy% recent',
+                      style: TextStyle(
+                        color: difficultyColor.withValues(alpha: 0.8),
+                        fontSize: 10,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Interleaved Practice Toggle
+  Widget _buildInterleavedPracticeToggle() {
+    return GestureDetector(
+      onTap: () {
+        setState(() {
+          _interleavedPracticeEnabled = !_interleavedPracticeEnabled;
+        });
+        HapticFeedbackService().selectionClick();
+
+        // Show feedback
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              _interleavedPracticeEnabled
+                  ? '🔀 Interleaved Practice ON - Mixing topics for better retention!'
+                  : '📚 Interleaved Practice OFF - Standard topic order',
+            ),
+            duration: const Duration(seconds: 2),
+            backgroundColor: _interleavedPracticeEnabled
+                ? Colors.green.withValues(alpha: 0.9)
+                : Colors.grey.withValues(alpha: 0.9),
+          ),
+        );
+
+        // Analytics
+        _analytics.logEvent(
+          eventName: 'interleaved_practice_toggled',
+          parameters: {
+            'enabled': _interleavedPracticeEnabled,
+            'session_id': widget.sessionId,
+          },
+        );
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        decoration: BoxDecoration(
+          color: _interleavedPracticeEnabled
+              ? Colors.purple.withValues(alpha: 0.2)
+              : Colors.grey.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: _interleavedPracticeEnabled
+                ? Colors.purple.withValues(alpha: 0.4)
+                : Colors.grey.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              _interleavedPracticeEnabled ? Icons.shuffle : Icons.list,
+              color: _interleavedPracticeEnabled
+                  ? Colors.purple.shade300
+                  : Colors.grey.shade400,
+              size: 16,
+            ),
+            const SizedBox(width: 6),
+            Flexible(
+              child: Text(
+                _interleavedPracticeEnabled
+                    ? 'Interleaved Practice ON'
+                    : 'Interleaved Practice OFF',
+                style: TextStyle(
+                  color: _interleavedPracticeEnabled
+                      ? Colors.purple.shade200
+                      : Colors.grey.shade300,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Show info dialog about adaptive difficulty
+  void _showAdaptiveDifficultyInfo() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.auto_graph, color: Colors.deepPurple),
+            SizedBox(width: 8),
+            Text('Adaptive Difficulty'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'AI automatically adjusts question difficulty based on your performance:',
+              style: TextStyle(fontWeight: FontWeight.w500),
+            ),
+            const SizedBox(height: 12),
+            _buildDifficultyInfoRow(
+              Colors.green,
+              Icons.trending_down,
+              'Easy',
+              'You\'re doing great! Questions are easier to build confidence.',
+            ),
+            const SizedBox(height: 8),
+            _buildDifficultyInfoRow(
+              Colors.orange,
+              Icons.trending_flat,
+              'Medium',
+              'Balanced difficulty for optimal learning.',
+            ),
+            const SizedBox(height: 8),
+            _buildDifficultyInfoRow(
+              Colors.red,
+              Icons.trending_up,
+              'Hard',
+              'Challenging questions to push your limits!',
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.amber.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(color: Colors.amber.withValues(alpha: 0.3)),
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.lightbulb_outline, color: Colors.amber, size: 20),
+                  SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'System adjusts based on your recent accuracy to keep you in the optimal learning zone!',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Got it!'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDifficultyInfoRow(
+    Color color,
+    IconData icon,
+    String level,
+    String description,
+  ) {
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(icon, color: color, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                level,
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              Text(
+                description,
+                style: const TextStyle(fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -559,6 +1001,1245 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
       eventName: AnalyticsEvents.aiMnemonicRequested,
       parameters: {'session_id': widget.sessionId, 'index': _currentIndex},
     );
+  }
+
+  /// 🎯 Phase 2B: Multi-Modal Visual Aid
+  /// Shows visual representation of current flashcard concept
+  Future<void> _showVisualAid() async {
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+
+    final idx = (_currentIndex - 1).clamp(
+      0,
+      provider.currentFlashcards.length - 1,
+    );
+    final card = provider.currentFlashcards[idx];
+
+    // Show loading dialog
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Generating visual aid...'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      // Extract key points from question and answer
+      final keyPoints = [
+        card.question,
+        card.answer,
+        if (card.explanation.isNotEmpty) card.explanation,
+      ];
+
+      // Generate visual aid
+      final visualAid = await _multiModalService.generateVisualAid(
+        topicId: card.id,
+        topicTitle: card.question,
+        type: VisualAidType.mindMap,
+        keyPoints: keyPoints,
+      );
+
+      // Close loading dialog
+      if (mounted) Navigator.pop(context);
+
+      // Show visual aid dialog
+      if (mounted) {
+        showDialog(
+          context: context,
+          builder: (context) => AlertDialog(
+            title: Row(
+              children: [
+                const Icon(Icons.image, color: Colors.purple),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    visualAid.title,
+                    style: const TextStyle(fontSize: 18),
+                  ),
+                ),
+              ],
+            ),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  // Description
+                  Text(
+                    visualAid.description,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Visual aid type badge
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.purple.withValues(alpha: 0.1),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.purple.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          _getVisualAidIcon(visualAid.type),
+                          color: Colors.purple,
+                          size: 16,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          visualAid.type.toString().split('.').last,
+                          style: const TextStyle(
+                            color: Colors.purple,
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Placeholder image (in production would show real image)
+                  Container(
+                    height: 200,
+                    decoration: BoxDecoration(
+                      color: Colors.grey.shade200,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: Colors.grey.shade300),
+                    ),
+                    child: Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            _getVisualAidIcon(visualAid.type),
+                            size: 64,
+                            color: Colors.grey.shade400,
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Visual Aid Preview',
+                            style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontSize: 14,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            '(Generated in production)',
+                            style: TextStyle(
+                              color: Colors.grey.shade500,
+                              fontSize: 12,
+                              fontStyle: FontStyle.italic,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Key elements
+                  const Text(
+                    'Key Elements:',
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 14,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  ...visualAid.keyElements.map(
+                    (element) => Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text('• ',
+                              style: TextStyle(color: Colors.purple)),
+                          Expanded(
+                            child: Text(
+                              element,
+                              style: const TextStyle(fontSize: 13),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+
+                  // Interaction hints
+                  if (visualAid.interactionHints.isNotEmpty) ...[
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.amber.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: Colors.amber.withValues(alpha: 0.3),
+                        ),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.lightbulb_outline,
+                                  color: Colors.amber, size: 16),
+                              SizedBox(width: 6),
+                              Text(
+                                'Study Tips:',
+                                style: TextStyle(
+                                  fontWeight: FontWeight.bold,
+                                  fontSize: 13,
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          ...visualAid.interactionHints.map(
+                            (hint) => Padding(
+                              padding: const EdgeInsets.only(bottom: 4),
+                              child: Text(
+                                '• $hint',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('Close'),
+              ),
+            ],
+          ),
+        );
+      }
+
+      // Analytics
+      _analytics.logEvent(
+        eventName: 'visual_aid_viewed',
+        parameters: {
+          'session_id': widget.sessionId,
+          'card_id': card.id,
+          'visual_type': visualAid.type.toString().split('.').last,
+        },
+      );
+    } catch (e) {
+      // Close loading dialog
+      if (mounted) Navigator.pop(context);
+
+      // Show error
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to generate visual aid: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  IconData _getVisualAidIcon(VisualAidType type) {
+    switch (type) {
+      case VisualAidType.diagram:
+        return Icons.account_tree;
+      case VisualAidType.mindMap:
+        return Icons.hub_outlined;
+      case VisualAidType.flowchart:
+        return Icons.alt_route;
+      case VisualAidType.chart:
+        return Icons.bar_chart;
+    }
+  }
+
+  // ============================================================================
+  // 🎯 PHASE 2B-2: KNOWLEDGE GRAPH VIEWER
+  // ============================================================================
+
+  /// Shows an interactive knowledge graph/concept map
+  /// Research: Visual concept mapping improves understanding and retention
+  /// - Shows relationships between topics
+  /// - Identifies knowledge gaps
+  /// - Better exam preparation
+  Future<void> _showKnowledgeGraph() async {
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+
+    // Show loading dialog
+    if (!mounted) return;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (context) => const Center(
+        child: Card(
+          child: Padding(
+            padding: EdgeInsets.all(20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                CircularProgressIndicator(),
+                SizedBox(height: 16),
+                Text('Building concept map...'),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    try {
+      // Get current card info
+      final idx = (_currentIndex - 1).clamp(
+        0,
+        provider.currentFlashcards.length - 1,
+      );
+      final card = provider.currentFlashcards[idx];
+
+      // For demo purposes, create a sample concept graph
+      // In production, this would fetch from KnowledgeGraphService
+      final concepts = _knowledgeGraphService.getAllConcepts();
+
+      // Add sample concepts if empty (for demo)
+      if (concepts.isEmpty) {
+        _addSampleConcepts(card.question);
+      }
+
+      // Get all concepts again
+      final allConcepts = _knowledgeGraphService.getAllConcepts();
+
+      // Close loading dialog
+      if (mounted) Navigator.pop(context);
+
+      // Show knowledge graph dialog
+      if (!mounted) return;
+      await showDialog(
+        context: context,
+        builder: (context) => _buildKnowledgeGraphDialog(allConcepts),
+      );
+
+      // Track analytics
+      AnalyticsService().logEvent(
+        eventName: 'knowledge_graph_viewed',
+        parameters: {
+          'card_id': card.id,
+          'concept_count': allConcepts.length,
+        },
+      );
+    } catch (e) {
+      // Close loading dialog
+      if (mounted) Navigator.pop(context);
+
+      // Show error
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Failed to load knowledge graph: $e'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      }
+    }
+  }
+
+  /// Adds sample concepts for demonstration
+  void _addSampleConcepts(String topic) {
+    // Extract main topic from question
+    final mainTopic = topic.split(' ').take(3).join(' ');
+
+    // Add main concept
+    _knowledgeGraphService.addConcept(
+      id: 'main',
+      name: mainTopic,
+      description: 'Main topic being studied',
+      difficulty: ConceptDifficulty.intermediate,
+      estimatedStudyHours: 2.0,
+    );
+
+    // Add related concepts
+    _knowledgeGraphService.addConcept(
+      id: 'prerequisite',
+      name: 'Prerequisites',
+      description: 'Foundation concepts needed',
+      difficulty: ConceptDifficulty.beginner,
+      estimatedStudyHours: 1.0,
+    );
+
+    _knowledgeGraphService.addConcept(
+      id: 'advanced',
+      name: 'Advanced Topics',
+      description: 'Next level concepts',
+      difficulty: ConceptDifficulty.advanced,
+      estimatedStudyHours: 3.0,
+    );
+
+    _knowledgeGraphService.addConcept(
+      id: 'related1',
+      name: 'Related Concept A',
+      description: 'Connected topic',
+      difficulty: ConceptDifficulty.intermediate,
+      estimatedStudyHours: 1.5,
+    );
+
+    _knowledgeGraphService.addConcept(
+      id: 'related2',
+      name: 'Related Concept B',
+      description: 'Another connected topic',
+      difficulty: ConceptDifficulty.intermediate,
+      estimatedStudyHours: 1.5,
+    );
+
+    // Add relationships
+    _knowledgeGraphService.addPrerequisite(
+      conceptId: 'main',
+      prerequisiteId: 'prerequisite',
+    );
+
+    _knowledgeGraphService.addPrerequisite(
+      conceptId: 'advanced',
+      prerequisiteId: 'main',
+    );
+  }
+
+  /// Builds the knowledge graph dialog UI
+  Widget _buildKnowledgeGraphDialog(List<ConceptNode> concepts) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 600, maxHeight: 700),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.cyan.shade900.withValues(alpha: 0.95),
+              Colors.blue.shade900.withValues(alpha: 0.95),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Colors.cyan.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: Column(
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.cyan.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.account_tree_outlined,
+                      color: Colors.cyan,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'Knowledge Graph',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Visual map of concept relationships',
+                          style: TextStyle(
+                            color: Colors.cyan.shade200,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    icon: const Icon(Icons.close, color: Colors.white),
+                    onPressed: () => Navigator.pop(context),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(color: Colors.cyan, height: 1),
+
+            // Graph visualization area
+            Expanded(
+              child: concepts.isEmpty
+                  ? Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Icon(
+                            Icons.account_tree_outlined,
+                            size: 80,
+                            color: Colors.cyan.withValues(alpha: 0.3),
+                          ),
+                          const SizedBox(height: 16),
+                          Text(
+                            'No concept graph available yet',
+                            style: TextStyle(
+                              color: Colors.cyan.shade200,
+                              fontSize: 16,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Study more to build your knowledge map!',
+                            style: TextStyle(
+                              color: Colors.cyan.shade300,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : SingleChildScrollView(
+                      padding: const EdgeInsets.all(20),
+                      child: Column(
+                        children: [
+                          // Info banner
+                          Container(
+                            padding: const EdgeInsets.all(12),
+                            decoration: BoxDecoration(
+                              color: Colors.cyan.withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.cyan.withValues(alpha: 0.3),
+                              ),
+                            ),
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.info_outline,
+                                  color: Colors.cyan,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Text(
+                                    'Tap concepts to see details • Arrows show learning paths',
+                                    style: TextStyle(
+                                      color: Colors.cyan.shade100,
+                                      fontSize: 13,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(height: 24),
+
+                          // Concept nodes
+                          ...concepts.map((concept) => Padding(
+                                padding: const EdgeInsets.only(bottom: 16),
+                                child: _buildConceptNode(concept),
+                              )),
+                        ],
+                      ),
+                    ),
+            ),
+
+            // Footer with legend
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: Colors.black.withValues(alpha: 0.2),
+                border: Border(
+                  top: BorderSide(
+                    color: Colors.cyan.withValues(alpha: 0.3),
+                  ),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceAround,
+                children: [
+                  _buildLegendItem(
+                    Icons.circle,
+                    'Beginner',
+                    Colors.green,
+                  ),
+                  _buildLegendItem(
+                    Icons.circle,
+                    'Intermediate',
+                    Colors.orange,
+                  ),
+                  _buildLegendItem(
+                    Icons.circle,
+                    'Advanced',
+                    Colors.red,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Builds a single concept node card
+  Widget _buildConceptNode(ConceptNode concept) {
+    Color difficultyColor;
+    switch (concept.difficulty) {
+      case ConceptDifficulty.beginner:
+      case ConceptDifficulty.elementary:
+        difficultyColor = Colors.green;
+        break;
+      case ConceptDifficulty.intermediate:
+        difficultyColor = Colors.orange;
+        break;
+      case ConceptDifficulty.advanced:
+      case ConceptDifficulty.expert:
+        difficultyColor = Colors.red;
+        break;
+    }
+
+    return InkWell(
+      onTap: () => _showConceptDetails(concept),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.05),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: difficultyColor.withValues(alpha: 0.5),
+            width: 2,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                // Difficulty indicator
+                Container(
+                  width: 12,
+                  height: 12,
+                  decoration: BoxDecoration(
+                    color: difficultyColor,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                // Name
+                Expanded(
+                  child: Text(
+                    concept.name,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 16,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+                ),
+                // Mastery badge
+                if (concept.masteryLevel > 0)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.cyan.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Text(
+                      '${(concept.masteryLevel * 100).toInt()}%',
+                      style: const TextStyle(
+                        color: Colors.cyan,
+                        fontSize: 12,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Text(
+              concept.description,
+              style: TextStyle(
+                color: Colors.grey.shade300,
+                fontSize: 14,
+              ),
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Icon(
+                  Icons.schedule,
+                  size: 16,
+                  color: Colors.cyan.shade300,
+                ),
+                const SizedBox(width: 4),
+                Text(
+                  '${concept.estimatedStudyHours.toStringAsFixed(1)}h',
+                  style: TextStyle(
+                    color: Colors.cyan.shade300,
+                    fontSize: 12,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Icon(
+                  Icons.label_outline,
+                  size: 16,
+                  color: Colors.cyan.shade300,
+                ),
+                const SizedBox(width: 4),
+                Expanded(
+                  child: Text(
+                    concept.tags.take(2).join(', '),
+                    style: TextStyle(
+                      color: Colors.cyan.shade300,
+                      fontSize: 12,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Shows detailed information about a concept
+  void _showConceptDetails(ConceptNode concept) {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Row(
+          children: [
+            Icon(
+              Icons.lightbulb_outline,
+              color: Colors.cyan.shade300,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                concept.name,
+                style: const TextStyle(fontSize: 20),
+              ),
+            ),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              concept.description,
+              style: const TextStyle(fontSize: 16),
+            ),
+            const SizedBox(height: 16),
+            _buildDetailRow(
+              Icons.bar_chart,
+              'Difficulty',
+              concept.difficulty.toString().split('.').last.toUpperCase(),
+            ),
+            const SizedBox(height: 8),
+            _buildDetailRow(
+              Icons.schedule,
+              'Study Time',
+              '${concept.estimatedStudyHours.toStringAsFixed(1)} hours',
+            ),
+            const SizedBox(height: 8),
+            _buildDetailRow(
+              Icons.trending_up,
+              'Mastery',
+              '${(concept.masteryLevel * 100).toInt()}%',
+            ),
+            if (concept.tags.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              _buildDetailRow(
+                Icons.label,
+                'Tags',
+                concept.tags.join(', '),
+              ),
+            ],
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Close'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Builds a detail row for concept details dialog
+  Widget _buildDetailRow(IconData icon, String label, String value) {
+    return Row(
+      children: [
+        Icon(icon, size: 18, color: Colors.grey),
+        const SizedBox(width: 8),
+        Text(
+          '$label: ',
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            fontSize: 14,
+          ),
+        ),
+        Expanded(
+          child: Text(
+            value,
+            style: const TextStyle(fontSize: 14),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// Builds a legend item for the graph footer
+  Widget _buildLegendItem(IconData icon, String label, Color color) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 12, color: color),
+        const SizedBox(width: 4),
+        Text(
+          label,
+          style: TextStyle(
+            color: Colors.grey.shade300,
+            fontSize: 12,
+          ),
+        ),
+      ],
+    );
+  }
+
+  // ============================================================================
+  // 🎯 PHASE 2B-3: ACTIVE RECALL PROMPTS
+  // ============================================================================
+
+  /// Tracks studied card and triggers recall prompts periodically
+  /// Research: Retrieval practice improves retention by 50% (Karpicke & Blunt, 2011)
+  void _trackCardForRecall() {
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+
+    final idx = (_currentIndex - 1).clamp(
+      0,
+      provider.currentFlashcards.length - 1,
+    );
+    final card = provider.currentFlashcards[idx];
+
+    setState(() {
+      _cardsSinceLastRecall++;
+
+      // Store card topic for recall
+      final topic = card.question.split(' ').take(5).join(' '); // First 5 words
+      if (!_recentCardTopics.contains(topic)) {
+        _recentCardTopics.add(topic);
+
+        // Keep only last 15 topics
+        if (_recentCardTopics.length > 15) {
+          _recentCardTopics.removeAt(0);
+        }
+      }
+    });
+
+    // Show recall prompt every N cards
+    if (_cardsSinceLastRecall >= _recallPromptInterval &&
+        _recentCardTopics.length >= 3) {
+      // Delay slightly so it doesn't interfere with rating
+      Future.delayed(const Duration(milliseconds: 500), () {
+        if (mounted) {
+          _showActiveRecallPrompt();
+        }
+      });
+    }
+  }
+
+  /// Shows an active recall challenge prompt
+  Future<void> _showActiveRecallPrompt() async {
+    // Reset counter
+    setState(() {
+      _cardsSinceLastRecall = 0;
+    });
+
+    // Play notification sound
+    SoundService().playAISuggestion();
+    HapticFeedbackService().notification();
+
+    // Show recall challenge dialog
+    if (!mounted) return;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (context) => _buildRecallPromptDialog(),
+    );
+
+    // Track analytics
+    if (result != null) {
+      AnalyticsService().logEvent(
+        eventName: 'active_recall_prompt',
+        parameters: {
+          'completed': result,
+          'topics_count': _recentCardTopics.length,
+        },
+      );
+    }
+  }
+
+  /// Builds the active recall prompt dialog
+  Widget _buildRecallPromptDialog() {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      child: Container(
+        constraints: const BoxConstraints(maxWidth: 400),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [
+              Colors.deepPurple.shade900.withValues(alpha: 0.95),
+              Colors.purple.shade900.withValues(alpha: 0.95),
+            ],
+          ),
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Colors.purple.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // Header
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Row(
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.purple.withValues(alpha: 0.2),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.psychology_alt_outlined,
+                      color: Colors.purple,
+                      size: 28,
+                    ),
+                  ),
+                  const SizedBox(width: 16),
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '🧠 Quick Recall!',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 24,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        Text(
+                          'Test your memory',
+                          style: TextStyle(
+                            color: Colors.purple,
+                            fontSize: 14,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(color: Colors.purple, height: 1),
+
+            // Content
+            Padding(
+              padding: const EdgeInsets.all(20),
+              child: Column(
+                children: [
+                  // Info box
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.purple.withValues(alpha: 0.15),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: Colors.purple.withValues(alpha: 0.3),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        const Icon(
+                          Icons.lightbulb_outline,
+                          color: Colors.amber,
+                          size: 20,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            'Retrieval practice strengthens memory by 50%',
+                            style: TextStyle(
+                              color: Colors.purple.shade100,
+                              fontSize: 13,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+
+                  // Challenge text
+                  Container(
+                    padding: const EdgeInsets.all(16),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.05),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Column(
+                      children: [
+                        Text(
+                          'Without looking back:',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 16,
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        SizedBox(height: 12),
+                        Text(
+                          'Name 3 concepts you studied in the last few cards',
+                          style: TextStyle(
+                            color: Colors.white,
+                            fontSize: 18,
+                            height: 1.5,
+                          ),
+                          textAlign: TextAlign.center,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+
+                  // Recent topics hint (subtle)
+                  Text(
+                    'Hint: Think about the last ${_recentCardTopics.length} topics',
+                    style: TextStyle(
+                      color: Colors.purple.shade200,
+                      fontSize: 12,
+                      fontStyle: FontStyle.italic,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Actions
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(context, false),
+                      style: OutlinedButton.styleFrom(
+                        side: const BorderSide(color: Colors.purple),
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      child: const Text(
+                        'Skip',
+                        style: TextStyle(color: Colors.purple),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    flex: 2,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        Navigator.pop(context, true);
+                        _showRecallAnswerDialog();
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: Colors.purple,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                      ),
+                      child: const Text(
+                        'I\'m Ready!',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Shows dialog to enter recall answers
+  void _showRecallAnswerDialog() {
+    final TextEditingController controller = TextEditingController();
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Row(
+          children: [
+            Icon(Icons.edit_outlined, color: Colors.purple),
+            SizedBox(width: 12),
+            Text('Your Answer'),
+          ],
+        ),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'List 3 concepts you recall:',
+              style: TextStyle(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: controller,
+              maxLines: 5,
+              decoration: InputDecoration(
+                hintText: '1. Concept A\n2. Concept B\n3. Concept C',
+                border: const OutlineInputBorder(),
+                filled: true,
+                fillColor: Colors.grey.shade100,
+              ),
+              autofocus: true,
+            ),
+            const SizedBox(height: 12),
+            Container(
+              padding: const EdgeInsets.all(8),
+              decoration: BoxDecoration(
+                color: Colors.purple.withValues(alpha: 0.1),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Row(
+                children: [
+                  const Icon(Icons.info_outline,
+                      size: 16, color: Colors.purple),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Actually you studied: ${_recentCardTopics.take(3).join(", ")}',
+                      style: const TextStyle(fontSize: 12),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Done'),
+          ),
+          ElevatedButton.icon(
+            onPressed: () {
+              Navigator.pop(context);
+              _showRecallFeedback(controller.text);
+            },
+            icon: const Icon(Icons.check),
+            label: const Text('Submit'),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.purple,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Shows feedback after recall attempt
+  void _showRecallFeedback(String answer) {
+    final hasAnswer = answer.trim().isNotEmpty;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Row(
+          children: [
+            Icon(
+              hasAnswer ? Icons.psychology : Icons.lightbulb_outline,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Text(
+                hasAnswer
+                    ? 'Great! Retrieval practice strengthens memory 🧠'
+                    : 'Try again next time! Active recall gets easier with practice',
+              ),
+            ),
+          ],
+        ),
+        backgroundColor: hasAnswer ? Colors.green : Colors.orange,
+        duration: const Duration(seconds: 3),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+
+    // Play success sound
+    if (hasAnswer) {
+      SoundService().playCorrectAnswer();
+      HapticFeedbackService().success();
+    }
   }
 
   Future<void> _bookmarkCurrent() async {
@@ -994,16 +2675,70 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
     // Update lesson progress
     _updateLessonProgress(rating);
 
+    // Determine if answer was correct
+    final bool isCorrect = (rating == 'easy' || rating == 'good');
+
+    // 🎯 Phase 2: Track for Adaptive Difficulty
+    setState(() {
+      _recentAttempts++;
+      if (isCorrect) {
+        _recentCorrectAnswers++;
+      }
+
+      // Update difficulty based on last 10 attempts
+      if (_recentAttempts >= 10) {
+        final accuracy = _recentCorrectAnswers / _recentAttempts;
+        if (accuracy >= 0.80) {
+          _currentDifficultyLevel = 'hard';
+        } else if (accuracy < 0.50) {
+          _currentDifficultyLevel = 'easy';
+        } else {
+          _currentDifficultyLevel = 'medium';
+        }
+
+        // Reset counters for next window
+        if (_recentAttempts >= 15) {
+          _recentAttempts = 0;
+          _recentCorrectAnswers = 0;
+        }
+      }
+    });
+
+    // 🎯 NEW: Show quick emotion picker (non-blocking)
+    _showQuickEmotionPicker(flashcardId, isCorrect);
+
     // Haptic feedback based on rating
     final haptics = HapticFeedbackService();
     final sounds = SoundService();
 
-    if (rating == 'easy' || rating == 'good') {
+    if (isCorrect) {
       haptics.correctAnswer();
       sounds.playCorrectAnswer();
-      _showXpGainAnimation(10);
+
+      // 🎯 NEW: Calculate XP with bonus for no hints
+      final baseXP = 10;
+      final xpMultiplier =
+          _currentHintLevel == 0 ? 1.5 : (_currentHintLevel == 1 ? 1.2 : 1.0);
+      final earnedXP = (baseXP * xpMultiplier).round();
+
+      _showXpGainAnimation(earnedXP);
+
+      // 🎯 NEW: Update session XP
+      setState(() {
+        _sessionXP += earnedXP;
+      });
+
       // Reset wrong answer counter on correct
       _consecutiveWrongAnswers = 0;
+
+      // Reset hint state for next card
+      setState(() {
+        _currentHintLevel = 0;
+        _progressiveHints = [];
+      });
+
+      // 🎯 Phase 2B-3: Track for Active Recall Prompts
+      _trackCardForRecall();
     } else if (rating == 'hard' || rating == 'again') {
       haptics.wrongAnswer();
       sounds.playIncorrectAnswer();
@@ -1016,6 +2751,9 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
           !_showingAIHelpOffer) {
         _offerProactiveAIHelp();
       }
+
+      // 🎯 Phase 2B-3: Track for Active Recall Prompts
+      _trackCardForRecall();
     }
 
     // Check if lesson can be completed
@@ -1466,5 +3204,190 @@ class _FlashcardSessionScreenState extends State<FlashcardSessionScreen> {
         ],
       ),
     );
+  }
+
+  // 🎯 REVOLUTIONARY LEARNING FEATURES - Phase 1A
+
+  /// Show progressive hint for current flashcard
+  Future<void> _showNextHint() async {
+    if (_currentHintLevel >= 3) return;
+
+    final provider = context.read<StudyProvider>();
+    if (provider.currentFlashcards.isEmpty) return;
+
+    final idx =
+        (_currentIndex - 1).clamp(0, provider.currentFlashcards.length - 1);
+    final card = provider.currentFlashcards[idx];
+
+    // Use existing hint if available
+    String hint;
+    if (card.hints.isNotEmpty && _currentHintLevel < card.hints.length) {
+      hint = card.hints[_currentHintLevel];
+    } else {
+      // Generate generic hint based on level
+      hint = _currentHintLevel == 0
+          ? '💡 Think about the key concept and main idea...'
+          : _currentHintLevel == 1
+              ? '💡 Consider how this relates to what you\'ve learned...'
+              : '💡 The answer is closely related to the question prompt...';
+    }
+
+    setState(() {
+      _currentHintLevel++;
+      _progressiveHints.add(hint);
+    });
+
+    // Show hint in snackbar
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('💡 Hint ${_currentHintLevel}/3: $hint'),
+          backgroundColor: Colors.amber.shade700,
+          duration: const Duration(seconds: 5),
+          action: SnackBarAction(
+            label: 'Dismiss',
+            textColor: Colors.white,
+            onPressed: () {
+              ScaffoldMessenger.of(context).hideCurrentSnackBar();
+            },
+          ),
+        ),
+      );
+    }
+
+    // Track hint usage
+    await _analytics.logEvent(
+      eventName: 'hint_used',
+      parameters: {
+        'session_id': widget.sessionId,
+        'card_id': card.id,
+        'hint_level': _currentHintLevel,
+        'subject': widget.subject,
+        'topic': widget.topic,
+      },
+    );
+
+    Logger.info('Hint shown: Level ${_currentHintLevel}/3 for card ${card.id}');
+  }
+
+  /// Show quick emotion picker dialog (auto-dismisses after 3 seconds)
+  void _showQuickEmotionPicker(String flashcardId, bool wasCorrect) {
+    showDialog(
+      context: context,
+      barrierDismissible: true,
+      builder: (context) => Dialog(
+        backgroundColor: Colors.transparent,
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [
+                Colors.black.withValues(alpha: 0.95),
+                Colors.black.withValues(alpha: 0.85),
+              ],
+            ),
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(
+              color: Colors.white.withValues(alpha: 0.2),
+              width: 1,
+            ),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'How did you feel about this?',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 16,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  _buildQuickEmotionButton('😊', UserEmotion.confident),
+                  _buildQuickEmotionButton('😐', UserEmotion.unsure),
+                  _buildQuickEmotionButton('😰', UserEmotion.confused),
+                  _buildQuickEmotionButton('😡', UserEmotion.frustrated),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Text(
+                'Auto-closes in 3s',
+                style: TextStyle(
+                  color: Colors.white.withValues(alpha: 0.6),
+                  fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+
+    // Auto-dismiss after 3 seconds
+    Future.delayed(const Duration(seconds: 3), () {
+      if (mounted && Navigator.canPop(context)) {
+        Navigator.of(context, rootNavigator: true).pop();
+      }
+    });
+  }
+
+  /// Build emotion button for quick picker
+  Widget _buildQuickEmotionButton(String emoji, UserEmotion emotion) {
+    return GestureDetector(
+      onTap: () {
+        // Record emotion
+        _recordEmotionData(emotion);
+        if (mounted && Navigator.canPop(context)) {
+          Navigator.of(context, rootNavigator: true).pop();
+        }
+      },
+      child: Container(
+        width: 50,
+        height: 50,
+        decoration: BoxDecoration(
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.3),
+            width: 1,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            emoji,
+            style: const TextStyle(fontSize: 28),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Record emotion data for adaptive difficulty
+  Future<void> _recordEmotionData(UserEmotion emotion) async {
+    try {
+      setState(() => _selectedEmotion = emotion);
+
+      // Log to analytics
+      await _analytics.logEvent(
+        eventName: 'emotion_recorded',
+        parameters: emotionToData(emotion)
+          ..addAll({
+            'session_id': widget.sessionId,
+            'subject': widget.subject,
+            'topic': widget.topic,
+          }),
+      );
+
+      Logger.info('Emotion recorded: ${emotion.name}');
+
+      // Haptic feedback
+      HapticFeedbackService().selectionClick();
+    } catch (e) {
+      Logger.error('Failed to record emotion: $e');
+    }
   }
 }

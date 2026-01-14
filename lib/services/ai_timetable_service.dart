@@ -9,6 +9,7 @@ import 'algorithmic_flashcard_generator.dart';
 import 'algorithmic_timetable_generator.dart';
 import 'document_service.dart';
 import 'gemini_service.dart';
+import 'intelligent_course_scheduler.dart'; // ✅ NEW: Import intelligent scheduler
 
 /// AI Timetable Service - Connects Exams → Timetable → AI Daily Lessons
 ///
@@ -173,6 +174,358 @@ class AITimetableService {
       Logger.error('Error generating AI timetable: $e\n$stackTrace');
       rethrow;
     }
+  }
+
+  /// ✅ NEW: Generate AI-powered timetable WITH content analysis & intelligent scheduling
+  ///
+  /// This revolutionary method uses content analysis to create frequency-based schedules
+  /// that mimic real school patterns (Mon/Wed/Fri for Math, Tue/Thu for History, etc.)
+  ///
+  /// [userId] - Student's user ID
+  /// [exams] - List of upcoming exams
+  /// [studyHoursPerDay] - Available study hours per day
+  /// [contentAnalysis] - Result of content analysis (complexity, prerequisites, etc.)
+  /// [frequency] - Recommended meeting frequency (2-5x per week)
+  /// [timePreference] - Optimal time-of-day for this content type
+  /// [startDate] - When to start (defaults to now)
+  ///
+  /// Returns intelligent frequency-based timetable
+  Future<Map<String, dynamic>> generateTimetableFromExamsWithAnalysis({
+    required String userId,
+    required List<Exam> exams,
+    required int studyHoursPerDay,
+    required ContentAnalysisResult contentAnalysis,
+    required FrequencyRecommendation frequency,
+    required TimePreference timePreference,
+    DateTime? startDate,
+  }) async {
+    try {
+      Logger.info('🧠 Generating INTELLIGENT timetable for user: $userId');
+      Logger.info('   Complexity: ${contentAnalysis.complexity}');
+      Logger.info('   Frequency: ${frequency.sessionsPerWeek}x per week');
+      Logger.info('   Optimal Time: ${timePreference.optimal}');
+
+      startDate ??= DateTime.now();
+
+      // Step 1: Calculate meeting dates based on frequency (not consecutive days!)
+      final meetingDates = _calculateFrequencyBasedMeetingDates(
+        startDate: startDate,
+        frequency: frequency,
+        totalSessionsNeeded: contentAnalysis.prerequisiteChain.length,
+        examDate: exams.isNotEmpty && exams.first.startTime != null
+            ? exams.first.startTime!
+            : startDate.add(Duration(
+                days: (contentAnalysis.estimatedHoursNeeded *
+                        7 /
+                        studyHoursPerDay)
+                    .ceil())),
+      );
+
+      Logger.info(
+          '📅 Schedule: ${meetingDates.length} sessions over ${meetingDates.last.difference(meetingDates.first).inDays} calendar days');
+
+      // Step 2: Analyze exam schedule
+      final examAnalysis = _analyzeExamSchedule(exams, startDate);
+
+      // Step 3: Fetch study materials
+      final materials = await _fetchStudyMaterialsBySubject(userId, exams);
+
+      // Step 4: Generate study plan with frequency awareness
+      final studyPlan = await _generateStudyPlan(
+        exams: exams,
+        examAnalysis: examAnalysis,
+        materials: materials,
+        studyHoursPerDay: studyHoursPerDay,
+        startDate: startDate,
+      );
+
+      // Step 5: Generate timetable ID
+      final timetableRef = _firestore
+          .collection('timetables')
+          .doc(userId)
+          .collection('ai_generated')
+          .doc();
+      final timetableId = timetableRef.id;
+
+      final primaryCourseId = exams.isNotEmpty ? exams.first.courseId : null;
+
+      // Step 6: Generate lessons using intelligent scheduling
+      final dailyLessons = await _generateIntelligentLessons(
+        meetingDates: meetingDates,
+        contentAnalysis: contentAnalysis,
+        frequency: frequency,
+        timePreference: timePreference,
+        studyPlan: studyPlan,
+        materials: materials,
+        userId: userId,
+        timetableId: timetableId,
+        courseId: primaryCourseId,
+        exams: exams,
+      );
+
+      // Step 7: Detect conflicts
+      final conflicts = await _detectTimetableConflicts(
+        userId: userId,
+        dailyLessons: dailyLessons,
+        studyHoursPerDay: studyHoursPerDay,
+      );
+
+      // Step 8: Create timetable document
+      final timetable = {
+        'id': timetableId,
+        'userId': userId,
+        'title': 'AI-Generated Intelligent Schedule',
+        'startDate': Timestamp.fromDate(startDate),
+        'endDate': Timestamp.fromDate(meetingDates.last),
+        'totalDays': meetingDates.last.difference(startDate).inDays,
+        'totalSessions': meetingDates.length, // NEW: Actual session count
+        'studyHoursPerDay': studyHoursPerDay,
+        'exams': exams
+            .map((e) => {
+                  'id': e.id,
+                  'subject': e.subject,
+                  'title': e.title,
+                  'date': e.startTime != null
+                      ? Timestamp.fromDate(e.startTime!)
+                      : null,
+                  'topics': e.topics,
+                  'courseId': e.courseId,
+                })
+            .toList(),
+        'studyPlan': studyPlan,
+        'dailyLessons': dailyLessons,
+        // NEW: Intelligent scheduling metadata
+        'schedulingStrategy': {
+          'type': 'frequency-based',
+          'complexity': contentAnalysis.complexity.toString().split('.').last,
+          'frequency': frequency.frequency.toString().split('.').last,
+          'sessionsPerWeek': frequency.sessionsPerWeek,
+          'minutesPerSession': frequency.minutesPerSession,
+          'optimalTime': timePreference.optimal.toString().split('.').last,
+          'rationale': frequency.rationale,
+        },
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+        'generatedBy': 'Claude Sonnet 4.5 + Intelligent Scheduler',
+        'conflicts': conflicts.isNotEmpty
+            ? conflicts
+                .map((c) => {
+                      'date': c['date'],
+                      'existingCourse': c['existingCourse'],
+                      'existingHours': c['existingHours'],
+                      'proposedHours': c['proposedHours'],
+                      'totalHours': c['totalHours'],
+                      'overlapType': c['overlapType'],
+                    })
+                .toList()
+            : [],
+      };
+
+      // Save to Firestore
+      await timetableRef.set(timetable);
+
+      Logger.info(
+          '✅ Intelligent timetable generated successfully with ${dailyLessons.length} session days');
+
+      if (conflicts.isNotEmpty) {
+        Logger.info(
+            '⚠️ Timetable conflicts detected: ${conflicts.length} days with overlapping lessons');
+      }
+
+      return timetable;
+    } catch (e, stackTrace) {
+      Logger.error('Failed to generate intelligent timetable: $e');
+      Logger.error('Stack trace: $stackTrace');
+      rethrow;
+    }
+  }
+
+  /// Helper: Calculate meeting dates based on frequency (not consecutive!)
+  List<DateTime> _calculateFrequencyBasedMeetingDates({
+    required DateTime startDate,
+    required FrequencyRecommendation frequency,
+    required int totalSessionsNeeded,
+    required DateTime examDate,
+  }) {
+    final meetingDates = <DateTime>[];
+    final dayIndices =
+        frequency.getOptimalDayIndices(); // e.g., [1, 3, 5] for Mon/Wed/Fri
+
+    var currentDate = startDate;
+    var sessionsScheduled = 0;
+
+    while (sessionsScheduled < totalSessionsNeeded &&
+        currentDate.isBefore(examDate)) {
+      // Skip weekends
+      if (currentDate.weekday >= 1 && currentDate.weekday <= 5) {
+        // Check if current day matches frequency pattern
+        if (dayIndices.contains(currentDate.weekday)) {
+          meetingDates.add(currentDate);
+          sessionsScheduled++;
+        }
+      }
+
+      // Move to next day
+      currentDate = currentDate.add(const Duration(days: 1));
+    }
+
+    return meetingDates;
+  }
+
+  /// Helper: Generate lessons using intelligent scheduling
+  Future<List<Map<String, dynamic>>> _generateIntelligentLessons({
+    required List<DateTime> meetingDates,
+    required ContentAnalysisResult contentAnalysis,
+    required FrequencyRecommendation frequency,
+    required TimePreference timePreference,
+    required Map<String, dynamic> studyPlan,
+    required Map<String, List<Map<String, dynamic>>> materials,
+    required String userId,
+    required String timetableId,
+    String? courseId,
+    required List<Exam> exams,
+  }) async {
+    final dailyLessons = <Map<String, dynamic>>[];
+
+    // Distribute prerequisite topics across meeting dates
+    final topics = contentAnalysis.prerequisiteChain;
+
+    for (int i = 0; i < meetingDates.length && i < topics.length; i++) {
+      final date = meetingDates[i];
+      final topic = topics[i];
+
+      // Determine session type based on position in sequence
+      final sessionType = _determineSessionType(i, meetingDates.length);
+
+      final lesson = {
+        'date': date.toString().split(' ')[0],
+        'dayNumber': i + 1,
+        'weekday': _getWeekdayName(date),
+        'dayType': 'study',
+        'scheduledTime': timePreference.optimal.toString().split('.').last,
+        'energyLevel': timePreference.energyLevel,
+        'lessons': [
+          {
+            'id': '${timetableId}_lesson_${i + 1}',
+            'topic': topic,
+            'subject': exams.isNotEmpty ? exams.first.subject : 'Study',
+            'duration': frequency.minutesPerSession,
+            'type': sessionType,
+            'sessionNumber': i + 1,
+            'totalSessions': meetingDates.length,
+            'goals': _generateLearningGoals(topic, sessionType),
+            'activities': _generateActivities(topic, sessionType),
+            'difficulty': _determineDifficulty(sessionType),
+          }
+        ],
+        'totalHours': frequency.minutesPerSession / 60,
+      };
+
+      dailyLessons.add(lesson);
+    }
+
+    return dailyLessons;
+  }
+
+  /// Determine session type based on progression
+  String _determineSessionType(int sessionIndex, int totalSessions) {
+    final percentage = (sessionIndex / totalSessions);
+
+    if (sessionIndex == 0) return 'introduction';
+    if (percentage < 0.3) return 'foundation';
+    if (percentage < 0.7) return 'deepDive';
+    if (percentage < 0.9) return 'practice';
+    return 'examPrep';
+  }
+
+  /// Generate learning goals based on topic and session type
+  List<String> _generateLearningGoals(String topic, String sessionType) {
+    switch (sessionType) {
+      case 'introduction':
+        return [
+          'Understand the scope of $topic',
+          'Preview key concepts and vocabulary',
+          'Identify learning objectives'
+        ];
+      case 'foundation':
+        return [
+          'Master core principles of $topic',
+          'Build prerequisite knowledge',
+          'Practice fundamental examples'
+        ];
+      case 'deepDive':
+        return [
+          'Explore advanced concepts in $topic',
+          'Apply knowledge to complex problems',
+          'Develop deep understanding'
+        ];
+      case 'practice':
+        return [
+          'Apply $topic to real scenarios',
+          'Complete practice problems',
+          'Identify areas needing review'
+        ];
+      case 'examPrep':
+        return [
+          'Review key concepts from $topic',
+          'Practice exam-style questions',
+          'Build confidence and strategy'
+        ];
+      default:
+        return ['Study $topic', 'Complete exercises', 'Review material'];
+    }
+  }
+
+  /// Generate activities based on topic and session type
+  List<String> _generateActivities(String topic, String sessionType) {
+    switch (sessionType) {
+      case 'introduction':
+        return [
+          'Read overview materials',
+          'Watch introductory videos',
+          'Create concept map'
+        ];
+      case 'foundation':
+        return [
+          'Study core concepts',
+          'Work through examples',
+          'Create summary notes'
+        ];
+      case 'deepDive':
+        return [
+          'Analyze complex problems',
+          'Complete challenging exercises',
+          'Discuss with peers'
+        ];
+      case 'practice':
+        return [
+          'Complete practice problems',
+          'Review flashcards',
+          'Take practice quiz'
+        ];
+      case 'examPrep':
+        return [
+          'Review all notes',
+          'Complete mock exam',
+          'Identify weak areas'
+        ];
+      default:
+        return ['Study materials', 'Complete exercises', 'Review content'];
+    }
+  }
+
+  /// Get weekday name from DateTime
+  String _getWeekdayName(DateTime date) {
+    const weekdays = [
+      'Monday',
+      'Tuesday',
+      'Wednesday',
+      'Thursday',
+      'Friday',
+      'Saturday',
+      'Sunday'
+    ];
+    return weekdays[date.weekday - 1];
   }
 
   /// Analyze exam schedule to determine priorities and time allocation
@@ -446,6 +799,16 @@ class AITimetableService {
   /// Determine difficulty level based on session type
   String _determineDifficulty(String sessionType) {
     switch (sessionType.toLowerCase()) {
+      // New intelligent scheduling types
+      case 'introduction':
+        return 'beginner';
+      case 'foundation':
+        return 'intermediate';
+      case 'deepdive':
+        return 'advanced';
+      case 'examprep':
+        return 'mixed';
+      // Old types (backward compatibility)
       case 'learn':
         return 'intermediate';
       case 'practice':
@@ -766,10 +1129,9 @@ class AITimetableService {
 
       // Calculate dynamic flashcard count based on lesson content length
       final wordCount = lessonContent.split(RegExp(r'\s+')).length;
-      // Minimum 40 flashcards, 1 card per 15 words for lessons
-      final dynamicCount = (wordCount / 15).ceil();
-      final flashcardCount =
-          dynamicCount < 40 ? 40 : (dynamicCount > 100 ? 100 : dynamicCount);
+      // ✅ FIXED: Smart flashcard count - 1 card per 20 words, minimum 10, max 50
+      final dynamicCount = (wordCount / 20).ceil();
+      final flashcardCount = dynamicCount.clamp(10, 50);
 
       // ⚡ Generate flashcards ALGORITHMICALLY for instant generation
       // This replaces Claude AI calls for massive speed improvement

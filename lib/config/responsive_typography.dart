@@ -1,5 +1,5 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
+import '../utils/safe_font_loader.dart';
 
 /// Responsive Typography System
 /// Provides adaptive text styles that scale based on screen size
@@ -59,7 +59,7 @@ class ResponsiveTypography {
       tablet: 56.0,
       desktop: 64.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w800,
       height: 1.1,
@@ -77,7 +77,7 @@ class ResponsiveTypography {
       tablet: 48.0,
       desktop: 56.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w700,
       height: 1.15,
@@ -95,7 +95,7 @@ class ResponsiveTypography {
       tablet: 36.0,
       desktop: 40.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w700,
       height: 1.2,
@@ -115,7 +115,7 @@ class ResponsiveTypography {
       tablet: 32.0,
       desktop: 36.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w700,
       height: 1.25,
@@ -133,7 +133,7 @@ class ResponsiveTypography {
       tablet: 26.0,
       desktop: 28.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       height: 1.3,
@@ -151,7 +151,7 @@ class ResponsiveTypography {
       tablet: 22.0,
       desktop: 24.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       height: 1.35,
@@ -171,7 +171,7 @@ class ResponsiveTypography {
       tablet: 19.0,
       desktop: 20.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       height: 1.4,
@@ -189,7 +189,7 @@ class ResponsiveTypography {
       tablet: 17.0,
       desktop: 18.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w500,
       height: 1.4,
@@ -207,7 +207,7 @@ class ResponsiveTypography {
       tablet: 15.0,
       desktop: 16.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w500,
       height: 1.45,
@@ -227,7 +227,7 @@ class ResponsiveTypography {
       tablet: 17.0,
       desktop: 18.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w400,
       height: 1.5,
@@ -245,7 +245,7 @@ class ResponsiveTypography {
       tablet: 15.0,
       desktop: 16.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w400,
       height: 1.5,
@@ -263,7 +263,7 @@ class ResponsiveTypography {
       tablet: 13.0,
       desktop: 14.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w400,
       height: 1.5,
@@ -283,7 +283,7 @@ class ResponsiveTypography {
       tablet: 15.0,
       desktop: 16.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       height: 1.3,
@@ -301,7 +301,7 @@ class ResponsiveTypography {
       tablet: 13.0,
       desktop: 14.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       height: 1.3,
@@ -319,7 +319,7 @@ class ResponsiveTypography {
       tablet: 12.0,
       desktop: 13.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       height: 1.3,
@@ -339,7 +339,7 @@ class ResponsiveTypography {
       tablet: 13.0,
       desktop: 14.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w400,
       height: 1.4,
@@ -357,7 +357,7 @@ class ResponsiveTypography {
       tablet: 12.0,
       desktop: 13.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w400,
       height: 1.4,
@@ -375,7 +375,7 @@ class ResponsiveTypography {
       tablet: 11.0,
       desktop: 12.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w600,
       height: 1.2,
@@ -394,7 +394,7 @@ class ResponsiveTypography {
       tablet: 15.0,
       desktop: 16.0,
     );
-    return GoogleFonts.robotoMono(
+    return SafeFontLoader.robotoMono(
       fontSize: fontSize,
       fontWeight: FontWeight.w400,
       height: 1.6,
@@ -411,7 +411,7 @@ class ResponsiveTypography {
       tablet: 56.0,
       desktop: 64.0,
     );
-    return GoogleFonts.inter(
+    return SafeFontLoader.inter(
       fontSize: fontSize,
       fontWeight: FontWeight.w800,
       height: 1.0,

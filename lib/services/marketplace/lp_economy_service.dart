@@ -6,6 +6,7 @@ import '../../utils/logger.dart';
 import '../../utils/haptics_service.dart';
 import '../../utils/notification_integration.dart';
 import '../notifications/notification_service.dart';
+import '../network_service.dart';
 
 /// LP Economy Service
 /// Manages all Learning Points (LP) transactions, wallets, and ledger
@@ -18,6 +19,29 @@ class LPEconomyService {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final AudioPlayer _audioPlayer = AudioPlayer();
   final HapticsService _haptics = HapticsService();
+
+  // Fail-fast timeout for Firestore reads so UI doesn't spin forever on
+  // DNS issues / gRPC reconnection loops.
+  static const Duration _walletTimeout = Duration(seconds: 2);
+
+  // Lightweight in-memory cache to render wallet-dependent UI instantly.
+  static const Duration _walletCacheDuration = Duration(minutes: 5);
+  final Map<String, ({LPWallet wallet, DateTime ts})> _walletCache = {};
+
+  LPWallet? _getCachedWallet(String userId) {
+    final entry = _walletCache[userId];
+    if (entry == null) return null;
+    final age = DateTime.now().difference(entry.ts);
+    if (age > _walletCacheDuration) {
+      _walletCache.remove(userId);
+      return null;
+    }
+    return entry.wallet;
+  }
+
+  void _setCachedWallet(LPWallet wallet) {
+    _walletCache[wallet.userId] = (wallet: wallet, ts: DateTime.now());
+  }
 
   // LP Earning Rates (configurable)
   static const Map<String, int> earningRates = {
@@ -49,23 +73,46 @@ class LPEconomyService {
 
   /// Get user's LP wallet
   Future<LPWallet> getWallet(String userId) async {
+    final cached = _getCachedWallet(userId);
+
+    // If offline, never hit Firestore: show cached wallet if available, else
+    // a local empty wallet (UI can still render).
+    if (!NetworkService().isOnline) {
+      if (cached != null) return cached;
+      return LPWallet.empty(userId);
+    }
+
     try {
-      final doc = await _firestore.collection('lp_wallets').doc(userId).get();
+      final doc = await _firestore
+          .collection('lp_wallets')
+          .doc(userId)
+          .get()
+          .timeout(_walletTimeout);
 
       if (!doc.exists) {
-        // Create new wallet
+        // Create new wallet. If creation fails (permissions/network), we still
+        // return an empty wallet so callers don't hang.
         final newWallet = LPWallet.empty(userId);
-        await _firestore
-            .collection('lp_wallets')
-            .doc(userId)
-            .set(newWallet.toFirestore());
+        try {
+          await _firestore
+              .collection('lp_wallets')
+              .doc(userId)
+              .set(newWallet.toFirestore())
+              .timeout(_walletTimeout);
+        } catch (e) {
+          Logger.warning('Could not create LP wallet for $userId: $e');
+        }
+        _setCachedWallet(newWallet);
         return newWallet;
       }
 
-      return LPWallet.fromFirestore(doc);
+      final wallet = LPWallet.fromFirestore(doc);
+      _setCachedWallet(wallet);
+      return wallet;
     } catch (e) {
       Logger.error('Error getting LP wallet: $e');
-      rethrow;
+      // Fallback to cached wallet (preferred) or empty wallet.
+      return cached ?? LPWallet.empty(userId);
     }
   }
 

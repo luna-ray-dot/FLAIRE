@@ -3,6 +3,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../core/services/service_registry.dart';
 import '../utils/logger.dart';
 import '../services/analytics_service.dart';
+import '../services/network_service.dart';
 
 /// 🆕 Cache entry with timestamp for TTL
 class _CacheEntry {
@@ -126,9 +127,18 @@ class Dashboard2Service implements Disposable {
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   final AnalyticsService _analytics = AnalyticsService();
 
+  // Fail fast on bad networks (e.g., DNS failures) so the UI can render.
+  static const Duration _sectionTimeout = Duration(seconds: 2);
+
+  // Many dashboard widgets load independently via Dashboard2Service. Cache those
+  // results too, so they render instantly on poor networks/offline.
+  static const Duration _featureCacheDuration = Duration(minutes: 5);
+  final Map<String, _CacheEntry> _featureCache = {};
+
   // 🆕 CACHE WITH TTL FOR FASTER LOADING
   final Map<String, _CacheEntry> _cache = {};
-  static const Duration _cacheDuration = Duration(minutes: 3);
+  static const Duration _cacheDuration =
+      Duration(seconds: 30); // ⚡ OPTIMIZED: 30s instead of 3min
 
   Dashboard2Service();
 
@@ -179,6 +189,40 @@ class Dashboard2Service implements Disposable {
       }
     }
 
+    // If we can already tell we're offline, skip Firestore.
+    // This avoids long gRPC reconnection loops when DNS is broken.
+    if (!NetworkService().isOnline) {
+      // Prefer showing the last cached value (even if its TTL has expired)
+      // so the dashboard feels instant while offline.
+      final cachedEntry = _cache[cacheKey];
+      if (cachedEntry != null) {
+        final age = DateTime.now().difference(cachedEntry.timestamp);
+        Logger.info(
+            '📴 Offline detected: returning cached dashboard data (age: ${age.inSeconds}s)');
+        _analytics.logEvent(
+          eventName: 'dashboard_offline_cache_shown',
+          parameters: {
+            'user_id': userId,
+            'cache_age_seconds': age.inSeconds,
+          },
+        );
+        return cachedEntry.data;
+      }
+
+      Logger.info('📴 Offline detected: returning default dashboard data');
+      return {
+        'masterySnapshot': _getDefaultMasterySnapshot(),
+        'weakSpotAlerts': <WeakSpotAlert>[],
+        'battleSuggestions': <BattleSuggestion>[],
+        'friendActivity': <Map<String, dynamic>>[],
+        'groupActivity': <Map<String, dynamic>>[],
+        'studySessions': <Map<String, dynamic>>[],
+        'xpDecayWarnings': <Map<String, dynamic>>[],
+        'timestamp': DateTime.now().toIso8601String(),
+        'error': 'Offline. Showing default values.',
+      };
+    }
+
     // Load fresh data
     Logger.info('🔄 Loading fresh dashboard data');
 
@@ -195,31 +239,40 @@ class Dashboard2Service implements Disposable {
     try {
       // Aggregate data from all systems in parallel with error handling
       final results = await Future.wait([
-        _getMasterySnapshot(userId).catchError((e) {
+        _withTimeout(_getMasterySnapshot(userId), _getDefaultMasterySnapshot)
+            .catchError((e) {
           Logger.error('Error loading mastery snapshot: $e');
           return _getDefaultMasterySnapshot();
         }),
-        _getWeakSpotAlerts(userId).catchError((e) {
+        _withTimeout(_getWeakSpotAlerts(userId), () => <WeakSpotAlert>[])
+            .catchError((e) {
           Logger.error('Error loading weak spot alerts: $e');
           return <WeakSpotAlert>[];
         }),
-        _getBattleSuggestions(userId).catchError((e) {
+        _withTimeout(_getBattleSuggestions(userId), () => <BattleSuggestion>[])
+            .catchError((e) {
           Logger.error('Error loading battle suggestions: $e');
           return <BattleSuggestion>[];
         }),
-        _getFriendActivityFeed(userId).catchError((e) {
+        _withTimeout(
+                _getFriendActivityFeed(userId), () => <Map<String, dynamic>>[])
+            .catchError((e) {
           Logger.error('Error loading friend activity: $e');
           return <Map<String, dynamic>>[];
         }),
-        _getGroupActivity(userId).catchError((e) {
+        _withTimeout(_getGroupActivity(userId), () => <Map<String, dynamic>>[])
+            .catchError((e) {
           Logger.error('Error loading group activity: $e');
           return <Map<String, dynamic>>[];
         }),
-        _getUpcomingStudySessions(userId).catchError((e) {
+        _withTimeout(_getUpcomingStudySessions(userId),
+            () => <Map<String, dynamic>>[]).catchError((e) {
           Logger.error('Error loading study sessions: $e');
           return <Map<String, dynamic>>[];
         }),
-        _getXPDecayWarnings(userId).catchError((e) {
+        _withTimeout(
+                _getXPDecayWarnings(userId), () => <Map<String, dynamic>>[])
+            .catchError((e) {
           Logger.error('Error loading XP decay warnings: $e');
           return <Map<String, dynamic>>[];
         }),
@@ -270,6 +323,34 @@ class Dashboard2Service implements Disposable {
     }
   }
 
+  Future<T> _withTimeout<T>(Future<T> future, T Function() fallback) async {
+    try {
+      return await future.timeout(_sectionTimeout);
+    } catch (_) {
+      return fallback();
+    }
+  }
+
+  void _clearExpiredFeatureCache() {
+    final now = DateTime.now();
+    _featureCache.removeWhere((_, entry) {
+      return now.difference(entry.timestamp) > _featureCacheDuration;
+    });
+  }
+
+  T? _getFeatureCache<T>(String key) {
+    final entry = _featureCache[key];
+    if (entry == null) return null;
+    return entry.data['value'] as T?;
+  }
+
+  void _setFeatureCache<T>(String key, T value) {
+    _featureCache[key] = _CacheEntry(
+      data: {'value': value},
+      timestamp: DateTime.now(),
+    );
+  }
+
   /// Default mastery snapshot for fallback when data fails to load
   MasterySnapshot _getDefaultMasterySnapshot() {
     return MasterySnapshot(
@@ -310,13 +391,17 @@ class Dashboard2Service implements Disposable {
       // Calculate mastery for each subject from spaced repetition data
       final subjectMastery = <String, double>{};
 
-      for (final subject in subjectXP.keys) {
+      // ⚡ OPTIMIZATION: Limit to top 5 subjects
+      final topSubjects = subjectXP.keys.take(5).toList();
+
+      for (final subject in topSubjects) {
         // Query spaced repetition data for this subject
         final srQuery = await _firestore
             .collection('users')
             .doc(userId)
             .collection('spaced_repetition')
             .where('subject', isEqualTo: subject)
+            .limit(10) // ⚡ OPTIMIZATION: Sample only 10 cards per subject
             .get();
 
         if (srQuery.docs.isNotEmpty) {
@@ -442,7 +527,7 @@ class Dashboard2Service implements Disposable {
           .collection('spaced_repetition')
           .where('masteryLevel', isLessThan: 0.5)
           .orderBy('masteryLevel')
-          .limit(10)
+          .limit(5) // ⚡ OPTIMIZATION: Reduced from 10 to 5
           .get();
 
       for (final doc in spacedRepQuery.docs) {
@@ -1162,8 +1247,20 @@ class Dashboard2Service implements Disposable {
 
   /// Get daily study goals and progress (Duolingo-style)
   Future<DailyGoalsData> getDailyGoals(String userId) async {
+    final cacheKey = 'daily_goals_$userId';
+    _clearExpiredFeatureCache();
+    final cached = _getFeatureCache<DailyGoalsData>(cacheKey);
+
+    if (!NetworkService().isOnline) {
+      return cached ?? DailyGoalsData.empty();
+    }
+
     try {
-      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userDoc = await _firestore
+          .collection('users')
+          .doc(userId)
+          .get()
+          .timeout(_sectionTimeout);
       final userData = userDoc.data() ?? {};
 
       // Get user's daily goal settings
@@ -1182,7 +1279,8 @@ class Dashboard2Service implements Disposable {
           .where('userId', isEqualTo: userId)
           .where('lastReviewedAt',
               isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       final cardsReviewedToday = reviewsQuery.docs.length;
 
@@ -1193,7 +1291,8 @@ class Dashboard2Service implements Disposable {
           .collection('xp_history')
           .where('timestamp',
               isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       int xpEarnedToday = 0;
       for (final doc in xpQuery.docs) {
@@ -1207,7 +1306,8 @@ class Dashboard2Service implements Disposable {
           .collection('study_sessions')
           .where('startTime',
               isGreaterThanOrEqualTo: Timestamp.fromDate(todayStart))
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       int studyMinutesToday = 0;
       for (final doc in sessionsQuery.docs) {
@@ -1220,7 +1320,8 @@ class Dashboard2Service implements Disposable {
           .where('userId', isEqualTo: userId)
           .where('nextReviewDate',
               isLessThanOrEqualTo: Timestamp.fromDate(DateTime.now()))
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       final dueCardsCount = dueCardsQuery.docs.length;
 
@@ -1229,11 +1330,12 @@ class Dashboard2Service implements Disposable {
           .collection('flashcards')
           .where('userId', isEqualTo: userId)
           .where('state', isEqualTo: 0) // FSRSState.newCard
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       final newCardsCount = newCardsQuery.docs.length;
 
-      return DailyGoalsData(
+      final result = DailyGoalsData(
         dailyCardGoal: dailyCardGoal,
         dailyXPGoal: dailyXPGoal,
         dailyTimeGoalMinutes: dailyTimeGoalMinutes,
@@ -1250,15 +1352,26 @@ class Dashboard2Service implements Disposable {
         timeProgress:
             (studyMinutesToday / dailyTimeGoalMinutes).clamp(0.0, 1.0),
       );
+
+      _setFeatureCache(cacheKey, result);
+      return result;
     } catch (e) {
       Logger.error('Error getting daily goals: $e');
-      return DailyGoalsData.empty();
+      return cached ?? DailyGoalsData.empty();
     }
   }
 
   /// Get heatmap calendar data (GitHub-style contribution graph)
   Future<HeatmapCalendarData> getHeatmapData(String userId,
       {int days = 365}) async {
+    final cacheKey = 'heatmap_$userId';
+    _clearExpiredFeatureCache();
+    final cached = _getFeatureCache<HeatmapCalendarData>(cacheKey);
+
+    if (!NetworkService().isOnline) {
+      return cached ?? HeatmapCalendarData.empty();
+    }
+
     try {
       final endDate = DateTime.now();
       final startDate = endDate.subtract(Duration(days: days));
@@ -1270,7 +1383,8 @@ class Dashboard2Service implements Disposable {
           .collection('daily_activity')
           .where('date', isGreaterThanOrEqualTo: Timestamp.fromDate(startDate))
           .orderBy('date')
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       final activityMap = <DateTime, DayActivity>{};
 
@@ -1346,7 +1460,7 @@ class Dashboard2Service implements Disposable {
         }
       }
 
-      return HeatmapCalendarData(
+      final result = HeatmapCalendarData(
         activityMap: activityMap,
         intensityMap: intensityMap,
         currentStreak: currentStreak,
@@ -1358,14 +1472,25 @@ class Dashboard2Service implements Disposable {
         startDate: startDate,
         endDate: endDate,
       );
+
+      _setFeatureCache(cacheKey, result);
+      return result;
     } catch (e) {
       Logger.error('Error getting heatmap data: $e');
-      return HeatmapCalendarData.empty();
+      return cached ?? HeatmapCalendarData.empty();
     }
   }
 
   /// Get continue studying data (one-tap resume)
   Future<ContinueStudyingData?> getContinueStudyingData(String userId) async {
+    final cacheKey = 'continue_studying_$userId';
+    _clearExpiredFeatureCache();
+    final cached = _getFeatureCache<ContinueStudyingData?>(cacheKey);
+
+    if (!NetworkService().isOnline) {
+      return cached;
+    }
+
     try {
       // Get most recent incomplete session
       final sessionQuery = await _firestore
@@ -1375,11 +1500,12 @@ class Dashboard2Service implements Disposable {
           .where('status', isEqualTo: 'in_progress')
           .orderBy('startTime', descending: true)
           .limit(1)
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       if (sessionQuery.docs.isNotEmpty) {
         final data = sessionQuery.docs.first.data();
-        return ContinueStudyingData(
+        final result = ContinueStudyingData(
           sessionId: sessionQuery.docs.first.id,
           type: ContinueStudyingType.incompleteSession,
           subjectId: data['subjectId'] as String?,
@@ -1388,6 +1514,9 @@ class Dashboard2Service implements Disposable {
           cardsRemaining: data['cardsRemaining'] as int? ?? 0,
           lastActivityTime: (data['lastActivityTime'] as Timestamp?)?.toDate(),
         );
+
+        _setFeatureCache(cacheKey, result);
+        return result;
       }
 
       // Get subject with most due cards
@@ -1395,7 +1524,8 @@ class Dashboard2Service implements Disposable {
           .collection('flashcards')
           .where('userId', isEqualTo: userId)
           .where('nextReviewDate', isLessThanOrEqualTo: Timestamp.now())
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       if (dueCardsQuery.docs.isNotEmpty) {
         // Group by subject
@@ -1420,30 +1550,45 @@ class Dashboard2Service implements Disposable {
         }
 
         if (topSubjectId != null) {
-          return ContinueStudyingData(
+          final result = ContinueStudyingData(
             type: ContinueStudyingType.dueCards,
             subjectId: topSubjectId,
             subjectName: subjectNames[topSubjectId] ?? 'Unknown',
             cardsRemaining: maxCount,
             progress: 0.0,
           );
+
+          _setFeatureCache(cacheKey, result);
+          return result;
         }
       }
-
+      _setFeatureCache<ContinueStudyingData?>(cacheKey, null);
       return null;
     } catch (e) {
       Logger.error('Error getting continue studying data: $e');
-      return null;
+      return cached;
     }
   }
 
   /// Get streak freeze status
   Future<StreakFreezeStatus> getStreakFreezeStatus(String userId) async {
+    final cacheKey = 'streak_freeze_$userId';
+    _clearExpiredFeatureCache();
+    final cached = _getFeatureCache<StreakFreezeStatus>(cacheKey);
+
+    if (!NetworkService().isOnline) {
+      return cached ?? StreakFreezeStatus.empty();
+    }
+
     try {
-      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userDoc = await _firestore
+          .collection('users')
+          .doc(userId)
+          .get()
+          .timeout(_sectionTimeout);
       final userData = userDoc.data() ?? {};
 
-      return StreakFreezeStatus(
+      final result = StreakFreezeStatus(
         freezesOwned: userData['streakFreezes'] as int? ?? 0,
         freezesUsedThisWeek: userData['streakFreezesUsedThisWeek'] as int? ?? 0,
         maxFreezesPerWeek: 2,
@@ -1452,9 +1597,12 @@ class Dashboard2Service implements Disposable {
         streakAtRisk: _isStreakAtRisk(userData),
         lastStudyDate: (userData['lastStudyDate'] as Timestamp?)?.toDate(),
       );
+
+      _setFeatureCache(cacheKey, result);
+      return result;
     } catch (e) {
       Logger.error('Error getting streak freeze status: $e');
-      return StreakFreezeStatus.empty();
+      return cached ?? StreakFreezeStatus.empty();
     }
   }
 
@@ -1537,8 +1685,20 @@ class Dashboard2Service implements Disposable {
 
   /// Get league/ranking data (Duolingo-style)
   Future<LeagueData> getLeagueData(String userId) async {
+    final cacheKey = 'league_$userId';
+    _clearExpiredFeatureCache();
+    final cached = _getFeatureCache<LeagueData>(cacheKey);
+
+    if (!NetworkService().isOnline) {
+      return cached ?? LeagueData.empty();
+    }
+
     try {
-      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userDoc = await _firestore
+          .collection('users')
+          .doc(userId)
+          .get()
+          .timeout(_sectionTimeout);
       final userData = userDoc.data() ?? {};
 
       final currentLeague =
@@ -1551,7 +1711,8 @@ class Dashboard2Service implements Disposable {
           .where('league', isEqualTo: currentLeague.name)
           .orderBy('weeklyXP', descending: true)
           .limit(50)
-          .get();
+          .get()
+          .timeout(_sectionTimeout);
 
       final leaderboard = <LeaderboardEntry>[];
       int userRank = 0;
@@ -1580,7 +1741,7 @@ class Dashboard2Service implements Disposable {
       final demotionZone = leaderboard.length -
           (leaderboard.length >= 10 ? 5 : leaderboard.length ~/ 5);
 
-      return LeagueData(
+      final result = LeagueData(
         currentLeague: currentLeague,
         weeklyXP: weeklyXP,
         userRank: userRank,
@@ -1593,9 +1754,12 @@ class Dashboard2Service implements Disposable {
         xpToNextRank: _calculateXPToNextRank(leaderboard, userRank),
         daysUntilReset: _daysUntilWeekReset(),
       );
+
+      _setFeatureCache(cacheKey, result);
+      return result;
     } catch (e) {
       Logger.error('Error getting league data: $e');
-      return LeagueData.empty();
+      return cached ?? LeagueData.empty();
     }
   }
 

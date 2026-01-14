@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:google_fonts/google_fonts.dart';
 import '../theme/flaire_design_system.dart';
+import '../utils/safe_font_loader.dart';
 
 class AppTheme {
   // Color Palette
@@ -33,63 +33,63 @@ class AppTheme {
         onSurface: textPrimary,
         onError: Colors.white,
       ),
-      textTheme: GoogleFonts.interTextTheme().copyWith(
-        displayLarge: GoogleFonts.inter(
+      textTheme: SafeFontLoader.interTextTheme().copyWith(
+        displayLarge: SafeFontLoader.inter(
           fontSize: 32,
           fontWeight: FontWeight.bold,
           color: textPrimary,
         ),
-        displayMedium: GoogleFonts.inter(
+        displayMedium: SafeFontLoader.inter(
           fontSize: 28,
           fontWeight: FontWeight.bold,
           color: textPrimary,
         ),
-        displaySmall: GoogleFonts.inter(
+        displaySmall: SafeFontLoader.inter(
           fontSize: 24,
           fontWeight: FontWeight.bold,
           color: textPrimary,
         ),
-        headlineLarge: GoogleFonts.inter(
+        headlineLarge: SafeFontLoader.inter(
           fontSize: 22,
           fontWeight: FontWeight.w600,
           color: textPrimary,
         ),
-        headlineMedium: GoogleFonts.inter(
+        headlineMedium: SafeFontLoader.inter(
           fontSize: 20,
           fontWeight: FontWeight.w600,
           color: textPrimary,
         ),
-        headlineSmall: GoogleFonts.inter(
+        headlineSmall: SafeFontLoader.inter(
           fontSize: 18,
           fontWeight: FontWeight.w600,
           color: textPrimary,
         ),
-        titleLarge: GoogleFonts.inter(
+        titleLarge: SafeFontLoader.inter(
           fontSize: 16,
           fontWeight: FontWeight.w600,
           color: textPrimary,
         ),
-        titleMedium: GoogleFonts.inter(
+        titleMedium: SafeFontLoader.inter(
           fontSize: 14,
           fontWeight: FontWeight.w500,
           color: textPrimary,
         ),
-        titleSmall: GoogleFonts.inter(
+        titleSmall: SafeFontLoader.inter(
           fontSize: 12,
           fontWeight: FontWeight.w500,
           color: textPrimary,
         ),
-        bodyLarge: GoogleFonts.inter(
+        bodyLarge: SafeFontLoader.inter(
           fontSize: 16,
           fontWeight: FontWeight.normal,
           color: textPrimary,
         ),
-        bodyMedium: GoogleFonts.inter(
+        bodyMedium: SafeFontLoader.inter(
           fontSize: 14,
           fontWeight: FontWeight.normal,
           color: textPrimary,
         ),
-        bodySmall: GoogleFonts.inter(
+        bodySmall: SafeFontLoader.inter(
           fontSize: 12,
           fontWeight: FontWeight.normal,
           color: textSecondary,
@@ -107,7 +107,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.inter(
+          textStyle: SafeFontLoader.inter(
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -124,7 +124,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.inter(
+          textStyle: SafeFontLoader.inter(
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -137,7 +137,7 @@ class AppTheme {
             horizontal: FlaireSpacing.md,
             vertical: FlaireSpacing.sm,
           ),
-          textStyle: GoogleFonts.inter(
+          textStyle: SafeFontLoader.inter(
             fontSize: 14,
             fontWeight: FontWeight.w500,
           ),
@@ -166,7 +166,7 @@ class AppTheme {
           horizontal: FlaireSpacing.md,
           vertical: FlaireSpacing.sm + 4, // 12px
         ),
-        hintStyle: GoogleFonts.inter(
+        hintStyle: SafeFontLoader.inter(
           color: textSecondary,
           fontSize: 14,
         ),
@@ -184,7 +184,7 @@ class AppTheme {
         foregroundColor: textPrimary,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: GoogleFonts.inter(
+        titleTextStyle: SafeFontLoader.inter(
           fontSize: 18,
           fontWeight: FontWeight.w600,
           color: textPrimary,
@@ -220,7 +220,8 @@ class AppTheme {
         onSurface: onDarkSurface,
         onError: onDarkPrimary,
       ),
-      textTheme: GoogleFonts.interTextTheme(ThemeData.dark().textTheme).apply(
+      textTheme:
+          SafeFontLoader.interTextTheme(ThemeData.dark().textTheme).apply(
         bodyColor: onDarkSurface,
         displayColor: onDarkSurface,
       ),
@@ -236,7 +237,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.inter(
+          textStyle: SafeFontLoader.inter(
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -253,7 +254,7 @@ class AppTheme {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(12),
           ),
-          textStyle: GoogleFonts.inter(
+          textStyle: SafeFontLoader.inter(
             fontSize: 16,
             fontWeight: FontWeight.w600,
           ),
@@ -282,7 +283,7 @@ class AppTheme {
           horizontal: FlaireSpacing.md,
           vertical: FlaireSpacing.sm + 4, // 12px
         ),
-        hintStyle: GoogleFonts.inter(
+        hintStyle: SafeFontLoader.inter(
           color: Color(0xFF9CA3AF),
           fontSize: 14,
         ),
@@ -302,7 +303,7 @@ class AppTheme {
         foregroundColor: onDarkSurface,
         elevation: 0,
         centerTitle: true,
-        titleTextStyle: GoogleFonts.inter(
+        titleTextStyle: SafeFontLoader.inter(
           fontSize: 18,
           fontWeight: FontWeight.w600,
           color: onDarkSurface,
