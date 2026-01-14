@@ -52,6 +52,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Map<String, dynamic>? _dashboardData;
   String? _error;
 
+  // Scroll controller for better scroll control
+  final ScrollController _scrollController = ScrollController();
+
   // Performance tracking
   DateTime? _loadStartTime;
   int _widgetRenderCount = 0;
@@ -84,6 +87,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     // Track session duration
     if (_loadStartTime != null) {
       final sessionDuration = DateTime.now().difference(_loadStartTime!);
@@ -235,6 +239,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
             backgroundColor: Colors.white,
             color: Theme.of(context).colorScheme.primary,
             child: CustomScrollView(
+              controller: _scrollController,
               // Use BouncingScrollPhysics to prevent scroll glitches
               physics: const BouncingScrollPhysics(
                 parent: AlwaysScrollableScrollPhysics(),
