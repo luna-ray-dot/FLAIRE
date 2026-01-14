@@ -205,175 +205,186 @@ class _ExamItem extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(bottom: AppTheme.spacingM),
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          padding: const EdgeInsets.all(AppTheme.spacingM),
-          decoration: BoxDecoration(
-            color: isSaturdayExam
-                ? AppTheme.errorColor.withValues(alpha: 0.05)
-                : AppTheme.backgroundColor,
-            borderRadius: BorderRadius.circular(AppTheme.radiusM),
-            border: Border.all(
-              color: isSaturdayExam
-                  ? AppTheme.errorColor.withValues(alpha: 0.3)
-                  : AppTheme.borderColor,
-            ),
-          ),
-          child: Row(
-            children: [
-              // Exam Icon with Saturday badge
-              Stack(
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppTheme.radiusM),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            // InkWell cooperates with Flutter's gesture arena better than a bare
+            // GestureDetector for taps inside a vertical scroll view.
+            onTap: onTap,
+            splashColor: AppTheme.primaryColor.withValues(alpha: 0.10),
+            highlightColor: AppTheme.primaryColor.withValues(alpha: 0.05),
+            child: Container(
+              padding: const EdgeInsets.all(AppTheme.spacingM),
+              decoration: BoxDecoration(
+                color: isSaturdayExam
+                    ? AppTheme.errorColor.withValues(alpha: 0.05)
+                    : AppTheme.backgroundColor,
+                borderRadius: BorderRadius.circular(AppTheme.radiusM),
+                border: Border.all(
+                  color: isSaturdayExam
+                      ? AppTheme.errorColor.withValues(alpha: 0.3)
+                      : AppTheme.borderColor,
+                ),
+              ),
+              child: Row(
                 children: [
-                  Container(
-                    width: 48,
-                    height: 48,
-                    decoration: BoxDecoration(
-                      color: _getDifficultyColor(difficulty)
-                          .withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(AppTheme.radiusM),
-                    ),
-                    child: Icon(
-                      isSaturdayExam ? Icons.event_note : Icons.quiz,
-                      color: _getDifficultyColor(difficulty),
-                      size: 24,
-                    ),
-                  ),
-                  if (isSaturdayExam)
-                    Positioned(
-                      top: -2,
-                      right: -2,
-                      child: Container(
-                        padding: const EdgeInsets.all(2),
+                  // Exam Icon with Saturday badge
+                  Stack(
+                    children: [
+                      Container(
+                        width: 48,
+                        height: 48,
                         decoration: BoxDecoration(
-                          color: AppTheme.errorColor,
-                          borderRadius: BorderRadius.circular(6),
+                          color: _getDifficultyColor(difficulty)
+                              .withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(AppTheme.radiusM),
                         ),
-                        child: const Text(
-                          'SAT',
-                          style: TextStyle(
-                            fontSize: 8,
-                            fontWeight: FontWeight.bold,
-                            color: Colors.white,
-                          ),
+                        child: Icon(
+                          isSaturdayExam ? Icons.event_note : Icons.quiz,
+                          color: _getDifficultyColor(difficulty),
+                          size: 24,
                         ),
                       ),
-                    ),
-                ],
-              ),
-
-              const SizedBox(width: AppTheme.spacingM),
-
-              // Exam Info
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Expanded(
-                          child: Text(
-                            title,
-                            style: AppTheme.labelLarge.copyWith(
-                              fontWeight: FontWeight.w600,
-                            ),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                        if (isSaturdayExam)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 6,
-                              vertical: 2,
-                            ),
+                      if (isSaturdayExam)
+                        Positioned(
+                          top: -2,
+                          right: -2,
+                          child: Container(
+                            padding: const EdgeInsets.all(2),
                             decoration: BoxDecoration(
-                              color: AppTheme.errorColor.withValues(alpha: 0.1),
-                              borderRadius: BorderRadius.circular(4),
+                              color: AppTheme.errorColor,
+                              borderRadius: BorderRadius.circular(6),
                             ),
                             child: const Text(
-                              'Weekly Exam',
+                              'SAT',
                               style: TextStyle(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w500,
-                                color: AppTheme.errorColor,
+                                fontSize: 8,
+                                fontWeight: FontWeight.bold,
+                                color: Colors.white,
                               ),
                             ),
                           ),
-                      ],
-                    ),
-                    const SizedBox(height: AppTheme.spacingXS),
-                    Text(
-                      subject,
-                      style: AppTheme.bodySmall.copyWith(
-                        color: AppTheme.textSecondary,
-                      ),
-                    ),
-                    const SizedBox(height: AppTheme.spacingXS),
-                    Row(
+                        ),
+                    ],
+                  ),
+
+                  const SizedBox(width: AppTheme.spacingM),
+
+                  // Exam Info
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Icon(
-                          Icons.access_time,
-                          size: 14,
-                          color: AppTheme.textTertiary,
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Text(
+                                title,
+                                style: AppTheme.labelLarge.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                            if (isSaturdayExam)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppTheme.errorColor
+                                      .withValues(alpha: 0.1),
+                                  borderRadius: BorderRadius.circular(4),
+                                ),
+                                child: const Text(
+                                  'Weekly Exam',
+                                  style: TextStyle(
+                                    fontSize: 10,
+                                    fontWeight: FontWeight.w500,
+                                    color: AppTheme.errorColor,
+                                  ),
+                                ),
+                              ),
+                          ],
                         ),
-                        const SizedBox(width: AppTheme.spacingXS),
+                        const SizedBox(height: AppTheme.spacingXS),
                         Text(
-                          '${duration}min',
+                          subject,
                           style: AppTheme.bodySmall.copyWith(
-                            color: AppTheme.textTertiary,
+                            color: AppTheme.textSecondary,
                           ),
                         ),
-                        if (startTime != null) ...[
-                          const SizedBox(width: AppTheme.spacingM),
-                          const Icon(
-                            Icons.schedule,
-                            size: 14,
-                            color: AppTheme.textTertiary,
-                          ),
-                          const SizedBox(width: AppTheme.spacingXS),
-                          Text(
-                            _formatTime(startTime),
-                            style: AppTheme.bodySmall.copyWith(
+                        const SizedBox(height: AppTheme.spacingXS),
+                        Row(
+                          children: [
+                            const Icon(
+                              Icons.access_time,
+                              size: 14,
                               color: AppTheme.textTertiary,
                             ),
-                          ),
-                        ],
-                        const SizedBox(width: AppTheme.spacingM),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppTheme.spacingS,
-                            vertical: AppTheme.spacingXS,
-                          ),
-                          decoration: BoxDecoration(
-                            color: _getDifficultyColor(difficulty)
-                                .withValues(alpha: 0.1),
-                            borderRadius:
-                                BorderRadius.circular(AppTheme.radiusS),
-                          ),
-                          child: Text(
-                            difficulty.toUpperCase(),
-                            style: AppTheme.labelSmall.copyWith(
-                              color: _getDifficultyColor(difficulty),
-                              fontWeight: FontWeight.bold,
+                            const SizedBox(width: AppTheme.spacingXS),
+                            Text(
+                              '${duration}min',
+                              style: AppTheme.bodySmall.copyWith(
+                                color: AppTheme.textTertiary,
+                              ),
                             ),
-                          ),
+                            if (startTime != null) ...[
+                              const SizedBox(width: AppTheme.spacingM),
+                              const Icon(
+                                Icons.schedule,
+                                size: 14,
+                                color: AppTheme.textTertiary,
+                              ),
+                              const SizedBox(width: AppTheme.spacingXS),
+                              Text(
+                                _formatTime(startTime),
+                                style: AppTheme.bodySmall.copyWith(
+                                  color: AppTheme.textTertiary,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(width: AppTheme.spacingM),
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: AppTheme.spacingS,
+                                vertical: AppTheme.spacingXS,
+                              ),
+                              decoration: BoxDecoration(
+                                color: _getDifficultyColor(difficulty)
+                                    .withValues(alpha: 0.1),
+                                borderRadius:
+                                    BorderRadius.circular(AppTheme.radiusS),
+                              ),
+                              child: Text(
+                                difficulty.toUpperCase(),
+                                style: AppTheme.labelSmall.copyWith(
+                                  color: _getDifficultyColor(difficulty),
+                                  fontWeight: FontWeight.bold,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
+                  ),
 
-              // Action Button
-              IconButton(
-                onPressed: onTap,
-                icon: const Icon(
-                  Icons.play_arrow,
-                  color: AppTheme.primaryColor,
-                ),
+                  // Action Button
+                  IconButton(
+                    onPressed: onTap,
+                    icon: const Icon(
+                      Icons.play_arrow,
+                      color: AppTheme.primaryColor,
+                    ),
+                  ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),

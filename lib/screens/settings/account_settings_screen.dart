@@ -30,6 +30,9 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
   bool _isLoading = false;
   bool _isEmailVerified = false;
 
+  // Email validation pattern
+  static final _emailPattern = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
+
   @override
   void initState() {
     super.initState();
@@ -256,8 +259,7 @@ class _AccountSettingsScreenState extends State<AccountSettingsScreen> {
               if (value == null || value.isEmpty) {
                 return 'Please enter your email';
               }
-              if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
-                  .hasMatch(value)) {
+              if (!_emailPattern.hasMatch(value)) {
                 return 'Please enter a valid email';
               }
               return null;
