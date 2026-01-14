@@ -55,8 +55,8 @@ class _TutoringLoadingSkeletonState extends State<TutoringLoadingSkeleton>
                       shape: BoxShape.circle,
                       gradient: LinearGradient(
                         colors: [
-                          Colors.blue.withOpacity(0.3),
-                          Colors.purple.withOpacity(0.3),
+                          Colors.blue.withValues(alpha: 0.3),
+                          Colors.purple.withValues(alpha: 0.3),
                         ],
                       ),
                     ),
@@ -78,14 +78,14 @@ class _TutoringLoadingSkeletonState extends State<TutoringLoadingSkeleton>
                       Row(
                         children: [
                           Icon(Icons.auto_awesome,
-                              color: Colors.blue.withOpacity(0.5), size: 16),
+                              color: Colors.blue.withValues(alpha: 0.5), size: 16),
                           const SizedBox(width: 8),
                           Text(
                             'AI is thinking...',
                             style: glassTextStyle(
                               const TextStyle(fontSize: 12),
                             ).copyWith(
-                              color: Colors.white.withOpacity(0.7),
+                              color: Colors.white.withValues(alpha: 0.7),
                               fontStyle: FontStyle.italic,
                             ),
                           ),
@@ -138,7 +138,7 @@ class _TutoringLoadingSkeletonState extends State<TutoringLoadingSkeleton>
           height: 6,
           decoration: BoxDecoration(
             shape: BoxShape.circle,
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
           ),
         ),
         const SizedBox(width: 8),
@@ -166,9 +166,9 @@ class _SkeletonBox extends StatelessWidget {
         borderRadius: BorderRadius.circular(4),
         gradient: LinearGradient(
           colors: [
-            Colors.white.withOpacity(0.1),
-            Colors.white.withOpacity(0.2),
-            Colors.white.withOpacity(0.1),
+            Colors.white.withValues(alpha: 0.1),
+            Colors.white.withValues(alpha: 0.2),
+            Colors.white.withValues(alpha: 0.1),
           ],
           begin: Alignment.centerLeft,
           end: Alignment.centerRight,
@@ -201,7 +201,7 @@ class CompactLoadingSkeleton extends StatelessWidget {
           style: glassTextStyle(
             const TextStyle(fontSize: 14),
           ).copyWith(
-            color: Colors.white.withOpacity(0.7),
+            color: Colors.white.withValues(alpha: 0.7),
             fontStyle: FontStyle.italic,
           ),
         ),

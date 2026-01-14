@@ -21,10 +21,10 @@ class MatchReasonChip extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.2),
+        color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: color.withOpacity(0.4),
+          color: color.withValues(alpha: 0.4),
           width: 1.5,
         ),
       ),
@@ -49,7 +49,7 @@ class MatchReasonChip extends StatelessWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
               decoration: BoxDecoration(
-                color: color.withOpacity(0.3),
+                color: color.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
@@ -69,7 +69,7 @@ class MatchReasonChip extends StatelessWidget {
               child: Icon(
                 Icons.info_outline,
                 size: 14,
-                color: color.withOpacity(0.6),
+                color: color.withValues(alpha: 0.6),
               ),
             ),
           ],
@@ -130,7 +130,7 @@ class MatchReasonCard extends StatelessWidget {
         color: AppTheme.cardColor,
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: color.withOpacity(0.3),
+          color: color.withValues(alpha: 0.3),
         ),
       ),
       child: Row(
@@ -140,7 +140,7 @@ class MatchReasonCard extends StatelessWidget {
             width: 48,
             height: 48,
             decoration: BoxDecoration(
-              color: color.withOpacity(0.2),
+              color: color.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Center(
@@ -175,10 +175,10 @@ class MatchReasonCard extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: color.withOpacity(0.2),
+                        color: color.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(12),
                         border: Border.all(
-                          color: color.withOpacity(0.4),
+                          color: color.withValues(alpha: 0.4),
                         ),
                       ),
                       child: Row(
@@ -208,7 +208,7 @@ class MatchReasonCard extends StatelessWidget {
                   Text(
                     reason.details!,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.6),
+                      color: Colors.white.withValues(alpha: 0.6),
                       fontSize: 14,
                     ),
                   ),

@@ -45,7 +45,7 @@ class ProfileBadge extends StatelessWidget {
                   ? []
                   : [
                       BoxShadow(
-                        color: _getBadgeColor().withOpacity(0.3),
+                        color: _getBadgeColor().withValues(alpha: 0.3),
                         blurRadius: 8,
                         spreadRadius: 2,
                       ),
@@ -139,9 +139,9 @@ class ProfileBadge extends StatelessWidget {
     final color = _getBadgeColor();
     return LinearGradient(
       colors: [
-        color.withOpacity(0.8),
+        color.withValues(alpha: 0.8),
         color,
-        color.withOpacity(0.6),
+        color.withValues(alpha: 0.6),
       ],
       begin: Alignment.topLeft,
       end: Alignment.bottomRight,
@@ -384,7 +384,7 @@ class BadgeTierIndicator extends StatelessWidget {
         vertical: size * 0.25,
       ),
       decoration: BoxDecoration(
-        color: _getTierColor().withOpacity(0.2),
+        color: _getTierColor().withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(size * 0.5),
         border: Border.all(color: _getTierColor(), width: 1.5),
       ),

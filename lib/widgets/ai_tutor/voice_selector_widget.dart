@@ -79,7 +79,7 @@ class _AITutorVoiceSelectorState extends State<AITutorVoiceSelector> {
           return Card(
             elevation: isSelected ? 4 : 1,
             color: isSelected
-                ? Theme.of(context).primaryColor.withOpacity(0.1)
+                ? Theme.of(context).primaryColor.withValues(alpha: 0.1)
                 : null,
             margin: const EdgeInsets.only(bottom: 12),
             child: ListTile(

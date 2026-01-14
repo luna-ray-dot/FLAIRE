@@ -25,7 +25,7 @@ class ConnectionIndicator extends StatelessWidget {
         shape: BoxShape.circle,
         boxShadow: [
           BoxShadow(
-            color: status.color.withOpacity(0.4),
+            color: status.color.withValues(alpha: 0.4),
             spreadRadius: 1,
             blurRadius: 3,
           ),
@@ -93,10 +93,10 @@ class DetailedConnectionIndicator extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: status.color.withOpacity(0.1),
+        color: status.color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: status.color.withOpacity(0.3),
+          color: status.color.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -206,7 +206,7 @@ class _PulsingConnectionIndicatorState extends State<PulsingConnectionIndicator>
               boxShadow: [
                 BoxShadow(
                   color:
-                      widget.status.color.withOpacity(0.6 * _animation.value),
+                      widget.status.color.withValues(alpha: 0.6 * _animation.value),
                   spreadRadius: 2 * _animation.value,
                   blurRadius: 4 * _animation.value,
                 ),

@@ -326,7 +326,7 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
                 });
               },
               child: Container(
-                color: Colors.black.withOpacity(0.3),
+                color: Colors.black.withValues(alpha: 0.3),
               ),
             ),
 
@@ -372,7 +372,7 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
         borderRadius: BorderRadius.circular(24),
         boxShadow: [
           BoxShadow(
-            color: _getCardGradient(isDark).first.withOpacity(0.4),
+            color: _getCardGradient(isDark).first.withValues(alpha: 0.4),
             blurRadius: 30,
             spreadRadius: 5,
           ),
@@ -432,7 +432,7 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
             style: TextButton.styleFrom(
               foregroundColor: Colors.white,
               padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 12),
-              backgroundColor: Colors.white.withOpacity(0.2),
+              backgroundColor: Colors.white.withValues(alpha: 0.2),
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(20),
               ),
@@ -484,7 +484,7 @@ class _CelebrationOverlayState extends State<CelebrationOverlay>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.3),
+        color: Colors.white.withValues(alpha: 0.3),
         shape: BoxShape.circle,
       ),
       child: Icon(
@@ -578,7 +578,7 @@ class _ConfettiPainter extends CustomPainter {
       if (y > size.height || x < -50 || x > size.width + 50) continue;
 
       final paint = Paint()
-        ..color = particle.color.withOpacity((1 - progress * 0.5).clamp(0, 1))
+        ..color = particle.color.withValues(alpha: (1 - progress * 0.5).clamp(0, 1))
         ..style = PaintingStyle.fill;
 
       canvas.save();

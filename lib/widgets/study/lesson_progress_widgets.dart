@@ -33,7 +33,7 @@ class LessonProgressIndicator extends StatelessWidget {
                   borderRadius: BorderRadius.circular(4),
                   child: LinearProgressIndicator(
                     value: percent / 100,
-                    backgroundColor: Colors.grey.withOpacity(0.2),
+                    backgroundColor: Colors.grey.withValues(alpha: 0.2),
                     valueColor: AlwaysStoppedAnimation<Color>(
                       _getProgressColor(percent),
                     ),
@@ -114,8 +114,8 @@ class FlashcardRecyclingBadge extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: isVariation
-              ? Colors.purple.withOpacity(0.9)
-              : AppTheme.accentColor.withOpacity(0.9),
+              ? Colors.purple.withValues(alpha: 0.9)
+              : AppTheme.accentColor.withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -173,7 +173,7 @@ class LessonCompletionDialog extends StatelessWidget {
               width: 80,
               height: 80,
               decoration: BoxDecoration(
-                color: AppTheme.successColor.withOpacity(0.1),
+                color: AppTheme.successColor.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(

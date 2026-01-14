@@ -58,8 +58,8 @@ class _AnimatedWaveformState extends State<AnimatedWaveform>
               decoration: BoxDecoration(
                 gradient: LinearGradient(
                   colors: [
-                    widget.color.withOpacity(0.1),
-                    widget.color.withOpacity(0.05),
+                    widget.color.withValues(alpha: 0.1),
+                    widget.color.withValues(alpha: 0.05),
                   ],
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
@@ -68,8 +68,8 @@ class _AnimatedWaveformState extends State<AnimatedWaveform>
                 boxShadow: widget.isActive
                     ? [
                         BoxShadow(
-                          color: widget.color.withOpacity(
-                            0.3 + _glowController.value * 0.2,
+                          color: widget.color.withValues(
+                            alpha: 0.3 + _glowController.value * 0.2,
                           ),
                           blurRadius: 20,
                           spreadRadius: 5,
@@ -116,7 +116,7 @@ class WaveformPainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     final glowPaint = Paint()
-      ..color = color.withOpacity(0.3 + glowIntensity * 0.3)
+      ..color = color.withValues(alpha: 0.3 + glowIntensity * 0.3)
       ..strokeWidth = 6.0
       ..strokeCap = StrokeCap.round
       ..style = PaintingStyle.stroke
@@ -288,8 +288,8 @@ class _CircularWaveformIndicatorState extends State<CircularWaveformIndicator>
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     border: Border.all(
-                      color: widget.color.withOpacity(
-                        0.3 * (1.0 - _pulseController.value),
+                      color: widget.color.withValues(
+                        alpha: 0.3 * (1.0 - _pulseController.value),
                       ),
                       width: 2,
                     ),
@@ -303,13 +303,13 @@ class _CircularWaveformIndicatorState extends State<CircularWaveformIndicator>
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
                       colors: [
-                        widget.color.withOpacity(0.8),
-                        widget.color.withOpacity(0.3),
+                        widget.color.withValues(alpha: 0.8),
+                        widget.color.withValues(alpha: 0.3),
                       ],
                     ),
                     boxShadow: [
                       BoxShadow(
-                        color: widget.color.withOpacity(_currentLevel * 0.6),
+                        color: widget.color.withValues(alpha: _currentLevel * 0.6),
                         blurRadius: 20 * _currentLevel,
                         spreadRadius: 5 * _currentLevel,
                       ),

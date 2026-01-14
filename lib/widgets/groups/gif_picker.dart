@@ -221,13 +221,13 @@ class _GifPickerState extends State<GifPicker>
       child: Container(
         height: widget.maxHeight,
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.95),
+          color: Colors.black.withValues(alpha: 0.95),
           borderRadius: const BorderRadius.vertical(
             top: Radius.circular(20),
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
+              color: Colors.black.withValues(alpha: 0.3),
               blurRadius: 20,
               offset: const Offset(0, -5),
             ),
@@ -260,7 +260,7 @@ class _GifPickerState extends State<GifPicker>
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -300,10 +300,10 @@ class _GifPickerState extends State<GifPicker>
           Expanded(
             child: Container(
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                   width: 1,
                 ),
               ),
@@ -313,17 +313,17 @@ class _GifPickerState extends State<GifPicker>
                 decoration: InputDecoration(
                   hintText: 'Search GIFs...',
                   hintStyle: TextStyle(
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                   ),
                   prefixIcon: Icon(
                     Icons.search,
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                   ),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
                           icon: Icon(
                             Icons.clear,
-                            color: Colors.white.withOpacity(0.5),
+                            color: Colors.white.withValues(alpha: 0.5),
                           ),
                           onPressed: () {
                             _searchController.clear();
@@ -375,7 +375,7 @@ class _GifPickerState extends State<GifPicker>
           Text(
             _showTrending ? 'Trending' : 'Search Results',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontSize: 14,
               fontWeight: FontWeight.w500,
             ),
@@ -385,7 +385,7 @@ class _GifPickerState extends State<GifPicker>
             Text(
               '${_gifs.length} GIF${_gifs.length == 1 ? '' : 's'}',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
                 fontSize: 12,
               ),
             ),
@@ -422,26 +422,26 @@ class _GifPickerState extends State<GifPicker>
       child: ClipRRect(
         borderRadius: BorderRadius.circular(8),
         child: Container(
-          color: Colors.white.withOpacity(0.05),
+          color: Colors.white.withValues(alpha: 0.05),
           child: CachedNetworkImage(
             imageUrl: gif.previewUrl,
             fit: BoxFit.cover,
             placeholder: (context, url) => Container(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               child: Center(
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   valueColor: AlwaysStoppedAnimation<Color>(
-                    Colors.white.withOpacity(0.3),
+                    Colors.white.withValues(alpha: 0.3),
                   ),
                 ),
               ),
             ),
             errorWidget: (context, url, error) => Container(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withValues(alpha: 0.05),
               child: Icon(
                 Icons.broken_image,
-                color: Colors.white.withOpacity(0.3),
+                color: Colors.white.withValues(alpha: 0.3),
                 size: 32,
               ),
             ),
@@ -455,12 +455,12 @@ class _GifPickerState extends State<GifPicker>
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
       child: Container(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withValues(alpha: 0.05),
         child: Center(
           child: CircularProgressIndicator(
             strokeWidth: 2,
             valueColor: AlwaysStoppedAnimation<Color>(
-              Colors.white.withOpacity(0.3),
+              Colors.white.withValues(alpha: 0.3),
             ),
           ),
         ),
@@ -475,14 +475,14 @@ class _GifPickerState extends State<GifPicker>
         children: [
           CircularProgressIndicator(
             valueColor: AlwaysStoppedAnimation<Color>(
-              Colors.white.withOpacity(0.5),
+              Colors.white.withValues(alpha: 0.5),
             ),
           ),
           const SizedBox(height: 16),
           Text(
             'Loading GIFs...',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontSize: 16,
             ),
           ),
@@ -501,13 +501,13 @@ class _GifPickerState extends State<GifPicker>
             Icon(
               Icons.error_outline,
               size: 64,
-              color: Colors.red.withOpacity(0.7),
+              color: Colors.red.withValues(alpha: 0.7),
             ),
             const SizedBox(height: 16),
             Text(
               'Oops!',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
@@ -516,7 +516,7 @@ class _GifPickerState extends State<GifPicker>
             Text(
               _errorMessage ?? 'Failed to load GIFs',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 14,
               ),
               textAlign: TextAlign.center,
@@ -529,7 +529,7 @@ class _GifPickerState extends State<GifPicker>
               icon: const Icon(Icons.refresh),
               label: const Text('Try Again'),
               style: ElevatedButton.styleFrom(
-                backgroundColor: Colors.white.withOpacity(0.1),
+                backgroundColor: Colors.white.withValues(alpha: 0.1),
                 foregroundColor: Colors.white,
               ),
             ),
@@ -549,13 +549,13 @@ class _GifPickerState extends State<GifPicker>
             Icon(
               Icons.search_off,
               size: 64,
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
             ),
             const SizedBox(height: 16),
             Text(
               'No GIFs found',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 20,
                 fontWeight: FontWeight.bold,
               ),
@@ -564,7 +564,7 @@ class _GifPickerState extends State<GifPicker>
             Text(
               'Try a different search term',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 14,
               ),
             ),

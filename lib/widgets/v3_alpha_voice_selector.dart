@@ -347,18 +347,18 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
                   end: Alignment.bottomRight,
                 )
               : null,
-          color: isSelected ? null : Colors.black.withOpacity(0.3),
+          color: isSelected ? null : Colors.black.withValues(alpha: 0.3),
           borderRadius: BorderRadius.circular(16),
           border: Border.all(
             color: isSelected
                 ? Colors.purple.shade300
-                : Colors.white.withOpacity(0.2),
+                : Colors.white.withValues(alpha: 0.2),
             width: isSelected ? 2 : 1,
           ),
           boxShadow: isSelected
               ? [
                   BoxShadow(
-                    color: Colors.purple.shade300.withOpacity(0.5),
+                    color: Colors.purple.shade300.withValues(alpha: 0.5),
                     blurRadius: 12,
                     offset: const Offset(0, 4),
                   )
@@ -470,7 +470,7 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
                   width: double.infinity,
                   padding: const EdgeInsets.symmetric(vertical: 6),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Row(
@@ -502,14 +502,14 @@ class _V3AlphaVoiceSelectorState extends State<V3AlphaVoiceSelector>
     return Card(
       margin: const EdgeInsets.only(bottom: 12),
       color: isSelected
-          ? Colors.purple.shade700.withOpacity(0.3)
-          : Colors.black.withOpacity(0.3),
+          ? Colors.purple.shade700.withValues(alpha: 0.3)
+          : Colors.black.withValues(alpha: 0.3),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
         side: BorderSide(
           color: isSelected
               ? Colors.purple.shade300
-              : Colors.white.withOpacity(0.2),
+              : Colors.white.withValues(alpha: 0.2),
           width: isSelected ? 2 : 1,
         ),
       ),

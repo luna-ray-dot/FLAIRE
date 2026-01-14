@@ -52,7 +52,7 @@ class ThemeSelectorWidget extends StatelessWidget {
                 padding: const EdgeInsets.all(AppTheme.spacingM),
                 decoration: BoxDecoration(
                   color: isSelected
-                      ? Theme.of(context).colorScheme.primary.withOpacity(0.1)
+                      ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
                       : Theme.of(context).colorScheme.surface,
                   borderRadius: BorderRadius.circular(AppTheme.radiusM),
                   border: Border.all(
@@ -150,7 +150,7 @@ class ThemeSelectorWidget extends StatelessWidget {
         Container(
           padding: const EdgeInsets.all(AppTheme.spacingM),
           decoration: BoxDecoration(
-            color: Theme.of(context).colorScheme.primary.withOpacity(0.05),
+            color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(AppTheme.radiusM),
           ),
           child: Row(
@@ -169,7 +169,7 @@ class ThemeSelectorWidget extends StatelessWidget {
                             .textTheme
                             .bodySmall
                             ?.color
-                            ?.withOpacity(0.8),
+                            ?.withValues(alpha: 0.8),
                       ),
                 ),
               ),

@@ -206,19 +206,19 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
           end: Alignment.bottomRight,
           colors: [
             AppTheme.surfaceColor,
-            AppTheme.surfaceColor.withOpacity(0.95),
+            AppTheme.surfaceColor.withValues(alpha: 0.95),
           ],
         ),
         borderRadius: BorderRadius.circular(AppTheme.radiusXL),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primaryColor.withOpacity(0.1),
+            color: AppTheme.primaryColor.withValues(alpha: 0.1),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
         ],
         border: Border.all(
-          color: AppTheme.primaryColor.withOpacity(0.3),
+          color: AppTheme.primaryColor.withValues(alpha: 0.3),
           width: 2,
         ),
       ),
@@ -235,7 +235,7 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                       vertical: AppTheme.spacingS,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.blue.withOpacity(0.1),
+                      color: Colors.blue.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(AppTheme.radiusL),
                     ),
                     child: Row(
@@ -267,7 +267,7 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                       ),
                     ),
                     const SizedBox(height: AppTheme.spacingS),
-                    Divider(color: AppTheme.borderColor.withOpacity(0.3)),
+                    Divider(color: AppTheme.borderColor.withValues(alpha: 0.3)),
                     const SizedBox(height: AppTheme.spacingS),
                   ],
 
@@ -293,10 +293,10 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                     Container(
                       padding: const EdgeInsets.all(AppTheme.spacingM),
                       decoration: BoxDecoration(
-                        color: Colors.amber.withOpacity(0.1),
+                        color: Colors.amber.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(AppTheme.radiusM),
                         border: Border.all(
-                          color: Colors.amber.withOpacity(0.3),
+                          color: Colors.amber.withValues(alpha: 0.3),
                         ),
                       ),
                       child: Row(
@@ -329,7 +329,7 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                         vertical: AppTheme.spacingS,
                       ),
                       decoration: BoxDecoration(
-                        color: AppTheme.primaryColor.withOpacity(0.1),
+                        color: AppTheme.primaryColor.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(AppTheme.radiusL),
                       ),
                       child: Row(
@@ -369,13 +369,13 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
           end: Alignment.bottomRight,
           colors: [
             AppTheme.primaryColor,
-            AppTheme.primaryColor.withOpacity(0.85),
+            AppTheme.primaryColor.withValues(alpha: 0.85),
           ],
         ),
         borderRadius: BorderRadius.circular(AppTheme.radiusXL),
         boxShadow: [
           BoxShadow(
-            color: AppTheme.primaryColor.withOpacity(0.3),
+            color: AppTheme.primaryColor.withValues(alpha: 0.3),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
@@ -394,7 +394,7 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                       vertical: AppTheme.spacingS,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(AppTheme.radiusL),
                     ),
                     child: Row(
@@ -452,11 +452,11 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                                   padding:
                                       const EdgeInsets.all(AppTheme.spacingM),
                                   decoration: BoxDecoration(
-                                    color: Colors.white.withOpacity(0.15),
+                                    color: Colors.white.withValues(alpha: 0.15),
                                     borderRadius:
                                         BorderRadius.circular(AppTheme.radiusM),
                                     border: Border.all(
-                                      color: Colors.white.withOpacity(0.3),
+                                      color: Colors.white.withValues(alpha: 0.3),
                                     ),
                                   ),
                                   child: Row(
@@ -465,7 +465,7 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                                         width: 32,
                                         height: 32,
                                         decoration: BoxDecoration(
-                                          color: Colors.white.withOpacity(0.2),
+                                          color: Colors.white.withValues(alpha: 0.2),
                                           shape: BoxShape.circle,
                                         ),
                                         child: Center(
@@ -519,7 +519,7 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
                       ),
                       decoration: BoxDecoration(
                         color: _getDifficultyColor(widget.flashcard.difficulty)
-                            .withOpacity(0.3),
+                            .withValues(alpha: 0.3),
                         borderRadius: BorderRadius.circular(AppTheme.radiusL),
                       ),
                       child: Text(
@@ -573,8 +573,8 @@ class _FlashcardWidgetWithAudioState extends State<FlashcardWidgetWithAudio> {
             text: highlighted,
             style: TextStyle(
               backgroundColor: isQuestion
-                  ? AppTheme.primaryColor.withOpacity(0.3)
-                  : Colors.white.withOpacity(0.3),
+                  ? AppTheme.primaryColor.withValues(alpha: 0.3)
+                  : Colors.white.withValues(alpha: 0.3),
               fontWeight: FontWeight.bold,
               color: isQuestion ? AppTheme.primaryColor : Colors.white,
             ),

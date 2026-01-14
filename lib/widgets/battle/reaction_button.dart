@@ -72,12 +72,12 @@ class _ReactionButtonState extends State<ReactionButton>
               height: widget.size,
               decoration: BoxDecoration(
                 color: _isPressed
-                    ? Colors.blue.withOpacity(0.2)
-                    : Colors.white.withOpacity(0.9),
+                    ? Colors.blue.withValues(alpha: 0.2)
+                    : Colors.white.withValues(alpha: 0.9),
                 shape: BoxShape.circle,
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.1),
+                    color: Colors.black.withValues(alpha: 0.1),
                     spreadRadius: 1,
                     blurRadius: 4,
                     offset: const Offset(0, 2),
@@ -116,7 +116,7 @@ class ReactionButtonRow extends StatelessWidget {
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             spreadRadius: 1,
             blurRadius: 8,
             offset: const Offset(0, 2),

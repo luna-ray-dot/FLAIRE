@@ -105,7 +105,7 @@ extension ThemeColorExtension on BuildContext {
   Color get overlayTextColor => Colors.white;
 
   /// Shadow color for overlays
-  Color get overlayShadowColor => Colors.black.withOpacity(0.3);
+  Color get overlayShadowColor => Colors.black.withValues(alpha: 0.3);
 
   // ============================================================
   // DIVIDER & BORDER COLORS
@@ -165,17 +165,17 @@ extension ThemeColorExtension on BuildContext {
 
   /// Get surface color with opacity
   Color surfaceWithOpacity(double opacity) {
-    return surfaceColor.withOpacity(opacity);
+    return surfaceColor.withValues(alpha: opacity);
   }
 
   /// Get primary color with opacity
   Color primaryWithOpacity(double opacity) {
-    return primaryColor.withOpacity(opacity);
+    return primaryColor.withValues(alpha: opacity);
   }
 
   /// Get text primary with opacity
   Color textPrimaryWithOpacity(double opacity) {
-    return textPrimary.withOpacity(opacity);
+    return textPrimary.withValues(alpha: opacity);
   }
 
   // ============================================================

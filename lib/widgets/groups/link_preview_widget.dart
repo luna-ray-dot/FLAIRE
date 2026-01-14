@@ -88,10 +88,10 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
         child: Container(
           constraints: const BoxConstraints(maxWidth: 300),
           decoration: BoxDecoration(
-            color: Colors.grey.shade900.withOpacity(0.6),
+            color: Colors.grey.shade900.withValues(alpha: 0.6),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               width: 1,
             ),
           ),
@@ -135,7 +135,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
                           widget.description!,
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.white.withOpacity(0.6),
+                            color: Colors.white.withValues(alpha: 0.6),
                           ),
                           maxLines: 3,
                           overflow: TextOverflow.ellipsis,
@@ -185,7 +185,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.grey.shade900.withOpacity(0.4),
+          color: Colors.grey.shade900.withValues(alpha: 0.4),
           borderRadius: BorderRadius.circular(8),
           border: Border(
             left: BorderSide(
@@ -244,7 +244,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
                       widget.description!,
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white.withOpacity(0.5),
+                        color: Colors.white.withValues(alpha: 0.5),
                       ),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
@@ -257,7 +257,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
             Icon(
               Icons.open_in_new,
               size: 16,
-              color: Colors.white.withOpacity(0.4),
+              color: Colors.white.withValues(alpha: 0.4),
             ),
           ],
         ),
@@ -284,7 +284,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
               color: Colors.grey.shade800,
               child: Icon(
                 Icons.image_not_supported,
-                color: Colors.white.withOpacity(0.3),
+                color: Colors.white.withValues(alpha: 0.3),
                 size: 32,
               ),
             ),
@@ -299,7 +299,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
                 end: Alignment.bottomCenter,
                 colors: [
                   Colors.transparent,
-                  Colors.black.withOpacity(0.3),
+                  Colors.black.withValues(alpha: 0.3),
                 ],
               ),
             ),
@@ -327,7 +327,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
               errorWidget: (context, url, error) => Icon(
                 Icons.language,
                 size: 16,
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
               ),
             ),
           )
@@ -339,7 +339,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
             child: Icon(
               Icons.language,
               size: 16,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
           ),
 
@@ -348,7 +348,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
           widget.siteName ?? _getDomain(widget.url),
           style: TextStyle(
             fontSize: 12,
-            color: Colors.white.withOpacity(0.5),
+            color: Colors.white.withValues(alpha: 0.5),
             fontWeight: FontWeight.w500,
           ),
         ),
@@ -361,7 +361,7 @@ class _LinkPreviewWidgetState extends State<LinkPreviewWidget>
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -433,10 +433,10 @@ class _LinkPreviewSkeletonState extends State<LinkPreviewSkeleton>
           constraints: const BoxConstraints(maxWidth: 300),
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.grey.shade900.withOpacity(0.4),
+            color: Colors.grey.shade900.withValues(alpha: 0.4),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               width: 1,
             ),
           ),
@@ -692,10 +692,10 @@ class YouTubeLinkPreview extends StatelessWidget {
       child: Container(
         constraints: const BoxConstraints(maxWidth: 300),
         decoration: BoxDecoration(
-          color: Colors.grey.shade900.withOpacity(0.6),
+          color: Colors.grey.shade900.withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -742,7 +742,7 @@ class YouTubeLinkPreview extends StatelessWidget {
                         borderRadius: BorderRadius.circular(8),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.3),
+                            color: Colors.black.withValues(alpha: 0.3),
                             blurRadius: 10,
                           ),
                         ],
@@ -765,7 +765,7 @@ class YouTubeLinkPreview extends StatelessWidget {
                           vertical: 2,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.8),
+                          color: Colors.black.withValues(alpha: 0.8),
                           borderRadius: BorderRadius.circular(4),
                         ),
                         child: Text(
@@ -824,7 +824,7 @@ class YouTubeLinkPreview extends StatelessWidget {
                             '$viewCount views',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Colors.white.withOpacity(0.5),
+                              color: Colors.white.withValues(alpha: 0.5),
                             ),
                           ),
                       ],
@@ -850,7 +850,7 @@ class YouTubeLinkPreview extends StatelessWidget {
                         channelName!,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.white.withOpacity(0.6),
+                          color: Colors.white.withValues(alpha: 0.6),
                         ),
                       ),
                     ],

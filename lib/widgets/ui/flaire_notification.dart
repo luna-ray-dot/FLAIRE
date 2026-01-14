@@ -302,13 +302,13 @@ class FlaireSnackbar extends StatelessWidget {
       case FlaireSnackbarVariant.default_:
         return DesignTokens.neutral800;
       case FlaireSnackbarVariant.success:
-        return DesignTokens.successLight.withOpacity(0.2);
+        return DesignTokens.successLight.withValues(alpha: 0.2);
       case FlaireSnackbarVariant.warning:
-        return DesignTokens.warningLight.withOpacity(0.2);
+        return DesignTokens.warningLight.withValues(alpha: 0.2);
       case FlaireSnackbarVariant.error:
-        return DesignTokens.errorLight.withOpacity(0.2);
+        return DesignTokens.errorLight.withValues(alpha: 0.2);
       case FlaireSnackbarVariant.info:
-        return DesignTokens.infoLight.withOpacity(0.2);
+        return DesignTokens.infoLight.withValues(alpha: 0.2);
     }
   }
 
@@ -483,13 +483,13 @@ class FlaireBanner extends StatelessWidget {
   Color _getBackgroundColor() {
     switch (variant) {
       case FlaireBannerVariant.success:
-        return DesignTokens.successLight.withOpacity(0.1);
+        return DesignTokens.successLight.withValues(alpha: 0.1);
       case FlaireBannerVariant.warning:
-        return DesignTokens.warningLight.withOpacity(0.1);
+        return DesignTokens.warningLight.withValues(alpha: 0.1);
       case FlaireBannerVariant.error:
-        return DesignTokens.errorLight.withOpacity(0.1);
+        return DesignTokens.errorLight.withValues(alpha: 0.1);
       case FlaireBannerVariant.info:
-        return DesignTokens.infoLight.withOpacity(0.1);
+        return DesignTokens.infoLight.withValues(alpha: 0.1);
     }
   }
 
@@ -609,7 +609,7 @@ class FlaireNotificationCard extends StatelessWidget {
           padding: const EdgeInsets.all(DesignTokens.spaceBase),
           decoration: BoxDecoration(
             color: isUnread
-                ? DesignTokens.primaryLight.withOpacity(0.05)
+                ? DesignTokens.primaryLight.withValues(alpha: 0.05)
                 : Colors.white,
             border: const Border(
               bottom: BorderSide(

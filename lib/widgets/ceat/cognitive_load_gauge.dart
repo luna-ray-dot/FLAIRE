@@ -209,7 +209,7 @@ class _GaugePainter extends CustomPainter {
     final foregroundPaint = Paint()
       ..shader = LinearGradient(
         colors: [
-          color.withOpacity(0.5),
+          color.withValues(alpha: 0.5),
           color,
         ],
       ).createShader(Rect.fromCircle(center: center, radius: radius))

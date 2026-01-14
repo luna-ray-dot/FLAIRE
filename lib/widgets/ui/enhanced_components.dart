@@ -83,7 +83,7 @@ class _EnhancedCardState extends State<EnhancedCard>
         boxShadow: widget.shadows ??
             [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
+                color: Colors.black.withValues(alpha: 0.05),
                 blurRadius: 10,
                 offset: const Offset(0, 2),
               ),
@@ -441,7 +441,7 @@ class _EnhancedInputFieldState extends State<EnhancedInputField>
                 boxShadow: _isFocused
                     ? [
                         BoxShadow(
-                          color: AppTheme.primaryColor.withOpacity(0.1),
+                          color: AppTheme.primaryColor.withValues(alpha: 0.1),
                           blurRadius: 8,
                           offset: const Offset(0, 2),
                         ),
@@ -477,13 +477,13 @@ class _EnhancedInputFieldState extends State<EnhancedInputField>
                   suffixIcon: widget.suffixIcon,
                   filled: true,
                   fillColor: widget.enabled
-                      ? Colors.grey.withOpacity(0.05)
-                      : Colors.grey.withOpacity(0.1),
+                      ? Colors.grey.withValues(alpha: 0.05)
+                      : Colors.grey.withValues(alpha: 0.1),
                   border: OutlineInputBorder(
                     borderRadius:
                         BorderRadius.circular(MobileFirstDesignSystem.radiusM),
                     borderSide: BorderSide(
-                      color: Colors.grey.withOpacity(0.3),
+                      color: Colors.grey.withValues(alpha: 0.3),
                       width: 1,
                     ),
                   ),
@@ -491,7 +491,7 @@ class _EnhancedInputFieldState extends State<EnhancedInputField>
                     borderRadius:
                         BorderRadius.circular(MobileFirstDesignSystem.radiusM),
                     borderSide: BorderSide(
-                      color: Colors.grey.withOpacity(0.3),
+                      color: Colors.grey.withValues(alpha: 0.3),
                       width: 1,
                     ),
                   ),
@@ -566,7 +566,7 @@ class EnhancedListTile extends StatelessWidget {
       ),
       decoration: BoxDecoration(
         color: isSelected
-            ? AppTheme.primaryColor.withOpacity(0.1)
+            ? AppTheme.primaryColor.withValues(alpha: 0.1)
             : Colors.transparent,
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
       ),
@@ -589,7 +589,7 @@ class EnhancedListTile extends StatelessWidget {
                 subtitle!,
                 style: MobileFirstTypography.bodyMedium.copyWith(
                   color: isSelected
-                      ? AppTheme.primaryColor.withOpacity(0.8)
+                      ? AppTheme.primaryColor.withValues(alpha: 0.8)
                       : AppTheme.textSecondary,
                 ),
               )

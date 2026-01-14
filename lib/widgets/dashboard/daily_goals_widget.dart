@@ -103,14 +103,14 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.orange.shade600.withOpacity(0.9),
-            Colors.deepOrange.shade400.withOpacity(0.9),
+            Colors.orange.shade600.withValues(alpha: 0.9),
+            Colors.deepOrange.shade400.withValues(alpha: 0.9),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.orange.withOpacity(0.3),
+            color: Colors.orange.withValues(alpha: 0.3),
             blurRadius: 15,
             offset: const Offset(0, 8),
           ),
@@ -141,7 +141,7 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
                           child: CircularProgressIndicator(
                             value: progress * _progressAnimation.value,
                             strokeWidth: 8,
-                            backgroundColor: Colors.white.withOpacity(0.3),
+                            backgroundColor: Colors.white.withValues(alpha: 0.3),
                             valueColor: AlwaysStoppedAnimation<Color>(
                               progress >= 1.0
                                   ? Colors.greenAccent
@@ -163,7 +163,7 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
                             Text(
                               '/ $targetCards',
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.8),
+                                color: Colors.white.withValues(alpha: 0.8),
                                 fontSize: 12,
                               ),
                             ),
@@ -218,7 +218,7 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
                             ? 'Great job! Goal achieved today 🎉'
                             : '${targetCards - completedCards} cards left to reach your goal',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                           fontSize: 14,
                         ),
                       ),
@@ -231,7 +231,7 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 10, vertical: 4),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.2),
+                              color: Colors.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(12),
                             ),
                             child: Row(
@@ -263,7 +263,7 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                color: Colors.blue.withOpacity(0.3),
+                                color: Colors.blue.withValues(alpha: 0.3),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Row(
@@ -285,7 +285,7 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
                               padding: const EdgeInsets.symmetric(
                                   horizontal: 8, vertical: 4),
                               decoration: BoxDecoration(
-                                color: Colors.red.withOpacity(0.4),
+                                color: Colors.red.withValues(alpha: 0.4),
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: const Row(
@@ -326,7 +326,7 @@ class _DailyGoalsWidgetState extends State<DailyGoalsWidget>
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       height: 130,
       decoration: BoxDecoration(
-        color: Colors.grey.shade800.withOpacity(0.5),
+        color: Colors.grey.shade800.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(20),
       ),
       child: const Center(

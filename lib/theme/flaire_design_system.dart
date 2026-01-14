@@ -296,7 +296,7 @@ class FlaireElevation {
 
   static List<BoxShadow> get shadowXs => [
         BoxShadow(
-          color: FlaireColors.black.withOpacity(0.05),
+          color: FlaireColors.black.withValues(alpha: 0.05),
           blurRadius: 2,
           offset: const Offset(0, 1),
         ),
@@ -304,7 +304,7 @@ class FlaireElevation {
 
   static List<BoxShadow> get shadowSm => [
         BoxShadow(
-          color: FlaireColors.black.withOpacity(0.1),
+          color: FlaireColors.black.withValues(alpha: 0.1),
           blurRadius: 4,
           offset: const Offset(0, 2),
         ),
@@ -312,7 +312,7 @@ class FlaireElevation {
 
   static List<BoxShadow> get shadowMd => [
         BoxShadow(
-          color: FlaireColors.black.withOpacity(0.1),
+          color: FlaireColors.black.withValues(alpha: 0.1),
           blurRadius: 8,
           offset: const Offset(0, 4),
         ),
@@ -320,7 +320,7 @@ class FlaireElevation {
 
   static List<BoxShadow> get shadowLg => [
         BoxShadow(
-          color: FlaireColors.black.withOpacity(0.15),
+          color: FlaireColors.black.withValues(alpha: 0.15),
           blurRadius: 16,
           offset: const Offset(0, 8),
         ),
@@ -328,7 +328,7 @@ class FlaireElevation {
 
   static List<BoxShadow> get shadowXl => [
         BoxShadow(
-          color: FlaireColors.black.withOpacity(0.2),
+          color: FlaireColors.black.withValues(alpha: 0.2),
           blurRadius: 24,
           offset: const Offset(0, 12),
         ),
@@ -336,7 +336,7 @@ class FlaireElevation {
 
   static List<BoxShadow> get shadowXxl => [
         BoxShadow(
-          color: FlaireColors.black.withOpacity(0.25),
+          color: FlaireColors.black.withValues(alpha: 0.25),
           blurRadius: 32,
           offset: const Offset(0, 16),
         ),

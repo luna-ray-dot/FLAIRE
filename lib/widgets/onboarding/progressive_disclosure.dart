@@ -174,7 +174,7 @@ class _FeatureIntroductionOverlayState extends State<FeatureIntroductionOverlay>
                 });
               },
               child: Container(
-                color: Colors.black.withOpacity(0.5),
+                color: Colors.black.withValues(alpha: 0.5),
               ),
             ),
           ),
@@ -194,7 +194,7 @@ class _FeatureIntroductionOverlayState extends State<FeatureIntroductionOverlay>
                 borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
                 boxShadow: [
                   BoxShadow(
-                    color: AppTheme.primaryColor.withOpacity(0.3),
+                    color: AppTheme.primaryColor.withValues(alpha: 0.3),
                     blurRadius: 10,
                     spreadRadius: 2,
                   ),
@@ -222,7 +222,7 @@ class _FeatureIntroductionOverlayState extends State<FeatureIntroductionOverlay>
                         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
+                            color: Colors.black.withValues(alpha: 0.1),
                             blurRadius: 20,
                             offset: const Offset(0, 4),
                           ),
@@ -421,7 +421,7 @@ class _OnboardingTourState extends State<OnboardingTour>
           // Dark overlay
           Positioned.fill(
             child: Container(
-              color: Colors.black.withOpacity(0.5),
+              color: Colors.black.withValues(alpha: 0.5),
             ),
           ),
           
@@ -438,7 +438,7 @@ class _OnboardingTourState extends State<OnboardingTour>
                     borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
+                        color: Colors.black.withValues(alpha: 0.1),
                         blurRadius: 20,
                         offset: const Offset(0, 4),
                       ),
@@ -630,7 +630,7 @@ class _FeatureUnlockDialogState extends State<FeatureUnlockDialog>
                   borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.1),
+                      color: Colors.black.withValues(alpha: 0.1),
                       blurRadius: 20,
                       offset: const Offset(0, 4),
                     ),
@@ -645,7 +645,7 @@ class _FeatureUnlockDialogState extends State<FeatureUnlockDialog>
                       child: Container(
                         padding: const EdgeInsets.all(16),
                         decoration: BoxDecoration(
-                          color: AppTheme.primaryColor.withOpacity(0.1),
+                          color: AppTheme.primaryColor.withValues(alpha: 0.1),
                           shape: BoxShape.circle,
                         ),
                         child: Icon(

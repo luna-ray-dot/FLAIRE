@@ -161,7 +161,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -175,7 +175,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
               Container(
                 padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingS),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
+                  color: color.withValues(alpha: 0.1),
                   borderRadius:
                       BorderRadius.circular(MobileFirstDesignSystem.radiusM),
                 ),
@@ -218,7 +218,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -288,7 +288,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -392,7 +392,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -502,7 +502,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -589,7 +589,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -646,7 +646,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -727,7 +727,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -802,7 +802,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -869,7 +869,7 @@ class _UXMetricsDashboardState extends State<UXMetricsDashboard>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),

@@ -310,7 +310,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
           end: Alignment.bottomRight,
           colors: [
             Colors.grey[900]!,
-            Colors.grey[850]!.withOpacity(0.8),
+            Colors.grey[850]!.withValues(alpha: 0.8),
           ],
         ),
       ),
@@ -325,7 +325,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
             Text(
               'Generating diagram...',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
                 fontSize: 14,
               ),
             ),
@@ -345,7 +345,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
           vertical: 4,
         ),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.6),
+          color: Colors.black.withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -357,7 +357,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
               child: CircularProgressIndicator(
                 strokeWidth: 2,
                 valueColor: AlwaysStoppedAnimation<Color>(
-                  Colors.white.withOpacity(0.8),
+                  Colors.white.withValues(alpha: 0.8),
                 ),
               ),
             ),
@@ -365,7 +365,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
             Text(
               'Loading...',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
               ),
@@ -386,7 +386,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
           vertical: 4,
         ),
         decoration: BoxDecoration(
-          color: AppTheme.successColor.withOpacity(0.9),
+          color: AppTheme.successColor.withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(12),
         ),
         child: const Row(
@@ -425,8 +425,8 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppTheme.warningColor.withOpacity(0.2),
-            AppTheme.warningColor.withOpacity(0.1),
+            AppTheme.warningColor.withValues(alpha: 0.2),
+            AppTheme.warningColor.withValues(alpha: 0.1),
           ],
         ),
       ),
@@ -437,13 +437,13 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
             Icon(
               Icons.cloud_off,
               size: 48,
-              color: AppTheme.warningColor.withOpacity(0.7),
+              color: AppTheme.warningColor.withValues(alpha: 0.7),
             ),
             const SizedBox(height: AppTheme.spacingM),
             Text(
               'Offline',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -455,7 +455,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
                 'This diagram is not cached.\nConnect to the internet to view it.',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.7),
+                  color: Colors.white.withValues(alpha: 0.7),
                   fontSize: 12,
                 ),
               ),
@@ -475,8 +475,8 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            AppTheme.errorColor.withOpacity(0.2),
-            AppTheme.errorColor.withOpacity(0.1),
+            AppTheme.errorColor.withValues(alpha: 0.2),
+            AppTheme.errorColor.withValues(alpha: 0.1),
           ],
         ),
       ),
@@ -487,13 +487,13 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
             Icon(
               Icons.error_outline,
               size: 48,
-              color: AppTheme.errorColor.withOpacity(0.7),
+              color: AppTheme.errorColor.withValues(alpha: 0.7),
             ),
             const SizedBox(height: AppTheme.spacingM),
             Text(
               'Failed to load',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 16,
                 fontWeight: FontWeight.bold,
               ),
@@ -546,7 +546,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
         decoration: BoxDecoration(
-          color: badgeColor.withOpacity(0.9),
+          color: badgeColor.withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(
@@ -575,7 +575,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
       right: 8,
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.6),
+          color: Colors.black.withValues(alpha: 0.6),
           borderRadius: BorderRadius.circular(20),
         ),
         child: Row(
@@ -614,7 +614,7 @@ class _ProgressiveImageWidgetState extends State<ProgressiveImageWidget>
               ? (rating == FeedbackRating.positive
                   ? AppTheme.successColor
                   : AppTheme.errorColor)
-              : Colors.white.withOpacity(0.7),
+              : Colors.white.withValues(alpha: 0.7),
         ),
       ),
     );

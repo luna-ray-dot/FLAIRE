@@ -173,7 +173,7 @@ class OnlineStatusIndicator extends StatelessWidget {
             boxShadow: isOnline
                 ? [
                     BoxShadow(
-                      color: const Color(0xFF25D366).withOpacity(0.5),
+                      color: const Color(0xFF25D366).withValues(alpha: 0.5),
                       blurRadius: 4,
                       spreadRadius: 1,
                     ),
@@ -220,7 +220,7 @@ class LastSeenText extends StatelessWidget {
                   fontSize: 12,
                   color: presence.isOnline
                       ? const Color(0xFF25D366)
-                      : Colors.white.withOpacity(0.6),
+                      : Colors.white.withValues(alpha: 0.6),
                 ),
           ),
         );
@@ -328,7 +328,7 @@ class ChatHeaderPresence extends StatelessWidget {
         text,
         style: TextStyle(
           fontSize: 12,
-          color: Colors.greenAccent.withOpacity(0.9),
+          color: Colors.greenAccent.withValues(alpha: 0.9),
           fontStyle: FontStyle.italic,
         ),
       );
@@ -340,7 +340,7 @@ class ChatHeaderPresence extends StatelessWidget {
         '$memberCount members',
         style: TextStyle(
           fontSize: 12,
-          color: Colors.white.withOpacity(0.6),
+          color: Colors.white.withValues(alpha: 0.6),
         ),
       );
     }
@@ -350,7 +350,7 @@ class ChatHeaderPresence extends StatelessWidget {
       userId: userId,
       style: TextStyle(
         fontSize: 12,
-        color: Colors.white.withOpacity(0.6),
+        color: Colors.white.withValues(alpha: 0.6),
       ),
     );
   }
@@ -382,7 +382,7 @@ class GroupOnlineCounter extends StatelessWidget {
           style: style ??
               TextStyle(
                 fontSize: 12,
-                color: Colors.white.withOpacity(0.6),
+                color: Colors.white.withValues(alpha: 0.6),
               ),
         );
       },

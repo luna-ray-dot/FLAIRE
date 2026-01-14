@@ -33,10 +33,10 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
     return Container(
       margin: const EdgeInsets.symmetric(vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.95),
+        color: Colors.black.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           width: 1,
         ),
       ),
@@ -55,10 +55,10 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
       height: 40,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withValues(alpha: 0.05),
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withOpacity(0.05),
+            color: Colors.white.withValues(alpha: 0.05),
             width: 1,
           ),
         ),
@@ -120,7 +120,7 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
         icon,
         size: 16,
         color:
-            isActive ? const Color(0xFF6366F1) : Colors.white.withOpacity(0.5),
+            isActive ? const Color(0xFF6366F1) : Colors.white.withValues(alpha: 0.5),
       ),
       onPressed: onPressed,
       tooltip: tooltip,
@@ -137,7 +137,7 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
       icon: Icon(
         Icons.content_copy,
         size: 16,
-        color: Colors.white.withOpacity(0.7),
+        color: Colors.white.withValues(alpha: 0.7),
       ),
       onPressed: _copyCode,
       tooltip: 'Copy code',
@@ -232,7 +232,7 @@ class _CodeBlockWidgetState extends State<CodeBlockWidget> {
           content: const Text('Code copied to clipboard'),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.green.withOpacity(0.9),
+          backgroundColor: Colors.green.withValues(alpha: 0.9),
         ),
       );
     }
@@ -253,7 +253,7 @@ class InlineCodeWidget extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.3),
+        color: Colors.black.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(3),
       ),
       child: Text(

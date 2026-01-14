@@ -345,8 +345,8 @@ class _WebAnswerMessageWidgetState extends State<WebAnswerMessageWidget> {
           final isLoading = _excerptLoading.contains(s.id);
 
           final bg = highlight
-              ? Colors.white.withOpacity(0.14)
-              : Colors.white.withOpacity(0.08);
+              ? Colors.white.withValues(alpha: 0.14)
+              : Colors.white.withValues(alpha: 0.08);
 
           return AnimatedContainer(
             key: key,
@@ -355,7 +355,7 @@ class _WebAnswerMessageWidgetState extends State<WebAnswerMessageWidget> {
               color: bg,
               borderRadius: BorderRadius.circular(12),
               border: highlight
-                  ? Border.all(color: Colors.white.withOpacity(0.35))
+                  ? Border.all(color: Colors.white.withValues(alpha: 0.35))
                   : null,
             ),
             child: InkWell(
@@ -386,7 +386,7 @@ class _WebAnswerMessageWidgetState extends State<WebAnswerMessageWidget> {
                             vertical: 4,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.black.withOpacity(0.2),
+                            color: Colors.black.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(
@@ -492,9 +492,9 @@ class _ActionChip extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 2),
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.12),
+          color: Colors.white.withValues(alpha: 0.12),
           borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: Colors.white.withOpacity(0.25)),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
         ),
         child: Text(
           text,

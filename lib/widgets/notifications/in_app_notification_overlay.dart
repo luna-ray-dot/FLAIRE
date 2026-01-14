@@ -391,7 +391,7 @@ class _InAppNotificationWidgetState extends State<_InAppNotificationWidget>
                   borderRadius: BorderRadius.circular(12),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withOpacity(0.2),
+                      color: Colors.black.withValues(alpha: 0.2),
                       blurRadius: 12,
                       offset: const Offset(0, 4),
                     ),
@@ -419,7 +419,7 @@ class _InAppNotificationWidgetState extends State<_InAppNotificationWidget>
                             Text(
                               widget.message!,
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.9),
+                                color: Colors.white.withValues(alpha: 0.9),
                                 fontSize: 14,
                               ),
                             ),
@@ -489,7 +489,7 @@ class _InAppNotificationWidgetState extends State<_InAppNotificationWidget>
       width: 40,
       height: 40,
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2),
+        color: Colors.white.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Icon(icon, color: Colors.white, size: 24),

@@ -148,15 +148,15 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
           child: Container(
             constraints: BoxConstraints(maxHeight: widget.maxHeight),
             decoration: BoxDecoration(
-              color: Colors.grey.shade900.withOpacity(0.95),
+              color: Colors.grey.shade900.withValues(alpha: 0.95),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 width: 1,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.3),
+                  color: Colors.black.withValues(alpha: 0.3),
                   blurRadius: 20,
                   offset: const Offset(0, -5),
                 ),
@@ -174,7 +174,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
                     // Divider
                     Container(
                       height: 0.5,
-                      color: Colors.white.withOpacity(0.1),
+                      color: Colors.white.withValues(alpha: 0.1),
                     ),
                     // Member list
                     Flexible(
@@ -222,7 +222,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: Colors.white.withOpacity(0.8),
+              color: Colors.white.withValues(alpha: 0.8),
             ),
           ),
           const Spacer(),
@@ -231,7 +231,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
             child: Icon(
               Icons.close,
               size: 18,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
           ),
         ],
@@ -247,7 +247,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.blue.withOpacity(0.2) : Colors.transparent,
+          color: isSelected ? Colors.blue.withValues(alpha: 0.2) : Colors.transparent,
         ),
         child: Row(
           children: [
@@ -285,7 +285,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
                     'Notify all members',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                 ],
@@ -310,7 +310,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.blue.withOpacity(0.2) : Colors.transparent,
+          color: isSelected ? Colors.blue.withValues(alpha: 0.2) : Colors.transparent,
         ),
         child: Row(
           children: [
@@ -364,7 +364,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
                       '@${member.displayName}',
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white.withOpacity(0.5),
+                        color: Colors.white.withValues(alpha: 0.5),
                       ),
                     ),
                 ],
@@ -380,7 +380,7 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.green.withOpacity(0.5),
+                      color: Colors.green.withValues(alpha: 0.5),
                       blurRadius: 4,
                     ),
                   ],
@@ -412,8 +412,8 @@ class _MentionPickerOverlayState extends State<MentionPickerOverlay>
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
       decoration: BoxDecoration(
         color: isCreator
-            ? Colors.amber.withOpacity(0.2)
-            : Colors.blue.withOpacity(0.2),
+            ? Colors.amber.withValues(alpha: 0.2)
+            : Colors.blue.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(4),
       ),
       child: Text(
@@ -548,7 +548,7 @@ class _MentionTextFieldState extends State<MentionTextField> {
       decoration: InputDecoration(
         hintText: widget.hintText,
         hintStyle: TextStyle(
-          color: Colors.white.withOpacity(0.4),
+          color: Colors.white.withValues(alpha: 0.4),
         ),
         border: InputBorder.none,
         contentPadding: const EdgeInsets.symmetric(
@@ -654,10 +654,10 @@ class MentionChip extends StatelessWidget {
       margin: const EdgeInsets.only(right: 4),
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.blue.withOpacity(0.2),
+        color: Colors.blue.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.blue.withOpacity(0.3),
+          color: Colors.blue.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -674,7 +674,7 @@ class MentionChip extends StatelessWidget {
               width: 20,
               height: 20,
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.3),
+                color: Colors.blue.withValues(alpha: 0.3),
                 shape: BoxShape.circle,
               ),
               child: Center(
@@ -833,7 +833,7 @@ class _MentionNotificationBadgeState extends State<MentionNotificationBadge>
                 borderRadius: BorderRadius.circular(20),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.blue.withOpacity(_glowAnimation.value),
+                    color: Colors.blue.withValues(alpha: _glowAnimation.value),
                     blurRadius: 12,
                     spreadRadius: 2,
                   ),

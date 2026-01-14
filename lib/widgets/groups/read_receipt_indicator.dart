@@ -118,7 +118,7 @@ class _ReadReceiptIndicatorState extends State<ReadReceiptIndicator>
       child: CircularProgressIndicator(
         strokeWidth: 1.5,
         valueColor: AlwaysStoppedAnimation<Color>(
-          Colors.white.withOpacity(0.5),
+          Colors.white.withValues(alpha: 0.5),
         ),
       ),
     );
@@ -129,7 +129,7 @@ class _ReadReceiptIndicatorState extends State<ReadReceiptIndicator>
     return Icon(
       Icons.check,
       size: widget.size,
-      color: Colors.white.withOpacity(0.6),
+      color: Colors.white.withValues(alpha: 0.6),
     );
   }
 
@@ -150,7 +150,7 @@ class _ReadReceiptIndicatorState extends State<ReadReceiptIndicator>
                 child: Icon(
                   Icons.check,
                   size: widget.size,
-                  color: Colors.white.withOpacity(0.6),
+                  color: Colors.white.withValues(alpha: 0.6),
                 ),
               ),
               Positioned(
@@ -158,7 +158,7 @@ class _ReadReceiptIndicatorState extends State<ReadReceiptIndicator>
                 child: Icon(
                   Icons.check,
                   size: widget.size,
-                  color: Colors.white.withOpacity(0.6),
+                  color: Colors.white.withValues(alpha: 0.6),
                 ),
               ),
             ],
@@ -218,14 +218,14 @@ class _ReadReceiptIndicatorState extends State<ReadReceiptIndicator>
       margin: EdgeInsets.only(right: widget.size * 0.2),
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.15),
+        color: Colors.white.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Text(
         '$count/${widget.totalRecipients}',
         style: TextStyle(
           fontSize: widget.size * 0.6,
-          color: Colors.white.withOpacity(0.7),
+          color: Colors.white.withValues(alpha: 0.7),
           fontWeight: FontWeight.w500,
         ),
       ),
@@ -362,7 +362,7 @@ class CustomReadReceiptIndicator extends StatelessWidget {
         child: CircularProgressIndicator(
           strokeWidth: 1.5,
           valueColor: AlwaysStoppedAnimation<Color>(
-            Colors.white.withOpacity(0.5),
+            Colors.white.withValues(alpha: 0.5),
           ),
         ),
       );

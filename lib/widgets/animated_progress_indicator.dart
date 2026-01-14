@@ -93,7 +93,7 @@ class _AnimatedProgressIndicatorState extends State<AnimatedProgressIndicator>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final progressColor = widget.color ?? theme.colorScheme.primary;
-    final bgColor = widget.backgroundColor ?? progressColor.withOpacity(0.2);
+    final bgColor = widget.backgroundColor ?? progressColor.withValues(alpha: 0.2);
 
     return Semantics(
       label: widget.semanticLabel ??
@@ -128,7 +128,7 @@ class _AnimatedProgressIndicatorState extends State<AnimatedProgressIndicator>
                           gradient: LinearGradient(
                             colors: [
                               progressColor,
-                              progressColor.withOpacity(0.8),
+                              progressColor.withValues(alpha: 0.8),
                             ],
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
@@ -150,7 +150,7 @@ class _AnimatedProgressIndicatorState extends State<AnimatedProgressIndicator>
                   '${(_animation.value * 100).toStringAsFixed(0)}%',
                   style: widget.percentageStyle ??
                       theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurface.withOpacity(0.7),
+                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                       ),
                   textAlign: TextAlign.end,
                 );
@@ -252,7 +252,7 @@ class _AnimatedCircularProgressIndicatorState
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final progressColor = widget.color ?? theme.colorScheme.primary;
-    final bgColor = widget.backgroundColor ?? progressColor.withOpacity(0.2);
+    final bgColor = widget.backgroundColor ?? progressColor.withValues(alpha: 0.2);
 
     return SizedBox(
       width: widget.size,
@@ -341,7 +341,7 @@ class AnimatedCourseProgressBar extends StatelessWidget {
               Text(
                 '$completedLessons / $totalLessons lessons',
                 style: theme.textTheme.bodySmall?.copyWith(
-                  color: theme.colorScheme.onSurface.withOpacity(0.7),
+                  color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
                 ),
               ),
             ],

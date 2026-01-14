@@ -266,7 +266,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
             GestureDetector(
               onTap: _dismiss,
               child: Container(
-                color: Colors.black.withOpacity(0.5 * _fadeAnimation.value),
+                color: Colors.black.withValues(alpha: 0.5 * _fadeAnimation.value),
               ),
             ),
 
@@ -297,7 +297,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
         filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.grey.shade900.withOpacity(0.95),
+            color: Colors.grey.shade900.withValues(alpha: 0.95),
             borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           ),
           child: SafeArea(
@@ -429,14 +429,14 @@ class _AttachmentPickerState extends State<AttachmentPicker>
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    color.withOpacity(0.8),
+                    color.withValues(alpha: 0.8),
                     color,
                   ],
                 ),
                 borderRadius: BorderRadius.circular(16),
                 boxShadow: [
                   BoxShadow(
-                    color: color.withOpacity(0.3),
+                    color: color.withValues(alpha: 0.3),
                     blurRadius: 8,
                     offset: const Offset(0, 4),
                   ),
@@ -476,7 +476,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
               leading: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.red.withOpacity(0.2),
+                  color: Colors.red.withValues(alpha: 0.2),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.camera_alt, color: Colors.red),
@@ -494,7 +494,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
               leading: Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.pink.withOpacity(0.2),
+                  color: Colors.pink.withValues(alpha: 0.2),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(Icons.videocam, color: Colors.pink),
@@ -584,7 +584,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
               child: Container(
                 padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.7),
+                  color: Colors.black.withValues(alpha: 0.7),
                   borderRadius: BorderRadius.circular(4),
                 ),
                 child: const Icon(
@@ -634,7 +634,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
     }
 
     return Container(
-      color: color.withOpacity(0.2),
+      color: color.withValues(alpha: 0.2),
       child: Center(
         child: Icon(icon, color: color, size: 32),
       ),
@@ -698,7 +698,7 @@ class _AttachmentPickerState extends State<AttachmentPicker>
           borderRadius: BorderRadius.circular(12),
           boxShadow: [
             BoxShadow(
-              color: const Color(0xFF128C7E).withOpacity(0.4),
+              color: const Color(0xFF128C7E).withValues(alpha: 0.4),
               blurRadius: 8,
               offset: const Offset(0, 4),
             ),

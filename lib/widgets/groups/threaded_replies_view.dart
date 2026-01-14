@@ -72,7 +72,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
   Widget build(BuildContext context) {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.95),
+        color: Colors.black.withValues(alpha: 0.95),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
       ),
       child: SafeArea(
@@ -84,7 +84,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
             // Divider
             Container(
               height: 0.5,
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
             ),
             // Thread content
             Expanded(
@@ -146,7 +146,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
               width: 36,
               height: 36,
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(18),
               ),
               child: const Icon(
@@ -174,7 +174,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                   '${widget.replies.length} ${widget.replies.length == 1 ? 'reply' : 'replies'}',
                   style: TextStyle(
                     fontSize: 13,
-                    color: Colors.white.withOpacity(0.6),
+                    color: Colors.white.withValues(alpha: 0.6),
                   ),
                 ),
               ],
@@ -187,7 +187,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
             },
             icon: Icon(
               Icons.more_vert,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -202,7 +202,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withValues(alpha: 0.05),
         border: Border(
           left: BorderSide(
             color: isCurrentUser ? Colors.blue : Colors.purple,
@@ -253,7 +253,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                       _formatTimestamp(widget.rootMessage.timestamp),
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white.withOpacity(0.5),
+                        color: Colors.white.withValues(alpha: 0.5),
                       ),
                     ),
                   ],
@@ -283,7 +283,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
             'No replies yet. Be the first to reply!',
             style: TextStyle(
               fontSize: 14,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
           ),
         ),
@@ -297,7 +297,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
           Container(
             width: 24,
             height: 1,
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
           ),
           const SizedBox(width: 8),
           Text(
@@ -305,14 +305,14 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w500,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
           ),
           const SizedBox(width: 8),
           Expanded(
             child: Container(
               height: 1,
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
             ),
           ),
         ],
@@ -337,14 +337,14 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                 padding:
                     const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.1),
+                  color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Text(
                   _formatDate(reply.timestamp),
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.white.withOpacity(0.6),
+                    color: Colors.white.withValues(alpha: 0.6),
                   ),
                 ),
               ),
@@ -364,7 +364,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                   height: 40,
                   margin: const EdgeInsets.only(right: 12),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(1),
                   ),
                 ),
@@ -411,7 +411,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                             _formatTime(reply.timestamp),
                             style: TextStyle(
                               fontSize: 11,
-                              color: Colors.white.withOpacity(0.4),
+                              color: Colors.white.withValues(alpha: 0.4),
                             ),
                           ),
                           if (reply.isEdited)
@@ -422,7 +422,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontStyle: FontStyle.italic,
-                                  color: Colors.white.withOpacity(0.4),
+                                  color: Colors.white.withValues(alpha: 0.4),
                                 ),
                               ),
                             ),
@@ -541,7 +541,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                 width: 48,
                 height: 48,
                 decoration: BoxDecoration(
-                  color: Colors.black.withOpacity(0.7),
+                  color: Colors.black.withValues(alpha: 0.7),
                   shape: BoxShape.circle,
                 ),
                 child: const Icon(
@@ -561,7 +561,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
+        color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
       child: Row(
@@ -571,7 +571,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.3),
+              color: Colors.blue.withValues(alpha: 0.3),
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -590,7 +590,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                 height: 8 + (i % 3) * 6.0,
                 margin: const EdgeInsets.symmetric(horizontal: 1),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.5),
+                  color: Colors.white.withValues(alpha: 0.5),
                   borderRadius: BorderRadius.circular(1),
                 ),
               );
@@ -603,7 +603,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                 : 0),
             style: TextStyle(
               fontSize: 12,
-              color: Colors.white.withOpacity(0.6),
+              color: Colors.white.withValues(alpha: 0.6),
             ),
           ),
         ],
@@ -625,13 +625,13 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: hasReacted
-                  ? Colors.blue.withOpacity(0.3)
-                  : Colors.white.withOpacity(0.1),
+                  ? Colors.blue.withValues(alpha: 0.3)
+                  : Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color: hasReacted
-                    ? Colors.blue.withOpacity(0.5)
-                    : Colors.white.withOpacity(0.2),
+                    ? Colors.blue.withValues(alpha: 0.5)
+                    : Colors.white.withValues(alpha: 0.2),
                 width: 1,
               ),
             ),
@@ -648,7 +648,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                     '${reaction.count}',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withOpacity(0.8),
+                      color: Colors.white.withValues(alpha: 0.8),
                     ),
                   ),
                 ],
@@ -667,7 +667,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
         color: Colors.grey.shade900,
         border: Border(
           top: BorderSide(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 0.5,
           ),
         ),
@@ -680,7 +680,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.1),
+                  color: Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(24),
                 ),
                 child: Row(
@@ -692,7 +692,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                       },
                       icon: Icon(
                         Icons.emoji_emotions_outlined,
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withValues(alpha: 0.6),
                       ),
                     ),
                     // Text field
@@ -707,7 +707,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                         decoration: InputDecoration(
                           hintText: 'Reply to thread...',
                           hintStyle: TextStyle(
-                            color: Colors.white.withOpacity(0.4),
+                            color: Colors.white.withValues(alpha: 0.4),
                           ),
                           border: InputBorder.none,
                           contentPadding: const EdgeInsets.symmetric(
@@ -728,7 +728,7 @@ class _ThreadedRepliesViewState extends State<ThreadedRepliesView> {
                       },
                       icon: Icon(
                         Icons.attach_file,
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withValues(alpha: 0.6),
                       ),
                     ),
                   ],
@@ -829,7 +829,7 @@ class ThreadIndicator extends StatelessWidget {
         margin: const EdgeInsets.only(top: 4),
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.05),
+          color: Colors.white.withValues(alpha: 0.05),
           borderRadius: BorderRadius.circular(8),
         ),
         child: Row(

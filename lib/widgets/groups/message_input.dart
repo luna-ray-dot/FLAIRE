@@ -623,13 +623,13 @@ class _MessageInputState extends State<MessageInput> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: [
-                    Colors.black.withOpacity(0.6),
-                    Colors.black.withOpacity(0.4),
+                    Colors.black.withValues(alpha: 0.6),
+                    Colors.black.withValues(alpha: 0.4),
                   ],
                 ),
                 border: Border(
                   top: BorderSide(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                   ),
                 ),
               ),
@@ -651,10 +651,10 @@ class _MessageInputState extends State<MessageInput> {
                             padding: const EdgeInsets.symmetric(
                                 horizontal: 16, vertical: 8),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.1),
+                              color: Colors.white.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(24),
                               border: Border.all(
-                                color: Colors.white.withOpacity(0.2),
+                                color: Colors.white.withValues(alpha: 0.2),
                               ),
                             ),
                             child: TextField(
@@ -666,7 +666,7 @@ class _MessageInputState extends State<MessageInput> {
                                     ? 'Edit message...'
                                     : 'Type a message...',
                                 hintStyle: TextStyle(
-                                  color: Colors.white.withOpacity(0.5),
+                                  color: Colors.white.withValues(alpha: 0.5),
                                 ),
                                 border: InputBorder.none,
                                 isDense: true,
@@ -754,9 +754,9 @@ class _MessageInputState extends State<MessageInput> {
     return Container(
       constraints: const BoxConstraints(maxHeight: 200),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.9),
+        color: Colors.black.withValues(alpha: 0.9),
         border: Border(
-          bottom: BorderSide(color: Colors.white.withOpacity(0.2)),
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
         ),
       ),
       child: ListView.builder(
@@ -775,7 +775,7 @@ class _MessageInputState extends State<MessageInput> {
             subtitle: Text(
               _getRoleName(member.role),
               style:
-                  TextStyle(color: Colors.white.withOpacity(0.6), fontSize: 12),
+                  TextStyle(color: Colors.white.withValues(alpha: 0.6), fontSize: 12),
             ),
             onTap: () => _insertMention(member),
           );
@@ -788,9 +788,9 @@ class _MessageInputState extends State<MessageInput> {
     return Container(
       constraints: const BoxConstraints(maxHeight: 150),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.9),
+        color: Colors.black.withValues(alpha: 0.9),
         border: Border(
-          bottom: BorderSide(color: Colors.white.withOpacity(0.2)),
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
         ),
       ),
       child: ListView.builder(
@@ -820,12 +820,12 @@ class _MessageInputState extends State<MessageInput> {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            theme.currentGradient.colors.first.withOpacity(0.2),
-            theme.currentGradient.colors.last.withOpacity(0.1),
+            theme.currentGradient.colors.first.withValues(alpha: 0.2),
+            theme.currentGradient.colors.last.withValues(alpha: 0.1),
           ],
         ),
         border: Border(
-          bottom: BorderSide(color: Colors.white.withOpacity(0.2)),
+          bottom: BorderSide(color: Colors.white.withValues(alpha: 0.2)),
           left: BorderSide(
             color: isEdit ? Colors.orange : Colors.blue,
             width: 3,
@@ -847,7 +847,7 @@ class _MessageInputState extends State<MessageInput> {
                 Text(
                   isEdit ? 'Editing message' : 'Replying to message',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 12,
                   ),
                 ),
@@ -893,7 +893,7 @@ class _MessageInputState extends State<MessageInput> {
       builder: (context) => Container(
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.9),
+          color: Colors.black.withValues(alpha: 0.9),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: Column(
@@ -968,9 +968,9 @@ class _MessageInputState extends State<MessageInput> {
           Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: color.withOpacity(0.2),
+              color: color.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: color.withOpacity(0.5)),
+              border: Border.all(color: color.withValues(alpha: 0.5)),
             ),
             child: Icon(icon, color: color, size: 32),
           ),

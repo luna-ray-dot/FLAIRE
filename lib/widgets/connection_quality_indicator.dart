@@ -60,10 +60,10 @@ class ConnectionQualityIndicator extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: _color.withOpacity(0.15),
+          color: _color.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: _color.withOpacity(0.5),
+            color: _color.withValues(alpha: 0.5),
             width: 1,
           ),
         ),
@@ -100,7 +100,7 @@ class ConnectionQualityIndicator extends StatelessWidget {
           height: 8 + (index * 2.0),
           margin: const EdgeInsets.only(left: 2),
           decoration: BoxDecoration(
-            color: isActive ? _color : _color.withOpacity(0.3),
+            color: isActive ? _color : _color.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(1),
           ),
         );
@@ -133,10 +133,10 @@ class ConnectionStatsOverlay extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.85),
+        color: Colors.black.withValues(alpha: 0.85),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -179,7 +179,7 @@ class ConnectionStatsOverlay extends StatelessWidget {
           Text(
             label,
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontSize: 13,
             ),
           ),
@@ -328,7 +328,7 @@ class _PulsePainter extends CustomPainter {
       final pulseRadius = baseRadius + (baseRadius * 2 * progress);
       final pulseOpacity = 1.0 - progress;
       final pulsePaint = Paint()
-        ..color = color.withOpacity(pulseOpacity * 0.3)
+        ..color = color.withValues(alpha: pulseOpacity * 0.3)
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2;
       canvas.drawCircle(center, pulseRadius, pulsePaint);

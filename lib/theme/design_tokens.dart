@@ -488,7 +488,7 @@ class DesignTokens {
   static List<BoxShadow> shadowColored(Color color, {double opacity = 0.3}) {
     return [
       BoxShadow(
-        color: color.withOpacity(opacity),
+        color: color.withValues(alpha: opacity),
         blurRadius: 20,
         offset: const Offset(0, 10),
       ),
@@ -569,10 +569,10 @@ class DesignTokens {
     List<BoxShadow>? boxShadow,
   }) {
     return BoxDecoration(
-      color: (color ?? Colors.white).withOpacity(opacity),
+      color: (color ?? Colors.white).withValues(alpha: opacity),
       borderRadius: borderRadius ?? BorderRadius.circular(radiusLg),
       border: Border.all(
-        color: Colors.white.withOpacity(0.2),
+        color: Colors.white.withValues(alpha: 0.2),
         width: 1.5,
       ),
       boxShadow: boxShadow ?? shadowMd,

@@ -76,10 +76,10 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
         filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             border: Border(
               bottom: BorderSide(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 width: 0.5,
               ),
             ),
@@ -117,7 +117,7 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
               width: 32,
               height: 32,
               decoration: BoxDecoration(
-                color: Colors.blue.withOpacity(0.2),
+                color: Colors.blue.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: const Icon(
@@ -152,7 +152,7 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
                             vertical: 1,
                           ),
                           decoration: BoxDecoration(
-                            color: Colors.blue.withOpacity(0.2),
+                            color: Colors.blue.withValues(alpha: 0.2),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Text(
@@ -185,8 +185,8 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
                 icon: Icon(
                   Icons.chevron_left,
                   color: _currentIndex > 0
-                      ? Colors.white.withOpacity(0.7)
-                      : Colors.white.withOpacity(0.3),
+                      ? Colors.white.withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.3),
                 ),
                 visualDensity: VisualDensity.compact,
               ),
@@ -200,8 +200,8 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
                 icon: Icon(
                   Icons.chevron_right,
                   color: _currentIndex < widget.pinnedMessages.length - 1
-                      ? Colors.white.withOpacity(0.7)
-                      : Colors.white.withOpacity(0.3),
+                      ? Colors.white.withValues(alpha: 0.7)
+                      : Colors.white.withValues(alpha: 0.3),
                 ),
                 visualDensity: VisualDensity.compact,
               ),
@@ -215,7 +215,7 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
                   duration: const Duration(milliseconds: 200),
                   child: Icon(
                     Icons.expand_more,
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                   ),
                 ),
                 visualDensity: VisualDensity.compact,
@@ -267,7 +267,7 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
           Icon(
             icon,
             size: 14,
-            color: Colors.white.withOpacity(0.6),
+            color: Colors.white.withValues(alpha: 0.6),
           ),
           const SizedBox(width: 4),
         ],
@@ -276,7 +276,7 @@ class _PinnedMessagesBannerState extends State<PinnedMessagesBanner>
             preview,
             style: TextStyle(
               fontSize: 13,
-              color: Colors.white.withOpacity(0.8),
+              color: Colors.white.withValues(alpha: 0.8),
             ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -342,10 +342,10 @@ class _PinnedMessageTile extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? Colors.blue.withOpacity(0.1) : Colors.transparent,
+          color: isSelected ? Colors.blue.withValues(alpha: 0.1) : Colors.transparent,
           border: Border(
             bottom: BorderSide(
-              color: Colors.white.withOpacity(0.05),
+              color: Colors.white.withValues(alpha: 0.05),
               width: 0.5,
             ),
           ),
@@ -358,7 +358,7 @@ class _PinnedMessageTile extends StatelessWidget {
               width: 24,
               height: 24,
               decoration: BoxDecoration(
-                color: isSelected ? Colors.blue : Colors.white.withOpacity(0.1),
+                color: isSelected ? Colors.blue : Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(12),
               ),
               alignment: Alignment.center,
@@ -368,7 +368,7 @@ class _PinnedMessageTile extends StatelessWidget {
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                   color:
-                      isSelected ? Colors.white : Colors.white.withOpacity(0.7),
+                      isSelected ? Colors.white : Colors.white.withValues(alpha: 0.7),
                 ),
               ),
             ),
@@ -384,7 +384,7 @@ class _PinnedMessageTile extends StatelessWidget {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: Colors.white.withOpacity(0.9),
+                      color: Colors.white.withValues(alpha: 0.9),
                     ),
                   ),
                   const SizedBox(height: 2),
@@ -402,7 +402,7 @@ class _PinnedMessageTile extends StatelessWidget {
                 icon: Icon(
                   Icons.push_pin_outlined,
                   size: 18,
-                  color: Colors.red.withOpacity(0.7),
+                  color: Colors.red.withValues(alpha: 0.7),
                 ),
                 visualDensity: VisualDensity.compact,
               ),
@@ -458,7 +458,7 @@ class _PinnedMessageTile extends StatelessWidget {
           Icon(
             icon,
             size: 12,
-            color: Colors.white.withOpacity(0.5),
+            color: Colors.white.withValues(alpha: 0.5),
           ),
           const SizedBox(width: 4),
         ],
@@ -467,7 +467,7 @@ class _PinnedMessageTile extends StatelessWidget {
             text,
             style: TextStyle(
               fontSize: 12,
-              color: Colors.white.withOpacity(0.6),
+              color: Colors.white.withValues(alpha: 0.6),
             ),
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -512,7 +512,7 @@ class _PinnedMessageTile extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.6),
+                    color: Colors.black.withValues(alpha: 0.6),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -550,7 +550,7 @@ class PinnedMessageIndicator extends StatelessWidget {
         margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: Colors.blue.withOpacity(0.15),
+          color: Colors.blue.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(8),
           border: Border(
             left: const BorderSide(
@@ -572,7 +572,7 @@ class PinnedMessageIndicator extends StatelessWidget {
                 message.content,
                 style: TextStyle(
                   fontSize: 13,
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
@@ -584,7 +584,7 @@ class PinnedMessageIndicator extends StatelessWidget {
                 child: Icon(
                   Icons.close,
                   size: 16,
-                  color: Colors.white.withOpacity(0.5),
+                  color: Colors.white.withValues(alpha: 0.5),
                 ),
               ),
           ],
@@ -712,11 +712,11 @@ class _PinAnimationOverlayState extends State<PinAnimationOverlay>
                           width: 80,
                           height: 80,
                           decoration: BoxDecoration(
-                            color: Colors.blue.withOpacity(0.9),
+                            color: Colors.blue.withValues(alpha: 0.9),
                             shape: BoxShape.circle,
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.blue.withOpacity(0.4),
+                                color: Colors.blue.withValues(alpha: 0.4),
                                 blurRadius: 20,
                                 spreadRadius: 5,
                               ),

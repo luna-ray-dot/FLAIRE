@@ -47,7 +47,7 @@ class ChannelList extends StatelessWidget {
               gradient: LinearGradient(
                 colors: [
                   Colors.transparent,
-                  Colors.red.withOpacity(0.5),
+                  Colors.red.withValues(alpha: 0.5),
                 ],
               ),
             ),
@@ -90,19 +90,19 @@ class ChannelList extends StatelessWidget {
                 end: Alignment.bottomRight,
                 colors: isSelected
                     ? [
-                        theme.currentGradient.colors.first.withOpacity(0.4),
-                        theme.currentGradient.colors.last.withOpacity(0.3),
+                        theme.currentGradient.colors.first.withValues(alpha: 0.4),
+                        theme.currentGradient.colors.last.withValues(alpha: 0.3),
                       ]
                     : [
-                        Colors.white.withOpacity(0.1),
-                        Colors.white.withOpacity(0.05),
+                        Colors.white.withValues(alpha: 0.1),
+                        Colors.white.withValues(alpha: 0.05),
                       ],
               ),
               borderRadius: BorderRadius.circular(16),
               border: Border.all(
                 color: isSelected
-                    ? Colors.white.withOpacity(0.4)
-                    : Colors.white.withOpacity(0.15),
+                    ? Colors.white.withValues(alpha: 0.4)
+                    : Colors.white.withValues(alpha: 0.15),
                 width: isSelected ? 2 : 1,
               ),
             ),
@@ -112,7 +112,7 @@ class ChannelList extends StatelessWidget {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: _getChannelColor(channel.type).withOpacity(0.3),
+                    color: _getChannelColor(channel.type).withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(
@@ -137,7 +137,7 @@ class ChannelList extends StatelessWidget {
                               child: Icon(
                                 Icons.lock,
                                 size: 14,
-                                color: Colors.white.withOpacity(0.6),
+                                color: Colors.white.withValues(alpha: 0.6),
                               ),
                             ),
                           // Channel name
@@ -163,7 +163,7 @@ class ChannelList extends StatelessWidget {
                           child: Text(
                             channel.description,
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.6),
+                              color: Colors.white.withValues(alpha: 0.6),
                               fontSize: 12,
                             ),
                             maxLines: 1,
@@ -177,7 +177,7 @@ class ChannelList extends StatelessWidget {
                           child: Text(
                             _formatTime(channel.lastMessageTime!),
                             style: TextStyle(
-                              color: Colors.white.withOpacity(0.5),
+                              color: Colors.white.withValues(alpha: 0.5),
                               fontSize: 11,
                             ),
                           ),
@@ -219,7 +219,7 @@ class ChannelList extends StatelessWidget {
                     child: Icon(
                       Icons.speed,
                       size: 16,
-                      color: Colors.orange.withOpacity(0.8),
+                      color: Colors.orange.withValues(alpha: 0.8),
                     ),
                   ),
               ],
@@ -303,14 +303,14 @@ class ChannelList extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Colors.black.withOpacity(0.8),
-                  Colors.black.withOpacity(0.6),
+                  Colors.black.withValues(alpha: 0.8),
+                  Colors.black.withValues(alpha: 0.6),
                 ],
               ),
               borderRadius:
                   const BorderRadius.vertical(top: Radius.circular(20)),
               border: Border.all(
-                color: Colors.white.withOpacity(0.2),
+                color: Colors.white.withValues(alpha: 0.2),
               ),
             ),
             child: Column(
@@ -324,8 +324,8 @@ class ChannelList extends StatelessWidget {
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
-                            theme.currentGradient.colors.first.withOpacity(0.3),
-                            theme.currentGradient.colors.last.withOpacity(0.2),
+                            theme.currentGradient.colors.first.withValues(alpha: 0.3),
+                            theme.currentGradient.colors.last.withValues(alpha: 0.2),
                           ],
                         ),
                         borderRadius: BorderRadius.circular(12),
@@ -352,7 +352,7 @@ class ChannelList extends StatelessWidget {
                             Text(
                               channel.description,
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.7),
+                                color: Colors.white.withValues(alpha: 0.7),
                                 fontSize: 14,
                               ),
                             ),
@@ -429,7 +429,7 @@ class ChannelList extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -503,7 +503,7 @@ class ChannelList extends StatelessWidget {
         Text(
           '$label: ',
           style: TextStyle(
-            color: Colors.white.withOpacity(0.6),
+            color: Colors.white.withValues(alpha: 0.6),
             fontSize: 14,
           ),
         ),

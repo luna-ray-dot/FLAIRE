@@ -78,14 +78,14 @@ class _ContinueStudyingWidgetState extends State<ContinueStudyingWidget> {
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
           colors: [
-            Colors.blue.shade700.withOpacity(0.9),
-            Colors.indigo.shade500.withOpacity(0.9),
+            Colors.blue.shade700.withValues(alpha: 0.9),
+            Colors.indigo.shade500.withValues(alpha: 0.9),
           ],
         ),
         borderRadius: BorderRadius.circular(20),
         boxShadow: [
           BoxShadow(
-            color: Colors.blue.withOpacity(0.3),
+            color: Colors.blue.withValues(alpha: 0.3),
             blurRadius: 15,
             offset: const Offset(0, 8),
           ),
@@ -116,7 +116,7 @@ class _ContinueStudyingWidgetState extends State<ContinueStudyingWidget> {
                   width: 60,
                   height: 60,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -145,7 +145,7 @@ class _ContinueStudyingWidgetState extends State<ContinueStudyingWidget> {
                       Text(
                         _continueData!.subjectName,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                           fontSize: 14,
                         ),
                         maxLines: 1,
@@ -181,7 +181,7 @@ class _ContinueStudyingWidgetState extends State<ContinueStudyingWidget> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.2),
+                    color: Colors.white.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: const Icon(
@@ -207,7 +207,7 @@ class _ContinueStudyingWidgetState extends State<ContinueStudyingWidget> {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.15),
+        color: Colors.white.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(
@@ -233,7 +233,7 @@ class _ContinueStudyingWidgetState extends State<ContinueStudyingWidget> {
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
       height: 100,
       decoration: BoxDecoration(
-        color: Colors.grey.shade800.withOpacity(0.3),
+        color: Colors.grey.shade800.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(20),
       ),
       child: const Center(

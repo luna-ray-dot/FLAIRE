@@ -48,7 +48,7 @@ class FlaireEmptyState extends StatelessWidget {
                 child: Icon(
                   icon,
                   size: 64,
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                 ),
               ),
             const SizedBox(height: DesignTokens.spaceLg),
@@ -438,7 +438,7 @@ class FlaireIllustrationPlaceholder extends StatelessWidget {
       child: Icon(
         icon,
         size: size * 0.5,
-        color: Colors.white.withOpacity(0.9),
+        color: Colors.white.withValues(alpha: 0.9),
       ),
     );
   }

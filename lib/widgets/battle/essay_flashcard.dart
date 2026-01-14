@@ -142,14 +142,14 @@ class _EssayFlashcardState extends State<EssayFlashcard>
             colors: widget.showResults
                 ? _getResultGradient()
                 : [
-                    Colors.deepPurple.shade400.withOpacity(0.9),
-                    Colors.purple.shade600.withOpacity(0.9),
+                    Colors.deepPurple.shade400.withValues(alpha: 0.9),
+                    Colors.purple.shade600.withValues(alpha: 0.9),
                   ],
           ),
           borderRadius: BorderRadius.circular(24),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.3),
+              color: Colors.black.withValues(alpha: 0.3),
               blurRadius: 20,
               spreadRadius: 2,
               offset: const Offset(0, 8),
@@ -175,7 +175,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
                             gradient: LinearGradient(
                               colors: [
                                 Colors.transparent,
-                                Colors.white.withOpacity(0.1),
+                                Colors.white.withValues(alpha: 0.1),
                                 Colors.transparent,
                               ],
                             ),
@@ -242,10 +242,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: Colors.white.withOpacity(0.3),
+              color: Colors.white.withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -263,10 +263,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
         Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
           decoration: BoxDecoration(
-            color: _timeColor.withOpacity(0.2),
+            color: _timeColor.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: _timeColor.withOpacity(0.5),
+              color: _timeColor.withValues(alpha: 0.5),
               width: 2,
             ),
           ),
@@ -298,10 +298,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.15),
+        color: Colors.white.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -311,7 +311,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(8),
             ),
             child: const Icon(
@@ -340,18 +340,18 @@ class _EssayFlashcardState extends State<EssayFlashcard>
   Widget _buildTextInput() {
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.95),
+        color: Colors.white.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: _focusNode.hasFocus
               ? Colors.deepPurple
-              : Colors.white.withOpacity(0.3),
+              : Colors.white.withValues(alpha: 0.3),
           width: 2,
         ),
         boxShadow: [
           if (_focusNode.hasFocus)
             BoxShadow(
-              color: Colors.deepPurple.withOpacity(0.3),
+              color: Colors.deepPurple.withValues(alpha: 0.3),
               blurRadius: 12,
               spreadRadius: 2,
             ),
@@ -389,10 +389,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.95),
+        color: Colors.white.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.white.withOpacity(0.3),
+          color: Colors.white.withValues(alpha: 0.3),
           width: 2,
         ),
       ),
@@ -445,7 +445,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
                 borderRadius: BorderRadius.circular(4),
                 child: LinearProgressIndicator(
                   value: progress,
-                  backgroundColor: Colors.white.withOpacity(0.2),
+                  backgroundColor: Colors.white.withValues(alpha: 0.2),
                   valueColor: AlwaysStoppedAnimation<Color>(
                     isValid ? Colors.green : Colors.orange,
                   ),
@@ -457,7 +457,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
             Text(
               '$_characterCount / $maxCharacters',
               style: TextStyle(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 13,
                 fontWeight: FontWeight.w500,
               ),
@@ -488,10 +488,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
         style: ElevatedButton.styleFrom(
           backgroundColor: Colors.white,
           foregroundColor: Colors.deepPurple,
-          disabledBackgroundColor: Colors.white.withOpacity(0.3),
-          disabledForegroundColor: Colors.white.withOpacity(0.5),
+          disabledBackgroundColor: Colors.white.withValues(alpha: 0.3),
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.5),
           elevation: _canSubmit ? 8 : 0,
-          shadowColor: Colors.black.withOpacity(0.3),
+          shadowColor: Colors.black.withValues(alpha: 0.3),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -521,10 +521,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
     return Container(
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.15),
+        color: Colors.white.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.white.withOpacity(0.3),
+          color: Colors.white.withValues(alpha: 0.3),
           width: 2,
         ),
       ),
@@ -536,7 +536,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
             child: CircularProgressIndicator(
               strokeWidth: 3,
               valueColor: AlwaysStoppedAnimation<Color>(
-                Colors.white.withOpacity(0.9),
+                Colors.white.withValues(alpha: 0.9),
               ),
             ),
           ),
@@ -579,10 +579,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
       margin: const EdgeInsets.only(top: 20),
       padding: const EdgeInsets.all(20),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.15),
+        color: Colors.white.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: scoreColor.withOpacity(0.5),
+          color: scoreColor.withValues(alpha: 0.5),
           width: 2,
         ),
       ),
@@ -595,7 +595,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: scoreColor.withOpacity(0.2),
+                  color: scoreColor.withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(
@@ -650,7 +650,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
             Text(
               widget.feedback!,
               style: TextStyle(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 fontSize: 14,
                 height: 1.5,
               ),
@@ -669,10 +669,10 @@ class _EssayFlashcardState extends State<EssayFlashcard>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.2),
+        color: Colors.white.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Colors.white.withOpacity(0.3),
+          color: Colors.white.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -700,7 +700,7 @@ class _EssayFlashcardState extends State<EssayFlashcard>
               Text(
                 ' / ${widget.question.points}',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.7),
+                  color: Colors.white.withValues(alpha: 0.7),
                   fontSize: 14,
                 ),
               ),
@@ -714,31 +714,31 @@ class _EssayFlashcardState extends State<EssayFlashcard>
   List<Color> _getResultGradient() {
     if (widget.score == null) {
       return [
-        Colors.deepPurple.shade400.withOpacity(0.9),
-        Colors.purple.shade600.withOpacity(0.9),
+        Colors.deepPurple.shade400.withValues(alpha: 0.9),
+        Colors.purple.shade600.withValues(alpha: 0.9),
       ];
     }
 
     final score = widget.score!;
     if (score >= 0.9) {
       return [
-        Colors.green.shade400.withOpacity(0.9),
-        Colors.green.shade600.withOpacity(0.9),
+        Colors.green.shade400.withValues(alpha: 0.9),
+        Colors.green.shade600.withValues(alpha: 0.9),
       ];
     } else if (score >= 0.7) {
       return [
-        Colors.blue.shade400.withOpacity(0.9),
-        Colors.blue.shade600.withOpacity(0.9),
+        Colors.blue.shade400.withValues(alpha: 0.9),
+        Colors.blue.shade600.withValues(alpha: 0.9),
       ];
     } else if (score >= 0.5) {
       return [
-        Colors.orange.shade400.withOpacity(0.9),
-        Colors.orange.shade600.withOpacity(0.9),
+        Colors.orange.shade400.withValues(alpha: 0.9),
+        Colors.orange.shade600.withValues(alpha: 0.9),
       ];
     } else {
       return [
-        Colors.red.shade400.withOpacity(0.9),
-        Colors.red.shade600.withOpacity(0.9),
+        Colors.red.shade400.withValues(alpha: 0.9),
+        Colors.red.shade600.withValues(alpha: 0.9),
       ];
     }
   }

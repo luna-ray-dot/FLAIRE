@@ -343,8 +343,8 @@ class ValidationSummary extends StatelessWidget {
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: errors.isNotEmpty
-            ? DesignTokens.error.withOpacity(0.1)
-            : DesignTokens.warning.withOpacity(0.1),
+            ? DesignTokens.error.withValues(alpha: 0.1)
+            : DesignTokens.warning.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
           color: errors.isNotEmpty

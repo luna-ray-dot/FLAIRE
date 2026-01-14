@@ -35,7 +35,7 @@ class ProgressTimelineWidget extends StatelessWidget {
               Text(
                 'No Progress Data Yet',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                   fontSize: 16,
                   fontWeight: FontWeight.bold,
                 ),
@@ -45,7 +45,7 @@ class ProgressTimelineWidget extends StatelessWidget {
                 'Start practicing to see your progress timeline!',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.6),
+                  color: Colors.white.withValues(alpha: 0.6),
                   fontSize: 14,
                 ),
               ),
@@ -120,7 +120,7 @@ class ProgressTimelineWidget extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.2),
+        color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(color: color, width: 1),
       ),
@@ -192,9 +192,9 @@ class ProgressTimelineWidget extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withOpacity(0.3), width: 1),
+        border: Border.all(color: color.withValues(alpha: 0.3), width: 1),
       ),
       child: Column(
         children: [
@@ -237,7 +237,7 @@ class ProgressTimelineWidget extends StatelessWidget {
         horizontalInterval: 20,
         getDrawingHorizontalLine: (value) {
           return FlLine(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             strokeWidth: 1,
           );
         },
@@ -294,7 +294,7 @@ class ProgressTimelineWidget extends StatelessWidget {
       borderData: FlBorderData(
         show: true,
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -320,7 +320,7 @@ class ProgressTimelineWidget extends StatelessWidget {
           ),
           belowBarData: BarAreaData(
             show: true,
-            color: Colors.blue.withOpacity(0.2),
+            color: Colors.blue.withValues(alpha: 0.2),
           ),
         ),
       ],
@@ -345,7 +345,7 @@ class ProgressTimelineWidget extends StatelessWidget {
         return Container(
           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(12),
           ),
           child: Row(

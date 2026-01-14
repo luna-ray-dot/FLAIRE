@@ -207,11 +207,11 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
             color: widget.isCurrentUser
-                ? theme.currentGradient.colors.first.withOpacity(0.2)
-                : Colors.white.withOpacity(0.1),
+                ? theme.currentGradient.colors.first.withValues(alpha: 0.2)
+                : Colors.white.withValues(alpha: 0.1),
             borderRadius: BorderRadius.circular(16),
             border: Border.all(
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
             ),
           ),
           child: Row(
@@ -240,7 +240,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
                         Text(
                           '${_formatDuration(_position)} / ${_formatDuration(_duration)}',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.7),
+                            color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 11,
                           ),
                         ),
@@ -252,7 +252,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.2),
+                              color: Colors.white.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(8),
                             ),
                             child: Text(
@@ -284,7 +284,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
         height: 44,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
         ),
         child: const Padding(
           padding: EdgeInsets.all(12),
@@ -302,7 +302,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
         height: 44,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
-          color: Colors.red.withOpacity(0.3),
+          color: Colors.red.withValues(alpha: 0.3),
         ),
         child: const Icon(
           Icons.error_outline,
@@ -327,7 +327,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
           ),
           boxShadow: [
             BoxShadow(
-              color: theme.currentGradient.colors.first.withOpacity(0.4),
+              color: theme.currentGradient.colors.first.withValues(alpha: 0.4),
               blurRadius: 8,
               offset: const Offset(0, 2),
             ),
@@ -371,7 +371,7 @@ class _VoiceMessagePlayerState extends State<VoiceMessagePlayer>
                 isPlaying: _isPlaying,
                 animationValue: _waveAnimationController.value,
                 playedColor: theme.currentGradient.colors.first,
-                unplayedColor: Colors.white.withOpacity(0.3),
+                unplayedColor: Colors.white.withValues(alpha: 0.3),
               ),
               size: Size.infinite,
             );
@@ -527,9 +527,9 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.red.withOpacity(0.1),
+        color: Colors.red.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(24),
-        border: Border.all(color: Colors.red.withOpacity(0.3)),
+        border: Border.all(color: Colors.red.withValues(alpha: 0.3)),
       ),
       child: Row(
         children: [
@@ -539,7 +539,7 @@ class _VoiceRecordingIndicatorState extends State<VoiceRecordingIndicator>
             child: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(

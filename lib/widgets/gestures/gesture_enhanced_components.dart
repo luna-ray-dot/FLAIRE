@@ -298,7 +298,7 @@ class GestureEnhancedComponents {
         ),
         trailing: trailing,
         selected: isSelected,
-        selectedTileColor: AppTheme.primaryColor.withOpacity(0.1),
+        selectedTileColor: AppTheme.primaryColor.withValues(alpha: 0.1),
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
         ),
@@ -336,7 +336,7 @@ class GestureEnhancedComponents {
           onTap();
         },
         backgroundColor: backgroundColor ?? Colors.grey[100],
-        selectedColor: AppTheme.primaryColor.withOpacity(0.2),
+        selectedColor: AppTheme.primaryColor.withValues(alpha: 0.2),
         checkmarkColor: AppTheme.primaryColor,
         labelStyle: TextStyle(
           color: isSelected
@@ -439,7 +439,7 @@ class GestureStudyCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingS),
                 decoration: BoxDecoration(
-                  color: color.withOpacity(0.1),
+                  color: color.withValues(alpha: 0.1),
                   borderRadius:
                       BorderRadius.circular(MobileFirstDesignSystem.radiusM),
                 ),
@@ -544,7 +544,7 @@ class GestureBattleCard extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingS),
                 decoration: BoxDecoration(
-                  color: statusColor.withOpacity(0.1),
+                  color: statusColor.withValues(alpha: 0.1),
                   borderRadius:
                       BorderRadius.circular(MobileFirstDesignSystem.radiusM),
                 ),

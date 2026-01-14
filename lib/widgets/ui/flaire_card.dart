@@ -281,8 +281,8 @@ class FlaireStatsCard extends StatelessWidget {
                   ),
                   decoration: BoxDecoration(
                     color: trend == TrendDirection.up
-                        ? DesignTokens.successLight.withOpacity(0.2)
-                        : DesignTokens.errorLight.withOpacity(0.2),
+                        ? DesignTokens.successLight.withValues(alpha: 0.2)
+                        : DesignTokens.errorLight.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(DesignTokens.radiusMd),
                   ),
                   child: Row(
@@ -478,8 +478,8 @@ class FlaireInfoCard extends StatelessWidget {
               height: 40,
               decoration: BoxDecoration(
                 color: variant == FlaireInfoCardVariant.gradient
-                    ? Colors.white.withOpacity(0.2)
-                    : DesignTokens.primaryLight.withOpacity(0.2),
+                    ? Colors.white.withValues(alpha: 0.2)
+                    : DesignTokens.primaryLight.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(DesignTokens.radiusMd),
               ),
               child: Icon(
@@ -502,7 +502,7 @@ class FlaireInfoCard extends StatelessWidget {
                     fontSize: DesignTokens.fontSizeSm,
                     fontWeight: DesignTokens.fontWeightMedium,
                     color: variant == FlaireInfoCardVariant.gradient
-                        ? Colors.white.withOpacity(0.9)
+                        ? Colors.white.withValues(alpha: 0.9)
                         : DesignTokens.neutral600,
                   ),
                 ),
@@ -525,7 +525,7 @@ class FlaireInfoCard extends StatelessWidget {
                       fontSize: DesignTokens.fontSizeXs,
                       fontWeight: DesignTokens.fontWeightRegular,
                       color: variant == FlaireInfoCardVariant.gradient
-                          ? Colors.white.withOpacity(0.8)
+                          ? Colors.white.withValues(alpha: 0.8)
                           : DesignTokens.neutral500,
                     ),
                   ),

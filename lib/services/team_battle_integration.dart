@@ -77,8 +77,8 @@ class TeamBattleIntegration {
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.blue.withOpacity(0.2),
-            Colors.purple.withOpacity(0.2),
+            Colors.blue.withValues(alpha: 0.2),
+            Colors.purple.withValues(alpha: 0.2),
           ],
         ),
         borderRadius: BorderRadius.circular(12),
@@ -102,7 +102,7 @@ class TeamBattleIntegration {
                 Text(
                   'Score: ${teamInfo.teamScore}',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                     fontSize: 14,
                   ),
                 ),
@@ -114,7 +114,7 @@ class TeamBattleIntegration {
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(20),
             ),
             child: const Text(
@@ -144,7 +144,7 @@ class TeamBattleIntegration {
                 Text(
                   'Score: ${teamInfo.opponentScore}',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                     fontSize: 14,
                   ),
                 ),
@@ -189,13 +189,13 @@ class TeamBattleIntegration {
                     const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
                   color: hasAnswered
-                      ? Colors.green.withOpacity(0.3)
-                      : Colors.white.withOpacity(0.1),
+                      ? Colors.green.withValues(alpha: 0.3)
+                      : Colors.white.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: hasAnswered
                         ? Colors.green
-                        : Colors.white.withOpacity(0.3),
+                        : Colors.white.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
@@ -237,7 +237,7 @@ class TeamBattleIntegration {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.3),
+        color: Colors.black.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
@@ -273,8 +273,8 @@ class TeamBattleIntegration {
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: isCurrentUser
-                    ? Colors.blue.withOpacity(0.3)
-                    : Colors.white.withOpacity(0.1),
+                    ? Colors.blue.withValues(alpha: 0.3)
+                    : Colors.white.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
                 border: isCurrentUser
                     ? Border.all(color: Colors.blue, width: 2)
@@ -321,7 +321,7 @@ class TeamBattleIntegration {
                         Text(
                           '$accuracy% accuracy',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.7),
+                            color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 11,
                           ),
                         ),
@@ -334,7 +334,7 @@ class TeamBattleIntegration {
                     padding:
                         const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                     decoration: BoxDecoration(
-                      color: Colors.amber.withOpacity(0.2),
+                      color: Colors.amber.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Row(

@@ -327,7 +327,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
         borderRadius: BorderRadius.circular(16),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 10,
             offset: const Offset(0, 4),
           ),
@@ -344,7 +344,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
             // Dim overlay
             if (_isDimmed)
               Container(
-                color: Colors.black.withOpacity(_dimLevel),
+                color: Colors.black.withValues(alpha: _dimLevel),
               ),
 
             // Sample messages
@@ -418,7 +418,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.9),
+                color: Colors.white.withValues(alpha: 0.9),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: const Text(
@@ -434,7 +434,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               decoration: BoxDecoration(
-                color: const Color(0xFF128C7E).withOpacity(0.9),
+                color: const Color(0xFF128C7E).withValues(alpha: 0.9),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: const Text(
@@ -449,7 +449,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
             'Preview',
             style: TextStyle(
               fontSize: 10,
-              color: Colors.white.withOpacity(0.6),
+              color: Colors.white.withValues(alpha: 0.6),
             ),
           ),
         ],
@@ -483,7 +483,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
               boxShadow: isSelected
                   ? [
                       BoxShadow(
-                        color: solidColors[index].withOpacity(0.5),
+                        color: solidColors[index].withValues(alpha: 0.5),
                         blurRadius: 8,
                         spreadRadius: 2,
                       ),
@@ -529,7 +529,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
               boxShadow: isSelected
                   ? [
                       BoxShadow(
-                        color: gradients[index][0].withOpacity(0.5),
+                        color: gradients[index][0].withValues(alpha: 0.5),
                         blurRadius: 8,
                         spreadRadius: 2,
                       ),
@@ -592,7 +592,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
                 if (isSelected)
                   Container(
                     decoration: BoxDecoration(
-                      color: Colors.blue.withOpacity(0.3),
+                      color: Colors.blue.withValues(alpha: 0.3),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Center(
@@ -671,7 +671,7 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
                                 child: Container(
                                   padding: const EdgeInsets.all(4),
                                   decoration: BoxDecoration(
-                                    color: Colors.black.withOpacity(0.6),
+                                    color: Colors.black.withValues(alpha: 0.6),
                                     shape: BoxShape.circle,
                                   ),
                                   child: const Icon(
@@ -729,9 +729,9 @@ class _ChatWallpaperPickerState extends State<ChatWallpaperPicker>
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.1),
+              color: Colors.blue.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.blue.withOpacity(0.3)),
+              border: Border.all(color: Colors.blue.withValues(alpha: 0.3)),
             ),
             child: Row(
               children: [

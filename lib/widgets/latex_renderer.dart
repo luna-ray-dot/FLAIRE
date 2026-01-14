@@ -180,8 +180,8 @@ class ClozeRenderer extends StatelessWidget {
               margin: const EdgeInsets.symmetric(horizontal: 2),
               decoration: BoxDecoration(
                 color: shouldReveal
-                    ? revealedColor.withOpacity(0.2)
-                    : maskColor.withOpacity(0.3),
+                    ? revealedColor.withValues(alpha: 0.2)
+                    : maskColor.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(4),
                 border: Border.all(
                   color: shouldReveal ? revealedColor : maskColor,
@@ -321,10 +321,10 @@ class _LaTeXRendererState extends State<LaTeXRenderer> {
           margin: const EdgeInsets.symmetric(vertical: 8),
           decoration: BoxDecoration(
             color: widget.backgroundColor ??
-                Theme.of(context).cardColor.withOpacity(0.5),
+                Theme.of(context).cardColor.withValues(alpha: 0.5),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               width: 1,
             ),
           ),
@@ -381,7 +381,7 @@ class _LaTeXRendererState extends State<LaTeXRenderer> {
         icon: Icon(
           Icons.content_copy,
           size: isInline ? 14 : 18,
-          color: Colors.white.withOpacity(0.7),
+          color: Colors.white.withValues(alpha: 0.7),
         ),
         onPressed: _copyToClipboard,
         tooltip: 'Copy LaTeX',
@@ -398,10 +398,10 @@ class _LaTeXRendererState extends State<LaTeXRenderer> {
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: Colors.red.withOpacity(0.1),
+        color: Colors.red.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(
-          color: Colors.red.withOpacity(0.3),
+          color: Colors.red.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -431,7 +431,7 @@ class _LaTeXRendererState extends State<LaTeXRenderer> {
                 Text(
                   widget.latex,
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.7),
+                    color: Colors.white.withValues(alpha: 0.7),
                     fontSize: 11,
                     fontFamily: 'monospace',
                   ),
@@ -445,7 +445,7 @@ class _LaTeXRendererState extends State<LaTeXRenderer> {
               icon: Icon(
                 Icons.content_copy,
                 size: 14,
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
               ),
               onPressed: _copyToClipboard,
               tooltip: 'Copy LaTeX',
@@ -482,7 +482,7 @@ class _LaTeXRendererState extends State<LaTeXRenderer> {
           content: const Text('LaTeX copied to clipboard'),
           duration: const Duration(seconds: 2),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Colors.green.withOpacity(0.9),
+          backgroundColor: Colors.green.withValues(alpha: 0.9),
         ),
       );
     }

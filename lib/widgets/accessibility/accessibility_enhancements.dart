@@ -272,13 +272,13 @@ class AccessibleInputField extends StatelessWidget {
           suffixIcon: suffixIcon,
           filled: true,
           fillColor: enabled
-              ? Colors.grey.withOpacity(0.05)
-              : Colors.grey.withOpacity(0.1),
+              ? Colors.grey.withValues(alpha: 0.05)
+              : Colors.grey.withValues(alpha: 0.1),
           border: OutlineInputBorder(
             borderRadius:
                 BorderRadius.circular(MobileFirstDesignSystem.radiusM),
             borderSide: BorderSide(
-              color: Colors.grey.withOpacity(0.3),
+              color: Colors.grey.withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -286,7 +286,7 @@ class AccessibleInputField extends StatelessWidget {
             borderRadius:
                 BorderRadius.circular(MobileFirstDesignSystem.radiusM),
             borderSide: BorderSide(
-              color: Colors.grey.withOpacity(0.3),
+              color: Colors.grey.withValues(alpha: 0.3),
               width: 1,
             ),
           ),

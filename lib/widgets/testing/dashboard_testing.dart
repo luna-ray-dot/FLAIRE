@@ -146,7 +146,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -213,7 +213,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -248,10 +248,10 @@ class _DashboardTestingState extends State<DashboardTesting>
         vertical: MobileFirstDesignSystem.spacingS,
       ),
       decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withOpacity(0.1),
+        color: AppTheme.primaryColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         border: Border.all(
-          color: AppTheme.primaryColor.withOpacity(0.3),
+          color: AppTheme.primaryColor.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -273,7 +273,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -300,10 +300,10 @@ class _DashboardTestingState extends State<DashboardTesting>
       margin: const EdgeInsets.only(bottom: MobileFirstDesignSystem.spacingS),
       padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingM),
       decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withOpacity(0.05),
+        color: AppTheme.primaryColor.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
         border: Border.all(
-          color: AppTheme.primaryColor.withOpacity(0.2),
+          color: AppTheme.primaryColor.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -345,7 +345,7 @@ class _DashboardTestingState extends State<DashboardTesting>
               vertical: 2,
             ),
             decoration: BoxDecoration(
-              color: AppTheme.secondaryColor.withOpacity(0.1),
+              color: AppTheme.secondaryColor.withValues(alpha: 0.1),
               borderRadius:
                   BorderRadius.circular(MobileFirstDesignSystem.radiusS),
             ),
@@ -405,7 +405,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         vertical: 2,
       ),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusS),
       ),
       child: Text(
@@ -427,7 +427,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -483,7 +483,7 @@ class _DashboardTestingState extends State<DashboardTesting>
               color: AppTheme.primaryColor,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 10,
                   offset: const Offset(0, 2),
                 ),
@@ -607,7 +607,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -675,7 +675,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -768,7 +768,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -798,13 +798,13 @@ class _DashboardTestingState extends State<DashboardTesting>
       padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingM),
       decoration: BoxDecoration(
         color: result.completed
-            ? AppTheme.successColor.withOpacity(0.1)
-            : AppTheme.errorColor.withOpacity(0.1),
+            ? AppTheme.successColor.withValues(alpha: 0.1)
+            : AppTheme.errorColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
         border: Border.all(
           color: result.completed
-              ? AppTheme.successColor.withOpacity(0.3)
-              : AppTheme.errorColor.withOpacity(0.3),
+              ? AppTheme.successColor.withValues(alpha: 0.3)
+              : AppTheme.errorColor.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -844,7 +844,7 @@ class _DashboardTestingState extends State<DashboardTesting>
               vertical: 2,
             ),
             decoration: BoxDecoration(
-              color: AppTheme.secondaryColor.withOpacity(0.1),
+              color: AppTheme.secondaryColor.withValues(alpha: 0.1),
               borderRadius:
                   BorderRadius.circular(MobileFirstDesignSystem.radiusS),
             ),
@@ -887,7 +887,7 @@ class _DashboardTestingState extends State<DashboardTesting>
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),

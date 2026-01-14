@@ -232,7 +232,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
                 colors: [
-                  Colors.black.withOpacity(0.7),
+                  Colors.black.withValues(alpha: 0.7),
                   Colors.transparent,
                 ],
               ),
@@ -257,7 +257,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
                 else
                   CircleAvatar(
                     radius: 20,
-                    backgroundColor: Colors.white.withOpacity(0.2),
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
                     child: Text(
                       _currentMedia.senderName.isNotEmpty
                           ? _currentMedia.senderName[0].toUpperCase()
@@ -284,7 +284,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
                       Text(
                         _formatTimestamp(_currentMedia.timestamp),
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.7),
                           fontSize: 12,
                         ),
                       ),
@@ -300,7 +300,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(16),
                     ),
                     child: Text(
@@ -339,7 +339,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
                 begin: Alignment.bottomCenter,
                 end: Alignment.topCenter,
                 colors: [
-                  Colors.black.withOpacity(0.7),
+                  Colors.black.withValues(alpha: 0.7),
                   Colors.transparent,
                 ],
               ),
@@ -463,7 +463,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
             decoration: BoxDecoration(
               color: _currentIndex == index
                   ? Colors.white
-                  : Colors.white.withOpacity(0.5),
+                  : Colors.white.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(4),
             ),
           ),
@@ -474,7 +474,7 @@ class _FullScreenMediaViewerState extends State<FullScreenMediaViewer>
 
   Widget _buildDownloadOverlay() {
     return Container(
-      color: Colors.black.withOpacity(0.7),
+      color: Colors.black.withValues(alpha: 0.7),
       child: const Center(
         child: Column(
           mainAxisSize: MainAxisSize.min,

@@ -43,7 +43,7 @@ class RelatedNotesWidget extends StatelessWidget {
                 Text(
                   'Related Notes',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.9),
+                    color: Colors.white.withValues(alpha: 0.9),
                     fontSize: 14,
                     fontWeight: FontWeight.bold,
                   ),
@@ -86,10 +86,10 @@ class RelatedNotesWidget extends StatelessWidget {
         child: Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.05),
+            color: Colors.white.withValues(alpha: 0.05),
             borderRadius: BorderRadius.circular(8),
             border: Border.all(
-              color: _getNoteTypeColor(note.noteType).withOpacity(0.3),
+              color: _getNoteTypeColor(note.noteType).withValues(alpha: 0.3),
               width: 1,
             ),
           ),
@@ -100,7 +100,7 @@ class RelatedNotesWidget extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(6),
                 decoration: BoxDecoration(
-                  color: _getNoteTypeColor(note.noteType).withOpacity(0.2),
+                  color: _getNoteTypeColor(note.noteType).withValues(alpha: 0.2),
                   borderRadius: BorderRadius.circular(6),
                 ),
                 child: Text(
@@ -134,7 +134,7 @@ class RelatedNotesWidget extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.purple.withOpacity(0.2),
+                              color: Colors.purple.withValues(alpha: 0.2),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: const Row(
@@ -164,7 +164,7 @@ class RelatedNotesWidget extends StatelessWidget {
                     Text(
                       note.preview,
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.8),
+                        color: Colors.white.withValues(alpha: 0.8),
                         fontSize: 13,
                         height: 1.4,
                       ),
@@ -185,13 +185,13 @@ class RelatedNotesWidget extends StatelessWidget {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: Colors.white.withOpacity(0.1),
+                              color: Colors.white.withValues(alpha: 0.1),
                               borderRadius: BorderRadius.circular(4),
                             ),
                             child: Text(
                               '#$tag',
                               style: TextStyle(
-                                color: Colors.white.withOpacity(0.6),
+                                color: Colors.white.withValues(alpha: 0.6),
                                 fontSize: 10,
                               ),
                             ),
@@ -206,7 +206,7 @@ class RelatedNotesWidget extends StatelessWidget {
               // Chevron
               Icon(
                 Icons.chevron_right,
-                color: Colors.white.withOpacity(0.4),
+                color: Colors.white.withValues(alpha: 0.4),
                 size: 20,
               ),
             ],
@@ -291,7 +291,7 @@ class NoteDetailDialog extends StatelessWidget {
                         Text(
                           note.subject,
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.7),
+                            color: Colors.white.withValues(alpha: 0.7),
                             fontSize: 14,
                           ),
                         ),
@@ -318,7 +318,7 @@ class NoteDetailDialog extends StatelessWidget {
                   child: Text(
                     note.content,
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.9),
+                      color: Colors.white.withValues(alpha: 0.9),
                       fontSize: 15,
                       height: 1.6,
                     ),
@@ -341,13 +341,13 @@ class NoteDetailDialog extends StatelessWidget {
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(0.1),
+                        color: Colors.white.withValues(alpha: 0.1),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
                         '#$tag',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.7),
                           fontSize: 12,
                         ),
                       ),

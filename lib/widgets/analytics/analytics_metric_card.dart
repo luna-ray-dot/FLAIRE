@@ -33,7 +33,7 @@ class AnalyticsMetricCard extends StatelessWidget {
               children: [
                 CircleAvatar(
                   radius: 20,
-                  backgroundColor: color.withOpacity(0.1),
+                  backgroundColor: color.withValues(alpha: 0.1),
                   child: Icon(icon, color: color, size: 20),
                 ),
                 const Spacer(),
@@ -88,7 +88,7 @@ class AnalyticsMetricCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: _getTrendColor().withOpacity(0.1),
+        color: _getTrendColor().withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
       ),
       child: Row(

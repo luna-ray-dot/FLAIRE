@@ -119,7 +119,7 @@ class _SwipeToReplyWrapperState extends State<SwipeToReplyWrapper>
                   width: 36,
                   height: 36,
                   decoration: BoxDecoration(
-                    color: widget.iconColor.withOpacity(0.2),
+                    color: widget.iconColor.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -160,10 +160,10 @@ class SwipeReplyIndicator extends StatelessWidget {
       width: 36,
       height: 36,
       decoration: BoxDecoration(
-        color: color.withOpacity(progress * 0.3),
+        color: color.withValues(alpha: progress * 0.3),
         shape: BoxShape.circle,
         border: Border.all(
-          color: color.withOpacity(progress),
+          color: color.withValues(alpha: progress),
           width: 2,
         ),
       ),
@@ -171,7 +171,7 @@ class SwipeReplyIndicator extends StatelessWidget {
         angle: -progress * 0.5, // Slight rotation for visual feedback
         child: Icon(
           Icons.reply,
-          color: color.withOpacity(progress),
+          color: color.withValues(alpha: progress),
           size: 18,
         ),
       ),

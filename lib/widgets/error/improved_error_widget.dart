@@ -68,10 +68,10 @@ class FlaireErrorWidget extends StatelessWidget {
                 Container(
                   padding: EdgeInsets.all(FlaireSpacing.md),
                   decoration: BoxDecoration(
-                    color: FlaireColors.info.withOpacity(0.1),
+                    color: FlaireColors.info.withValues(alpha: 0.1),
                     borderRadius: FlaireBorderRadius.mdRadius,
                     border: Border.all(
-                      color: FlaireColors.info.withOpacity(0.3),
+                      color: FlaireColors.info.withValues(alpha: 0.3),
                     ),
                   ),
                   child: Row(
@@ -141,7 +141,7 @@ class FlaireErrorWidget extends StatelessWidget {
           width: size,
           height: size,
           decoration: BoxDecoration(
-            color: _getIconColor().withOpacity(0.1),
+            color: _getIconColor().withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
           child: Icon(
@@ -267,10 +267,10 @@ class FlaireInlineError extends StatelessWidget {
       child: Container(
         padding: EdgeInsets.all(FlaireSpacing.md),
         decoration: BoxDecoration(
-          color: FlaireColors.error.withOpacity(0.1),
+          color: FlaireColors.error.withValues(alpha: 0.1),
           borderRadius: FlaireBorderRadius.mdRadius,
           border: Border.all(
-            color: FlaireColors.error.withOpacity(0.3),
+            color: FlaireColors.error.withValues(alpha: 0.3),
           ),
         ),
         child: Row(

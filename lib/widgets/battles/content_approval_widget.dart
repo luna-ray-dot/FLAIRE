@@ -68,15 +68,15 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.deepPurple.withOpacity(0.1),
-            Colors.blue.withOpacity(0.05),
+            Colors.deepPurple.withValues(alpha: 0.1),
+            Colors.blue.withValues(alpha: 0.05),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -84,7 +84,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
         borderRadius: BorderRadius.circular(20),
         child: Container(
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.05),
+            color: Colors.white.withValues(alpha: 0.05),
           ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -126,15 +126,15 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.deepPurple.withOpacity(0.1),
-            Colors.blue.withOpacity(0.05),
+            Colors.deepPurple.withValues(alpha: 0.1),
+            Colors.blue.withValues(alpha: 0.05),
           ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -144,7 +144,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
           Icon(
             Icons.upload_file,
             size: 48,
-            color: Colors.white.withOpacity(0.5),
+            color: Colors.white.withValues(alpha: 0.5),
           ),
           const SizedBox(height: 16),
           Text(
@@ -152,7 +152,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.w600,
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
             ),
           ),
           const SizedBox(height: 8),
@@ -161,7 +161,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 14,
-              color: Colors.white.withOpacity(0.6),
+              color: Colors.white.withValues(alpha: 0.6),
             ),
           ),
         ],
@@ -176,10 +176,10 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: statusColor.withOpacity(0.1),
+        color: statusColor.withValues(alpha: 0.1),
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -201,7 +201,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                   style: TextStyle(
                     fontSize: 16,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white.withOpacity(0.9),
+                    color: Colors.white.withValues(alpha: 0.9),
                   ),
                 ),
                 if (_getStatusDescription(status) != null)
@@ -211,7 +211,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                       _getStatusDescription(status)!,
                       style: TextStyle(
                         fontSize: 12,
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withValues(alpha: 0.6),
                       ),
                     ),
                   ),
@@ -250,7 +250,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
               Icon(
                 _getContentTypeIcon(contentType),
                 size: 20,
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -259,7 +259,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: FontWeight.w500,
-                    color: Colors.white.withOpacity(0.9),
+                    color: Colors.white.withValues(alpha: 0.9),
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -291,12 +291,12 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
         fit: BoxFit.cover,
         placeholder: (context, url) => Container(
           height: 200,
-          color: Colors.white.withOpacity(0.05),
+          color: Colors.white.withValues(alpha: 0.05),
           child: const Center(child: CircularProgressIndicator()),
         ),
         errorWidget: (context, url, error) => Container(
           height: 200,
-          color: Colors.white.withOpacity(0.05),
+          color: Colors.white.withValues(alpha: 0.05),
           child: const Center(child: Icon(Icons.error)),
         ),
       ),
@@ -310,10 +310,10 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           width: 1,
         ),
       ),
@@ -323,7 +323,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
           displayText,
           style: TextStyle(
             fontSize: 13,
-            color: Colors.white.withOpacity(0.8),
+            color: Colors.white.withValues(alpha: 0.8),
             height: 1.5,
           ),
         ),
@@ -335,10 +335,10 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.05),
+        color: Colors.white.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           width: 1,
         ),
       ),
@@ -347,7 +347,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
           Icon(
             _getContentTypeIcon(type),
             size: 48,
-            color: Colors.white.withOpacity(0.5),
+            color: Colors.white.withValues(alpha: 0.5),
           ),
           const SizedBox(width: 16),
           Expanded(
@@ -359,7 +359,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
-                    color: Colors.white.withOpacity(0.6),
+                    color: Colors.white.withValues(alpha: 0.6),
                   ),
                 ),
                 const SizedBox(height: 4),
@@ -367,7 +367,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                   'File uploaded successfully',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                   ),
                 ),
               ],
@@ -390,7 +390,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
       decoration: BoxDecoration(
         border: Border(
           top: BorderSide(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -407,7 +407,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                 style: TextStyle(
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                 ),
               ),
               Text(
@@ -429,7 +429,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             borderRadius: BorderRadius.circular(8),
             child: LinearProgressIndicator(
               value: totalCount > 0 ? approvedCount / totalCount : 0,
-              backgroundColor: Colors.white.withOpacity(0.1),
+              backgroundColor: Colors.white.withValues(alpha: 0.1),
               valueColor: AlwaysStoppedAnimation<Color>(
                 approvedCount == totalCount ? Colors.green : Colors.orange,
               ),
@@ -453,7 +453,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                         ? Icons.check_circle
                         : Icons.radio_button_unchecked,
                     color:
-                        approved ? Colors.green : Colors.white.withOpacity(0.3),
+                        approved ? Colors.green : Colors.white.withValues(alpha: 0.3),
                     size: 20,
                   ),
                   const SizedBox(width: 12),
@@ -465,7 +465,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                         fontWeight:
                             isCurrentUser ? FontWeight.w600 : FontWeight.w400,
                         color:
-                            Colors.white.withOpacity(isCurrentUser ? 0.9 : 0.7),
+                            Colors.white.withValues(alpha: isCurrentUser ? 0.9 : 0.7),
                       ),
                     ),
                   ),
@@ -476,7 +476,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.green.withOpacity(0.2),
+                        color: Colors.green.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(12),
                       ),
                       child: Text(
@@ -543,10 +543,10 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
               width: double.infinity,
               padding: const EdgeInsets.symmetric(vertical: 16),
               decoration: BoxDecoration(
-                color: Colors.green.withOpacity(0.2),
+                color: Colors.green.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                  color: Colors.green.withOpacity(0.3),
+                  color: Colors.green.withValues(alpha: 0.3),
                   width: 1,
                 ),
               ),
@@ -590,7 +590,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
             ),
           ),
           const SizedBox(height: 8),
@@ -599,7 +599,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
-              color: Colors.white.withOpacity(0.6),
+              color: Colors.white.withValues(alpha: 0.6),
             ),
           ),
         ],
@@ -613,8 +613,8 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
       decoration: BoxDecoration(
         gradient: LinearGradient(
           colors: [
-            Colors.green.withOpacity(0.2),
-            Colors.teal.withOpacity(0.1),
+            Colors.green.withValues(alpha: 0.2),
+            Colors.teal.withValues(alpha: 0.1),
           ],
         ),
       ),
@@ -631,7 +631,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             style: TextStyle(
               fontSize: 18,
               fontWeight: FontWeight.bold,
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
             ),
           ),
           const SizedBox(height: 8),
@@ -640,7 +640,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
             ),
           ),
         ],
@@ -655,7 +655,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
     return Container(
       padding: const EdgeInsets.all(24),
       decoration: BoxDecoration(
-        color: Colors.red.withOpacity(0.1),
+        color: Colors.red.withValues(alpha: 0.1),
       ),
       child: Column(
         children: [
@@ -670,7 +670,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.w600,
-              color: Colors.white.withOpacity(0.9),
+              color: Colors.white.withValues(alpha: 0.9),
             ),
           ),
           const SizedBox(height: 8),
@@ -679,7 +679,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 13,
-              color: Colors.white.withOpacity(0.6),
+              color: Colors.white.withValues(alpha: 0.6),
             ),
           ),
           const SizedBox(height: 16),
@@ -689,7 +689,7 @@ class _ContentApprovalWidgetState extends State<ContentApprovalWidget>
             label: const Text('Retry Generation'),
             style: OutlinedButton.styleFrom(
               foregroundColor: Colors.orange,
-              side: BorderSide(color: Colors.orange.withOpacity(0.5)),
+              side: BorderSide(color: Colors.orange.withValues(alpha: 0.5)),
             ),
           ),
         ],

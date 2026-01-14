@@ -105,7 +105,7 @@ class _ReportMemberDialogState extends State<ReportMemberDialog> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.1),
+                  color: Colors.orange.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(color: Colors.orange, width: 1),
                 ),
@@ -186,7 +186,7 @@ class _ReportMemberDialogState extends State<ReportMemberDialog> {
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.green.withOpacity(0.1),
+                    color: Colors.green.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: const Row(
@@ -243,7 +243,7 @@ class _ReportMemberDialogState extends State<ReportMemberDialog> {
           width: isSelected ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(8),
-        color: isSelected ? Colors.red.withOpacity(0.05) : Colors.white,
+        color: isSelected ? Colors.red.withValues(alpha: 0.05) : Colors.white,
       ),
       child: RadioListTile<ReportReason>(
         value: reason,
@@ -339,7 +339,7 @@ class _ReportMemberDialogState extends State<ReportMemberDialog> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
+                    color: Colors.blue.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(6),
                   ),
                   child: const Text(

@@ -177,10 +177,10 @@ class _MemoryReviewCalendarState extends State<MemoryReviewCalendar> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: _getMasteryColor(node.currentMastery).withOpacity(0.1),
+        color: _getMasteryColor(node.currentMastery).withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: _getMasteryColor(node.currentMastery).withOpacity(0.3),
+          color: _getMasteryColor(node.currentMastery).withValues(alpha: 0.3),
         ),
       ),
       child: Row(

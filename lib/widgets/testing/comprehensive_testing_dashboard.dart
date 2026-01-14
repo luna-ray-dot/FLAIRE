@@ -141,7 +141,7 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -209,10 +209,10 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
     return Container(
       padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingM),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.1),
+        color: color.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
         border: Border.all(
-          color: color.withOpacity(0.3),
+          color: color.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -247,7 +247,7 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -292,10 +292,10 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
       margin: const EdgeInsets.only(bottom: MobileFirstDesignSystem.spacingS),
       padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingM),
       decoration: BoxDecoration(
-        color: AppTheme.primaryColor.withOpacity(0.05),
+        color: AppTheme.primaryColor.withValues(alpha: 0.05),
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
         border: Border.all(
-          color: AppTheme.primaryColor.withOpacity(0.2),
+          color: AppTheme.primaryColor.withValues(alpha: 0.2),
           width: 1,
         ),
       ),
@@ -353,7 +353,7 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -426,10 +426,10 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
       child: Container(
         padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingM),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
+          color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
           border: Border.all(
-            color: color.withOpacity(0.3),
+            color: color.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
@@ -464,7 +464,7 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -497,13 +497,13 @@ class _ComprehensiveTestingDashboardState extends State<ComprehensiveTestingDash
       padding: const EdgeInsets.all(MobileFirstDesignSystem.spacingM),
       decoration: BoxDecoration(
         color: result.completed
-            ? AppTheme.successColor.withOpacity(0.1)
-            : AppTheme.errorColor.withOpacity(0.1),
+            ? AppTheme.successColor.withValues(alpha: 0.1)
+            : AppTheme.errorColor.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
         border: Border.all(
           color: result.completed
-              ? AppTheme.successColor.withOpacity(0.3)
-              : AppTheme.errorColor.withOpacity(0.3),
+              ? AppTheme.successColor.withValues(alpha: 0.3)
+              : AppTheme.errorColor.withValues(alpha: 0.3),
           width: 1,
         ),
       ),

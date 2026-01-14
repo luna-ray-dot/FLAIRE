@@ -159,10 +159,10 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
                 onChanged: (value) => _handleToggle(themeProvider, value),
                 activeColor: Theme.of(context).colorScheme.primary,
                 activeTrackColor:
-                    Theme.of(context).colorScheme.primary.withOpacity(0.3),
+                    Theme.of(context).colorScheme.primary.withValues(alpha: 0.3),
                 inactiveThumbColor: Theme.of(context).colorScheme.outline,
                 inactiveTrackColor:
-                    Theme.of(context).colorScheme.outline.withOpacity(0.3),
+                    Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
               ),
             ),
           ),
@@ -195,7 +195,7 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           color: isSelected
-              ? Theme.of(context).colorScheme.primary.withOpacity(0.1)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
               : Colors.transparent,
         ),
         child: Column(
@@ -206,7 +206,7 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
               decoration: BoxDecoration(
                 color: isSelected
                     ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context).colorScheme.outline.withOpacity(0.3),
+                    : Theme.of(context).colorScheme.outline.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -248,7 +248,7 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.primary.withOpacity(0.05),
+              color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.05),
               borderRadius: BorderRadius.circular(8),
             ),
             child: Row(
@@ -266,7 +266,7 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
                           color: Theme.of(context)
                               .colorScheme
                               .onSurface
-                              .withOpacity(0.7),
+                              .withValues(alpha: 0.7),
                         ),
                   ),
                 ),
@@ -289,7 +289,7 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(8),
           color: isSystemSelected
-              ? Theme.of(context).colorScheme.primary.withOpacity(0.1)
+              ? Theme.of(context).colorScheme.primary.withValues(alpha: 0.1)
               : Colors.transparent,
         ),
         child: Row(
@@ -298,7 +298,7 @@ class _ThemeToggleWidgetState extends State<ThemeToggleWidget>
               Icons.settings_suggest,
               color: isSystemSelected
                   ? Theme.of(context).colorScheme.primary
-                  : Theme.of(context).colorScheme.onSurface.withOpacity(0.6),
+                  : Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.6),
               size: 18,
             ),
             const SizedBox(width: 12),

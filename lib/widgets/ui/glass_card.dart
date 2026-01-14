@@ -74,7 +74,7 @@ class GlassCard extends StatelessWidget {
         child: Container(
           padding: padding,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(opacity),
+            color: Colors.white.withValues(alpha: opacity),
             gradient: gradient,
             borderRadius: BorderRadius.circular(borderRadius),
             border: Border.all(
@@ -147,7 +147,7 @@ class GlassButton extends StatelessWidget {
       style: ElevatedButton.styleFrom(
         padding:
             padding ?? const EdgeInsets.symmetric(horizontal: 32, vertical: 16),
-        backgroundColor: backgroundColor ?? Colors.white.withOpacity(opacity),
+        backgroundColor: backgroundColor ?? Colors.white.withValues(alpha: opacity),
         foregroundColor: foregroundColor ?? Colors.white,
         elevation: 0,
         shape: RoundedRectangleBorder(
@@ -192,7 +192,7 @@ class GlassTextButton extends StatelessWidget {
       style: TextButton.styleFrom(
         padding:
             padding ?? const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-        backgroundColor: Colors.white.withOpacity(opacity),
+        backgroundColor: Colors.white.withValues(alpha: opacity),
         foregroundColor: Colors.white,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(borderRadius),
@@ -237,7 +237,7 @@ class GlassDialog extends StatelessWidget {
             child: Container(
               padding: padding ?? EdgeInsets.all(FlaireSpacing.lg),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(opacity),
+                color: Colors.white.withValues(alpha: opacity),
                 borderRadius: BorderRadius.circular(borderRadius),
                 border: Border.all(
                   color: Colors.white.withValues(alpha: 0.2),
@@ -344,7 +344,7 @@ TextStyle glassTextStyle(
     color: color ?? Colors.white,
     shadows: [
       Shadow(
-        color: Colors.black.withOpacity(shadowOpacity),
+        color: Colors.black.withValues(alpha: shadowOpacity),
         blurRadius: shadowBlur,
       ),
     ],

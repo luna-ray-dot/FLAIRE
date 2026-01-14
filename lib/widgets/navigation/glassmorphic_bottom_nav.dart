@@ -23,7 +23,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
         borderRadius: BorderRadius.circular(30),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             blurRadius: 20,
             offset: const Offset(0, 10),
           ),
@@ -40,13 +40,13 @@ class GlassmorphicBottomNav extends StatelessWidget {
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Colors.white.withOpacity(0.2),
-                  Colors.white.withOpacity(0.1),
+                  Colors.white.withValues(alpha: 0.2),
+                  Colors.white.withValues(alpha: 0.1),
                 ],
               ),
               borderRadius: BorderRadius.circular(30),
               border: Border.all(
-                color: Colors.white.withOpacity(0.3),
+                color: Colors.white.withValues(alpha: 0.3),
                 width: 1.5,
               ),
             ),
@@ -140,11 +140,11 @@ class GlassmorphicBottomNav extends StatelessWidget {
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           gradient: isActive ? gradient : null,
-          color: isActive ? null : Colors.white.withOpacity(0.1),
+          color: isActive ? null : Colors.white.withValues(alpha: 0.1),
           boxShadow: isActive
               ? [
                   BoxShadow(
-                    color: gradient.colors.first.withOpacity(0.4),
+                    color: gradient.colors.first.withValues(alpha: 0.4),
                     blurRadius: 15,
                     offset: const Offset(0, 5),
                   ),
@@ -152,8 +152,8 @@ class GlassmorphicBottomNav extends StatelessWidget {
               : [],
           border: Border.all(
             color: isActive
-                ? Colors.white.withOpacity(0.5)
-                : Colors.white.withOpacity(0.2),
+                ? Colors.white.withValues(alpha: 0.5)
+                : Colors.white.withValues(alpha: 0.2),
             width: 2,
           ),
         ),
@@ -162,7 +162,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
           children: [
             Icon(
               icon,
-              color: isActive ? Colors.white : Colors.white.withOpacity(0.6),
+              color: isActive ? Colors.white : Colors.white.withValues(alpha: 0.6),
               size: isCenter ? 28 : 22,
             ),
             if (!isCenter) const SizedBox(height: 2),
@@ -173,7 +173,7 @@ class GlassmorphicBottomNav extends StatelessWidget {
                   fontSize: 8,
                   fontWeight: isActive ? FontWeight.bold : FontWeight.w500,
                   color:
-                      isActive ? Colors.white : Colors.white.withOpacity(0.6),
+                      isActive ? Colors.white : Colors.white.withValues(alpha: 0.6),
                 ),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

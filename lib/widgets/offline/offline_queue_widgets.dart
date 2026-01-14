@@ -28,8 +28,8 @@ class OfflineQueueIndicator extends StatelessWidget {
         return Card(
           margin: const EdgeInsets.all(8),
           color: isOnline
-              ? DesignTokens.success.withOpacity(0.1)
-              : DesignTokens.error.withOpacity(0.1),
+              ? DesignTokens.success.withValues(alpha: 0.1)
+              : DesignTokens.error.withValues(alpha: 0.1),
           child: Padding(
             padding: const EdgeInsets.all(12),
             child: Row(
@@ -136,8 +136,8 @@ class CompactOfflineIndicator extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
             decoration: BoxDecoration(
               color: isOnline
-                  ? DesignTokens.success.withOpacity(0.1)
-                  : DesignTokens.error.withOpacity(0.1),
+                  ? DesignTokens.success.withValues(alpha: 0.1)
+                  : DesignTokens.error.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(16),
             ),
             child: Row(

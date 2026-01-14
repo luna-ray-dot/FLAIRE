@@ -265,7 +265,7 @@ class _MessageBubbleState extends State<MessageBubble>
                         widget.sender!.displayNameOrNickname,
                         style: TextStyle(
                           fontSize: 12,
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.7),
                           fontWeight: FontWeight.w500,
                         ),
                       ),
@@ -323,18 +323,18 @@ class _MessageBubbleState extends State<MessageBubble>
                                     colors: widget.isCurrentUser
                                         ? [
                                             theme.currentGradient.colors.first
-                                                .withOpacity(0.3),
+                                                .withValues(alpha: 0.3),
                                             theme.currentGradient.colors.last
-                                                .withOpacity(0.2),
+                                                .withValues(alpha: 0.2),
                                           ]
                                         : [
-                                            Colors.white.withOpacity(0.15),
-                                            Colors.white.withOpacity(0.05),
+                                            Colors.white.withValues(alpha: 0.15),
+                                            Colors.white.withValues(alpha: 0.05),
                                           ],
                                   ),
                                   borderRadius: BorderRadius.circular(20),
                                   border: Border.all(
-                                    color: Colors.white.withOpacity(0.2),
+                                    color: Colors.white.withValues(alpha: 0.2),
                                     width: 1,
                                   ),
                                 ),
@@ -363,7 +363,7 @@ class _MessageBubbleState extends State<MessageBubble>
                                               style: TextStyle(
                                                 fontSize: 10,
                                                 color: Colors.white
-                                                    .withOpacity(0.5),
+                                                    .withValues(alpha: 0.5),
                                                 fontStyle: FontStyle.italic,
                                               ),
                                             ),
@@ -374,7 +374,7 @@ class _MessageBubbleState extends State<MessageBubble>
                                           style: TextStyle(
                                             fontSize: 10,
                                             color:
-                                                Colors.white.withOpacity(0.6),
+                                                Colors.white.withValues(alpha: 0.6),
                                           ),
                                         ),
                                         if (widget.isCurrentUser) ...[
@@ -535,12 +535,12 @@ class _MessageBubbleState extends State<MessageBubble>
                 fit: BoxFit.cover,
                 placeholder: (context, url) => Container(
                   height: 200,
-                  color: Colors.white.withOpacity(0.1),
+                  color: Colors.white.withValues(alpha: 0.1),
                   child: const Center(child: CircularProgressIndicator()),
                 ),
                 errorWidget: (context, url, error) => Container(
                   height: 200,
-                  color: Colors.white.withOpacity(0.1),
+                  color: Colors.white.withValues(alpha: 0.1),
                   child: const Icon(Icons.error, color: Colors.white),
                 ),
               ),
@@ -586,14 +586,14 @@ class _MessageBubbleState extends State<MessageBubble>
             Container(
               height: 200,
               decoration: BoxDecoration(
-                color: Colors.black.withOpacity(0.3),
+                color: Colors.black.withValues(alpha: 0.3),
                 borderRadius: BorderRadius.circular(12),
               ),
             ),
             Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.3),
+                color: Colors.white.withValues(alpha: 0.3),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -625,7 +625,7 @@ class _MessageBubbleState extends State<MessageBubble>
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -638,7 +638,7 @@ class _MessageBubbleState extends State<MessageBubble>
           Text(
             'Audio unavailable',
             style: TextStyle(
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               fontStyle: FontStyle.italic,
             ),
           ),
@@ -660,7 +660,7 @@ class _MessageBubbleState extends State<MessageBubble>
         Container(
           padding: const EdgeInsets.all(12),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.2),
+            color: Colors.white.withValues(alpha: 0.2),
             borderRadius: BorderRadius.circular(12),
           ),
           child: const Icon(
@@ -687,7 +687,7 @@ class _MessageBubbleState extends State<MessageBubble>
                 '1.2 MB', // File size
                 style: TextStyle(
                   fontSize: 12,
-                  color: Colors.white.withOpacity(0.6),
+                  color: Colors.white.withValues(alpha: 0.6),
                 ),
               ),
             ],
@@ -710,7 +710,7 @@ class _MessageBubbleState extends State<MessageBubble>
           children: [
             Icon(
               Icons.poll,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               size: 18,
             ),
             const SizedBox(width: 8),
@@ -734,7 +734,7 @@ class _MessageBubbleState extends State<MessageBubble>
           'Tap to view and vote',
           style: TextStyle(
             fontSize: 12,
-            color: Colors.white.withOpacity(0.6),
+            color: Colors.white.withValues(alpha: 0.6),
             fontStyle: FontStyle.italic,
           ),
         ),
@@ -750,7 +750,7 @@ class _MessageBubbleState extends State<MessageBubble>
           children: [
             Icon(
               Icons.event,
-              color: Colors.white.withOpacity(0.7),
+              color: Colors.white.withValues(alpha: 0.7),
               size: 18,
             ),
             const SizedBox(width: 8),
@@ -773,7 +773,7 @@ class _MessageBubbleState extends State<MessageBubble>
           'Tap for more details',
           style: TextStyle(
             fontSize: 12,
-            color: Colors.white.withOpacity(0.6),
+            color: Colors.white.withValues(alpha: 0.6),
             fontStyle: FontStyle.italic,
           ),
         ),
@@ -796,12 +796,12 @@ class _MessageBubbleState extends State<MessageBubble>
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
             decoration: BoxDecoration(
               color: hasCurrentUserReacted
-                  ? Colors.white.withOpacity(0.3)
-                  : Colors.white.withOpacity(0.1),
+                  ? Colors.white.withValues(alpha: 0.3)
+                  : Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
                 color:
-                    Colors.white.withOpacity(hasCurrentUserReacted ? 0.5 : 0.2),
+                    Colors.white.withValues(alpha: hasCurrentUserReacted ? 0.5 : 0.2),
               ),
             ),
             child: Row(
@@ -816,7 +816,7 @@ class _MessageBubbleState extends State<MessageBubble>
                   '${reaction.count}',
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                   ),
                 ),
               ],
@@ -831,10 +831,10 @@ class _MessageBubbleState extends State<MessageBubble>
     return Container(
       padding: const EdgeInsets.all(8),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.6),
+        color: Colors.black.withValues(alpha: 0.6),
         borderRadius: BorderRadius.circular(16),
         border: Border.all(
-          color: Colors.white.withOpacity(0.2),
+          color: Colors.white.withValues(alpha: 0.2),
         ),
       ),
       child: Row(
@@ -935,7 +935,7 @@ class _MessageBubbleState extends State<MessageBubble>
       builder: (context) => Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.8),
+          color: Colors.black.withValues(alpha: 0.8),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
         ),
         child: Column(

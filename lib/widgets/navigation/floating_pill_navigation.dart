@@ -152,7 +152,7 @@ class _FloatingPillNavigationState extends State<FloatingPillNavigation>
             height: widget.height,
             decoration: BoxDecoration(
               color: (widget.backgroundColor ?? theme.colorScheme.surface)
-                  .withOpacity(widget.opacity),
+                  .withValues(alpha: widget.opacity),
               borderRadius: BorderRadius.circular(widget.borderRadius),
               border: Border.all(
                 color: theme.colorScheme.onSurface.withValues(alpha: 0.1),

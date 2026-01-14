@@ -531,7 +531,7 @@ class _SkeletonTypingIndicatorState extends State<SkeletonTypingIndicator>
               height: 8,
               decoration: BoxDecoration(
                 color: DesignTokens.primaryBase
-                    .withOpacity(0.3 + (_animations[index].value * 0.7)),
+                    .withValues(alpha: 0.3 + (_animations[index].value * 0.7)),
                 shape: BoxShape.circle,
               ),
             );

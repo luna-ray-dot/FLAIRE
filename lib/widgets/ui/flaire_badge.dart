@@ -136,15 +136,15 @@ class FlaireBadge extends StatelessWidget {
       case FlaireBadgeVariant.neutral:
         return DesignTokens.neutral600;
       case FlaireBadgeVariant.primaryLight:
-        return DesignTokens.primaryLight.withOpacity(0.2);
+        return DesignTokens.primaryLight.withValues(alpha: 0.2);
       case FlaireBadgeVariant.successLight:
-        return DesignTokens.successLight.withOpacity(0.2);
+        return DesignTokens.successLight.withValues(alpha: 0.2);
       case FlaireBadgeVariant.warningLight:
-        return DesignTokens.warningLight.withOpacity(0.2);
+        return DesignTokens.warningLight.withValues(alpha: 0.2);
       case FlaireBadgeVariant.errorLight:
-        return DesignTokens.errorLight.withOpacity(0.2);
+        return DesignTokens.errorLight.withValues(alpha: 0.2);
       case FlaireBadgeVariant.infoLight:
-        return DesignTokens.infoLight.withOpacity(0.2);
+        return DesignTokens.infoLight.withValues(alpha: 0.2);
     }
   }
 
@@ -339,7 +339,7 @@ class FlaireStatusDot extends StatelessWidget {
         boxShadow: animate
             ? [
                 BoxShadow(
-                  color: _getColor().withOpacity(0.5),
+                  color: _getColor().withValues(alpha: 0.5),
                   blurRadius: 4,
                   spreadRadius: 1,
                 ),
@@ -487,13 +487,13 @@ class _FlaireTagState extends State<FlaireTag>
       case FlaireTagVariant.default_:
         return DesignTokens.neutral100;
       case FlaireTagVariant.primary:
-        return DesignTokens.primaryLight.withOpacity(0.1);
+        return DesignTokens.primaryLight.withValues(alpha: 0.1);
       case FlaireTagVariant.success:
-        return DesignTokens.successLight.withOpacity(0.1);
+        return DesignTokens.successLight.withValues(alpha: 0.1);
       case FlaireTagVariant.warning:
-        return DesignTokens.warningLight.withOpacity(0.1);
+        return DesignTokens.warningLight.withValues(alpha: 0.1);
       case FlaireTagVariant.error:
-        return DesignTokens.errorLight.withOpacity(0.1);
+        return DesignTokens.errorLight.withValues(alpha: 0.1);
     }
   }
 

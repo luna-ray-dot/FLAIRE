@@ -178,7 +178,7 @@ class _ConfettiPainter extends CustomPainter {
       final opacity = progress > 0.8 ? (1 - (progress - 0.8) / 0.2) : 1.0;
 
       final paint = Paint()
-        ..color = particle.color.withOpacity(opacity)
+        ..color = particle.color.withValues(alpha: opacity)
         ..style = PaintingStyle.fill;
 
       canvas.save();
@@ -384,7 +384,7 @@ class _FireworksPainter extends CustomPainter {
         final particleSize = 3.0 * (1 - burstProgress * 0.5);
 
         final paint = Paint()
-          ..color = burst.color.withOpacity(opacity)
+          ..color = burst.color.withValues(alpha: opacity)
           ..style = PaintingStyle.fill;
 
         canvas.drawCircle(Offset(particleX, particleY), particleSize, paint);
@@ -392,7 +392,7 @@ class _FireworksPainter extends CustomPainter {
         // Trail effect
         if (burstProgress < 0.5) {
           final trailPaint = Paint()
-            ..color = burst.color.withOpacity(opacity * 0.3)
+            ..color = burst.color.withValues(alpha: opacity * 0.3)
             ..strokeWidth = 1.5
             ..style = PaintingStyle.stroke;
 
@@ -573,12 +573,12 @@ class _AchievementUnlockedOverlayState extends State<AchievementUnlockedOverlay>
                 ),
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                  color: rarityColor.withOpacity(0.5),
+                  color: rarityColor.withValues(alpha: 0.5),
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: rarityColor.withOpacity(0.3),
+                    color: rarityColor.withValues(alpha: 0.3),
                     blurRadius: 30,
                     spreadRadius: 5,
                   ),
@@ -620,9 +620,9 @@ class _AchievementUnlockedOverlayState extends State<AchievementUnlockedOverlay>
                                       startAngle:
                                           _shineAnimation.value * 2 * math.pi,
                                       colors: [
-                                        rarityColor.withOpacity(0),
-                                        rarityColor.withOpacity(0.3),
-                                        rarityColor.withOpacity(0),
+                                        rarityColor.withValues(alpha: 0),
+                                        rarityColor.withValues(alpha: 0.3),
+                                        rarityColor.withValues(alpha: 0),
                                       ],
                                     ),
                                   ),
@@ -639,13 +639,13 @@ class _AchievementUnlockedOverlayState extends State<AchievementUnlockedOverlay>
                                   end: Alignment.bottomRight,
                                   colors: [
                                     rarityColor,
-                                    rarityColor.withOpacity(0.7),
+                                    rarityColor.withValues(alpha: 0.7),
                                   ],
                                 ),
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: rarityColor.withOpacity(0.5),
+                                    color: rarityColor.withValues(alpha: 0.5),
                                     blurRadius: 15,
                                   ),
                                 ],
@@ -691,9 +691,9 @@ class _AchievementUnlockedOverlayState extends State<AchievementUnlockedOverlay>
                         vertical: 4,
                       ),
                       decoration: BoxDecoration(
-                        color: rarityColor.withOpacity(0.2),
+                        color: rarityColor.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(12),
-                        border: Border.all(color: rarityColor.withOpacity(0.5)),
+                        border: Border.all(color: rarityColor.withValues(alpha: 0.5)),
                       ),
                       child: Text(
                         widget.rarity!.toUpperCase(),
@@ -856,17 +856,17 @@ class _LevelUpOverlayState extends State<LevelUpOverlay>
                   end: Alignment.bottomCenter,
                   colors: [
                     DesignTokens.primaryDark,
-                    DesignTokens.primaryDark.withOpacity(0.9),
+                    DesignTokens.primaryDark.withValues(alpha: 0.9),
                   ],
                 ),
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                  color: _xpGoldColor.withOpacity(0.5),
+                  color: _xpGoldColor.withValues(alpha: 0.5),
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: _xpGoldColor.withOpacity(0.3),
+                    color: _xpGoldColor.withValues(alpha: 0.3),
                     blurRadius: 30,
                     spreadRadius: 5,
                   ),
@@ -906,7 +906,7 @@ class _LevelUpOverlayState extends State<LevelUpOverlay>
                                 shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: _xpGoldColor.withOpacity(0.4),
+                                    color: _xpGoldColor.withValues(alpha: 0.4),
                                     blurRadius: 30,
                                     spreadRadius: 10,
                                   ),
@@ -1094,12 +1094,12 @@ class StreakMilestoneOverlay extends StatelessWidget {
                 ),
                 borderRadius: BorderRadius.circular(24),
                 border: Border.all(
-                  color: streakColor.withOpacity(0.5),
+                  color: streakColor.withValues(alpha: 0.5),
                   width: 2,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: streakColor.withOpacity(0.3),
+                    color: streakColor.withValues(alpha: 0.3),
                     blurRadius: 30,
                     spreadRadius: 5,
                   ),
@@ -1124,7 +1124,7 @@ class StreakMilestoneOverlay extends StatelessWidget {
                       color: streakColor,
                       shadows: [
                         Shadow(
-                          color: streakColor.withOpacity(0.5),
+                          color: streakColor.withValues(alpha: 0.5),
                           blurRadius: 20,
                         ),
                       ],
@@ -1154,7 +1154,7 @@ class StreakMilestoneOverlay extends StatelessWidget {
                         vertical: 8,
                       ),
                       decoration: BoxDecoration(
-                        color: _xpGoldColor.withOpacity(0.2),
+                        color: _xpGoldColor.withValues(alpha: 0.2),
                         borderRadius: BorderRadius.circular(16),
                       ),
                       child: Row(

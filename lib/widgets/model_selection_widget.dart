@@ -57,7 +57,7 @@ class ModelSelectionWidget extends StatelessWidget {
                               .textTheme
                               .bodySmall
                               ?.color
-                              ?.withOpacity(0.7),
+                              ?.withValues(alpha: 0.7),
                         ),
                       ),
                     ],
@@ -67,7 +67,7 @@ class ModelSelectionWidget extends StatelessWidget {
                 Icon(
                   Icons.arrow_drop_down,
                   size: 20,
-                  color: Theme.of(context).iconTheme.color?.withOpacity(0.6),
+                  color: Theme.of(context).iconTheme.color?.withValues(alpha: 0.6),
                 ),
               ],
             ),
@@ -137,7 +137,7 @@ class _ModelSelectorBottomSheetState extends State<ModelSelectorBottomSheet> {
                 width: 40,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey.withOpacity(0.3),
+                  color: Colors.grey.withValues(alpha: 0.3),
                   borderRadius: BorderRadius.circular(2),
                 ),
               ),
@@ -233,7 +233,7 @@ class _ModelSelectorBottomSheetState extends State<ModelSelectorBottomSheet> {
         });
       },
       backgroundColor: Colors.transparent,
-      selectedColor: Theme.of(context).primaryColor.withOpacity(0.2),
+      selectedColor: Theme.of(context).primaryColor.withValues(alpha: 0.2),
       checkmarkColor: Theme.of(context).primaryColor,
     );
   }
@@ -410,7 +410,7 @@ class ModelCard extends StatelessWidget {
                                   vertical: 2,
                                 ),
                                 decoration: BoxDecoration(
-                                  color: Colors.amber.withOpacity(0.2),
+                                  color: Colors.amber.withValues(alpha: 0.2),
                                   borderRadius: BorderRadius.circular(12),
                                 ),
                                 child: const Text(
@@ -468,7 +468,7 @@ class ModelCard extends StatelessWidget {
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Theme.of(context).primaryColor.withOpacity(0.1),
+                      color: Theme.of(context).primaryColor.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Text(

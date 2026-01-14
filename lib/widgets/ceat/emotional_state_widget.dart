@@ -14,7 +14,7 @@ class EmotionalStateWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     return Card(
       elevation: 3,
-      color: _getEmotionColor(emotionalState.emotion).withOpacity(0.1),
+      color: _getEmotionColor(emotionalState.emotion).withValues(alpha: 0.1),
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(

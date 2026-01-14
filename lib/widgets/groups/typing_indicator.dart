@@ -133,7 +133,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.white.withOpacity(0.1),
+        color: Colors.white.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(20),
       ),
       child: AnimatedBuilder(
@@ -161,7 +161,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
         width: 8,
         height: 8,
         decoration: BoxDecoration(
-          color: Colors.white.withOpacity(0.7),
+          color: Colors.white.withValues(alpha: 0.7),
           shape: BoxShape.circle,
         ),
       ),
@@ -187,7 +187,7 @@ class _TypingIndicatorState extends State<TypingIndicator>
     return Text(
       text,
       style: TextStyle(
-        color: Colors.white.withOpacity(0.7),
+        color: Colors.white.withValues(alpha: 0.7),
         fontSize: 13,
         fontStyle: FontStyle.italic,
       ),
@@ -340,7 +340,7 @@ class _InlineTypingBubbleState extends State<InlineTypingBubble>
             width: 32,
             height: 32,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             child: Center(
@@ -349,7 +349,7 @@ class _InlineTypingBubbleState extends State<InlineTypingBubble>
                     ? widget.typingUsers.first.userName[0].toUpperCase()
                     : '?',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.7),
+                  color: Colors.white.withValues(alpha: 0.7),
                   fontWeight: FontWeight.bold,
                   fontSize: 14,
                 ),
@@ -361,7 +361,7 @@ class _InlineTypingBubbleState extends State<InlineTypingBubble>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: const BorderRadius.only(
                 topLeft: Radius.circular(20),
                 topRight: Radius.circular(20),
@@ -384,7 +384,7 @@ class _InlineTypingBubbleState extends State<InlineTypingBubble>
                       width: 8,
                       height: 8,
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(opacity),
+                        color: Colors.white.withValues(alpha: opacity),
                         shape: BoxShape.circle,
                       ),
                     );

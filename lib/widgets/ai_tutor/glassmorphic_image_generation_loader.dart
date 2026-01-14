@@ -79,18 +79,18 @@ class _GlasmorphicImageGenerationLoaderState
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
                 colors: [
-                  Colors.white.withOpacity(0.2),
-                  Colors.white.withOpacity(0.1),
+                  Colors.white.withValues(alpha: 0.2),
+                  Colors.white.withValues(alpha: 0.1),
                 ],
               ),
               borderRadius: BorderRadius.circular(24),
               border: Border.all(
-                color: Colors.white.withOpacity(0.3),
+                color: Colors.white.withValues(alpha: 0.3),
                 width: 1.5,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 20,
                   spreadRadius: 5,
                 ),
@@ -117,14 +117,14 @@ class _GlasmorphicImageGenerationLoaderState
                               begin: Alignment.topLeft,
                               end: Alignment.bottomRight,
                               colors: [
-                                Colors.purple.withOpacity(0.6),
-                                Colors.blue.withOpacity(0.6),
-                                Colors.pink.withOpacity(0.6),
+                                Colors.purple.withValues(alpha: 0.6),
+                                Colors.blue.withValues(alpha: 0.6),
+                                Colors.pink.withValues(alpha: 0.6),
                               ],
                             ),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.purple.withOpacity(0.3),
+                                color: Colors.purple.withValues(alpha: 0.3),
                                 blurRadius: 20,
                                 spreadRadius: 5,
                               ),
@@ -145,7 +145,7 @@ class _GlasmorphicImageGenerationLoaderState
                 // Title with shimmer effect
                 Shimmer.fromColors(
                   baseColor: Colors.white,
-                  highlightColor: Colors.white.withOpacity(0.5),
+                  highlightColor: Colors.white.withValues(alpha: 0.5),
                   child: const Text(
                     '🎨 Creating Your Image',
                     style: TextStyle(
@@ -163,7 +163,7 @@ class _GlasmorphicImageGenerationLoaderState
                   'This may take up to a minute${_getDots()}',
                   style: TextStyle(
                     fontSize: 14,
-                    color: Colors.white.withOpacity(0.8),
+                    color: Colors.white.withValues(alpha: 0.8),
                   ),
                   textAlign: TextAlign.center,
                 ),
@@ -173,10 +173,10 @@ class _GlasmorphicImageGenerationLoaderState
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.2),
+                    color: Colors.black.withValues(alpha: 0.2),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: Colors.white.withOpacity(0.2),
+                      color: Colors.white.withValues(alpha: 0.2),
                     ),
                   ),
                   child: Row(
@@ -184,7 +184,7 @@ class _GlasmorphicImageGenerationLoaderState
                       Icon(
                         Icons.format_quote,
                         size: 16,
-                        color: Colors.white.withOpacity(0.6),
+                        color: Colors.white.withValues(alpha: 0.6),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -192,7 +192,7 @@ class _GlasmorphicImageGenerationLoaderState
                           widget.prompt,
                           style: TextStyle(
                             fontSize: 13,
-                            color: Colors.white.withOpacity(0.9),
+                            color: Colors.white.withValues(alpha: 0.9),
                             fontStyle: FontStyle.italic,
                           ),
                           maxLines: 2,
@@ -208,9 +208,9 @@ class _GlasmorphicImageGenerationLoaderState
                 ClipRRect(
                   borderRadius: BorderRadius.circular(10),
                   child: LinearProgressIndicator(
-                    backgroundColor: Colors.white.withOpacity(0.2),
+                    backgroundColor: Colors.white.withValues(alpha: 0.2),
                     valueColor: AlwaysStoppedAnimation<Color>(
-                      Colors.purple.withOpacity(0.8),
+                      Colors.purple.withValues(alpha: 0.8),
                     ),
                   ),
                 ),
@@ -220,10 +220,10 @@ class _GlasmorphicImageGenerationLoaderState
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.blue.withOpacity(0.1),
+                    color: Colors.blue.withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(12),
                     border: Border.all(
-                      color: Colors.blue.withOpacity(0.3),
+                      color: Colors.blue.withValues(alpha: 0.3),
                     ),
                   ),
                   child: Row(
@@ -231,7 +231,7 @@ class _GlasmorphicImageGenerationLoaderState
                       Icon(
                         Icons.info_outline,
                         size: 18,
-                        color: Colors.blue.withOpacity(0.8),
+                        color: Colors.blue.withValues(alpha: 0.8),
                       ),
                       const SizedBox(width: 8),
                       Expanded(
@@ -239,7 +239,7 @@ class _GlasmorphicImageGenerationLoaderState
                           'You can leave this screen. We\'ll notify you when ready!',
                           style: TextStyle(
                             fontSize: 12,
-                            color: Colors.white.withOpacity(0.9),
+                            color: Colors.white.withValues(alpha: 0.9),
                           ),
                         ),
                       ),
@@ -253,11 +253,11 @@ class _GlasmorphicImageGenerationLoaderState
                   TextButton(
                     onPressed: widget.onCancel,
                     style: TextButton.styleFrom(
-                      backgroundColor: Colors.red.withOpacity(0.2),
+                      backgroundColor: Colors.red.withValues(alpha: 0.2),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                         side: BorderSide(
-                          color: Colors.red.withOpacity(0.4),
+                          color: Colors.red.withValues(alpha: 0.4),
                         ),
                       ),
                     ),
@@ -269,7 +269,7 @@ class _GlasmorphicImageGenerationLoaderState
                       child: Text(
                         'Cancel Generation',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.9),
+                          color: Colors.white.withValues(alpha: 0.9),
                           fontWeight: FontWeight.w600,
                         ),
                       ),

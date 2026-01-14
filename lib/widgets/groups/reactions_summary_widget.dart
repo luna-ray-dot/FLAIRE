@@ -68,10 +68,10 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
       child: Container(
         height: MediaQuery.of(context).size.height * 0.5,
         decoration: BoxDecoration(
-          color: Colors.grey.shade900.withOpacity(0.95),
+          color: Colors.grey.shade900.withValues(alpha: 0.95),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border.all(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -87,7 +87,7 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.3),
+                    color: Colors.white.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -137,14 +137,14 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
           Container(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.1),
+              color: Colors.white.withValues(alpha: 0.1),
               borderRadius: BorderRadius.circular(10),
             ),
             child: Text(
               widget.totalReactions.toString(),
               style: TextStyle(
                 fontSize: 12,
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
               ),
             ),
           ),
@@ -154,7 +154,7 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
               onPressed: widget.onClose,
               icon: Icon(
                 Icons.close,
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
               ),
             ),
         ],
@@ -167,7 +167,7 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
       decoration: BoxDecoration(
         border: Border(
           bottom: BorderSide(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -178,7 +178,7 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
         indicatorColor: Colors.blue.shade400,
         indicatorWeight: 3,
         labelColor: Colors.white,
-        unselectedLabelColor: Colors.white.withOpacity(0.5),
+        unselectedLabelColor: Colors.white.withValues(alpha: 0.5),
         tabs: [
           Tab(
             child: Row(
@@ -190,7 +190,7 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
                   padding:
                       const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.15),
+                    color: Colors.white.withValues(alpha: 0.15),
                     borderRadius: BorderRadius.circular(8),
                   ),
                   child: Text(
@@ -314,7 +314,7 @@ class _ReactionsSummarySheetState extends State<ReactionsSummarySheet>
                     _formatTimestamp(reaction.timestamp),
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                 ],
@@ -422,13 +422,13 @@ class ReactionsBar extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
           color: isUserReaction
-              ? Colors.blue.withOpacity(0.3)
-              : Colors.white.withOpacity(0.1),
+              ? Colors.blue.withValues(alpha: 0.3)
+              : Colors.white.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isUserReaction
                 ? Colors.blue.shade400
-                : Colors.white.withOpacity(0.2),
+                : Colors.white.withValues(alpha: 0.2),
             width: 1,
           ),
         ),
@@ -444,7 +444,7 @@ class ReactionsBar extends StatelessWidget {
                 fontWeight: FontWeight.w500,
                 color: isUserReaction
                     ? Colors.blue.shade200
-                    : Colors.white.withOpacity(0.7),
+                    : Colors.white.withValues(alpha: 0.7),
               ),
             ),
           ],
@@ -515,7 +515,7 @@ class _FloatingReactionPickerState extends State<FloatingReactionPicker>
             borderRadius: BorderRadius.circular(28),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.3),
+                color: Colors.black.withValues(alpha: 0.3),
                 blurRadius: 15,
                 offset: const Offset(0, 5),
               ),
@@ -532,7 +532,7 @@ class _FloatingReactionPickerState extends State<FloatingReactionPicker>
                   width: 1,
                   height: 24,
                   margin: const EdgeInsets.symmetric(horizontal: 6),
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                 ),
                 _buildMoreButton(),
               ],
@@ -581,7 +581,7 @@ class _FloatingReactionPickerState extends State<FloatingReactionPicker>
         child: Icon(
           Icons.add_circle_outline,
           size: 24,
-          color: Colors.white.withOpacity(0.5),
+          color: Colors.white.withValues(alpha: 0.5),
         ),
       ),
     );
@@ -713,11 +713,11 @@ class ReactionCountBadge extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: Colors.grey.shade800.withOpacity(0.9),
+          color: Colors.grey.shade800.withValues(alpha: 0.9),
           borderRadius: BorderRadius.circular(14),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.2),
+              color: Colors.black.withValues(alpha: 0.2),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),

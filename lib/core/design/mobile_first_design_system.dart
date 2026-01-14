@@ -138,7 +138,7 @@ class MobileFirstCardStyles {
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -151,7 +151,7 @@ class MobileFirstCardStyles {
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             blurRadius: 20,
             offset: const Offset(0, 4),
           ),
@@ -163,12 +163,12 @@ class MobileFirstCardStyles {
         color: Colors.white,
         borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusL),
         border: Border.all(
-          color: Colors.grey.withOpacity(0.1),
+          color: Colors.grey.withValues(alpha: 0.1),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, 2),
           ),
@@ -181,7 +181,7 @@ class MobileFirstInputStyles {
   /// Standard Input - Large touch target, clear focus states
   static InputDecorationTheme get standard => InputDecorationTheme(
         filled: true,
-        fillColor: Colors.grey.withOpacity(0.05),
+        fillColor: Colors.grey.withValues(alpha: 0.05),
         contentPadding: const EdgeInsets.symmetric(
           horizontal: MobileFirstDesignSystem.spacingM,
           vertical: MobileFirstDesignSystem.spacingM,
@@ -189,14 +189,14 @@ class MobileFirstInputStyles {
         border: OutlineInputBorder(
           borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
           borderSide: BorderSide(
-            color: Colors.grey.withOpacity(0.3),
+            color: Colors.grey.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(MobileFirstDesignSystem.radiusM),
           borderSide: BorderSide(
-            color: Colors.grey.withOpacity(0.3),
+            color: Colors.grey.withValues(alpha: 0.3),
             width: 1,
           ),
         ),

@@ -227,9 +227,9 @@ class _ReviewForecastWidgetState extends State<ReviewForecastWidget> {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
+          color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.3)),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Column(
           children: [
@@ -241,7 +241,7 @@ class _ReviewForecastWidgetState extends State<ReviewForecastWidget> {
             ),
             Text(
               label,
-              style: AppTheme.bodySmall.copyWith(color: color.withOpacity(0.8)),
+              style: AppTheme.bodySmall.copyWith(color: color.withValues(alpha: 0.8)),
               textAlign: TextAlign.center,
             ),
           ],
@@ -403,7 +403,7 @@ class _ReviewForecastWidgetState extends State<ReviewForecastWidget> {
                     height: math.max(4, height),
                     decoration: BoxDecoration(
                       color: AppTheme.primaryColor
-                          .withOpacity(0.4 + (entry.value / maxWeekly) * 0.6),
+                          .withValues(alpha: 0.4 + (entry.value / maxWeekly) * 0.6),
                       borderRadius: BorderRadius.circular(4),
                     ),
                     child: Center(
@@ -534,9 +534,9 @@ class StudyStreakHeatmapWidget extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(12),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.1),
+          color: color.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(8),
-          border: Border.all(color: color.withOpacity(0.3)),
+          border: Border.all(color: color.withValues(alpha: 0.3)),
         ),
         child: Column(
           children: [
@@ -548,7 +548,7 @@ class StudyStreakHeatmapWidget extends StatelessWidget {
             ),
             Text(
               label,
-              style: AppTheme.bodySmall.copyWith(color: color.withOpacity(0.8)),
+              style: AppTheme.bodySmall.copyWith(color: color.withValues(alpha: 0.8)),
               textAlign: TextAlign.center,
             ),
           ],
@@ -869,7 +869,7 @@ class _RetentionCurvePainter extends CustomPainter {
       ..style = PaintingStyle.stroke;
 
     final fillPaint = Paint()
-      ..color = Colors.blue.withOpacity(0.1)
+      ..color = Colors.blue.withValues(alpha: 0.1)
       ..style = PaintingStyle.fill;
 
     final gridPaint = Paint()

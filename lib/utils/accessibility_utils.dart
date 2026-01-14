@@ -169,7 +169,7 @@ class _FocusableWidgetState extends State<FocusableWidget> {
           boxShadow: _isFocused
               ? [
                   BoxShadow(
-                    color: effectiveFocusColor.withOpacity(0.3),
+                    color: effectiveFocusColor.withValues(alpha: 0.3),
                     blurRadius: 4,
                     spreadRadius: 1,
                   )
@@ -641,7 +641,7 @@ class AccessibleCheckbox extends StatelessWidget {
                                   .textTheme
                                   .bodySmall
                                   ?.color
-                                  ?.withOpacity(0.7),
+                                  ?.withValues(alpha: 0.7),
                             ),
                       ),
                   ],

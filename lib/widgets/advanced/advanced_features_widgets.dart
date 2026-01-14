@@ -114,7 +114,7 @@ class _MatchmakingWidgetState extends State<MatchmakingWidget> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: DesignTokens.primary.withOpacity(0.1),
+                  color: DesignTokens.primary.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(
@@ -466,7 +466,7 @@ class _LeaderboardWidgetState extends State<LeaderboardWidget> {
               margin: const EdgeInsets.symmetric(horizontal: 16),
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: DesignTokens.primary.withOpacity(0.1),
+                color: DesignTokens.primary.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Row(
@@ -541,7 +541,7 @@ class _LeaderboardWidgetState extends State<LeaderboardWidget> {
     }
 
     return Container(
-      color: isCurrentUser ? DesignTokens.primary.withOpacity(0.1) : null,
+      color: isCurrentUser ? DesignTokens.primary.withValues(alpha: 0.1) : null,
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: rankColor ?? Colors.grey[300],
@@ -689,7 +689,7 @@ class _TournamentScheduleWidgetState extends State<TournamentScheduleWidget> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: DesignTokens.success.withOpacity(0.1),
+                  color: DesignTokens.success.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(_status!),

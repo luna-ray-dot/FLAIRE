@@ -48,11 +48,11 @@ class ReplyPreviewWidget extends StatelessWidget {
       child: Container(
         margin: const EdgeInsets.only(bottom: 8),
         decoration: BoxDecoration(
-          color: Colors.black.withOpacity(0.15),
+          color: Colors.black.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(8),
           border: Border(
             left: BorderSide(
-              color: color.withOpacity(0.8),
+              color: color.withValues(alpha: 0.8),
               width: 3,
             ),
           ),
@@ -185,7 +185,7 @@ class ReplyPreviewWidget extends StatelessWidget {
         'Message',
         style: TextStyle(
           fontSize: compact ? 12 : 13,
-          color: Colors.white.withOpacity(0.7),
+          color: Colors.white.withValues(alpha: 0.7),
         ),
         maxLines: compact ? 1 : 2,
         overflow: TextOverflow.ellipsis,
@@ -239,7 +239,7 @@ class ReplyPreviewWidget extends StatelessWidget {
           Icon(
             contentIcon,
             size: compact ? 12 : 14,
-            color: Colors.white.withOpacity(0.6),
+            color: Colors.white.withValues(alpha: 0.6),
           ),
           const SizedBox(width: 4),
           Flexible(
@@ -247,7 +247,7 @@ class ReplyPreviewWidget extends StatelessWidget {
               contentText,
               style: TextStyle(
                 fontSize: compact ? 12 : 13,
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
               ),
               maxLines: compact ? 1 : 2,
               overflow: TextOverflow.ellipsis,
@@ -261,7 +261,7 @@ class ReplyPreviewWidget extends StatelessWidget {
       contentText,
       style: TextStyle(
         fontSize: compact ? 12 : 13,
-        color: Colors.white.withOpacity(0.7),
+        color: Colors.white.withValues(alpha: 0.7),
       ),
       maxLines: compact ? 1 : 2,
       overflow: TextOverflow.ellipsis,
@@ -304,7 +304,7 @@ class ReplyPreviewWidget extends StatelessWidget {
                 child: Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.6),
+                    color: Colors.black.withValues(alpha: 0.6),
                     shape: BoxShape.circle,
                   ),
                   child: const Icon(
@@ -457,7 +457,7 @@ class CompactReplyPreview extends StatelessWidget {
                   Icon(
                     _getTypeIcon(),
                     size: 10,
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                   ),
                   const SizedBox(width: 2),
                 ],
@@ -466,7 +466,7 @@ class CompactReplyPreview extends StatelessWidget {
                     _getDisplayContent(),
                     style: TextStyle(
                       fontSize: 11,
-                      color: Colors.white.withOpacity(0.6),
+                      color: Colors.white.withValues(alpha: 0.6),
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,

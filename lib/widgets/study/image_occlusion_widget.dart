@@ -266,12 +266,12 @@ class _ImageOcclusionWidgetState extends State<ImageOcclusionWidget> {
               color: isRevealed
                   ? Colors.transparent
                   : isHovered
-                      ? widget.occlusionColor.withOpacity(0.7)
-                      : widget.occlusionColor.withOpacity(0.9),
+                      ? widget.occlusionColor.withValues(alpha: 0.7)
+                      : widget.occlusionColor.withValues(alpha: 0.9),
               borderRadius: BorderRadius.circular(widget.borderRadius),
               border: Border.all(
                 color: isRevealed
-                    ? Colors.green.withOpacity(0.5)
+                    ? Colors.green.withValues(alpha: 0.5)
                     : widget.occlusionColor,
                 width: 2,
               ),
@@ -279,7 +279,7 @@ class _ImageOcclusionWidgetState extends State<ImageOcclusionWidget> {
                   ? null
                   : [
                       BoxShadow(
-                        color: widget.occlusionColor.withOpacity(0.3),
+                        color: widget.occlusionColor.withValues(alpha: 0.3),
                         blurRadius: 4,
                         offset: const Offset(0, 2),
                       ),
@@ -335,7 +335,7 @@ class _ImageOcclusionWidgetState extends State<ImageOcclusionWidget> {
         content: Text('💡 Hint: ${region.hint}'),
         duration: const Duration(seconds: 3),
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppTheme.primaryColor.withOpacity(0.9),
+        backgroundColor: AppTheme.primaryColor.withValues(alpha: 0.9),
       ),
     );
   }
@@ -487,7 +487,7 @@ class _ImageOcclusionEditorState extends State<ImageOcclusionEditor> {
       height: region.height * imageHeight,
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.blue.withOpacity(0.5),
+          color: Colors.blue.withValues(alpha: 0.5),
           border: Border.all(color: Colors.blue, width: 2),
           borderRadius: BorderRadius.circular(4),
         ),
@@ -517,7 +517,7 @@ class _ImageOcclusionEditorState extends State<ImageOcclusionEditor> {
       height: (bottom - top).abs(),
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.blue.withOpacity(0.3),
+          color: Colors.blue.withValues(alpha: 0.3),
           border: Border.all(color: Colors.blue, width: 2),
           borderRadius: BorderRadius.circular(4),
         ),

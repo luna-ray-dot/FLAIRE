@@ -75,17 +75,17 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
             end: Alignment.bottomRight,
             colors: [
               AppTheme.cardColor,
-              AppTheme.cardColor.withOpacity(0.8),
+              AppTheme.cardColor.withValues(alpha: 0.8),
             ],
           ),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
           boxShadow: [
             BoxShadow(
-              color: AppTheme.primaryColor.withOpacity(0.1),
+              color: AppTheme.primaryColor.withValues(alpha: 0.1),
               blurRadius: 20,
               offset: const Offset(0, 10),
             ),
@@ -124,7 +124,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                   gradient: AppTheme.primaryGradient,
                   boxShadow: [
                     BoxShadow(
-                      color: AppTheme.primaryColor.withOpacity(0.3),
+                      color: AppTheme.primaryColor.withValues(alpha: 0.3),
                       blurRadius: 15,
                       offset: const Offset(0, 5),
                     ),
@@ -196,7 +196,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                   Text(
                     '@${widget.suggestion.username}',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.6),
+                      color: Colors.white.withValues(alpha: 0.6),
                       fontSize: 14,
                     ),
                     maxLines: 1,
@@ -243,7 +243,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                 Text(
                   'Match Score',
                   style: TextStyle(
-                    color: Colors.white.withOpacity(0.6),
+                    color: Colors.white.withValues(alpha: 0.6),
                     fontSize: 12,
                   ),
                 ),
@@ -281,7 +281,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                     return CircularProgressIndicator(
                       value: _matchScoreAnimation.value,
                       strokeWidth: 6,
-                      backgroundColor: Colors.white.withOpacity(0.1),
+                      backgroundColor: Colors.white.withValues(alpha: 0.1),
                       valueColor: AlwaysStoppedAnimation<Color>(
                         _getScoreColor(widget.suggestion.matchScore),
                       ),
@@ -318,7 +318,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
               Text(
                 'Why you matched',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -386,7 +386,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
               Text(
                 'Shared Interests',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -402,10 +402,10 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                       vertical: 6,
                     ),
                     decoration: BoxDecoration(
-                      color: AppTheme.primaryColor.withOpacity(0.2),
+                      color: AppTheme.primaryColor.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(20),
                       border: Border.all(
-                        color: AppTheme.primaryColor.withOpacity(0.4),
+                        color: AppTheme.primaryColor.withValues(alpha: 0.4),
                       ),
                     ),
                     child: Text(
@@ -426,7 +426,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
               Text(
                 'Match Analysis',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                   fontSize: 14,
                   fontWeight: FontWeight.w600,
                 ),
@@ -441,7 +441,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                         child: Text(
                           _formatScoreKey(entry.key),
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.6),
+                            color: Colors.white.withValues(alpha: 0.6),
                             fontSize: 12,
                           ),
                         ),
@@ -450,7 +450,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                         width: 100,
                         child: LinearProgressIndicator(
                           value: entry.value,
-                          backgroundColor: Colors.white.withOpacity(0.1),
+                          backgroundColor: Colors.white.withValues(alpha: 0.1),
                           valueColor: AlwaysStoppedAnimation<Color>(
                             AppTheme.primaryColor,
                           ),
@@ -489,9 +489,9 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
               icon: const Icon(Icons.close, size: 20),
               label: const Text('Not Now'),
               style: OutlinedButton.styleFrom(
-                foregroundColor: Colors.white.withOpacity(0.7),
+                foregroundColor: Colors.white.withValues(alpha: 0.7),
                 side: BorderSide(
-                  color: Colors.white.withOpacity(0.3),
+                  color: Colors.white.withValues(alpha: 0.3),
                 ),
                 padding: const EdgeInsets.symmetric(vertical: 16),
                 shape: RoundedRectangleBorder(
@@ -516,7 +516,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
                   borderRadius: BorderRadius.circular(12),
                 ),
                 elevation: 5,
-                shadowColor: AppTheme.primaryColor.withOpacity(0.5),
+                shadowColor: AppTheme.primaryColor.withValues(alpha: 0.5),
               ),
             ),
           ),
@@ -529,7 +529,7 @@ class _SuggestionCardWidgetState extends State<SuggestionCardWidget>
     if (score >= 0.9) return Colors.green;
     if (score >= 0.8) return AppTheme.primaryColor;
     if (score >= 0.7) return Colors.orange;
-    return Colors.white.withOpacity(0.6);
+    return Colors.white.withValues(alpha: 0.6);
   }
 
   String _getMatchLabel(double score) {

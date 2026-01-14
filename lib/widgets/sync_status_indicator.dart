@@ -58,10 +58,10 @@ class SyncStatusIndicator extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
         decoration: BoxDecoration(
-          color: provider.syncStatusColor.withOpacity(0.2),
+          color: provider.syncStatusColor.withValues(alpha: 0.2),
           borderRadius: BorderRadius.circular(20),
           border: Border.all(
-            color: provider.syncStatusColor.withOpacity(0.5),
+            color: provider.syncStatusColor.withValues(alpha: 0.5),
             width: 1,
           ),
         ),
@@ -111,7 +111,7 @@ class SyncStatusIndicator extends StatelessWidget {
           color: Theme.of(context).colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: provider.syncStatusColor.withOpacity(0.5),
+            color: provider.syncStatusColor.withValues(alpha: 0.5),
             width: 2,
           ),
         ),
@@ -143,7 +143,7 @@ class SyncStatusIndicator extends StatelessWidget {
                       color: Theme.of(context)
                           .colorScheme
                           .onSurface
-                          .withOpacity(0.7),
+                          .withValues(alpha: 0.7),
                       fontSize: 12,
                     ),
                   ),
@@ -154,7 +154,7 @@ class SyncStatusIndicator extends StatelessWidget {
                       color: Theme.of(context)
                           .colorScheme
                           .onSurface
-                          .withOpacity(0.7),
+                          .withValues(alpha: 0.7),
                       fontSize: 12,
                     ),
                   ),
@@ -224,10 +224,10 @@ class SyncStatusIndicator extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.1),
+                  color: Colors.orange.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                   border: Border.all(
-                    color: Colors.orange.withOpacity(0.3),
+                    color: Colors.orange.withValues(alpha: 0.3),
                   ),
                 ),
                 child: Row(
@@ -387,7 +387,7 @@ class FloatingSyncBadge extends StatelessWidget {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.1),
+                  color: Colors.orange.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Row(

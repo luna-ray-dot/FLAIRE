@@ -263,10 +263,10 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
       },
       child: Container(
         decoration: BoxDecoration(
-          color: Colors.grey.shade900.withOpacity(0.95),
+          color: Colors.grey.shade900.withValues(alpha: 0.95),
           borderRadius: const BorderRadius.vertical(top: Radius.circular(20)),
           border: Border.all(
-            color: Colors.white.withOpacity(0.1),
+            color: Colors.white.withValues(alpha: 0.1),
             width: 1,
           ),
         ),
@@ -283,7 +283,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                   width: 40,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.3),
+                    color: Colors.white.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(2),
                   ),
                 ),
@@ -320,7 +320,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
           Container(
             padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
-              color: Colors.blue.withOpacity(0.2),
+              color: Colors.blue.withValues(alpha: 0.2),
               borderRadius: BorderRadius.circular(12),
             ),
             child: Icon(
@@ -346,7 +346,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                   'Message will be sent at the scheduled time',
                   style: TextStyle(
                     fontSize: 13,
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                   ),
                 ),
               ],
@@ -356,7 +356,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
             onPressed: widget.onCancel,
             icon: Icon(
               Icons.close,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
           ),
         ],
@@ -375,7 +375,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w500,
-              color: Colors.white.withOpacity(0.5),
+              color: Colors.white.withValues(alpha: 0.5),
             ),
           ),
           const SizedBox(height: 10),
@@ -396,13 +396,13 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                   ),
                   decoration: BoxDecoration(
                     color: isSelected
-                        ? Colors.blue.withOpacity(0.3)
-                        : Colors.white.withOpacity(0.05),
+                        ? Colors.blue.withValues(alpha: 0.3)
+                        : Colors.white.withValues(alpha: 0.05),
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: isSelected
                           ? Colors.blue.shade400
-                          : Colors.white.withOpacity(0.1),
+                          : Colors.white.withValues(alpha: 0.1),
                       width: 1,
                     ),
                   ),
@@ -414,7 +414,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                         size: 16,
                         color: isSelected
                             ? Colors.blue.shade300
-                            : Colors.white.withOpacity(0.7),
+                            : Colors.white.withValues(alpha: 0.7),
                       ),
                       const SizedBox(width: 6),
                       Text(
@@ -425,7 +425,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                               isSelected ? FontWeight.w600 : FontWeight.normal,
                           color: isSelected
                               ? Colors.blue.shade200
-                              : Colors.white.withOpacity(0.8),
+                              : Colors.white.withValues(alpha: 0.8),
                         ),
                       ),
                     ],
@@ -450,10 +450,10 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.05),
+                  color: Colors.white.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                     width: 1,
                   ),
                 ),
@@ -462,7 +462,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                     Icon(
                       Icons.calendar_today,
                       size: 20,
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -473,7 +473,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                             'Date',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Colors.white.withOpacity(0.5),
+                              color: Colors.white.withValues(alpha: 0.5),
                             ),
                           ),
                           Text(
@@ -489,7 +489,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                     ),
                     Icon(
                       Icons.arrow_drop_down,
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ],
                 ),
@@ -503,10 +503,10 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
               child: Container(
                 padding: const EdgeInsets.all(16),
                 decoration: BoxDecoration(
-                  color: Colors.white.withOpacity(0.05),
+                  color: Colors.white.withValues(alpha: 0.05),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(
-                    color: Colors.white.withOpacity(0.1),
+                    color: Colors.white.withValues(alpha: 0.1),
                     width: 1,
                   ),
                 ),
@@ -515,7 +515,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                     Icon(
                       Icons.access_time,
                       size: 20,
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                     ),
                     const SizedBox(width: 10),
                     Expanded(
@@ -526,7 +526,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                             'Time',
                             style: TextStyle(
                               fontSize: 11,
-                              color: Colors.white.withOpacity(0.5),
+                              color: Colors.white.withValues(alpha: 0.5),
                             ),
                           ),
                           Text(
@@ -542,7 +542,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                     ),
                     Icon(
                       Icons.arrow_drop_down,
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ],
                 ),
@@ -582,10 +582,10 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
       margin: const EdgeInsets.symmetric(horizontal: 16),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.blue.withOpacity(0.1),
+        color: Colors.blue.withValues(alpha: 0.1),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Colors.blue.withOpacity(0.3),
+          color: Colors.blue.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -605,7 +605,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                   TextSpan(
                     text: 'Will be sent ',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.7),
+                      color: Colors.white.withValues(alpha: 0.7),
                     ),
                   ),
                   TextSpan(
@@ -619,7 +619,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
                     text:
                         ' (${_formatDate(_selectedDate)} at ${_formatTime(_selectedTime)})',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withValues(alpha: 0.5),
                       fontSize: 12,
                     ),
                   ),
@@ -643,7 +643,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
               style: OutlinedButton.styleFrom(
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 side: BorderSide(
-                  color: Colors.white.withOpacity(0.2),
+                  color: Colors.white.withValues(alpha: 0.2),
                 ),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
@@ -652,7 +652,7 @@ class _MessageSchedulerSheetState extends State<MessageSchedulerSheet>
               child: Text(
                 'Cancel',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.8),
+                  color: Colors.white.withValues(alpha: 0.8),
                 ),
               ),
             ),
@@ -769,7 +769,7 @@ class ScheduledMessageBadge extends StatelessWidget {
       return Container(
         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         decoration: BoxDecoration(
-          color: Colors.orange.withOpacity(0.2),
+          color: Colors.orange.withValues(alpha: 0.2),
           borderRadius: BorderRadius.circular(12),
         ),
         child: Row(
@@ -799,10 +799,10 @@ class ScheduledMessageBadge extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.all(10),
         decoration: BoxDecoration(
-          color: Colors.orange.withOpacity(0.15),
+          color: Colors.orange.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(10),
           border: Border.all(
-            color: Colors.orange.withOpacity(0.3),
+            color: Colors.orange.withValues(alpha: 0.3),
             width: 1,
           ),
         ),
@@ -811,7 +811,7 @@ class ScheduledMessageBadge extends StatelessWidget {
             Container(
               padding: const EdgeInsets.all(6),
               decoration: BoxDecoration(
-                color: Colors.orange.withOpacity(0.2),
+                color: Colors.orange.withValues(alpha: 0.2),
                 borderRadius: BorderRadius.circular(8),
               ),
               child: Icon(
@@ -887,14 +887,14 @@ class ScheduledMessagesList extends StatelessWidget {
             Icon(
               Icons.schedule,
               size: 64,
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
             ),
             const SizedBox(height: 16),
             Text(
               'No scheduled messages',
               style: TextStyle(
                 fontSize: 16,
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
               ),
             ),
           ],
@@ -916,10 +916,10 @@ class ScheduledMessagesList extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.grey.shade900.withOpacity(0.5),
+        color: Colors.grey.shade900.withValues(alpha: 0.5),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           width: 1,
         ),
       ),
@@ -950,7 +950,7 @@ class ScheduledMessagesList extends StatelessWidget {
                   _timeUntil(message.scheduledTime),
                   style: TextStyle(
                     fontSize: 12,
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                   ),
                 ),
               ],

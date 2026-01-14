@@ -27,10 +27,10 @@ class FrequencySpectrumAnalyzer extends StatelessWidget {
       height: height,
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.3),
+        color: Colors.black.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: primaryColor.withOpacity(0.3),
+          color: primaryColor.withValues(alpha: 0.3),
           width: 1,
         ),
       ),
@@ -45,7 +45,7 @@ class FrequencySpectrumAnalyzer extends StatelessWidget {
                   Text(
                     'Frequency Spectrum',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.9),
+                      color: Colors.white.withValues(alpha: 0.9),
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
                     ),
@@ -91,7 +91,7 @@ class FrequencySpectrumAnalyzer extends StatelessWidget {
         Text(
           label,
           style: TextStyle(
-            color: Colors.white.withOpacity(0.7),
+            color: Colors.white.withValues(alpha: 0.7),
             fontSize: 10,
           ),
         ),
@@ -140,7 +140,7 @@ class _SpectrumPainter extends CustomPainter {
           end: Alignment.topCenter,
           colors: [
             color,
-            color.withOpacity(0.5),
+            color.withValues(alpha: 0.5),
           ],
         ).createShader(rect.outerRect);
 
@@ -149,7 +149,7 @@ class _SpectrumPainter extends CustomPainter {
       // Glow effect for higher values
       if (heightRatio > 0.7) {
         final glowPaint = Paint()
-          ..color = color.withOpacity(0.3)
+          ..color = color.withValues(alpha: 0.3)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 4);
         canvas.drawRRect(rect, glowPaint);
       }
@@ -204,10 +204,10 @@ class AudioBufferVisualization extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Colors.black.withOpacity(0.3),
+        color: Colors.black.withValues(alpha: 0.3),
         borderRadius: BorderRadius.circular(8),
         border: Border.all(
-          color: _statusColor.withOpacity(0.5),
+          color: _statusColor.withValues(alpha: 0.5),
           width: 1,
         ),
       ),
@@ -220,7 +220,7 @@ class AudioBufferVisualization extends StatelessWidget {
               Text(
                 isInputBuffer ? 'Input Buffer' : 'Output Buffer',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.9),
+                  color: Colors.white.withValues(alpha: 0.9),
                   fontSize: 11,
                   fontWeight: FontWeight.w600,
                 ),
@@ -240,7 +240,7 @@ class AudioBufferVisualization extends StatelessWidget {
             borderRadius: BorderRadius.circular(4),
             child: LinearProgressIndicator(
               value: _fillRatio,
-              backgroundColor: Colors.white.withOpacity(0.1),
+              backgroundColor: Colors.white.withValues(alpha: 0.1),
               valueColor: AlwaysStoppedAnimation<Color>(_statusColor),
               minHeight: 6,
             ),
@@ -252,14 +252,14 @@ class AudioBufferVisualization extends StatelessWidget {
               Text(
                 '${(bufferUsed / 1024).toStringAsFixed(1)} KB',
                 style: TextStyle(
-                  color: Colors.white.withOpacity(0.6),
+                  color: Colors.white.withValues(alpha: 0.6),
                   fontSize: 9,
                 ),
               ),
               Text(
                 _status.toString().split('.').last.toUpperCase(),
                 style: TextStyle(
-                  color: _statusColor.withOpacity(0.8),
+                  color: _statusColor.withValues(alpha: 0.8),
                   fontSize: 9,
                   fontWeight: FontWeight.w600,
                 ),
@@ -301,10 +301,10 @@ class VoiceActivityIndicator extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.15),
+        color: color.withValues(alpha: 0.15),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: color.withOpacity(0.5),
+          color: color.withValues(alpha: 0.5),
           width: 1,
         ),
       ),
@@ -350,7 +350,7 @@ class VoiceActivityIndicator extends StatelessWidget {
           height: 10 + (index * 1.5),
           margin: const EdgeInsets.only(left: 2),
           decoration: BoxDecoration(
-            color: isActive ? color : color.withOpacity(0.3),
+            color: isActive ? color : color.withValues(alpha: 0.3),
             borderRadius: BorderRadius.circular(1),
           ),
         );

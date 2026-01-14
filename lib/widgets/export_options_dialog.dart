@@ -178,7 +178,7 @@ class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
           color: isSelected
-              ? const Color(0xFF6366F1).withOpacity(0.2)
+              ? const Color(0xFF6366F1).withValues(alpha: 0.2)
               : const Color(0xFF2A2A3E),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
@@ -461,7 +461,7 @@ class _ExportOptionsDialogState extends State<ExportOptionsDialog> {
         color: const Color(0xFF2A2A3E),
         borderRadius: BorderRadius.circular(12),
         border: Border.all(
-          color: const Color(0xFF6366F1).withOpacity(0.3),
+          color: const Color(0xFF6366F1).withValues(alpha: 0.3),
           width: 1,
         ),
       ),

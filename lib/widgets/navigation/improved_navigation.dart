@@ -78,13 +78,13 @@ class _ImprovedFloatingPillNavigationState
             height: widget.height,
             decoration: BoxDecoration(
               color: context.isDarkMode
-                  ? FlaireColors.surfaceDark.withOpacity(0.9)
-                  : FlaireColors.white.withOpacity(0.9),
+                  ? FlaireColors.surfaceDark.withValues(alpha: 0.9)
+                  : FlaireColors.white.withValues(alpha: 0.9),
               borderRadius: FlaireBorderRadius.fullRadius,
               border: Border.all(
                 color: context.isDarkMode
-                    ? FlaireColors.borderDark.withOpacity(0.3)
-                    : FlaireColors.border.withOpacity(0.3),
+                    ? FlaireColors.borderDark.withValues(alpha: 0.3)
+                    : FlaireColors.border.withValues(alpha: 0.3),
                 width: 1.5,
               ),
               boxShadow: FlaireElevation.shadowLg,
@@ -110,9 +110,9 @@ class _ImprovedFloatingPillNavigationState
                           gradient: LinearGradient(
                             colors: [
                               widget.items[widget.currentIndex].color
-                                  .withOpacity(0.2),
+                                  .withValues(alpha: 0.2),
                               widget.items[widget.currentIndex].color
-                                  .withOpacity(0.1),
+                                  .withValues(alpha: 0.1),
                             ],
                             begin: Alignment.topCenter,
                             end: Alignment.bottomCenter,

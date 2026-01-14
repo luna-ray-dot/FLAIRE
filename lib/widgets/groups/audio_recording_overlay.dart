@@ -109,11 +109,11 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
-        color: Colors.grey.shade900.withOpacity(0.95),
+        color: Colors.grey.shade900.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(28),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 15,
             offset: const Offset(0, 5),
           ),
@@ -126,14 +126,14 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
             children: [
               Icon(
                 Icons.chevron_left,
-                color: Colors.white.withOpacity(0.5),
+                color: Colors.white.withValues(alpha: 0.5),
                 size: 20,
               ),
               Text(
                 'Slide to cancel',
                 style: TextStyle(
                   fontSize: 13,
-                  color: Colors.white.withOpacity(0.5),
+                  color: Colors.white.withValues(alpha: 0.5),
                 ),
               ),
             ],
@@ -156,7 +156,7 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
                     width: 8,
                     height: 8,
                     decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(_pulseAnimation.value),
+                      color: Colors.red.withValues(alpha: _pulseAnimation.value),
                       shape: BoxShape.circle,
                     ),
                   ),
@@ -184,13 +184,13 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
             child: Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: Colors.white.withOpacity(0.1),
+                color: Colors.white.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(
                 Icons.lock_outline,
                 size: 18,
-                color: Colors.white.withOpacity(0.7),
+                color: Colors.white.withValues(alpha: 0.7),
               ),
             ),
           ),
@@ -203,15 +203,15 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.grey.shade900.withOpacity(0.95),
+        color: Colors.grey.shade900.withValues(alpha: 0.95),
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: Colors.white.withOpacity(0.1),
+          color: Colors.white.withValues(alpha: 0.1),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.3),
+            color: Colors.black.withValues(alpha: 0.3),
             blurRadius: 20,
             offset: const Offset(0, 5),
           ),
@@ -240,7 +240,7 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
                 child: Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: Colors.red.withOpacity(0.2),
+                    color: Colors.red.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -266,7 +266,7 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
                               color: widget.isPaused
                                   ? Colors.orange
                                   : Colors.red
-                                      .withOpacity(_pulseAnimation.value),
+                                      .withValues(alpha: _pulseAnimation.value),
                               shape: BoxShape.circle,
                             ),
                           ),
@@ -289,7 +289,7 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
                     widget.isPaused ? 'Paused' : 'Recording',
                     style: TextStyle(
                       fontSize: 12,
-                      color: Colors.white.withOpacity(0.5),
+                      color: Colors.white.withValues(alpha: 0.5),
                     ),
                   ),
                 ],
@@ -304,7 +304,7 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
+                      color: Colors.white.withValues(alpha: 0.1),
                       shape: BoxShape.circle,
                     ),
                     child: Icon(
@@ -331,7 +331,7 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.blue.withOpacity(0.4),
+                        color: Colors.blue.withValues(alpha: 0.4),
                         blurRadius: 10,
                       ),
                     ],
@@ -365,7 +365,7 @@ class _AudioRecordingOverlayState extends State<AudioRecordingOverlay>
       painter: _FullWaveformPainter(
         amplitudes: _amplitudes,
         color: Colors.red.shade400,
-        backgroundColor: Colors.white.withOpacity(0.1),
+        backgroundColor: Colors.white.withValues(alpha: 0.1),
         isPaused: widget.isPaused,
       ),
     );
@@ -388,7 +388,7 @@ class _MiniWaveformPainter extends CustomPainter {
     if (amplitudes.isEmpty) return;
 
     final paint = Paint()
-      ..color = isPaused ? color.withOpacity(0.5) : color
+      ..color = isPaused ? color.withValues(alpha: 0.5) : color
       ..strokeWidth = 2
       ..strokeCap = StrokeCap.round;
 
@@ -456,7 +456,7 @@ class _FullWaveformPainter extends CustomPainter {
 
     // Draw amplitude bars
     final paint = Paint()
-      ..color = isPaused ? color.withOpacity(0.5) : color
+      ..color = isPaused ? color.withValues(alpha: 0.5) : color
       ..strokeWidth = barWidth
       ..strokeCap = StrokeCap.round;
 
@@ -594,8 +594,8 @@ class _VoiceRecordButtonState extends State<VoiceRecordButton>
                 boxShadow: [
                   BoxShadow(
                     color: widget.isRecording
-                        ? Colors.red.withOpacity(0.5 * glow)
-                        : Colors.blue.withOpacity(0.3),
+                        ? Colors.red.withValues(alpha: 0.5 * glow)
+                        : Colors.blue.withValues(alpha: 0.3),
                     blurRadius: widget.isRecording ? 20 * glow : 8,
                     spreadRadius: widget.isRecording ? 5 * glow : 0,
                   ),
@@ -743,7 +743,7 @@ class _RecordingTimerState extends State<RecordingTimer>
               decoration: BoxDecoration(
                 color: widget.isPaused
                     ? Colors.orange
-                    : Colors.red.withOpacity(0.5 + (_controller.value * 0.5)),
+                    : Colors.red.withValues(alpha: 0.5 + (_controller.value * 0.5)),
                 shape: BoxShape.circle,
               ),
             );

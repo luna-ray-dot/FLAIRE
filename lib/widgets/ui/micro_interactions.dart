@@ -218,7 +218,7 @@ class _SmoothToggle extends StatelessWidget {
               color: Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.1),
+                  color: Colors.black.withValues(alpha: 0.1),
                   blurRadius: 4,
                   offset: const Offset(0, 2),
                 ),
@@ -281,7 +281,7 @@ class _ElevatedCardState extends State<_ElevatedCard> {
           borderRadius: widget.borderRadius ?? BorderRadius.circular(12),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.1),
+              color: Colors.black.withValues(alpha: 0.1),
               blurRadius: _isPressed
                   ? widget.pressedElevation * 2
                   : widget.elevation * 4,
@@ -420,12 +420,12 @@ class _AnimatedButtonState extends State<AnimatedButton>
           Widget button = Container(
             padding: widget.padding,
             decoration: BoxDecoration(
-              color: widget.enabled ? bgColor : bgColor.withOpacity(0.5),
+              color: widget.enabled ? bgColor : bgColor.withValues(alpha: 0.5),
               borderRadius: BorderRadius.circular(widget.borderRadius),
               boxShadow: widget.style == AnimatedButtonStyle.press3D
                   ? [
                       BoxShadow(
-                        color: bgColor.withOpacity(0.3),
+                        color: bgColor.withValues(alpha: 0.3),
                         offset: Offset(0, _elevationAnimation.value * 2),
                         blurRadius: _elevationAnimation.value * 4,
                       ),
@@ -452,7 +452,7 @@ class _AnimatedButtonState extends State<AnimatedButton>
                   boxShadow: _isPressed
                       ? [
                           BoxShadow(
-                            color: bgColor.withOpacity(0.6),
+                            color: bgColor.withValues(alpha: 0.6),
                             blurRadius: 20,
                             spreadRadius: 2,
                           ),
@@ -534,9 +534,9 @@ class _ShimmerButtonState extends State<_ShimmerButton>
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
                           colors: [
-                            Colors.white.withOpacity(0),
-                            Colors.white.withOpacity(0.3),
-                            Colors.white.withOpacity(0),
+                            Colors.white.withValues(alpha: 0),
+                            Colors.white.withValues(alpha: 0.3),
+                            Colors.white.withValues(alpha: 0),
                           ],
                           stops: [
                             _shimmerController.value - 0.3,
@@ -686,7 +686,7 @@ class _AnimatedXPCounterState extends State<AnimatedXPCounter>
                   borderRadius: BorderRadius.circular(8),
                   boxShadow: [
                     BoxShadow(
-                      color: _xpGoldColor.withOpacity(0.5 * (1 - glowValue)),
+                      color: _xpGoldColor.withValues(alpha: 0.5 * (1 - glowValue)),
                       blurRadius: 20 * (1 - glowValue),
                       spreadRadius: 5 * (1 - glowValue),
                     ),
@@ -796,13 +796,13 @@ class _AnimatedLPCounterState extends State<AnimatedLPCounter>
                   gradient: LinearGradient(
                     colors: [
                       _xpGoldColor,
-                      _xpGoldColor.withOpacity(0.8),
+                      _xpGoldColor.withValues(alpha: 0.8),
                     ],
                   ),
                   shape: BoxShape.circle,
                   boxShadow: [
                     BoxShadow(
-                      color: _xpGoldColor.withOpacity(0.4),
+                      color: _xpGoldColor.withValues(alpha: 0.4),
                       blurRadius: 8,
                       offset: const Offset(0, 2),
                     ),
@@ -958,14 +958,14 @@ class AnimatedLinearProgress extends StatelessWidget {
                       gradient: LinearGradient(
                         colors: [
                           pColor,
-                          pColor.withOpacity(0.8),
+                          pColor.withValues(alpha: 0.8),
                         ],
                       ),
                       borderRadius: BorderRadius.circular(borderRadius),
                       boxShadow: showGlow && animatedValue > 0.1
                           ? [
                               BoxShadow(
-                                color: pColor.withOpacity(0.4),
+                                color: pColor.withValues(alpha: 0.4),
                                 blurRadius: 8,
                                 offset: const Offset(0, 2),
                               ),
@@ -1255,7 +1255,7 @@ class AnimatedSuccessState extends State<AnimatedSuccess>
                   width: widget.size,
                   height: widget.size,
                   decoration: BoxDecoration(
-                    color: color.withOpacity(0.15),
+                    color: color.withValues(alpha: 0.15),
                     shape: BoxShape.circle,
                     border: Border.all(
                       color: color,
@@ -1304,7 +1304,7 @@ class _ParticlePainter extends CustomPainter {
 
     final center = Offset(size.width / 2, size.height / 2);
     final paint = Paint()
-      ..color = color.withOpacity((1 - progress) * 0.8)
+      ..color = color.withValues(alpha: (1 - progress) * 0.8)
       ..style = PaintingStyle.fill;
 
     // Draw 8 particles radiating outward
@@ -1416,7 +1416,7 @@ class _AnimatedStreakFireState extends State<AnimatedStreakFire>
                     shape: BoxShape.circle,
                     boxShadow: [
                       BoxShadow(
-                        color: fireColor.withOpacity(0.3 +
+                        color: fireColor.withValues(alpha: 0.3 +
                             math.sin(_controller.value * 4 * math.pi) * 0.2),
                         blurRadius: 15,
                         spreadRadius: 2,
@@ -1489,7 +1489,7 @@ class _TouchRippleState extends State<TouchRipple>
   @override
   Widget build(BuildContext context) {
     final rippleColor =
-        widget.rippleColor ?? Theme.of(context).primaryColor.withOpacity(0.2);
+        widget.rippleColor ?? Theme.of(context).primaryColor.withValues(alpha: 0.2);
 
     return GestureDetector(
       onTapDown: _onTapDown,
@@ -1540,7 +1540,7 @@ class _RipplePainter extends CustomPainter {
     );
 
     final paint = Paint()
-      ..color = color.withOpacity((1 - progress) * color.opacity)
+      ..color = color.withValues(alpha: (1 - progress) * color.opacity)
       ..style = PaintingStyle.fill;
 
     canvas.drawCircle(

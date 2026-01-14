@@ -251,7 +251,7 @@ class _BattleTurnTimerState extends State<BattleTurnTimer>
               boxShadow: _remainingSeconds <= 10
                   ? [
                       BoxShadow(
-                        color: Colors.red.withOpacity(0.5),
+                        color: Colors.red.withValues(alpha: 0.5),
                         blurRadius: 8,
                         spreadRadius: 2,
                       ),
@@ -353,7 +353,7 @@ class _BattleTimeoutWarningState extends State<BattleTimeoutWarning>
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.red.withOpacity(0.5),
+                    color: Colors.red.withValues(alpha: 0.5),
                     blurRadius: 12,
                     spreadRadius: 2,
                   ),

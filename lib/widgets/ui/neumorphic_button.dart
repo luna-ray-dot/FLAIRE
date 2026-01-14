@@ -134,10 +134,10 @@ class _NeumorphicButtonState extends State<NeumorphicButton>
   List<BoxShadow> _getDefaultShadows(Color baseColor, bool isDark) {
     final lightShadow = isDark
         ? baseColor.withValues(alpha: 0.1)
-        : const Color(0xFFFFFFFF).withOpacity(widget.intensity);
+        : const Color(0xFFFFFFFF).withValues(alpha: widget.intensity);
     final darkShadow = isDark
-        ? Colors.black.withOpacity(widget.intensity * 0.5)
-        : const Color(0xFFA3B1C6).withOpacity(widget.intensity);
+        ? Colors.black.withValues(alpha: widget.intensity * 0.5)
+        : const Color(0xFFA3B1C6).withValues(alpha: widget.intensity);
 
     switch (widget.style) {
       case NeumorphicStyle.flat:
@@ -185,10 +185,10 @@ class _NeumorphicButtonState extends State<NeumorphicButton>
   List<BoxShadow> _getPressedShadows(Color baseColor, bool isDark) {
     final lightShadow = isDark
         ? baseColor.withValues(alpha: 0.05)
-        : const Color(0xFFFFFFFF).withOpacity(widget.intensity * 0.5);
+        : const Color(0xFFFFFFFF).withValues(alpha: widget.intensity * 0.5);
     final darkShadow = isDark
-        ? Colors.black.withOpacity(widget.intensity * 0.3)
-        : const Color(0xFFA3B1C6).withOpacity(widget.intensity * 0.7);
+        ? Colors.black.withValues(alpha: widget.intensity * 0.3)
+        : const Color(0xFFA3B1C6).withValues(alpha: widget.intensity * 0.7);
 
     return [
       BoxShadow(
@@ -255,10 +255,10 @@ class NeumorphicCard extends StatelessWidget {
 
     final lightShadow = isDark
         ? baseColor.withValues(alpha: 0.1)
-        : const Color(0xFFFFFFFF).withOpacity(intensity);
+        : const Color(0xFFFFFFFF).withValues(alpha: intensity);
     final darkShadow = isDark
-        ? Colors.black.withOpacity(intensity * 0.5)
-        : const Color(0xFFA3B1C6).withOpacity(intensity);
+        ? Colors.black.withValues(alpha: intensity * 0.5)
+        : const Color(0xFFA3B1C6).withValues(alpha: intensity);
 
     List<BoxShadow> shadows;
     switch (style) {

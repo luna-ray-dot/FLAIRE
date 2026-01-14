@@ -56,13 +56,13 @@ class GlasmorphicContainer extends StatelessWidget {
       end: Alignment.bottomRight,
       colors: isDark
           ? [
-              theme.colorScheme.surface.withOpacity(opacity),
+              theme.colorScheme.surface.withValues(alpha: opacity),
               theme.colorScheme.surfaceContainerHighest
-                  .withOpacity(opacity * 0.8),
+                  .withValues(alpha: opacity * 0.8),
             ]
           : [
-              Colors.white.withOpacity(opacity),
-              Colors.white.withOpacity(opacity * 0.7),
+              Colors.white.withValues(alpha: opacity),
+              Colors.white.withValues(alpha: opacity * 0.7),
             ],
     );
 

@@ -232,7 +232,7 @@ class _FlaireButtonState extends State<FlaireButton>
       case FlaireButtonVariant.ghost:
         return BoxDecoration(
           color: _isPressed
-              ? DesignTokens.primaryBase.withOpacity(0.1)
+              ? DesignTokens.primaryBase.withValues(alpha: 0.1)
               : Colors.transparent,
           borderRadius: BorderRadius.circular(DesignTokens.radiusLg),
         );
@@ -460,7 +460,7 @@ class _FlaireIconButtonState extends State<FlaireIconButton>
       case FlaireIconButtonVariant.ghost:
         return BoxDecoration(
           color: _isPressed
-              ? DesignTokens.primaryBase.withOpacity(0.1)
+              ? DesignTokens.primaryBase.withValues(alpha: 0.1)
               : Colors.transparent,
           borderRadius: borderRadius,
         );

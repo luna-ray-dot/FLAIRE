@@ -113,7 +113,7 @@ class _QuickReactionPickerState extends State<QuickReactionPicker>
               animation: _fadeAnimation,
               builder: (context, child) {
                 return Container(
-                  color: Colors.black.withOpacity(0.3 * _fadeAnimation.value),
+                  color: Colors.black.withValues(alpha: 0.3 * _fadeAnimation.value),
                 );
               },
             ),
@@ -151,11 +151,11 @@ class _QuickReactionPickerState extends State<QuickReactionPicker>
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.95),
+            color: Colors.white.withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(28),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.2),
+                color: Colors.black.withValues(alpha: 0.2),
                 blurRadius: 20,
                 offset: const Offset(0, 4),
               ),
@@ -191,7 +191,7 @@ class _QuickReactionPickerState extends State<QuickReactionPicker>
                         shadows: isSelected
                             ? [
                                 Shadow(
-                                  color: Colors.blue.withOpacity(0.5),
+                                  color: Colors.blue.withValues(alpha: 0.5),
                                   blurRadius: 8,
                                 ),
                               ]
@@ -356,7 +356,7 @@ class _MessageContextMenuState extends State<MessageContextMenu>
               animation: _fadeAnimation,
               builder: (context, child) {
                 return Container(
-                  color: Colors.black.withOpacity(0.3 * _fadeAnimation.value),
+                  color: Colors.black.withValues(alpha: 0.3 * _fadeAnimation.value),
                 );
               },
             ),
@@ -396,11 +396,11 @@ class _MessageContextMenuState extends State<MessageContextMenu>
         child: Container(
           width: 200,
           decoration: BoxDecoration(
-            color: Colors.white.withOpacity(0.95),
+            color: Colors.white.withValues(alpha: 0.95),
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.15),
+                color: Colors.black.withValues(alpha: 0.15),
                 blurRadius: 20,
                 offset: const Offset(0, 4),
               ),
@@ -639,7 +639,7 @@ class _MessageInteractionOverlayState extends State<MessageInteractionOverlay>
               animation: _fadeAnimation,
               builder: (context, child) {
                 return Container(
-                  color: Colors.black.withOpacity(0.4 * _fadeAnimation.value),
+                  color: Colors.black.withValues(alpha: 0.4 * _fadeAnimation.value),
                 );
               },
             ),
@@ -703,7 +703,7 @@ class _MessageInteractionOverlayState extends State<MessageInteractionOverlay>
             borderRadius: BorderRadius.circular(24),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.15),
+                color: Colors.black.withValues(alpha: 0.15),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -763,7 +763,7 @@ class _MessageInteractionOverlayState extends State<MessageInteractionOverlay>
             borderRadius: BorderRadius.circular(14),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.15),
+                color: Colors.black.withValues(alpha: 0.15),
                 blurRadius: 16,
                 offset: const Offset(0, 4),
               ),
@@ -909,7 +909,7 @@ class _ReactionButtonState extends State<_ReactionButton>
                 alignment: Alignment.center,
                 decoration: widget.isSelected
                     ? BoxDecoration(
-                        color: Colors.blue.withOpacity(0.1),
+                        color: Colors.blue.withValues(alpha: 0.1),
                         shape: BoxShape.circle,
                       )
                     : null,

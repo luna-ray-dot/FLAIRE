@@ -115,7 +115,7 @@ class _ReviewFlashcardState extends State<ReviewFlashcard>
         padding: const EdgeInsets.all(20),
         decoration: BoxDecoration(
           border: Border.all(
-            color: cardColor.withOpacity(0.3),
+            color: cardColor.withValues(alpha: 0.3),
             width: 2,
           ),
           borderRadius: BorderRadius.circular(16),
@@ -131,7 +131,7 @@ class _ReviewFlashcardState extends State<ReviewFlashcard>
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: cardColor.withOpacity(0.2),
+                      color: cardColor.withValues(alpha: 0.2),
                       borderRadius: BorderRadius.circular(8),
                     ),
                     child: Icon(
@@ -158,7 +158,7 @@ class _ReviewFlashcardState extends State<ReviewFlashcard>
                       Text(
                         widget.subtitle,
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.7),
+                          color: Colors.white.withValues(alpha: 0.7),
                           fontSize: 14,
                         ),
                       ),
@@ -168,7 +168,7 @@ class _ReviewFlashcardState extends State<ReviewFlashcard>
                 if (widget.backContent != null)
                   Icon(
                     _isFlipped ? Icons.flip_to_front : Icons.flip_to_back,
-                    color: Colors.white.withOpacity(0.5),
+                    color: Colors.white.withValues(alpha: 0.5),
                     size: 20,
                   ),
               ],
@@ -217,13 +217,13 @@ class _ReviewFlashcardState extends State<ReviewFlashcard>
                       vertical: 4,
                     ),
                     decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.1),
+                      color: Colors.white.withValues(alpha: 0.1),
                       borderRadius: BorderRadius.circular(12),
                     ),
                     child: Text(
                       '#$tag',
                       style: TextStyle(
-                        color: Colors.white.withOpacity(0.7),
+                        color: Colors.white.withValues(alpha: 0.7),
                         fontSize: 12,
                       ),
                     ),
@@ -267,7 +267,7 @@ class _ReviewFlashcardState extends State<ReviewFlashcard>
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(
-        color: color.withOpacity(0.2),
+        color: color.withValues(alpha: 0.2),
         borderRadius: BorderRadius.circular(4),
         border: Border.all(color: color, width: 1),
       ),
