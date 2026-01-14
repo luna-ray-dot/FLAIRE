@@ -1868,6 +1868,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
         child: CustomScrollView(
+          // Use BouncingScrollPhysics to prevent scroll glitches
+          physics: const BouncingScrollPhysics(
+            parent: AlwaysScrollableScrollPhysics(),
+          ),
           slivers: [
             // App Bar
             SliverAppBar(
