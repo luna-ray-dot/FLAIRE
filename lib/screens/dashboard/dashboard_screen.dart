@@ -2561,17 +2561,4 @@ class _DashboardScreenState extends State<DashboardScreen> {
       },
     );
   }
-
-  // Helper methods to fetch quantum data - now using REAL Firebase data!
-  Future<ContextState> _getCurrentContext(String userId) async {
-    return await _sleepSchedulerService.getCurrentContext(userId);
-  }
-
-  Future<List<MicroSession>> _getMicroSessions(String userId) async {
-    return await _sleepSchedulerService.generateMicroSessions(userId);
-  }
-
-  Future<List<StudyHabit>> _getStudyHabits(String userId) async {
-    return await _sleepSchedulerService.getStudyHabits(userId);
-  }
 }
