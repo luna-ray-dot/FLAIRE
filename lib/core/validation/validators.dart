@@ -2,6 +2,17 @@
 class Validators {
   Validators._();
 
+  // Pre-compiled RegExp patterns (avoid deprecated inline RegExp warnings)
+  static final _emailPattern = RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$');
+  static final _passwordPattern = RegExp(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)');
+  static final _displayNamePattern = RegExp(r'^[a-zA-Z0-9\s\-_]+$');
+  static final _nonDigitPattern = RegExp(r'\D');
+  static final _invalidFileCharsPattern = RegExp(r'[<>:"/\\|?*]');
+  static final _scriptTagPattern = RegExp(r'<script[^>]*>.*?</script>', caseSensitive: false);
+  static final _htmlTagPattern = RegExp(r'<[^>]*>');
+  static final _javascriptPattern = RegExp(r'javascript:', caseSensitive: false);
+  static final _eventHandlerPattern = RegExp(r'on\w+\s*=', caseSensitive: false);
+
   /// Email validation
   static String? email(String? value) {
     if (value == null || value.isEmpty) {
@@ -9,8 +20,7 @@ class Validators {
     }
     
     // Simple email validation regex
-    final emailRegex = RegExp(r'^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$');
-    if (!emailRegex.hasMatch(value)) {
+    if (!_emailPattern.hasMatch(value)) {
       return 'Please enter a valid email address';
     }
     
@@ -27,7 +37,7 @@ class Validators {
       return 'Password must be at least 8 characters long';
     }
     
-    if (!RegExp(r'^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)').hasMatch(value)) {
+    if (!_passwordPattern.hasMatch(value)) {
       return 'Password must contain at least one uppercase letter, one lowercase letter, and one number';
     }
     
@@ -61,7 +71,7 @@ class Validators {
       return 'Display name must be less than 50 characters';
     }
     
-    if (!RegExp(r'^[a-zA-Z0-9\s\-_]+$').hasMatch(value)) {
+    if (!_displayNamePattern.hasMatch(value)) {
       return 'Display name can only contain letters, numbers, spaces, hyphens, and underscores';
     }
     
@@ -152,7 +162,7 @@ class Validators {
     }
     
     // Remove all non-digit characters
-    final digitsOnly = value.replaceAll(RegExp(r'\D'), '');
+    final digitsOnly = value.replaceAll(_nonDigitPattern, '');
     
     if (digitsOnly.length < 10 || digitsOnly.length > 15) {
       return 'Please enter a valid phone number';
@@ -168,7 +178,7 @@ class Validators {
     }
     
     // Check for invalid characters
-    if (RegExp(r'[<>:"/\\|?*]').hasMatch(value)) {
+    if (_invalidFileCharsPattern.hasMatch(value)) {
       return 'File name contains invalid characters';
     }
     
@@ -306,10 +316,10 @@ class Validators {
   /// Sanitize input by removing potentially dangerous characters
   static String sanitize(String input) {
     return input
-        .replaceAll(RegExp(r'<script[^>]*>.*?</script>', caseSensitive: false), '')
-        .replaceAll(RegExp(r'<[^>]*>'), '')
-        .replaceAll(RegExp(r'javascript:', caseSensitive: false), '')
-        .replaceAll(RegExp(r'on\w+\s*=', caseSensitive: false), '')
+        .replaceAll(_scriptTagPattern, '')
+        .replaceAll(_htmlTagPattern, '')
+        .replaceAll(_javascriptPattern, '')
+        .replaceAll(_eventHandlerPattern, '')
         .trim();
   }
 

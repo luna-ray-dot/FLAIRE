@@ -39,7 +39,7 @@ class _EditProfileScreenState extends State<EditProfileScreen> {
   bool _isLoading = false;
   bool _isUsernameLooked = false; // Verified users cannot change username
   String? _originalDisplayName; // Store original name for comparison
-  
+
   // Validation patterns
   static final _emailPattern = RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$');
   static final _phonePattern = RegExp(r'^\+?[\d\s\-\(\)]+$');
